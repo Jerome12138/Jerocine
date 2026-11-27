@@ -180,7 +180,7 @@ var searchUpsertExclude = map[string]bool{
 func searchUpsertClause() clause.OnConflict {
 	return clause.OnConflict{
 		Columns:   []clause.Column{{Name: "mid"}},
-		DoUpdates: upsertAssignments(searchUpsertCols),
+		DoUpdates: upsertAssignments(searchUpsertCols, false),
 	}
 }
 

@@ -155,7 +155,7 @@ func TestMovieBatchUpsert_SQLShape(t *testing.T) {
 // TestYearUpsertExpr_ClampsFutureYears 校验 year 列的冲突赋值带「今年+1」上限钳制:
 // 源站脏年份(2030/9999)不得覆盖本地已修正的值(2026-11-07 数据修正的持久守卫)。
 func TestYearUpsertExpr_ClampsFutureYears(t *testing.T) {
-	set := upsertAssignments([]string{"year"})
+	set := upsertAssignments([]string{"year"}, false)
 	if len(set) != 1 {
 		t.Fatalf("应只有一条赋值: %+v", set)
 	}

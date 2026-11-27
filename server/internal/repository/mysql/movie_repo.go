@@ -56,7 +56,7 @@ var movieUpsertExclude = map[string]bool{
 func movieUpsertClause() clause.OnConflict {
 	return clause.OnConflict{
 		Columns:   []clause.Column{{Name: "mid"}},
-		DoUpdates: upsertAssignments(movieUpsertCols),
+		DoUpdates: upsertAssignments(movieUpsertCols, true),
 	}
 }
 
@@ -504,7 +504,7 @@ func (r *movieRepo) ListYearSuspicious(ctx context.Context, limit int) ([]entity
 // SetYear 直接改写影片年份（核实成功回填 / 核实失败置 0）。
 func (r *movieRepo) SetYear(ctx context.Context, mid int64, year int) error {
 	return dbFrom(ctx, r.db).Model(&entity.Movie{}).
-		Where("mid = ?", mid).Update("year", year).Error
+		Where("mid = ?", mid).UpdateColumns(map[string]any{"year": year, "info_locked": 1}).Error
 }
 
 // CountDoubanMissing 有豆瓣 id 但没评分的影片数（补查进度展示用）。

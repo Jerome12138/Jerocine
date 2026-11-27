@@ -13,7 +13,7 @@ import (
 //	源站给 0/空不覆盖已有值；本地 db_id 本身来自源站时允许源站自我修正。
 func TestUpsertPolicyProtectsLocalDbMeta(t *testing.T) {
 	exprs := map[string]string{}
-	for _, a := range upsertAssignments([]string{"db_id", "db_score", "hot_score", "pub_date", "name"}) {
+	for _, a := range upsertAssignments([]string{"db_id", "db_score", "hot_score", "pub_date", "name", "year"}, true) {
 		e, ok := a.Value.(clause.Expr)
 		if !ok {
 			t.Fatalf("%s 应为 clause.Expr", a.Column.Name)
@@ -34,6 +34,18 @@ func TestUpsertPolicyProtectsLocalDbMeta(t *testing.T) {
 		t.Fatalf("保留本地评分时热度分也不应被源站口径重算，实际: %s", exprs["hot_score"])
 	}
 	if exprs["name"] != "VALUES(name)" {
-		t.Fatalf("普通列仍应覆盖写，实际: %s", exprs["name"])
+		t.Fatalf("我们从不改写的列不保护，仍跟随源站，实际: %s", exprs["name"])
+	}
+	if !strings.Contains(exprs["year"], "info_locked = 1") {
+		t.Fatalf("year 是我们会改写的列，锁定行应保留本地值，实际: %s", exprs["year"])
+	}
+
+	// 影子表没有 info_locked 列，必须关掉锁定表达式，否则 SQL 直接报错
+	plain := map[string]string{}
+	for _, a := range upsertAssignments([]string{"name", "year"}, false) {
+		plain[a.Column.Name] = a.Value.(clause.Expr).SQL
+	}
+	if plain["name"] != "VALUES(name)" {
+		t.Fatalf("movie_search 侧仍应覆盖写，实际: %s", plain["name"])
 	}
 }

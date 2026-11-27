@@ -66,6 +66,23 @@ var conditionalUpsert = map[string]string{
 	"hot_score": "IF(hot_rank = 0 AND (db_score = 0 OR VALUES(db_score) = db_score), VALUES(hot_score), hot_score)",
 }
 
+// lockedMetaCols info_locked=1 时受保护的列。
+//
+// 只有 **year**：这是我们唯一会主动改写的元数据列（年份核实任务 SetYear）。
+// db_id / db_score 不在此列 —— 它们已有各自更强的规则（源站只兜底，见 conditionalUpsert）；
+// name / sub_title / actor / director / writer / content / remarks 我们从不改写，
+// 由源站作权威，套上保护只会让源站正常的片名/简介更新失效（2026-11-27 用户口径）。
+var lockedMetaCols = map[string]bool{"year": true}
+
+// lockedMetaExpr 锁定行的冲突赋值表达式（只对 movie 表拼，movie_search 无 info_locked 列）。
+func lockedMetaExpr(col string) string {
+	if col == "year" {
+		// 年份是数值列：本地 >0 就保留，本地为 0 时仍按越界钳制取源站值
+		return "IF(info_locked = 1 AND year > 0, year, " + yearUpsertExpr() + ")"
+	}
+	return "IF(info_locked = 1 AND " + col + " <> '', " + col + ", VALUES(" + col + "))"
+}
+
 // maxValidYear 当前允许的最大合法年份: 东八区"今年+1"(与 search_repo 的 Year 筛选选项、
 // orderLatestSQL 排序钳制同一口径)。源站脏年份(线上实测 2028×5 / 2030×11 / 9999×1、9909×1)
 // 超过它 → upsert 视为无效保留本地值, 避免重采把人工按豆瓣/网络数据修正过的年份写回脏值。
@@ -108,11 +125,13 @@ func fillHotScoreSearch(m *entity.MovieSearch, now time.Time) {
 // 入参切片本身仍是 upsert 列清单的唯一来源(反射测试校验的也是它), 此处不改变其口径。
 //
 // 用带序的 clause.Set 而非 clause.Assignments(map 遍历顺序随机), 让生成的 SQL 稳定可核对。
-func upsertAssignments(cols []string) clause.Set {
+func upsertAssignments(cols []string, withLock bool) clause.Set {
 	out := make([]clause.Assignment, 0, len(cols))
 	for _, c := range cols {
 		expr := "VALUES(" + c + ")"
-		if c == "year" {
+		if withLock && lockedMetaCols[c] {
+			expr = lockedMetaExpr(c)
+		} else if c == "year" {
 			expr = yearUpsertExpr()
 		} else if e, ok := conditionalUpsert[c]; ok {
 			expr = e
