@@ -241,14 +241,23 @@ func (r *movieRepo) ListDoubanScoreTargets(ctx context.Context, q repository.Dou
 		// 补查欠账：只挑"有 id 没分"的（排序统一在下方 Order）
 		db = db.Where("db_score = 0")
 	}
+	if q.AfterMid > 0 {
+		// 扫描模式：按 mid 顺序推进（补齐全量，且不会重复取同一段）
+		db = db.Where("mid > ?", q.AfterMid)
+	}
 	if q.PubMonthFrom != "" {
-		// pub_date 存在 "YYYY" / "YYYY-MM" / "YYYY-MM-DD" 三种形态，按前 7 位比较
-		// 可同时覆盖月粒度与日粒度（"2026" 这类只有年的天然落在更早，不纳入）
-		db = db.Where("LEFT(pub_date, 7) >= ?", q.PubMonthFrom)
+		// pub_date 实测只有 4 种形态：'' / "YYYY" / "YYYY-MM" / "YYYY-MM-DD"（2026-11-27 全表核对）。
+		// "YYYY-MM" 是 7 字符前缀 ⇒ LEFT(pub_date,7) >= X 与 pub_date >= X 完全等价（实测 0 行差异），
+		// 而后者能走 idx_movie_pubdate 的顺序，省掉 Order("pub_date DESC") 的 filesort。
+		db = db.Where("pub_date >= ?", q.PubMonthFrom)
+	}
+	order := "pub_date DESC, mid DESC"
+	if q.AfterMid > 0 {
+		order = "mid ASC" // 扫描模式按 mid 递增，保证每批只往后走
 	}
 	var rows []entity.Movie
 	if err := db.Select("mid, db_id, name, year").
-		Order("pub_date DESC, mid DESC").Limit(limit).Find(&rows).Error; err != nil {
+		Order(order).Limit(limit).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]repository.DoubanTarget, 0, len(rows))
@@ -494,4 +503,12 @@ func (r *movieRepo) ListYearSuspicious(ctx context.Context, limit int) ([]entity
 func (r *movieRepo) SetYear(ctx context.Context, mid int64, year int) error {
 	return dbFrom(ctx, r.db).Model(&entity.Movie{}).
 		Where("mid = ?", mid).Update("year", year).Error
+}
+
+// CountDoubanMissing 有豆瓣 id 但没评分的影片数（补查进度展示用）。
+func (r *movieRepo) CountDoubanMissing(ctx context.Context) (int64, error) {
+	var n int64
+	err := dbFrom(ctx, r.db).Model(&entity.Movie{}).
+		Where("deleted_at = 0 AND db_id > 0 AND db_score = 0").Count(&n).Error
+	return n, err
 }
