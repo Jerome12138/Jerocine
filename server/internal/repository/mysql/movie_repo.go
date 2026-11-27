@@ -164,6 +164,7 @@ func (r *movieRepo) getByMid(ctx context.Context, mid int64, includeDeleted bool
 }
 
 func (r *movieRepo) Upsert(ctx context.Context, m *entity.Movie) error {
+	m.DbScore = domain.NormalizeDbScore(m.DbScore) // 越界评分(如 99.9)按无分落库
 	fillHotScore(m, time.Now())
 	// 落库存裸 key(见 internal/bloburl), 写完还原为 URL 视角, 调用方实体不变。
 	cover, backdrop := m.Cover, m.Backdrop
@@ -189,6 +190,7 @@ func (r *movieRepo) BatchUpsert(ctx context.Context, list []entity.Movie) error 
 	now := time.Now()
 	orig := make([][2]string, len(list))
 	for i := range list {
+		list[i].DbScore = domain.NormalizeDbScore(list[i].DbScore) // 同上
 		fillHotScore(&list[i], now)
 		orig[i] = [2]string{list[i].Cover, list[i].Backdrop}
 		list[i].Cover = bloburl.ToKey(list[i].Cover)

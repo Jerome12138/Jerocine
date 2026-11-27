@@ -174,3 +174,13 @@ func HotPraiseScore(dbScore float64) int {
 	}
 	return s
 }
+
+// NormalizeDbScore 豆瓣评分只可能是 0–10（decimal(3,1) 允许到 99.9，形同无约束）。
+// 源站脏数据/解析错位会给出 99.9 这类越界值，落库前一律按"无分"处理，
+// 否则会被当成高分参与热度合成与排序（2026-11-27 实测线上有 1 条 99.9）。
+func NormalizeDbScore(v float64) float64 {
+	if v < 0 || v > 10 {
+		return 0
+	}
+	return v
+}
