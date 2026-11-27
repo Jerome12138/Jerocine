@@ -71,6 +71,10 @@ func (s *FilmService) doubanStatusFor(task string) func(context.Context) taskcen
 		if p.Total > 0 {
 			st.Progress = &taskcenter.Progress{Total: p.Total, Done: p.Done, Failed: p.Failed, Unit: "部"}
 		}
+		// 补查的"第几轮 + 剩余候选"：让页面能说清"这一批在整体里的位置"
+		if p.Task == "douban_backfill" && (p.Round > 0 || p.Remain > 0) {
+			st.Message = fmt.Sprintf("第 %d 轮 · 共 %d 部仍无评分", p.Round, p.Remain)
+		}
 		switch p.State {
 		case "running":
 			st.State = taskcenter.StateRunning
@@ -117,8 +121,10 @@ func (s *FilmService) TaskDefs() []taskcenter.Def {
 		{
 			Key: "builtin:douban_backfill", Kind: taskcenter.KindBuiltin, Type: "douban_backfill",
 			Name: "豆瓣评分欠账补查", Target: "有豆瓣 ID 但一直没评分的影片",
-			Detail:          "默认不启用（不参与定时）；需要时手动触发，单次上限可配。",
-			DefaultSchedule: "", Enabled: false,
+			Detail: "默认不启用（不参与定时）；需要时手动触发，单次上限可配。",
+			// 用"每天跑一批（2000 部）"的节奏慢慢扫完：游标逐部推进、扫到头回绕，
+			// 所以不标"确认无分"，重查也无所谓（2026-11-27 用户确认：不标记、每天一批）
+			DefaultSchedule: "daily:03:30", Enabled: false,
 			DefaultIntervalMs: doubanDefaultIntervalMs, MinIntervalMs: doubanMinIntervalMs,
 			IntervalLabel: "±20% 抖动，按「接口间隔」执行",
 			Editable:      editAllFields, Caps: capsRun,

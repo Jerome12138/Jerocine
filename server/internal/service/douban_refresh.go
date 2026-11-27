@@ -134,6 +134,30 @@ type doubanCursor struct {
 
 const doubanCursorPrefix = "v1:douban:cursor:"
 
+// 补查的"扫描游标"（mid 位置）与轮次：每批从上次位置往后扫，扫到头回绕。
+// 目的：db_score=0 的片补完仍是 0（豆瓣没分），若每次从最新处取 2000，就会永远重复同一段。
+const (
+	doubanScanCursorKey = "v1:douban:scan:backfill"
+	doubanScanRoundKey  = "v1:douban:scan:backfill:round"
+)
+
+func loadDoubanScanCursor(ctx context.Context) (int64, int) {
+	rdb := cache.CoordClient()
+	if rdb == nil {
+		return 0, 0
+	}
+	mid, _ := rdb.Get(ctx, doubanScanCursorKey).Int64()
+	round, _ := rdb.Get(ctx, doubanScanRoundKey).Int()
+	return mid, round
+}
+
+func saveDoubanScanCursor(ctx context.Context, mid int64, round int) {
+	if rdb := cache.CoordClient(); rdb != nil {
+		rdb.Set(ctx, doubanScanCursorKey, mid, 0)
+		rdb.Set(ctx, doubanScanRoundKey, round, 0)
+	}
+}
+
 func saveDoubanCursor(ctx context.Context, c doubanCursor) {
 	if rdb := cache.CoordClient(); rdb != nil {
 		b, _ := json.Marshal(c)
@@ -475,15 +499,19 @@ type DoubanBatchProgress struct {
 	State string `json:"state"` // idle / running / done / failed
 	// Task 当前在跑的是哪个豆瓣任务（douban_score / douban_backfill）——两条任务共用一把单飞锁，
 	// 列表据此把进度归到正确的那一行。
-	Task      string `json:"task"`
-	Total     int    `json:"total"`
-	Done      int    `json:"done"`
-	Updated   int    `json:"updated"`
-	NoScore   int    `json:"noScore"`
-	Failed    int    `json:"failed"`
-	Message   string `json:"message"`
-	StartedAt int64  `json:"startedAt"`
-	UpdatedAt int64  `json:"updatedAt"`
+	Task    string `json:"task"`
+	Total   int    `json:"total"`
+	Done    int    `json:"done"`
+	Updated int    `json:"updated"`
+	NoScore int    `json:"noScore"`
+	Failed  int    `json:"failed"`
+	Message string `json:"message"`
+	// Round 补查的第几轮（扫完全部候选算一轮）；Remain 剩余候选数（db_score=0 的影片）。
+	// 「页面显示清楚」用：让用户看到"这一批在整体里的位置"，而不是只看到 0/2000。
+	Round     int   `json:"round"`
+	Remain    int64 `json:"remain"`
+	StartedAt int64 `json:"startedAt"`
+	UpdatedAt int64 `json:"updatedAt"`
 }
 
 var (
@@ -520,8 +548,22 @@ func (s *FilmService) StartDoubanScoreBackfill(ctx context.Context, limit int) e
 	if !doubanBatchBusy.CompareAndSwap(false, true) {
 		return fmt.Errorf("已有豆瓣刷分任务在执行中，请稍后再试")
 	}
+	cursorMid, round := loadDoubanScanCursor(ctx)
+	// 扫到头就回绕：从头开始新一轮（豆瓣后来开分的片会在新的一轮里被补上）
+	if cursorMid > 0 {
+		if probe, e := s.movie.ListDoubanScoreTargets(ctx,
+			repository.DoubanScoreQuery{OnlyMissing: true, Limit: 1, AfterMid: cursorMid}); e == nil && len(probe) == 0 {
+			cursorMid = 0
+			round++
+			saveDoubanScanCursor(ctx, 0, round)
+			log.Printf("[douban-backfill] 已扫到末尾，回绕开始第 %d 轮", round)
+		}
+	}
+	if round == 0 {
+		round = 1
+	}
 	targets, err := s.movie.ListDoubanScoreTargets(ctx,
-		repository.DoubanScoreQuery{OnlyMissing: true, Limit: limit})
+		repository.DoubanScoreQuery{OnlyMissing: true, Limit: limit, AfterMid: cursorMid})
 	if err != nil {
 		doubanBatchBusy.Store(false)
 		return err
@@ -530,10 +572,14 @@ func (s *FilmService) StartDoubanScoreBackfill(ctx context.Context, limit int) e
 		doubanBatchBusy.Store(false)
 		return fmt.Errorf("没有需要补查的影片（有豆瓣 id 但无评分的已为 0）")
 	}
+	remain, _ := s.movie.CountDoubanMissing(ctx)
 	setDoubanBatchProgress(func(p *DoubanBatchProgress) {
 		*p = DoubanBatchProgress{
 			State: "running", Task: "douban_backfill", Total: len(targets),
-			StartedAt: time.Now().UnixMilli(), Message: "开始补查欠账",
+			Round: round, Remain: remain,
+			StartedAt: time.Now().UnixMilli(),
+			Message: fmt.Sprintf("第 %d 轮 · 本批 %d 部（mid≥%d）· 共 %d 部仍无评分",
+				round, len(targets), targets[0].Mid, remain),
 		}
 	})
 	// 脱离请求 ctx（页面关掉也要跑完），但保留可取消句柄供"中途停止"
@@ -541,12 +587,12 @@ func (s *FilmService) StartDoubanScoreBackfill(ctx context.Context, limit int) e
 	gen := setDoubanBatchCancel(cancel)
 	go func() {
 		defer func() { clearDoubanBatchCancel(gen); cancel() }()
-		s.runDoubanBackfill(bg, targets)
+		s.runDoubanBackfill(bg, targets, round)
 	}()
 	return nil
 }
 
-func (s *FilmService) runDoubanBackfill(ctx context.Context, targets []repository.DoubanTarget) {
+func (s *FilmService) runDoubanBackfill(ctx context.Context, targets []repository.DoubanTarget, round int) {
 	defer doubanBatchBusy.Store(false)
 	defer func() {
 		if r := recover(); r != nil {
@@ -571,6 +617,11 @@ func (s *FilmService) runDoubanBackfill(ctx context.Context, targets []repositor
 	}
 	_ = start
 	for i, t := range targets {
+		if i > done && i > 0 {
+			// 扫描游标按"已处理完上一部"推进：取消/熔断/panic 也能前进
+			// （只在收尾推进的话，熔断后每次都会卡在同一段，永远推进不了）
+			saveDoubanScanCursor(ctx, targets[i-1].Mid, round)
+		}
 		if i < done {
 			continue // 断点之前的不重复处理
 		}
@@ -624,6 +675,10 @@ func (s *FilmService) runDoubanBackfill(ctx context.Context, targets []repositor
 		x.Message = fmt.Sprintf("补查完成：更新 %d，豆瓣无评分 %d，失败 %d（耗时 %s）",
 			p.Updated, p.NoScore, p.Failed, time.Since(start).Round(time.Second))
 	})
+	// 推进扫描游标到本批最后一部（下一批从这里往后走）
+	if len(targets) > 0 {
+		saveDoubanScanCursor(context.WithoutCancel(ctx), targets[len(targets)-1].Mid, p.Round)
+	}
 	log.Printf("[douban-backfill] %s", p.Message)
 	clearDoubanCursor(context.WithoutCancel(ctx), "douban_backfill")
 }

@@ -20,6 +20,8 @@ type MovieRepository interface {
 	SetDouban(ctx context.Context, mid int64, dbId int64, dbScore float64) error
 	// UpdateDbScore 只更新评分（movie + movie_search），用于定时同步。
 	UpdateDbScore(ctx context.Context, mid int64, dbScore float64) error
+	// CountDoubanMissing 有豆瓣 id 但没评分的影片数（补查进度展示用）。
+	CountDoubanMissing(ctx context.Context) (int64, error)
 	// ListDoubanScoreTargets 定时同步的目标片单（按 update_stamp 倒序）。
 	ListDoubanScoreTargets(ctx context.Context, q DoubanScoreQuery) ([]DoubanTarget, error)
 	BatchUpsert(ctx context.Context, list []entity.Movie) error
@@ -195,12 +197,17 @@ type DoubanTarget struct {
 
 // DoubanScoreQuery 目标片单查询条件
 type DoubanScoreQuery struct {
-	// PubMonthFrom 上线月份下限（YYYY-MM，按 movie.pub_date 前 7 位比较）；空 = 不限
+	// AfterMid 扫描游标：>0 时只取 mid 之后的（ORDER BY mid ASC），让分批能推进到全量，
+	// 而不是每次 repeat 同一段（2026-11-26 发现：补查每批都从 pub_date 最新处取 2000，
+	// 无评分的片 db_score 仍为 0 ⇒ 下一批又取到同一段，永远推进不了）。
+	// PubMonthFrom 上线月份下限（YYYY-MM，直接与 movie.pub_date 做字符串比较）；空 = 不限
 	PubMonthFrom string
 	// OnlyMissing true = 只取"有 db_id 但没评分"的（历史欠账补查用）
 	OnlyMissing bool
 	// Limit 上限（<=0 用默认）
 	Limit int
+	// AfterMid 扫描游标（>0 时只取 mid 之后、ORDER BY mid ASC），让分批能推进到全量
+	AfterMid int64
 }
 
 // PlaySourceRepository 多源播放。
@@ -399,6 +406,8 @@ type UserProfile struct {
 type TaskRunFilter struct {
 	Status string
 	Type   string
+	// CronId >0 时只取该定时任务的行（历史页"从计划任务跳过来"按单个采集任务过滤）
+	CronId int64
 	// Ignored nil=不过滤 / true=只看已忽略 / false=只看未忽略（异常页默认 false）
 	Ignored *bool
 }
@@ -435,6 +444,9 @@ type TaskRunRepository interface {
 	List(ctx context.Context, f TaskRunFilter, page Page) ([]entity.TaskRun, int64, error)
 	// LatestByCron 每个定时任务最近一次运行(cron_id ∈ ids), 返回 map[cronId]TaskRun。
 	LatestByCron(ctx context.Context, cronIds []int64) (map[int64]entity.TaskRun, error)
+	// CountPendingFailedSince 统计某时间点后"仍待处理"的失败数（其后没有同任务成功）。
+	// 用于概览卡："今日失败 N（自愈 M）"，M = 失败数 - 待处理数。
+	CountPendingFailedSince(ctx context.Context, sinceMs int64) (int64, error)
 	// CountSince 统计某时间点后的成功/失败任务数(统计卡用)。
 	CountSince(ctx context.Context, sinceMs int64) (success, failed int64, err error)
 	// CountRunning 运行中(running)任务数(统计卡用)。

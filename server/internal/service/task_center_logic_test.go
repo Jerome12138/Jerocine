@@ -414,3 +414,23 @@ func TestResumeAll_ReportsOrphanCursor(t *testing.T) {
 		t.Fatalf("应回报 skipped 且说明断点保留, got %+v", *hit)
 	}
 }
+
+// 补查分批必须"往后推进"，不能每批都取同一段（db_score=0 的片补完仍是 0）：
+// 扫描游标 = mid 位置，扫到头回绕开新一轮。
+func TestDoubanScanCursor(t *testing.T) {
+	initTestCache(t)
+	ctx := context.Background()
+
+	if mid, round := loadDoubanScanCursor(ctx); mid != 0 || round != 0 {
+		t.Fatalf("初始应为 0/0, got %d/%d", mid, round)
+	}
+	saveDoubanScanCursor(ctx, 150000, 1)
+	if mid, round := loadDoubanScanCursor(ctx); mid != 150000 || round != 1 {
+		t.Fatalf("游标应持久化, got %d/%d", mid, round)
+	}
+	// 回绕：写回 0 并进入下一轮
+	saveDoubanScanCursor(ctx, 0, 2)
+	if mid, round := loadDoubanScanCursor(ctx); mid != 0 || round != 2 {
+		t.Fatalf("回绕后应为 0/2, got %d/%d", mid, round)
+	}
+}
