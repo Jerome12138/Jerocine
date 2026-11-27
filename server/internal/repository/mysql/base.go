@@ -41,9 +41,8 @@ func guardMilli(v int64) int64 {
 // (vod_pubdate 覆盖仅 38%、vod_douban_id 约 59%), 本地已有的值(榜单回填的 db_id、补上的
 // db_score、上一轮采到的 pub_date)就会被一条空值/0 抹掉 —— 白做。
 //
-// 这些列都是"源站与本地都会写同一列、本地只在源站给不出时才补"的性质, 故冲突时按
-// IF(VALUES(col) 有效, VALUES(col), col) 取舍: 源站给了就用源站的, 没给就保留已有的。
-// 判定口径按列类型: 数值列 > 0; 字符串列 <> ”。
+// 这些列都是"源站与本地都会写同一列"的性质, 故冲突时按条件表达式取舍:
+// db_id / db_score 以**本地已查到的值为准**(源站只兜底), 其余仍在源站给出有效值时采用源站值。
 //
 // hot_score 是这一族里唯一的"本地派生列": 它由 domain.HotScore(年份/在播/口碑, 单位 0.1 分)
 // 算得, 没有源站对应字段, 但它**会随内容变化**(在播片完结、源站补出评分/年份) —— 若像 hot_rank 那样
@@ -54,10 +53,17 @@ func guardMilli(v int64) int64 {
 // 永远滞留旧值。当前只有下面这四列存在"源站空、本地有"的情形。
 // year 不在此表: 它有独立的**上限钳制**(见 yearUpsertExpr), 单列单函数以便跨年现算。
 var conditionalUpsert = map[string]string{
-	"db_id":     "IF(VALUES(db_id) > 0, VALUES(db_id), db_id)",
-	"db_score":  "IF(VALUES(db_score) > 0, VALUES(db_score), db_score)",
-	"pub_date":  "IF(VALUES(pub_date) <> '', VALUES(pub_date), pub_date)",
-	"hot_score": "IF(hot_rank = 0, VALUES(hot_score), hot_score)",
+	// db_id / db_score：源站值**只作兜底**（2026-11-27 用户口径）。
+	// 源站的 vod_douban_id / 详情页评分既不保证准确也不保证实时，而榜单回填(db_id_src=1)、
+	// 管理端手工获取(db_id_src=2)、豆瓣定时同步得到的值才是"我们自己查的"。
+	// 故本地已有值时不覆盖；唯一例外是本地 db_id 本身也来自源站(db_id_src=0)，
+	// 允许源站自我修正 —— 否则一旦源站当年写错，永远无法自愈。
+	"db_id":    "IF(VALUES(db_id) > 0 AND (db_id = 0 OR db_id_src = 0), VALUES(db_id), db_id)",
+	"db_score": "IF(VALUES(db_score) > 0 AND db_score = 0, VALUES(db_score), db_score)",
+	"pub_date": "IF(VALUES(pub_date) <> '', VALUES(pub_date), pub_date)",
+	// hot_score 由 db_score 参与合成：只有在"采纳了源站评分"时才重算，
+	// 保留本地评分时也保留与之匹配的旧热度分（否则会出现分是我们查的、热度却按源站分的错配）。
+	"hot_score": "IF(hot_rank = 0 AND (db_score = 0 OR VALUES(db_score) = db_score), VALUES(hot_score), hot_score)",
 }
 
 // maxValidYear 当前允许的最大合法年份: 东八区"今年+1"(与 search_repo 的 Year 筛选选项、
