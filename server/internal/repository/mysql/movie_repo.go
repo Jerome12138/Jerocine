@@ -240,8 +240,10 @@ func (r *movieRepo) ListDoubanScoreTargets(ctx context.Context, q repository.Dou
 	db := dbFrom(ctx, r.db).Model(&entity.Movie{}).
 		Where("deleted_at = 0 AND db_id > 0 AND pub_date <> ''")
 	if q.OnlyMissing {
-		// 补查欠账：只挑"有 id 没分"的（排序统一在下方 Order）
-		db = db.Where("db_score = 0")
+		// 补查欠账 = 有豆瓣 id 但没评分。用生成列 need_score（000076）而不是 db_score = 0：
+		// 后者命中 10 万行（全表 60% 无分），任何以它打头的索引都没有选择性，
+		// 优化器只能回退主键顺序扫（约 9.4 万行才凑满一批）。
+		db = db.Where("need_score = 1")
 	}
 	if q.AfterMid > 0 {
 		// 扫描模式：按 mid 顺序推进（补齐全量，且不会重复取同一段）
@@ -511,6 +513,6 @@ func (r *movieRepo) SetYear(ctx context.Context, mid int64, year int) error {
 func (r *movieRepo) CountDoubanMissing(ctx context.Context) (int64, error) {
 	var n int64
 	err := dbFrom(ctx, r.db).Model(&entity.Movie{}).
-		Where("deleted_at = 0 AND db_id > 0 AND db_score = 0").Count(&n).Error
+		Where("deleted_at = 0 AND need_score = 1").Count(&n).Error
 	return n, err
 }
