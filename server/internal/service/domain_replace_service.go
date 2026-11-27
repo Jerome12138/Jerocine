@@ -12,6 +12,7 @@ import (
 
 	"server/internal/domain/repository"
 	"server/internal/macrep"
+	"server/internal/taskcenter"
 )
 
 // DomainReplaceDefaultSource 默认公告来源。
@@ -262,18 +263,28 @@ func (s *FilmService) RunDomainFetchOnce(ctx context.Context) error {
 	srcs := DomainSources
 	var firstErr error
 	ok := 0
+	var added, skipped, merged, rejected int
 	for _, src := range srcs {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if _, err := s.FetchDomainRules(ctx, src.Key); err != nil {
+		res, err := s.FetchDomainRules(ctx, src.Key)
+		if err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}
 			continue
 		}
 		ok++
+		added += res.New
+		skipped += res.Skipped
+		merged += res.Merged
+		rejected += res.Rejected
 	}
+	// 回传本次完成情况：来源数 + 规则变化数
+	taskcenter.Note("domain_fetch", fmt.Sprintf(
+		"拉取 %d/%d 个来源：新增 %d，一致跳过 %d，目标变更 %d，拒收 %d",
+		ok, len(srcs), added, skipped, merged, rejected))
 	if firstErr != nil {
 		return fmt.Errorf("拉取 %d/%d 个来源失败: %w", len(srcs)-ok, len(srcs), firstErr)
 	}

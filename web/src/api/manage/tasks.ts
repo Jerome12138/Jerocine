@@ -73,6 +73,8 @@ export interface TaskCenterOverview {
   builtin: number
   collect: number
   failed24h: number
+  /** 任务管理页统计卡：今日失败里"已自愈"的条数 */
+  todayHealed?: number
 }
 
 /** GET /manage/task-center/tasks */

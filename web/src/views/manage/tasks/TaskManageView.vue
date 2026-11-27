@@ -51,15 +51,25 @@ function tabFromQuery(): TabKey {
   return v && (TAB_KEYS as readonly string[]).includes(v) ? (v as TabKey) : 'running'
 }
 
+/** 取 query 里的单个字符串（数组取第一个），缺省为空串 */
+function qStr(k: string): string {
+  const v = route?.query?.[k]
+  return (Array.isArray(v) ? v[0] : v) ?? ''
+}
+
 const activeTab = ref<TabKey>(tabFromQuery())
 
-// 浏览器前进/后退：URL 变了要跟着切页签
+// 浏览器前进/后退：URL 变了要跟着切页签 + 同步历史筛选（type/status/page 都在 URL 里）
 watch(
-  () => route?.query?.tab,
+  () => [route?.query?.tab, route?.query?.status, route?.query?.type, route?.query?.page],
   () => {
     const t = tabFromQuery()
-    if (t === activeTab.value) return
+    if (t === activeTab.value) {
+      if (t === 'history') applyRunQuery()
+      return
+    }
     activeTab.value = t
+    if (t === 'history') applyRunQuery()
     void loadAll()
   }
 )
@@ -86,7 +96,7 @@ const RUN_STATUS_MAP: StatusMap = {
 }
 
 // ---- 统计卡 ----
-const ov = ref<TaskOverview>({ running: 0, todaySuccess: 0, todayFailed: 0, pendingFailures: 0 })
+const ov = ref<TaskOverview>({ running: 0, todaySuccess: 0, todayFailed: 0, pendingFailures: 0, todayHealed: 0 })
 
 // ---- 运行中 job ----
 const jobs = ref<SpiderJob[]>([])
@@ -100,6 +110,8 @@ interface BuiltinRunningItem {
   running: boolean
   /** 任务状态（running / paused / succeeded / failed …）：决定显示哪些操作按钮 */
   state: string
+  /** 后端给的批次说明（如"第 1 轮 · 共 28961 部仍无评分"）；有就单独展示 */
+  message?: string
   /** 有进度就用它显示（豆瓣批次等异步任务会给出 total/done） */
   progress?: { total: number; done: number; failed: number; unit: string } | null
 }
@@ -431,7 +443,8 @@ async function loadBuiltinRunning(): Promise<void> {
       const recentlyDone = !running && at > 0 && nowMs - at <= recentMs
       if (!running && !recentlyDone) continue
       seen.add(t.key)
-      items.push({ key: t.key, name: t.name, note: runTypeText(t.type), progress: t.progress, running, state: t.state })
+      items.push({ key: t.key, name: t.name, note: runTypeText(t.type), progress: t.progress,
+        running, state: t.state, message: t.message })
     }
     for (const x of sched.items ?? []) {
       if (!x.running || x.kind !== 'builtin' || seen.has(x.key)) continue
@@ -501,6 +514,12 @@ function switchTab(tab: TabKey): void {
     const q = { ...(route?.query ?? {}) }
     if (tab === 'running') delete q.tab
     else q.tab = tab
+    // 离开历史页：清掉历史专属筛选，避免粘在其他页签的 URL 上
+    if (tab !== 'history') {
+      delete q.status
+      delete q.type
+      delete q.page
+    }
     void router.replace({ query: q })
   }
   void loadAll()
@@ -508,6 +527,8 @@ function switchTab(tab: TabKey): void {
 
 onMounted(() => {
   void loadSources()
+  // 直接带 ?tab=history&type=... 打开时先把 URL 筛选灌进 refs，再统一拉取
+  if (activeTab.value === 'history') applyRunQuery()
   void loadAll()
   schedulePoll()
 })
@@ -586,9 +607,52 @@ async function rerunRun(r: TaskRun): Promise<void> {
 }
 
 // 筛选变更 → 回第 1 页重查(search 在第 1 页时直接 load)
-function changeRunStatus(): void {
-  searchRuns()
+/** 历史筛选写回 URL：刷新/回退/分享链接都复现同一视图 */
+function syncRunQuery(): void {
+  if (!router) return
+  const q: Record<string, string> = { tab: 'history' }
+  if (runStatus.value) q.status = runStatus.value
+  if (runType.value) q.type = runType.value
+  if (runPage.value > 1) q.page = String(runPage.value)
+  void router.replace({ query: q })
 }
+
+/** 从 URL 读历史筛选（含「计划任务」行跳过来带的 type）；值变了才触发一次拉取 */
+function applyRunQuery(): void {
+  const st = qStr('status')
+  const ty = qStr('type')
+  const pg = Math.max(1, Number(qStr('page')) || 1)
+  const filterChanged = st !== runStatus.value || ty !== runType.value
+  const pageChanged = pg !== runPage.value
+  runStatus.value = st
+  runType.value = ty
+  if (pageChanged) runPage.value = pg // watch(current) 自动重拉
+  else if (filterChanged) void searchRuns() // 换条件回第一页
+}
+
+function changeRunStatus(): void {
+  syncRunQuery()
+  void searchRuns()
+}
+
+/** 计划任务行 → 历史记录：内置按 type、采集按 `cron:<id>`（后端支持该 type 前缀） */
+function openHistoryRow(t: TaskCenterItem): void {
+  const ty = t.kind === 'collect' ? t.key : t.type
+  runStatus.value = ''
+  runType.value = ty
+  runPage.value = 1
+  if (router) {
+    void router.push({ query: { tab: 'history', type: ty } })
+    return
+  }
+  activeTab.value = 'history'
+  void loadRuns()
+}
+
+// 翻页也写回 URL（页码 >1 才带 page，第 1 页不写避免噪音）
+watch(runPage, () => {
+  if (activeTab.value === 'history') syncRunQuery()
+})
 
 // ---- 任务异常（所有定时/内置任务的失败台账，支持重跑/忽略）----
 const errRuns = ref<TaskRun[]>([])
@@ -660,6 +724,8 @@ function fmtTime(ms: number): string {
 function fmtDuration(ms: number): string {
   if (ms <= 0) return '—'
   const s = Math.floor(ms / 1000)
+  // 亚秒级不写 "0s"（会让人以为没跑），统一显示 ~0s
+  if (s < 1) return '~0s'
   if (s < 60) return `${s}s`
   const m = Math.floor(s / 60)
   if (m < 60) return `${m}m ${s % 60}s`
@@ -746,6 +812,64 @@ const failureColumns: Column<CollectFailure>[] = [
 
 const canRecoverAll = computed(() => ov.value.pendingFailures > 0)
 
+/** 计划任务行是否有可显示的进度文字（只有内置多接口任务有；采集 cron 的页级进度不显示） */
+const hasRowProgress = (t: TaskCenterItem): boolean =>
+  t.kind === 'builtin' && !!t.progress && t.progress.total > 0
+
+/** 时间展示：当日只给 HH:mm，跨天才带 MM-DD（列表里 90% 是当天，省一截宽度） */
+function fmtWhen(ms: number): string {
+  if (!ms) return ''
+  const d = new Date(ms)
+  const now = new Date()
+  const sameDay =
+    d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  if (sameDay) return `${hh}:${mm}`
+  const mo = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${mo}-${dd} ${hh}:${mm}`
+}
+
+/** 去掉"完成 · "、"补查完成："、"检查 N 条待补采："这类无信息前缀，只留实质内容 */
+function stripResultPrefix(msg: string): string {
+  return msg
+    .replace(/^检查\s*\d+\s*条待补采\s*[:：]\s*/, '')
+    .replace(/^完成\s*[·:：]\s*/, '')
+    .replace(/^[^：:]{0,8}完成\s*[：:]\s*/, '')
+    .trim()
+}
+
+/**
+ * 结果摘要：优先失败原因，其次上次运行的 message。
+ * 「完成」「ok」这类零信息文案直接吞掉（历史遗留写法），有内容的（如
+ * "补查完成：更新 490，豆瓣无评分 1510，失败 0（耗时 5h35m34s）"）
+ * 比单纯的 2000/2000 更能说明跑了什么。
+ */
+/** 右侧展示串：时间在前、结果在后（时间为空则只给结果） */
+function rowWithTime(t: TaskCenterItem): string {
+  const at = fmtWhen(t.lastRunAt || t.startedAt)
+  if (!at) return rowResult(t)
+  return [`上次 ${at}`, rowResult(t)].filter((x) => x).join(' ')
+}
+
+function rowResult(t: TaskCenterItem): string {
+  const err = (t.error ?? '').trim()
+  if (err) return err
+  const msg = (t.message ?? '').trim()
+  if (!msg) return ''
+  const cleaned = stripResultPrefix(msg)
+  if (!cleaned || cleaned === '完成' || cleaned === '执行完成' || cleaned === 'ok' || cleaned === 'OK') return ''
+  return cleaned
+}
+
+/** 「已完成 x/y 部 · z%」——只在 hasRowProgress 为真时调用 */
+function rowProgressText(t: TaskCenterItem): string {
+  const p = t.progress
+  if (!p || p.total <= 0) return ''
+  return `已完成 ${p.done}/${p.total} ${p.unit} · ${Math.round((p.done / p.total) * 100)}%`
+}
+
 const statCard = (_label: string, _value: number | string, danger = false): string =>
   `stat-card${danger ? ' stat-card--danger' : ''}`
 
@@ -757,13 +881,37 @@ const RUN_STATUS_OPTIONS = [
   { label: '失败', value: 'failed' },
   { label: '已取消', value: 'canceled' }
 ]
-const RUN_TYPE_OPTIONS = [
-  { label: '全部', value: '' },
-  { label: '采集', value: 'collect' },
-  { label: '补采', value: 'recover' },
-  { label: '分类覆盖', value: 'category_cover' },
-  { label: '榜单刷新', value: 'hot_refresh' }
-]
+/**
+ * 历史筛选下拉**动态生成**：内置任务按注册表里的 type、采集任务按 `cron:<id>` 逐条列出。
+ * 写死四项的老做法必然漏项（用户实测"类型里找不到豆瓣补查"），以后新增任务这里自动跟上。
+ */
+const RUN_TYPE_OPTIONS = computed<{ label: string; value: string }[]>(() => {
+  const opts: { label: string; value: string }[] = [
+    { label: '全部', value: '' },
+    { label: '采集(全部)', value: 'collect' },
+    { label: '补采', value: 'recover' }
+  ]
+  const seen = new Set(opts.map((o) => o.value))
+  const builtin: { label: string; value: string }[] = []
+  const collect: { label: string; value: string }[] = []
+  for (const t of tcList.value) {
+    // 内置按 type 过滤（台账只有 task_type，没有行级标识），同 type 的多行合并成一项是正确行为
+    const value = t.kind === 'collect' ? t.key : t.type
+    if (!value || seen.has(value)) continue
+    seen.add(value)
+    const opt = { label: t.kind === 'collect' ? t.name : runTypeText(t.type), value }
+    ;(t.kind === 'collect' ? collect : builtin).push(opt)
+  }
+  // 顺序稳定：内置按文案、采集按任务名，避免刷新时选项顺序抖动
+  builtin.sort((a, b) => a.label.localeCompare(b.label, 'zh'))
+  collect.sort((a, b) => a.label.localeCompare(b.label, 'zh'))
+  opts.push(...builtin, ...collect)
+  // 当前筛选值已不在列表里（任务被删）：补一项，避免下拉显示空值
+  if (runType.value && !seen.has(runType.value)) {
+    opts.push({ label: runTypeText(runType.value), value: runType.value })
+  }
+  return opts
+})
 
 // 下划线页签(ManageTabs): count 徽标替代旧「运行中 (N)」内联文案
 const tabs = computed<TabItem<TabKey>[]>(() => [
@@ -811,7 +959,14 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         <div class="stat-card__label">今日成功</div>
       </div>
       <div :class="statCard('todayFailed', ov.todayFailed, ov.todayFailed > 0)">
-        <div class="stat-card__value">{{ ov.todayFailed }}</div>
+        <!-- 数字右边挂"待处理 N 条"：今日失败里扣掉之后已跑成功的（自愈/手动重跑/忽略都可能），
+             解释"卡片有数、任务异常页没数"，不用「自愈」口径避免与人工处理混淆 -->
+        <div class="flex items-baseline gap-[var(--jc-space-2)]">
+          <div class="stat-card__value">{{ ov.todayFailed }}</div>
+          <span v-if="ov.todayFailed > 0" class="ml-auto text-xs text-muted">
+            待处理 {{ Math.max(0, ov.todayFailed - (ov.todayHealed ?? 0)) }} 条
+          </span>
+        </div>
         <div class="stat-card__label">今日失败</div>
       </div>
       <div :class="statCard('pendingFailures', ov.pendingFailures, ov.pendingFailures > 0)">
@@ -841,40 +996,46 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         <article
           v-for="r in builtinRunning"
           :key="r.key"
-          class="flex flex-wrap items-center gap-[var(--jc-space-2)] rounded-card bg-surface p-[var(--jc-space-3)] shadow-card"
+          class="flex flex-col gap-[var(--jc-space-2)] rounded-card bg-surface p-[var(--jc-space-3)] shadow-card"
         >
-          <StatusTag value="running" :map="TC_STATE_MAP" size="sm" />
-          <BaseTag variant="purple" size="xs">内置</BaseTag>
-          <span class="text-sm font-[var(--jc-fw-medium)]">{{ r.name }}</span>
-          <!-- 有进度就显示（豆瓣批次 x/y 部 + %），没有才回落到说明文案 -->
-          <span v-if="r.progress && r.progress.total > 0" class="ml-auto text-xs text-secondary tabular-nums">
-            已完成 {{ r.progress.done }}/{{ r.progress.total }} {{ r.progress.unit }} ·
-            {{ Math.round((r.progress.done / r.progress.total) * 100) }}%
-          </span>
-          <span v-else class="ml-auto text-xs text-muted">{{ r.note }}</span>
-          <template v-if="isDoubanKey(r.key)">
-            <ManageButton
-              v-if="r.state === 'running'"
-              size="sm"
-              variant="outline"
-              @click="pauseDouban"
-            >暂停</ManageButton>
-            <ManageButton
-              v-if="r.state === 'paused'"
-              size="sm"
-              variant="primary"
-              @click="resumeDouban"
-            >继续</ManageButton>
-            <ManageButton
-              v-if="r.state === 'running' || r.state === 'paused'"
-              size="sm"
-              variant="danger"
-              @click="stopDouban"
-            >停止</ManageButton>
-          </template>
-          <!-- 与采集进度同款的细进度条：多接口任务运行时一眼看到完成度 -->
+          <div class="flex flex-wrap items-center gap-[var(--jc-space-2)]">
+            <StatusTag :value="r.state || 'running'" :map="TC_STATE_MAP" size="sm" />
+            <BaseTag variant="purple" size="xs">内置</BaseTag>
+            <span class="text-sm font-[var(--jc-fw-medium)]">{{ r.name }}</span>
+            <!-- 有进度就显示（豆瓣批次 x/y 部 + %），没有才回落到说明文案 -->
+            <span v-if="r.progress && r.progress.total > 0" class="ml-auto text-xs text-secondary tabular-nums">
+              已完成 {{ r.progress.done }}/{{ r.progress.total }} {{ r.progress.unit }} ·
+              {{ Math.round((r.progress.done / r.progress.total) * 100) }}%
+            </span>
+            <!-- 批次位置（第 N 轮 / 共 M 部仍无评分）：直接显示后端 message，
+                 不再用 note.includes('轮') 嗅探 —— note 是类型名，永远不含"轮"，那条件恒不成立 -->
+            <span v-if="r.message" class="text-xs text-muted">{{ r.message }}</span>
+            <span v-else class="ml-auto text-xs text-muted">{{ r.note }}</span>
+            <template v-if="isDoubanKey(r.key)">
+              <ManageButton
+                v-if="r.state === 'running'"
+                size="sm"
+                variant="outline"
+                @click="pauseDouban"
+              >暂停</ManageButton>
+              <ManageButton
+                v-if="r.state === 'paused'"
+                size="sm"
+                variant="primary"
+                @click="resumeDouban"
+              >继续</ManageButton>
+              <ManageButton
+                v-if="r.state === 'running' || r.state === 'paused'"
+                size="sm"
+                variant="danger"
+                @click="stopDouban"
+              >停止</ManageButton>
+            </template>
+          </div>
+          <!-- 与采集进度同款的细进度条：多接口任务运行时一眼看到完成度；
+               没有条时整块不渲染，卡片底部不会留白（2026-11-27 用户要求） -->
           <div
-            v-if="r.running && r.progress && r.progress.total > 0"
+            v-if="(r.running || r.state === 'paused') && r.progress && r.progress.total > 0"
             class="h-1 w-full overflow-hidden rounded-full bg-[var(--jc-border-default)]"
             data-testid="builtin-bar"
           >
@@ -911,7 +1072,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         <article
           v-for="j in jobs"
           :key="j.sourceId"
-          class="flex flex-col gap-[var(--jc-space-2)] rounded-card bg-surface p-[var(--jc-space-4)] shadow-card"
+          class="flex flex-col gap-[var(--jc-space-2)] rounded-card bg-surface p-[var(--jc-space-3)] shadow-card"
         >
           <!-- 一行放完：状态 / 名称 / 目标 / 启动 / 耗时 / 进度 / 操作 -->
           <div class="flex flex-wrap items-center gap-[var(--jc-space-2)]">
@@ -927,6 +1088,8 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
             <span class="ml-auto text-xs tabular-nums" :class="j.totalPages > 0 ? 'text-secondary' : 'text-muted'">
               {{ progressText(j) }}
             </span>
+            <!-- 失败页数也放右侧（紧跟进度），不再独占第二行左侧 -->
+            <span v-if="j.failedPages > 0" class="text-xs text-[var(--jc-danger)]">失败 {{ j.failedPages }} 页</span>
 
             <div class="flex gap-[var(--jc-space-1)]">
               <ManageButton
@@ -974,10 +1137,12 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
             />
           </div>
 
-          <div class="flex flex-wrap items-center gap-[var(--jc-space-3)] text-xs">
-            <span v-if="j.failedPages > 0" class="text-[var(--jc-danger)]">失败 {{ j.failedPages }} 页</span>
+          <!-- 失败原因：没有时整块不渲染，正文下方不再留一条空行间距 -->
+          <div
+            v-if="j.state === 'error' && j.error"
+            class="flex flex-wrap items-center gap-[var(--jc-space-3)] text-xs"
+          >
             <span
-              v-if="j.state === 'error' && j.error"
               class="flex min-w-0 flex-1 items-start gap-1 text-[var(--jc-danger)]"
             >
               <!-- ⚠ size 是 CSS 长度：必须带单位（裸 "14" 会失效 → 图标撑到天然大小，
@@ -1026,104 +1191,127 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
             <article
               v-for="t in g.items"
               :key="t.key"
-              class="flex flex-wrap items-center gap-[var(--jc-space-2)] rounded-card bg-surface p-[var(--jc-space-3)] shadow-card"
+              class="flex flex-col gap-[var(--jc-space-2)] rounded-card bg-surface p-[var(--jc-space-3)] shadow-card"
             >
-              <input
-                type="checkbox"
-                :checked="picked.includes(t.key)"
-                @change="togglePick(t.key)"
-              />
-              <StatusTag :value="t.enabled ? 'on' : 'off'" :map="CRON_STATE_MAP" size="sm" />
-              <BaseTag :variant="t.kind === 'builtin' ? 'purple' : 'info'" size="xs">
-                {{ t.kind === 'builtin' ? '内置' : '采集' }}
-              </BaseTag>
-              <span class="text-sm font-[var(--jc-fw-medium)]">{{ t.name }}</span>
-              <span class="text-xs text-muted">计划 {{ t.scheduleText }}</span>
-              <span v-if="t.target" class="text-xs text-muted">目标 {{ t.target }}</span>
-              <!-- 显示**真实**间隔（来自配置）；只有没有可配间隔的任务才回落到说明性文案 -->
-              <span v-if="t.intervalMs > 0" class="text-xs text-muted">间隔 {{ fmtInterval(t.intervalMs) }}</span>
-              <span v-else-if="t.intervalLabel" class="text-xs text-muted">{{ t.intervalLabel }}</span>
+              <!-- 第一行：识别 + 状态 + 上次/下次 + 操作 -->
+              <div class="flex flex-wrap items-center gap-[var(--jc-space-2)]">
+                <input
+                  type="checkbox"
+                  :checked="picked.includes(t.key)"
+                  @change="togglePick(t.key)"
+                />
+                <StatusTag :value="t.enabled ? 'on' : 'off'" :map="CRON_STATE_MAP" size="sm" />
+                <BaseTag :variant="t.kind === 'builtin' ? 'purple' : 'info'" size="xs">
+                  {{ t.kind === 'builtin' ? '内置' : '采集' }}
+                </BaseTag>
+                <span class="text-sm font-[var(--jc-fw-medium)]">{{ t.name }}</span>
+                <!-- 计划任务是长期周期任务，"已完成/已取消"没有意义（行尾已有上次运行时间）；
+                     只保留需要人注意的两态：运行中 / 失败 -->
+                <StatusTag
+                  v-if="t.state === 'running' || t.state === 'paused' || t.state === 'failed'"
+                  :value="t.state"
+                  :map="TC_STATE_MAP"
+                  size="xs"
+                />
+                <!-- 已停用但仍有一轮在跑：停用不中断本轮，跑完才真正停下（页面必须说真话） -->
+                <span v-if="!t.enabled && t.state === 'running'" class="text-xs text-warning">
+                  本轮结束后停止
+                </span>
 
-              <!-- 计划任务是长期周期任务，"已完成/已取消"没有意义（行尾已有上次运行时间）；
-                   只保留需要人注意的两态：运行中 / 失败 -->
-              <StatusTag
-                v-if="t.state === 'running' || t.state === 'failed'"
-                :value="t.state"
-                :map="TC_STATE_MAP"
-                size="xs"
-              />
-              <!-- 多接口任务的**进度文字**（完成态也显示 x/y）；**进度条**只在「近期任务」里画。
-                   采集(cron)任务的页级进度不在此显示（用户明确要求）。 -->
-              <span
-                v-if="t.kind === 'builtin' && t.progress && t.progress.total > 0"
-                class="text-xs text-secondary tabular-nums"
-              >
-                已完成 {{ t.progress.done }}/{{ t.progress.total }} {{ t.progress.unit }} ·
-                {{ Math.round((t.progress.done / t.progress.total) * 100) }}%
-              </span>
-              <!-- 已停用但仍有一轮在跑：停用不中断本轮，跑完才真正停下（页面必须说真话） -->
-              <span v-if="!t.enabled && t.state === 'running'" class="text-xs text-warning">
-                本轮结束后停止
-              </span>
+                <!-- 右侧组：下次时间 + 操作按钮一起贴右，「下次」紧挨在按钮左侧。
+                     只给这个组挂 ml-auto —— 内外都挂会把「下次」顶到行中间。 -->
+                <div class="ml-auto flex flex-wrap items-center gap-[var(--jc-space-2)]">
+                  <!-- 只保留下次；从未跑过的显示"未运行"（用户要求去掉「上次 xx:xx」） -->
+                  <span
+                    v-if="t.nextAt || (!t.lastRunAt && !t.startedAt)"
+                    class="text-xs text-muted"
+                  >
+                    <template v-if="t.nextAt">下次 {{ fmtWhen(t.nextAt) }}</template>
+                    <template v-else>未运行</template>
+                  </span>
+                  <div class="flex flex-wrap items-center gap-[var(--jc-space-1)]">
+                <ManageButton
+                  size="sm"
+                  variant="ghost"
+                  :loading="!!tcBusy[t.key]"
+                  @click="runTask(t)"
+                >立即执行</ManageButton>
+                <!-- 该任务自己的台账记录：内置按 type、采集按 cron:<id> 精确过滤 -->
+                <ManageButton
+                  size="sm"
+                  variant="ghost"
+                  @click="openHistoryRow(t)"
+                >历史</ManageButton>
+                <ManageButton
+                  v-if="t.kind === 'collect'"
+                  size="sm"
+                  variant="ghost"
+                  @click="openCronEdit(t)"
+                >编辑</ManageButton>
+                <ManageButton
+                  v-else-if="t.editable && t.editable.length"
+                  size="sm"
+                  variant="ghost"
+                  @click="editTask(t)"
+                >编辑</ManageButton>
+                <!-- 豆瓣批次（评分同步/欠账补查）是后台 long-running，给一个中止入口：
+                     否则对端限流时只能重启容器才能停 -->
+                <ManageButton
+                  v-if="isDoubanTask(t) && t.state === 'running'"
+                  size="sm"
+                  variant="outline"
+                  @click="pauseDouban"
+                >暂停</ManageButton>
+                <ManageButton
+                  v-if="isDoubanTask(t) && t.state === 'paused'"
+                  size="sm"
+                  variant="primary"
+                  @click="resumeDouban"
+                >继续</ManageButton>
+                <ManageButton
+                  v-if="isDoubanTask(t) && (t.state === 'running' || t.state === 'paused')"
+                  size="sm"
+                  variant="danger"
+                  @click="stopDouban"
+                >停止</ManageButton>
+                <ManageButton
+                  v-if="t.kind === 'collect'"
+                  size="sm"
+                  variant="danger"
+                  @click="removeCron(t)"
+                >删除</ManageButton>
+                  </div>
+                </div>
+              </div>
 
-              <!-- 上次运行 + 下次运行：让"没跑"变成"还没到点"（高频任务成功不写台账，靠轻量记录兜底） -->
-              <span class="ml-auto text-xs text-muted">
-                {{ t.lastRunAt || t.startedAt ? `上次 ${formatDateTime(t.lastRunAt || t.startedAt)}` : '未运行' }}
-                <template v-if="t.nextAt"> · 下次 {{ formatDateTime(t.nextAt) }}</template>
-              </span>
-              <!-- 失败时后端写的是 Error 字段（Message 只承载成功/备注），两者都要展示，
-                   否则只看到「失败」标签却不知道原因 -->
-              <span
-                v-if="t.error || t.message"
-                class="text-xs"
-                :class="t.error ? 'text-[var(--jc-danger)]' : 'text-muted'"
-                :title="t.error || t.message"
-              >{{ t.error || t.message }}</span>
+              <!-- 第二行：描述（计划/目标/间隔）+ 右侧进度/失败原因；相邻项之间用「|」分隔 -->
+              <div class="task-meta flex flex-wrap items-center text-xs text-muted">
+                <span>计划 {{ t.scheduleText }}</span>
+                <span v-if="t.target">目标 {{ t.target }}</span>
+                <!-- 只显示**真实配置**的间隔；没有可配间隔的任务不再回落到说明性文案（用户要求去掉） -->
+                <span v-if="t.intervalMs > 0">间隔 {{ fmtInterval(t.intervalMs) }}</span>
+                <!-- 右侧：跑着看进度，跑完看"时间 + 结果摘要"（摘要里的"完成："等前缀已剥掉） -->
+                <!-- 运行中/已暂停都显示进度：暂停只是"本批挂起"，x/y 仍是我们判断要不要继续的依据 -->
+                <span
+                  v-if="hasRowProgress(t) && (t.state === 'running' || t.state === 'paused')"
+                  class="ml-auto tabular-nums"
+                >{{ rowProgressText(t) }}</span>
+                <span
+                  v-else-if="rowResult(t)"
+                  class="ml-auto max-w-[520px] truncate"
+                  :class="[t.error ? 'task-meta-error text-[var(--jc-danger)]' : '']"
+                  :title="rowResult(t)"
+                >{{ rowWithTime(t) }}</span>
+                <span
+                  v-else-if="hasRowProgress(t)"
+                  class="ml-auto tabular-nums"
+                >{{ rowProgressText(t) }}</span>
+                <span
+                  v-else-if="fmtWhen(t.lastRunAt || t.startedAt)"
+                  class="ml-auto tabular-nums"
+                >上次 {{ fmtWhen(t.lastRunAt || t.startedAt) }}</span>
 
-              <ManageButton
-                size="sm"
-                variant="ghost"
-                :loading="!!tcBusy[t.key]"
-                @click="runTask(t)"
-              >立即执行</ManageButton>
-              <ManageButton
-                v-if="t.kind === 'collect'"
-                size="sm"
-                variant="ghost"
-                @click="openCronEdit(t)"
-              >编辑</ManageButton>
-              <ManageButton
-                v-else-if="t.editable && t.editable.length"
-                size="sm"
-                variant="ghost"
-                @click="editTask(t)"
-              >编辑</ManageButton>
-              <!-- 豆瓣批次（评分同步/欠账补查）是后台 long-running，给一个中止入口：
-                   否则对端限流时只能重启容器才能停 -->
-              <ManageButton
-                v-if="isDoubanTask(t) && t.state === 'running'"
-                size="sm"
-                variant="outline"
-                @click="pauseDouban"
-              >暂停</ManageButton>
-              <ManageButton
-                v-if="isDoubanTask(t) && t.state === 'paused'"
-                size="sm"
-                variant="primary"
-                @click="resumeDouban"
-              >继续</ManageButton>
-              <ManageButton
-                v-if="isDoubanTask(t) && (t.state === 'running' || t.state === 'paused')"
-                size="sm"
-                variant="danger"
-                @click="stopDouban"
-              >停止</ManageButton>
-              <ManageButton
-                v-if="t.kind === 'collect'"
-                size="sm"
-                variant="danger"
-                @click="removeCron(t)"
-              >删除</ManageButton>
+              </div>
             </article>
           </div>
         </section>
@@ -1194,7 +1382,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
             <StatusTag :value="row.status" :map="RUN_STATUS_MAP" />
           </template>
           <template v-else-if="col.key === 'message'">
-            <span class="text-xs text-muted break-all" :title="row.message">{{ row.message || '—' }}</span>
+            <span class="line-clamp-2 text-xs text-muted break-all" :title="row.message">{{ row.message || '—' }}</span>
           </template>
           <template v-else-if="col.key === 'error'">
             <span v-if="row.error" class="text-xs text-danger break-all" :title="row.error">{{ row.error }}</span>
@@ -1339,6 +1527,21 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
 }
 .stat-card--danger .stat-card__value {
   color: var(--jc-color-danger, #ef4444);
+}
+
+/* 计划任务第二行：相邻描述项之间加「|」分隔（项是条件渲染的，所以用 CSS 而非写死文本）。
+   间距口径：竖线左右各留 --jc-space-2，视觉上与文字间距一致；右侧被 ml-auto 推开的项、以及失败原因(task-meta-error)都不挂竖线。 */
+.task-meta {
+  column-gap: 0;
+  row-gap: var(--jc-space-2);
+}
+.task-meta > span + span:not(.ml-auto):not(.task-meta-error)::before {
+  content: '|';
+  margin: 0 var(--jc-space-2);
+  color: var(--jc-border-default);
+}
+.task-meta > span.ml-auto {
+  padding-left: var(--jc-space-3);
 }
 
 .jc-job {

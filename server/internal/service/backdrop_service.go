@@ -22,6 +22,7 @@ import (
 	"server/internal/domain/entity"
 	"server/internal/domain/repository"
 	"server/internal/platform/blobstore"
+	"server/internal/taskcenter"
 	"server/internal/tmdb"
 )
 
@@ -151,6 +152,16 @@ func (s *BackdropService) tick(ctx context.Context) {
 		if !sleepCtx(ctx, backdropReqDelay) {
 			return
 		}
+	}
+	// 回传本次完成情况：复检这批还剩多少没补上，差值就是成功数（含"检索无果"哨兵）
+	left, lerr := s.movie.ListMissingBackdropsByMids(context.WithoutCancel(ctx), mids)
+	if lerr == nil {
+		ok := len(movies) - len(left)
+		if ok < 0 {
+			ok = 0
+		}
+		taskcenter.Note("backdrop", fmt.Sprintf("补采 %d 部：成功 %d，未取到 %d",
+			len(movies), ok, len(movies)-ok))
 	}
 }
 

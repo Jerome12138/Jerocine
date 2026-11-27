@@ -229,6 +229,10 @@ func (s *TaskCenterService) Overview(ctx context.Context) (TaskCenterOverview, e
 		if ferr == nil {
 			ov.Failed24h = int(failed)
 		}
+		// 已自愈 = 失败数 - 仍待处理数（卡片小字「自愈 N 条」）
+		if pending, perr := s.runs.CountPendingFailedSince(ctx, since); perr == nil && pending <= failed {
+			ov.Healed24h = int(failed - pending)
+		}
 	}
 	return ov, nil
 }

@@ -76,5 +76,7 @@ func (s *TaskCenterService) PruneHistory(ctx context.Context) error {
 		}
 	}
 	log.Printf("[task-center] 历史台账清理：删除 %d 行（早于 %s）", total, time.UnixMilli(before).Format("2006-01-02"))
+	// 记到历史台账的"结果"列：让页面能看到本次清理了多少条
+	taskcenter.Note("history_prune", fmt.Sprintf("清理 %d 条（保留 %d 天）", total, s.retention()))
 	return nil
 }

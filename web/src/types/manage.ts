@@ -271,6 +271,8 @@ export interface TaskOverview {
   running: number
   todaySuccess: number
   todayFailed: number
+  /** 今日失败中已自愈（之后同任务跑成功过）的条数 */
+  todayHealed?: number
   pendingFailures: number
 }
 

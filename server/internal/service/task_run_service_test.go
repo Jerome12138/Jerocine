@@ -77,6 +77,9 @@ func (f *fakeTaskRunRepo) LatestByCron(_ context.Context, cronIds []int64) (map[
 	}
 	return m, nil
 }
+func (f *fakeTaskRunRepo) CountPendingFailedSince(_ context.Context, _ int64) (int64, error) {
+	return 0, nil
+}
 func (f *fakeTaskRunRepo) CountSince(_ context.Context, sinceMs int64) (int64, int64, error) {
 	var succ, fail int64
 	for _, r := range f.rows {

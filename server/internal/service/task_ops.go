@@ -363,6 +363,7 @@ func (s *TaskCenterService) runManualBuiltin(ctx context.Context, def taskcenter
 		runID = led.Start(entity.TaskRunKindManual, def.Type, 0, "", "手动执行 · "+def.Name, 0)
 	}
 
+	start := time.Now()
 	err := run(ctx)
 
 	if runID == 0 || led == nil {
@@ -371,6 +372,7 @@ func (s *TaskCenterService) runManualBuiltin(ctx context.Context, def taskcenter
 	if def.Async {
 		// 启动失败要立刻收尾；启动成功则交给观察者（真跑完才知道结果）
 		if err != nil {
+			taskcenter.TakeNote(def.Type) // 启动失败：丢弃可能已登记的摘要
 			led.Finish(runID, entity.TaskRunFailed, 0, 0, 0, "", errclass.Format(err))
 			return err
 		}
@@ -378,10 +380,16 @@ func (s *TaskCenterService) runManualBuiltin(ctx context.Context, def taskcenter
 		return nil
 	}
 	if err != nil {
+		taskcenter.TakeNote(def.Type) // 失败时丢弃摘要，避免被下一轮成功误用
 		led.Finish(runID, entity.TaskRunFailed, 0, 0, 0, "", errclass.Format(err))
 		return err
 	}
-	led.Finish(runID, entity.TaskRunSuccess, 0, 0, 0, "完成", "")
+	msg := taskcenter.TakeNote(def.Type)
+	if msg == "" {
+		msg = "完成"
+	}
+	msg += "（耗时 " + taskcenter.CostLabel(time.Since(start)) + "）"
+	led.Finish(runID, entity.TaskRunSuccess, 0, 0, 0, msg, "")
 	return nil
 }
 

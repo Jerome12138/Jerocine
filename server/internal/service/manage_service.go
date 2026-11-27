@@ -838,9 +838,20 @@ func (s *ManageService) runHealthCheck(ctx context.Context) {
 			log.Printf("health check panic: %v", r)
 		}
 	}()
-	if _, err := s.TestAllSources(ctx); err != nil {
+	res, err := s.TestAllSources(ctx)
+	if err != nil {
 		log.Printf("scheduled health check: %v", err)
+		return
 	}
+	okN := 0
+	for _, r := range res {
+		if r.Ok {
+			okN++
+		}
+	}
+	// 回传本次完成情况：正常/异常源数（历史记录"结果"列）
+	taskcenter.Note("health", fmt.Sprintf("巡检 %d 个源：正常 %d，异常 %d",
+		len(res), okN, len(res)-okN))
 }
 
 // ---- cron 任务(仅持久化; 调度注册在引擎里程碑接入) ----

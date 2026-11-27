@@ -658,6 +658,7 @@ func (h *Handlers) TaskCenterPendingRuns(c *gin.Context) {
 
 // TaskRuns GET /manage/tasks/runs?status=&type=&page=&size= 任务运行台账分页。
 // status: running | success | failed | canceled; type: collect | recover | category_cover | hot_refresh。
+// type 也接受 `cron:<id>`：只取该定时任务的记录（「计划任务」行的「历史」按钮用它精确跳转）。
 func (h *Handlers) TaskRuns(c *gin.Context) {
 	page := repository.Page{Current: queryInt(c, "page", 1), Size: queryInt(c, "size", 0)}
 	// ignored: ""=不过滤 / "true"=只看已忽略 / "false"=只看未忽略（异常页默认 false）
@@ -670,8 +671,16 @@ func (h *Handlers) TaskRuns(c *gin.Context) {
 		v := false
 		ignored = &v
 	}
+	typ := c.Query("type")
+	var cronId int64
+	if rest, ok := strings.CutPrefix(typ, "cron:"); ok {
+		if id, err := strconv.ParseInt(rest, 10, 64); err == nil && id > 0 {
+			cronId = id
+			typ = ""
+		}
+	}
 	list, total, err := h.Tasks.ListFiltered(c.Request.Context(),
-		repository.TaskRunFilter{Status: c.Query("status"), Type: c.Query("type"), Ignored: ignored}, page)
+		repository.TaskRunFilter{Status: c.Query("status"), Type: typ, CronId: cronId, Ignored: ignored}, page)
 	if err != nil {
 		dto.Fail(c, err)
 		return

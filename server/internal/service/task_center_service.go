@@ -58,6 +58,8 @@ type TaskCenterOverview struct {
 	Builtin   int `json:"builtin"`
 	Collect   int `json:"collect"`
 	Failed24h int `json:"failed24h"`
+	// Healed24h 24h 内"已自愈"的失败数（失败后又跑成功过），卡片上做小字说明用
+	Healed24h int `json:"healed24h"`
 }
 
 // TaskCenterService 只读聚合。

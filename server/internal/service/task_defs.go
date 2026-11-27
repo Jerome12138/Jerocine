@@ -185,7 +185,7 @@ func (s *BackdropService) TaskDefs() []taskcenter.Def {
 			Key: "builtin:backdrop", Kind: taskcenter.KindBuiltin, Type: "backdrop",
 			Name: "横图补采", Target: "缺横图的影片（TMDB）",
 			Detail:          "扫描缺横图的影片并从 TMDB 取图（每请求固定延迟）；频率高，只执行不记台账。",
-			DefaultSchedule: "every:20m", Enabled: true, QuietOnSuccess: true,
+			DefaultSchedule: "every:20m", Enabled: true,
 			DefaultIntervalMs: 300, MinIntervalMs: 100, IntervalLabel: "300ms/请求",
 			Editable: editBasicFields, Caps: capsRun, // 同上：间隔为内部常量
 			Status: idleWithMessage("每 20 分钟扫描一次"),
@@ -208,10 +208,10 @@ func (s *ManageService) TaskDefs() []taskcenter.Def {
 			Key: "builtin:health", Kind: taskcenter.KindBuiltin, Type: "health",
 			Name: "采集源健康巡检", Target: "全部启用的采集源",
 			Detail:          "探测各源可用性与延迟（并发 6，按间隔限速）；频率高，只执行不记台账。",
-			DefaultSchedule: "every:1h", Enabled: true, QuietOnSuccess: true,
+			DefaultSchedule: "every:1h", Enabled: true,
 			DefaultIntervalMs: 200, MinIntervalMs: 200, IntervalLabel: "200ms/探针",
 			Editable: editBasicFields, Caps: capsRun, // 同上
-			Status: idleWithMessage("每 1 小时巡检一次"),
+			Status: idleWithMessage("正常"), // 用户口径：正常就写"正常"，不要报巡检频率
 			Run: func(ctx context.Context) error {
 				if s == nil {
 					return fmt.Errorf("管理服务未装配")
@@ -231,10 +231,10 @@ func (s *YearVerifyService) TaskDefs() []taskcenter.Def {
 			Key: "builtin:year_verify", Kind: taskcenter.KindBuiltin, Type: "year_verify",
 			Name: "年份核实", Target: "年份越界的影片（TMDB 校验）",
 			Detail:          "用外部权威纠正**确凿错误**的年份：同名命中且年份不同才写库，查不到一律不动（宁缺勿错）。",
-			DefaultSchedule: "every:30m", Enabled: true, QuietOnSuccess: true,
+			DefaultSchedule: "every:30m", Enabled: true,
 			DefaultIntervalMs: 300, MinIntervalMs: 100, IntervalLabel: "300ms/请求",
 			Editable: editBasicFields, Caps: capsRun, // 同上
-			Status: idleWithMessage("每 30 分钟扫描一次（高频，不记台账）"),
+			Status: idleWithMessage("每 30 分钟扫描一次"),
 			Run: func(ctx context.Context) error {
 				if s == nil {
 					return fmt.Errorf("年份核实服务未装配")

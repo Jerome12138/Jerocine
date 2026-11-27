@@ -288,6 +288,7 @@ func (s *TaskScheduler) runOne(ctx context.Context, d taskcenter.Def) {
 	cache.TaskLastRunSet(context.WithoutCancel(ctx), d.Type, time.Now().UnixMilli(), err == nil)
 
 	if led != nil && d.QuietOnSuccess && err != nil {
+		taskcenter.TakeNote(d.Type)
 		// 高频任务失败：补落一条终态台账，让"异常"页能看见并支持重跑/忽略
 		led.Record(entity.TaskRunKindBuiltin, d.Type, 0, "", d.Name,
 			entity.TaskRunFailed, 0, 0, 0, "", errclass.Format(err))
@@ -296,13 +297,20 @@ func (s *TaskScheduler) runOne(ctx context.Context, d taskcenter.Def) {
 	if runID > 0 {
 		switch {
 		case err != nil:
+			taskcenter.TakeNote(d.Type) // 失败时丢弃上一次的摘要，避免被下一轮成功误用
 			led.Finish(runID, entity.TaskRunFailed, 0, 0, 0, "", errclass.Format(err))
 		case d.Async:
 			// 异步任务（如豆瓣刷分）：Run 只是"启动后台批"，真正结果要看 Def.Status。
 			// 这里不能立刻记成功，否则页面显示"一触发就完成"且看不到进度。
 			go s.watchAsync(d, runID)
 		default:
-			led.Finish(runID, entity.TaskRunSuccess, 0, 0, 0, "完成 · 耗时 "+cost.String(), "")
+			msg := taskcenter.TakeNote(d.Type)
+			if msg == "" {
+				msg = "完成 · 耗时 " + taskcenter.CostLabel(cost)
+			} else {
+				msg += "（耗时 " + taskcenter.CostLabel(cost) + "）" // 耗时统一放结果末尾
+			}
+			led.Finish(runID, entity.TaskRunSuccess, 0, 0, 0, msg, "")
 		}
 	}
 

@@ -54,6 +54,10 @@ func (r *taskRunRepo) List(ctx context.Context, f repository.TaskRunFilter, page
 	if f.Type != "" {
 		q = q.Where("task_type = ?", f.Type)
 	}
+	// 单个定时任务口径：历史页从「计划任务」某一行点进来时只看这个任务自己的记录
+	if f.CronId > 0 {
+		q = q.Where("cron_id = ?", f.CronId)
+	}
 	if f.Ignored != nil {
 		if *f.Ignored {
 			q = q.Where("ignored = 1")
@@ -187,4 +191,20 @@ func (r *taskRunRepo) MarkInterrupted(ctx context.Context) error {
 			"status": entity.TaskRunFailed, "error": "服务重启, 任务中断",
 			"ended_at": nowMilli(), "updated_at": nowMilli(),
 		}).Error
+}
+
+// CountPendingFailedSince 某时间点后仍待处理的失败数（其后没有同 task_type/cron_id/source_id 的成功）。
+func (r *taskRunRepo) CountPendingFailedSince(ctx context.Context, sinceMs int64) (int64, error) {
+	var n int64
+	err := dbFrom(ctx, r.db).Raw(
+		`SELECT COUNT(*) FROM task_run t
+		 WHERE t.status = ? AND t.ignored = 0 AND t.started_at >= ?
+		   AND NOT EXISTS (
+		     SELECT 1 FROM task_run s
+		     WHERE s.status = ? AND s.id > t.id
+		       AND s.task_type = t.task_type AND s.cron_id = t.cron_id AND s.source_id = t.source_id
+		   )`,
+		entity.TaskRunFailed, sinceMs, entity.TaskRunSuccess,
+	).Scan(&n).Error
+	return n, err
 }

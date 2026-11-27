@@ -52,6 +52,12 @@ func (f *fakeRuns) PruneBefore(_ context.Context, beforeMs int64, _ int) (int64,
 	return 0, nil
 }
 func (f *fakeRuns) SetIgnored(context.Context, int64, bool) error { return nil }
+
+// CountPendingFailedSince 概览卡"自愈"口径；测试默认 0。
+func (f *fakeRuns) CountPendingFailedSince(context.Context, int64) (int64, error) {
+	return 0, nil
+}
+
 func (f *fakeRuns) CountRunningByType(_ context.Context, typ string, cronID int64) (int64, error) {
 	f.gotType, f.gotCronID = typ, cronID
 	return f.runningN, nil

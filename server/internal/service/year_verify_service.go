@@ -2,12 +2,14 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"server/internal/domain/repository"
+	"server/internal/taskcenter"
 	"server/internal/tmdb"
 )
 
@@ -134,6 +136,9 @@ func (s *YearVerifyService) tick(ctx context.Context) {
 	}
 	log.Printf("[year-verify] 候选 %d：纠正 %d（同名命中且年份不同），证实 %d，未采信 %d",
 		len(rows), fixed, unchanged, untouched)
+	// 回传本次完成情况（历史记录"结果"列）：数字来自本轮真实计数
+	taskcenter.Note("year_verify", fmt.Sprintf("核实 %d 部：纠正 %d，证实 %d，未采信 %d",
+		len(rows), fixed, unchanged, untouched))
 }
 
 // yearVerifyQueryName 去掉 [预告片]/[电影解说] 这类方括号后缀再检索（提高 TMDB 命中率）。

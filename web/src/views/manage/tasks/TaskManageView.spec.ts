@@ -6,10 +6,15 @@ import TaskManageView from './TaskManageView.vue'
 vi.mock('vue-router', () => ({
   useRoute: () => ({
     get query() {
-      return h.routeQuery.tab ? { tab: h.routeQuery.tab } : {}
+      const q: Record<string, string> = {}
+      if (h.routeQuery.tab) q.tab = h.routeQuery.tab
+      if (h.routeQuery.status) q.status = h.routeQuery.status
+      if (h.routeQuery.type) q.type = h.routeQuery.type
+      if (h.routeQuery.page) q.page = h.routeQuery.page
+      return q
     }
   }),
-  useRouter: () => ({ replace: h.routerReplace })
+  useRouter: () => ({ replace: h.routerReplace, push: h.routerPush })
 }))
 import type { SpiderJob } from '@/api/manage/collect'
 import type { CollectFailure, TaskRun } from '@/types/manage'
@@ -29,8 +34,9 @@ const h = vi.hoisted(() => ({
   toast: vi.fn(),
   confirm: vi.fn(),
   // 路由：页签同步到 ?tab=
-  routeQuery: { tab: '' },
+  routeQuery: { tab: '' } as Record<string, string>,
   routerReplace: vi.fn(),
+  routerPush: vi.fn(),
   // 统一任务中心
   taskCenterTasks: vi.fn(),
   taskCenterSchedule: vi.fn(),
@@ -608,3 +614,303 @@ describe('TaskManageView 轮询', () => {
     expect(text).not.toContain('停止')
     w.unmount()
   })
+
+  it('近期任务：批次说明（第 N 轮 / 共 M 部仍无评分）要真的显示出来', async () => {
+    h.spiderJobs.mockResolvedValue([])
+    h.taskCenterSchedule.mockResolvedValue({ items: [], gateOpen: false, tickMs: 30000, now: Date.now() })
+    h.taskCenterTasks.mockResolvedValue({
+      list: [
+        {
+          key: 'builtin:douban_backfill', kind: 'builtin', type: 'douban_backfill',
+          name: '手动执行 · 豆瓣评分欠账补查', schedule: '', scheduleText: '仅手动', enabled: false,
+          editable: [], caps: [], state: 'running',
+          progress: { total: 2000, done: 300, failed: 0, unit: '部' },
+          startedAt: Date.now() - 60000, elapsedMs: 60000, lastRunAt: 0,
+          message: '第 1 轮 · 共 28961 部仍无评分', error: '', nextAt: 0
+        }
+      ]
+    })
+    const w = await mountView()
+    await flushPromises()
+    expect(w.text()).toContain('第 1 轮')
+    expect(w.text()).toContain('28961')
+    w.unmount()
+  })
+
+it('计划任务行「历史」按钮：内置任务按 type 跳历史页（采集任务按 cron:<id>）', async () => {
+  h.taskCenterTasks.mockResolvedValue({
+    list: [
+      {
+        key: 'builtin:douban_backfill', kind: 'builtin', type: 'douban_backfill', name: '豆瓣欠账补查',
+        schedule: 'daily:03:30', scheduleText: '每天 03:30', enabled: true, editable: [], caps: [],
+        state: 'idle', intervalMs: 0, minIntervalMs: 0, intervalLabel: '仅手动', progress: null,
+        startedAt: 0, elapsedMs: 0, lastRunAt: 0, message: '', error: '', nextAt: 0
+      }
+    ]
+  })
+  const w = await mountView()
+  await gotoTab(w, '计划任务')
+  await flushPromises()
+  // 注意：页签按钮文案是「历史记录」，这里只在卡片内找精确的「历史」
+  const b = w.findAll('article button').find((x) => x.text().trim() === '历史')
+  expect(b, '计划任务行必须有「历史」按钮').toBeTruthy()
+  await b!.trigger('click')
+  await flushPromises()
+  expect(h.routerPush).toHaveBeenCalledWith({ query: { tab: 'history', type: 'douban_backfill' } })
+  w.unmount()
+})
+
+it('历史记录的类型下拉动态生成：内置任务类型自动进选项，选中后写回 ?type=', async () => {
+  h.taskCenterTasks.mockResolvedValue({
+    list: [
+      {
+        key: 'builtin:douban_backfill', kind: 'builtin', type: 'douban_backfill', name: '豆瓣欠账补查',
+        schedule: 'daily:03:30', scheduleText: '每天 03:30', enabled: true, editable: [], caps: [],
+        state: 'idle', intervalMs: 0, minIntervalMs: 0, intervalLabel: '仅手动', progress: null,
+        startedAt: 0, elapsedMs: 0, lastRunAt: 0, message: '', error: '', nextAt: 0
+      }
+    ]
+  })
+  const w = await mountView()
+  // 先看一遍计划任务（把 tcList 载进来，模拟用户从列表跳过来）
+  await gotoTab(w, '计划任务')
+  await flushPromises()
+  await gotoTab(w, '历史记录')
+  await flushPromises()
+  const trig = w.findAll('button[aria-haspopup="listbox"]').find((x) => x.attributes('aria-label') === '类型')
+  expect(trig, '历史页应有类型下拉').toBeTruthy()
+  await trig!.trigger('click')
+  const opt = w.findAll('[role="option"]').find((o) => o.text().includes('豆瓣欠账补查'))
+  expect(opt, '写死的四项之外，内置任务类型也要出现在下拉里').toBeTruthy()
+  await opt!.trigger('click')
+  await flushPromises()
+  expect(h.routerReplace).toHaveBeenLastCalledWith({ query: { tab: 'history', type: 'douban_backfill' } })
+  w.unmount()
+})
+it('统计卡：今日失败数字右侧显示"待处理 N 条"（失败数 - 已自愈），不再显示自愈口径', async () => {
+  h.overview.mockResolvedValue({ running: 0, todaySuccess: 5, todayFailed: 8, pendingFailures: 0, todayHealed: 3 })
+  const w = await mountView()
+  const t = w.text()
+  expect(t).toContain('待处理 5 条')
+  expect(t).not.toContain('自愈')
+
+  // 全部已处理（待处理 0）也要显示，只有"今日失败=0"才整体不显示
+  h.overview.mockResolvedValue({ running: 0, todaySuccess: 5, todayFailed: 4, pendingFailures: 0, todayHealed: 4 })
+  const w2 = await mountView()
+  expect(w2.text()).toContain('待处理 0 条')
+  w2.unmount()
+
+  h.overview.mockResolvedValue({ running: 0, todaySuccess: 5, todayFailed: 0, pendingFailures: 0, todayHealed: 0 })
+  const w3 = await mountView()
+  expect(w3.text()).not.toContain('待处理')
+  w3.unmount()
+})
+
+it('计划任务行：去掉「上次 xx:xx」，有下次就只显示下次', async () => {
+  const next = new Date('2026-11-27T03:30:00').getTime()
+  h.taskCenterSchedule.mockResolvedValue({ items: [], gateOpen: false, tickMs: 30000, now: Date.now() })
+  h.taskCenterTasks.mockResolvedValue({
+    list: [
+      {
+        key: 'builtin:douban_backfill', kind: 'builtin', type: 'douban_backfill', name: '豆瓣欠账补查',
+        schedule: 'daily:03:30', scheduleText: '每天 03:30', enabled: true, editable: [], caps: [],
+        state: 'idle', intervalMs: 0, minIntervalMs: 0, intervalLabel: '仅手动', progress: null,
+        startedAt: next - 86400000, elapsedMs: 0, lastRunAt: next - 86400000, message: '', error: '', nextAt: next
+      }
+    ]
+  })
+  const w = await mountView()
+  await gotoTab(w, '计划任务')
+  await flushPromises()
+  const row = w.findAll('article').map((a) => a.text()).join('\n')
+  expect(row).toContain('下次')
+  expect(row, '第二行要带上次执行时间（只给时间不给"上次"字样）').toMatch(/\d{2}:\d{2}/)
+  w.unmount()
+})
+it('计划任务第二行：描述项用 task-meta 容器承载，相邻项之间走 CSS「|」分隔', async () => {
+  h.taskCenterTasks.mockResolvedValue({
+    list: [
+      {
+        key: 'builtin:backdrop', kind: 'builtin', type: 'backdrop', name: '横图补采',
+        schedule: 'every:20m', scheduleText: '每 20 分钟', enabled: true, editable: [], caps: [],
+        state: 'idle', intervalMs: 300, minIntervalMs: 100, intervalLabel: '', progress: null,
+        startedAt: 0, elapsedMs: 0, lastRunAt: 0, message: '', error: '', nextAt: 0
+      }
+    ]
+  })
+  const w = await mountView()
+  await gotoTab(w, '计划任务')
+  await flushPromises()
+  const meta = w.find('.task-meta')
+  expect(meta.exists(), '第二行必须有 task-meta 容器（| 分隔由 CSS 生成）').toBe(true)
+  expect(meta.text()).toContain('计划 每 20 分钟')
+  expect(meta.text()).toContain('间隔')
+  w.unmount()
+})
+it('计划任务行：进度文字在第二行右侧；手动作业（无「下次」）操作按钮仍贴右', async () => {
+  h.taskCenterTasks.mockResolvedValue({
+    list: [
+      {
+        key: 'builtin:douban_backfill', kind: 'builtin', type: 'douban_backfill', name: '豆瓣欠账补查',
+        schedule: '', scheduleText: '仅手动', enabled: false, editable: [], caps: [], state: 'success',
+        intervalMs: 0, minIntervalMs: 0, intervalLabel: '', 
+        progress: { total: 2000, done: 2000, failed: 0, unit: '部' },
+        startedAt: 1750000000000, elapsedMs: 1000, lastRunAt: 1750000000000, message: '', error: '', nextAt: 0
+      }
+    ]
+  })
+  const w = await mountView()
+  await gotoTab(w, '计划任务')
+  await flushPromises()
+  const meta = w.find('.task-meta')
+  expect(meta.text(), '进度文字应落在第二行').toContain('已完成 2000/2000 部 · 100%')
+  const firstRow = w.find('article > div')
+  expect(firstRow.text(), '第一行不再放进度文字').not.toContain('已完成')
+  expect(w.html(), '操作组要自带 ml-auto，否则无「下次」时会掉到左边').toContain('ml-auto flex flex-wrap items-center')
+  w.unmount()
+})
+
+it('计划任务行：「下次」与操作按钮同属右侧组（下次紧挨按钮左侧，不飘到行中间）', async () => {
+  const next = new Date('2026-11-27T16:00:00').getTime()
+  h.taskCenterTasks.mockResolvedValue({
+    list: [
+      {
+        key: 'builtin:douban_backfill', kind: 'builtin', type: 'douban_backfill', name: '豆瓣欠账补查',
+        schedule: 'daily:03:30', scheduleText: '每天 03:30', enabled: true, editable: [], caps: [],
+        state: 'idle', intervalMs: 0, minIntervalMs: 0, intervalLabel: '', progress: null,
+        startedAt: 0, elapsedMs: 0, lastRunAt: 0, message: '', error: '', nextAt: next
+      }
+    ]
+  })
+  const w = await mountView()
+  await gotoTab(w, '计划任务')
+  await flushPromises()
+  const firstRow = w.find('article > div')
+  const grp = firstRow.findAll('div').find((d) => d.classes().includes('ml-auto'))
+  expect(grp, '右侧组必须存在').toBeTruthy()
+  expect(grp!.text()).toContain('下次')
+  expect(grp!.text()).toContain('立即执行')
+  w.unmount()
+})
+it('计划任务第二行：失败原因带 task-meta-error（不挂「|」），有进度时仍靠右', async () => {
+  h.taskCenterTasks.mockResolvedValue({
+    list: [
+      {
+        key: 'builtin:douban_backfill', kind: 'builtin', type: 'douban_backfill', name: '豆瓣欠账补查',
+        schedule: 'daily:03:30', scheduleText: '每天 03:30', enabled: true, editable: [], caps: [],
+        state: 'failed', intervalMs: 0, minIntervalMs: 0, intervalLabel: '',
+        progress: { total: 2000, done: 2000, failed: 0, unit: '部' },
+        startedAt: 0, elapsedMs: 1000, lastRunAt: 0, message: '', error: '豆瓣接口超时', nextAt: 0
+      }
+    ]
+  })
+  const w = await mountView()
+  await gotoTab(w, '计划任务')
+  await flushPromises()
+  const err = w.find('.task-meta-error')
+  expect(err.exists(), '失败原因要有独立 class，避免被「|」拼接').toBe(true)
+  expect(err.text()).toContain('豆瓣接口超时')
+  // 失败时右侧优先显示失败原因（比 x/y 更有信息量）
+  expect(w.find('.task-meta').text()).not.toContain('已完成')
+  w.unmount()
+})
+
+it('历史类型下拉：同 type 的内置任务合并为一项，选项顺序稳定（内置在前）', async () => {
+  const mk = (key: string, type: string, name: string) => ({
+    key, kind: 'builtin', type, name, schedule: '', scheduleText: '仅手动', enabled: true,
+    editable: [], caps: [], state: 'idle', intervalMs: 0, minIntervalMs: 0, intervalLabel: '',
+    progress: null, startedAt: 0, elapsedMs: 0, lastRunAt: 0, message: '', error: '', nextAt: 0
+  })
+  h.taskCenterTasks.mockResolvedValue({
+    list: [mk('builtin:douban_backfill', 'douban_backfill', '豆瓣欠账补查'), mk('builtin:douban_backfill:2', 'douban_backfill', '豆瓣欠账补查(手动)')]
+  })
+  const w = await mountView()
+  await gotoTab(w, '计划任务')
+  await flushPromises()
+  await gotoTab(w, '历史记录')
+  await flushPromises()
+  const trig = w.findAll('button[aria-haspopup="listbox"]').find((x) => x.attributes('aria-label') === '类型')!
+  await trig.trigger('click')
+  const labels = w.findAll('[role="option"]').map((o) => o.text())
+  expect(labels.filter((l) => l.includes('豆瓣欠账补查')).length, '同 type 只应出现一次').toBe(1)
+  w.unmount()
+})
+
+it('计划任务行：跑完显示结果摘要（如补查完成…），零信息文案"完成"不显示', async () => {
+  const mk = (msg: string) => ({
+    key: 'builtin:douban_backfill', kind: 'builtin', type: 'douban_backfill', name: '豆瓣欠账补查',
+    schedule: 'daily:03:30', scheduleText: '每天 03:30', enabled: true, editable: [], caps: [],
+    state: 'succeeded', intervalMs: 0, minIntervalMs: 0, intervalLabel: '',
+    progress: { total: 2000, done: 2000, failed: 0, unit: '部' },
+    startedAt: 1750000000000, elapsedMs: 1000, lastRunAt: 1750000000000, message: msg, error: '', nextAt: 0
+  })
+  h.taskCenterTasks.mockResolvedValue({
+    list: [mk('补查完成：更新 490，豆瓣无评分 1510，失败 0（耗时 5h35m34s）')]
+  })
+  const w = await mountView()
+  await gotoTab(w, '计划任务')
+  await flushPromises()
+  expect(w.find('.task-meta').text()).toContain('更新 490')
+  expect(w.find('.task-meta').text(), '前缀"补查完成："应被剥掉').not.toContain('补查完成')
+
+  // 零信息文案不占位置
+  h.taskCenterTasks.mockResolvedValue({ list: [mk('完成')] })
+  const w2 = await mountView()
+  await gotoTab(w2, '计划任务')
+  await flushPromises()
+  expect(w2.find('.task-meta').text()).not.toContain('完成：')
+  w.unmount()
+  w2.unmount()
+})
+
+it('近期任务：亚秒级耗时显示 ~0s，不再出现"耗时 0s"', async () => {
+  h.spiderJobs.mockResolvedValue([job({ state: 'done', elapsedMs: 320, donePages: 10 })])
+  const w = await mountView()
+  const t = w.text()
+  expect(t).toContain('~0s')
+  expect(t).not.toContain('耗时 0s')
+  w.unmount()
+})
+
+it('计划任务行：结果前面带「上次 HH:mm」', async () => {
+  const at = new Date(); at.setHours(9, 5, 0, 0)
+  h.taskCenterTasks.mockResolvedValue({
+    list: [
+      {
+        key: 'builtin:health', kind: 'builtin', type: 'health', name: '采集源健康巡检',
+        schedule: 'every:1h', scheduleText: '每 1 小时', enabled: true, editable: [], caps: [],
+        state: 'idle', intervalMs: 200, minIntervalMs: 200, intervalLabel: '200ms/探针',
+        progress: null, startedAt: at.getTime(), elapsedMs: 0, lastRunAt: at.getTime(),
+        message: '正常', error: '', nextAt: 0
+      }
+    ]
+  })
+  const w = await mountView()
+  await gotoTab(w, '计划任务')
+  await flushPromises()
+  const meta = w.find('.task-meta').text()
+  expect(meta).toContain('上次 09:05')
+  expect(meta, '健康巡检常态只写"正常"').toContain('正常')
+  expect(meta).not.toContain('巡检一次')
+  w.unmount()
+})
+
+it('计划任务行：豆瓣批暂停时仍显示已完成 x/y（不能只剩批次说明）', async () => {
+  h.taskCenterTasks.mockResolvedValue({
+    list: [
+      {
+        key: 'builtin:douban_backfill', kind: 'builtin', type: 'douban_backfill', name: '豆瓣欠账补查',
+        schedule: 'daily:03:30', scheduleText: '每天 03:30', enabled: true, editable: [], caps: [],
+        state: 'paused', intervalMs: 0, minIntervalMs: 0, intervalLabel: '',
+        progress: { total: 2000, done: 800, failed: 0, unit: '部' },
+        startedAt: 0, elapsedMs: 0, lastRunAt: 0, message: '第 2 轮 · 本批 2000 部（mid≥120000）· 共 1500 部仍无评分', error: '', nextAt: 0
+      }
+    ]
+  })
+  const w = await mountView()
+  await gotoTab(w, '计划任务')
+  await flushPromises()
+  const meta = w.find('.task-meta').text()
+  expect(meta).toContain('已完成 800/2000 部')
+  w.unmount()
+})

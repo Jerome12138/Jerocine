@@ -148,9 +148,11 @@ func (s *TaskRunService) LatestByCron(ctx context.Context, cronIds []int64) (map
 
 // TaskOverview 任务管理页统计卡。
 type TaskOverview struct {
-	Running         int   `json:"running"`         // 运行中任务数(活跃采集 job + 台账 running, 按源 id 去重)
-	TodaySuccess    int64 `json:"todaySuccess"`    // 今日成功任务数
-	TodayFailed     int64 `json:"todayFailed"`     // 今日失败任务数
+	Running      int   `json:"running"`      // 运行中任务数(活跃采集 job + 台账 running, 按源 id 去重)
+	TodaySuccess int64 `json:"todaySuccess"` // 今日成功任务数
+	TodayFailed  int64 `json:"todayFailed"`  // 今日失败任务数
+	// TodayHealed 今日失败里"已自愈"的条数（之后同任务又跑成功过）—— 卡片小字「自愈 N 条」。
+	TodayHealed     int64 `json:"todayHealed"`
 	PendingFailures int64 `json:"pendingFailures"` // 待补采失败页数
 }
 
@@ -167,6 +169,10 @@ func (s *TaskRunService) Overview(ctx context.Context, activeJobs map[string]boo
 	succ, fail, err := s.runs.CountSince(ctx, startOfDay.UnixMilli())
 	if err == nil {
 		o.TodaySuccess, o.TodayFailed = succ, fail
+		// 已自愈 = 今日失败 - 仍待处理（待处理 = 其后没有同任务成功）
+		if pending, perr := s.runs.CountPendingFailedSince(ctx, startOfDay.UnixMilli()); perr == nil && pending <= fail {
+			o.TodayHealed = fail - pending
+		}
 	}
 	o.Running += s.countRunning(ctx, activeJobs)
 	return o

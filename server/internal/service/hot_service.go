@@ -13,6 +13,7 @@ import (
 	"server/internal/domain"
 	"server/internal/domain/repository"
 	"server/internal/douban"
+	"server/internal/taskcenter"
 )
 
 // HotService 榜单热度刷新 —— 把豆瓣"当下热门"落到本地热度列(hot_rank / hot_rank_at / hot_score)。
@@ -164,6 +165,9 @@ func (s *HotService) tick(ctx context.Context) {
 	s.nextRun = time.Time{}
 	s.mu.Unlock()
 	log.Printf("[hot] %+v", rep)
+	taskcenter.Note("hot_refresh", fmt.Sprintf(
+		"上榜 %d 部，掉榜 %d，回填豆瓣 id %d，补分 %d（%d 页）",
+		rep.Matched, rep.FellOff, rep.DbIdFilled, rep.ScoreFilled, rep.Pages))
 }
 
 // due 是否到了该刷新的时刻: 已过 04:00 且不在失败退避期内。
