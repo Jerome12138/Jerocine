@@ -229,48 +229,6 @@ func (r *movieRepo) UpdateDbScore(ctx context.Context, mid int64, dbScore float6
 	})
 }
 
-// ListDoubanScoreTargets 定时同步的目标片单：按**上线日期**（movie.pub_date，ISO 日期串）
-// 取 PubDateFrom 之后的片（需已有 db_id）。pub_date 兼容 "YYYY-MM-DD" 与 "YYYY" 两种形态，
-// 后者按字符串比较天然落在同年日期之前，故只纳入"有月日"的片（够用且不误判）。
-func (r *movieRepo) ListDoubanScoreTargets(ctx context.Context, q repository.DoubanScoreQuery) ([]repository.DoubanTarget, error) {
-	limit := q.Limit
-	if limit <= 0 || limit > 20000 {
-		limit = 5000
-	}
-	db := dbFrom(ctx, r.db).Model(&entity.Movie{}).
-		Where("deleted_at = 0 AND db_id > 0 AND pub_date <> ''")
-	if q.OnlyMissing {
-		// 补查欠账 = 有豆瓣 id 但没评分。用生成列 need_score（000076）而不是 db_score = 0：
-		// 后者命中 10 万行（全表 60% 无分），任何以它打头的索引都没有选择性，
-		// 优化器只能回退主键顺序扫（约 9.4 万行才凑满一批）。
-		db = db.Where("need_score = 1")
-	}
-	if q.AfterMid > 0 {
-		// 扫描模式：按 mid 顺序推进（补齐全量，且不会重复取同一段）
-		db = db.Where("mid > ?", q.AfterMid)
-	}
-	if q.PubMonthFrom != "" {
-		// pub_date 实测只有 4 种形态：'' / "YYYY" / "YYYY-MM" / "YYYY-MM-DD"（2026-11-27 全表核对）。
-		// "YYYY-MM" 是 7 字符前缀 ⇒ LEFT(pub_date,7) >= X 与 pub_date >= X 完全等价（实测 0 行差异），
-		// 而后者能走 idx_movie_pubdate 的顺序，省掉 Order("pub_date DESC") 的 filesort。
-		db = db.Where("pub_date >= ?", q.PubMonthFrom)
-	}
-	order := "pub_date DESC, mid DESC"
-	if q.AfterMid > 0 {
-		order = "mid ASC" // 扫描模式按 mid 递增，保证每批只往后走
-	}
-	var rows []entity.Movie
-	if err := db.Select("mid, db_id, name, year").
-		Order(order).Limit(limit).Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	out := make([]repository.DoubanTarget, 0, len(rows))
-	for _, m := range rows {
-		out = append(out, repository.DoubanTarget{Mid: m.Mid, DbId: m.DbId, Name: m.Name, Year: m.Year})
-	}
-	return out, nil
-}
-
 // syncShadowDbMeta 把 movie（真相源）的 db_id/db_score 同步到 movie_search。
 // 只更新不一致的行，按主键 join，代价与批次大小成正比。
 func syncShadowDbMeta(db *gorm.DB, mids []int64) error {
@@ -513,6 +471,55 @@ func (r *movieRepo) SetYear(ctx context.Context, mid int64, year int) error {
 func (r *movieRepo) CountDoubanMissing(ctx context.Context) (int64, error) {
 	var n int64
 	err := dbFrom(ctx, r.db).Model(&entity.Movie{}).
-		Where("deleted_at = 0 AND need_score = 1").Count(&n).Error
+		Where("deleted_at = 0 AND db_id > 0 AND db_score = 0").Count(&n).Error
 	return n, err
+}
+
+// ListDoubanSyncTargets 近半年同步：按上线日期取近期片（pub_date 索引已实测生效：
+// Backward index scan，无 filesort）。只取 mid/db_id —— 取分只需要豆瓣 id。
+func (r *movieRepo) ListDoubanSyncTargets(ctx context.Context, monthFrom string, limit int) ([]repository.DoubanTarget, error) {
+	if limit <= 0 || limit > 20000 {
+		limit = 5000
+	}
+	var rows []struct{ Mid, DbId int64 }
+	q := dbFrom(ctx, r.db).Model(&entity.Movie{}).
+		Select("mid, db_id").
+		Where("deleted_at = 0 AND db_id > 0 AND pub_date <> ''")
+	if monthFrom != "" {
+		q = q.Where("pub_date >= ?", monthFrom)
+	}
+	if err := q.Order("pub_date DESC, mid DESC").Limit(limit).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make([]repository.DoubanTarget, 0, len(rows))
+	for _, m := range rows {
+		out = append(out, repository.DoubanTarget{Mid: m.Mid, DbId: m.DbId})
+	}
+	return out, nil
+}
+
+// ListDoubanBackfillTargets 欠账补查：有豆瓣 id 但没评分，按 mid 游标逐段推进。
+//
+// 与同步拆成两条 SQL（2026-11-27）：两者筛选与排序完全不同，挤在一个函数里会让任何
+// 单索引都无法同时最优，还会被迫把 name/year 塞进 SELECT 造成回表。
+// 本查询是**日频**任务：实测沿主键取 2000 条约 18ms，无需为它建索引。
+func (r *movieRepo) ListDoubanBackfillTargets(ctx context.Context, afterMid int64, limit int) ([]repository.DoubanTarget, error) {
+	if limit <= 0 || limit > 20000 {
+		limit = 2000
+	}
+	var rows []struct{ Mid, DbId int64 }
+	q := dbFrom(ctx, r.db).Model(&entity.Movie{}).
+		Select("mid, db_id").
+		Where("deleted_at = 0 AND db_id > 0 AND db_score = 0")
+	if afterMid > 0 {
+		q = q.Where("mid > ?", afterMid)
+	}
+	if err := q.Order("mid ASC").Limit(limit).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make([]repository.DoubanTarget, 0, len(rows))
+	for _, m := range rows {
+		out = append(out, repository.DoubanTarget{Mid: m.Mid, DbId: m.DbId})
+	}
+	return out, nil
 }

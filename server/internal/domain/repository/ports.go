@@ -22,8 +22,10 @@ type MovieRepository interface {
 	UpdateDbScore(ctx context.Context, mid int64, dbScore float64) error
 	// CountDoubanMissing 有豆瓣 id 但没评分的影片数（补查进度展示用）。
 	CountDoubanMissing(ctx context.Context) (int64, error)
-	// ListDoubanScoreTargets 定时同步的目标片单（按 update_stamp 倒序）。
-	ListDoubanScoreTargets(ctx context.Context, q DoubanScoreQuery) ([]DoubanTarget, error)
+	// ListDoubanSyncTargets 近半年同步的片单（按上线日期，pub_date 倒序）。只取 mid/db_id。
+	ListDoubanSyncTargets(ctx context.Context, monthFrom string, limit int) ([]DoubanTarget, error)
+	// ListDoubanBackfillTargets 欠账补查的片单（有 id 无分，按 mid 游标升序）。
+	ListDoubanBackfillTargets(ctx context.Context, afterMid int64, limit int) ([]DoubanTarget, error)
 	BatchUpsert(ctx context.Context, list []entity.Movie) error
 	Delete(ctx context.Context, mid int64) error
 	// SoftDelete 打软删标记(deletedAt 毫秒时间戳, 供后台展示删除时间)。
@@ -193,21 +195,6 @@ type DoubanTarget struct {
 	DbId int64
 	Name string
 	Year int
-}
-
-// DoubanScoreQuery 目标片单查询条件
-type DoubanScoreQuery struct {
-	// AfterMid 扫描游标：>0 时只取 mid 之后的（ORDER BY mid ASC），让分批能推进到全量，
-	// 而不是每次 repeat 同一段（2026-11-26 发现：补查每批都从 pub_date 最新处取 2000，
-	// 无评分的片 db_score 仍为 0 ⇒ 下一批又取到同一段，永远推进不了）。
-	// PubMonthFrom 上线月份下限（YYYY-MM，直接与 movie.pub_date 做字符串比较）；空 = 不限
-	PubMonthFrom string
-	// OnlyMissing true = 只取"有 db_id 但没评分"的（历史欠账补查用）
-	OnlyMissing bool
-	// Limit 上限（<=0 用默认）
-	Limit int
-	// AfterMid 扫描游标（>0 时只取 mid 之后、ORDER BY mid ASC），让分批能推进到全量
-	AfterMid int64
 }
 
 // PlaySourceRepository 多源播放。

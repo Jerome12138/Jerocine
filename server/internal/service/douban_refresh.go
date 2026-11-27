@@ -374,10 +374,7 @@ func (s *FilmService) runDoubanScoreSyncLocked(ctx context.Context) {
 		}
 	})
 	from := time.Now().Add(doubanSyncWindow).Format("2006-01")
-	targets, err := s.movie.ListDoubanScoreTargets(ctx, repository.DoubanScoreQuery{
-		PubMonthFrom: from,
-		Limit:        doubanSyncLimit,
-	})
+	targets, err := s.movie.ListDoubanSyncTargets(ctx, from, doubanSyncLimit)
 	if err != nil {
 		log.Printf("[douban-sync] 取片单失败: %v", err)
 		return
@@ -551,8 +548,7 @@ func (s *FilmService) StartDoubanScoreBackfill(ctx context.Context, limit int) e
 	cursorMid, round := loadDoubanScanCursor(ctx)
 	// 扫到头就回绕：从头开始新一轮（豆瓣后来开分的片会在新的一轮里被补上）
 	if cursorMid > 0 {
-		if probe, e := s.movie.ListDoubanScoreTargets(ctx,
-			repository.DoubanScoreQuery{OnlyMissing: true, Limit: 1, AfterMid: cursorMid}); e == nil && len(probe) == 0 {
+		if probe, e := s.movie.ListDoubanBackfillTargets(ctx, cursorMid, 1); e == nil && len(probe) == 0 {
 			cursorMid = 0
 			round++
 			saveDoubanScanCursor(ctx, 0, round)
@@ -562,8 +558,7 @@ func (s *FilmService) StartDoubanScoreBackfill(ctx context.Context, limit int) e
 	if round == 0 {
 		round = 1
 	}
-	targets, err := s.movie.ListDoubanScoreTargets(ctx,
-		repository.DoubanScoreQuery{OnlyMissing: true, Limit: limit, AfterMid: cursorMid})
+	targets, err := s.movie.ListDoubanBackfillTargets(ctx, cursorMid, limit)
 	if err != nil {
 		doubanBatchBusy.Store(false)
 		return err
