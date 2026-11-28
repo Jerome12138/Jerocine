@@ -132,6 +132,9 @@ var datacenterCIDRs = []string{
 	"124.156.0.0/16",
 	// AWS 美国(2026-10-24 取证)
 	"35.80.0.0/14",
+	// Meta/Facebook 爬虫网段(2026-11-28 取证): meta-externalagent 一天 3,612 条单跳会话,
+	// 57.141.14.0/24 全落此 /16 —— Meta 自有 AS32934, 无家宽分配。
+	"57.141.0.0/16",
 }
 
 var datacenterPrefixes = mustParsePrefixes(datacenterCIDRs)
@@ -178,6 +181,10 @@ var botUASubstrings = []string{
 	"bot", "spider", "crawl", "slurp", "curl", "wget", "python", "go-http",
 	"scrapy", "masscan", "zgrab", "nmap", "censys",
 	"semrush", "ahrefs", "mj12", "dotbot", "bytespider", "facebookexternalhit",
+	// Meta 新爬虫舰队(2026-11-28 线上取证): meta-externalagent(AI 训练)+ meta-externalfetcher
+	// 一天灌了 3,612 条单跳会话(57.141.14.0/24, 全部新鲜 UUID)—— 新 UA 刻意不含 "bot" 字样,
+	// 旧规则 facebookexternalhit 抓不到它们。让平台自报家门的词, 加了不会误伤真人。
+	"meta-externalagent", "meta-externalfetcher",
 	// ── 搜索引擎/收录爬虫 ──
 	"googlebot", "googleother", "adsbot-google", "mediapartners-google",
 	"bingbot", "bingpreview", "baiduspider", "360spider", "yisouspider",

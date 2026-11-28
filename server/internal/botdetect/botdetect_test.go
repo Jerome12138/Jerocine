@@ -19,6 +19,9 @@ func TestIsBotUA(t *testing.T) {
 		"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/120.0.0.0 Safari/537.36",
 		"Mozilla/5.0 (compatible; AhrefsBot/7.0)",
 		"PostmanRuntime/7.36.0",
+		// Meta 新爬虫(2026-11-28 线上取证): UA 刻意不含 "bot" 字样, 必须显式列名
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 (compatible; meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmaster))",
+		"Mozilla/5.0 (compatible; meta-externalfetcher/1.0)",
 	}
 	for _, ua := range bots {
 		if !IsBotUA(ua) {
@@ -55,6 +58,16 @@ func TestClassify(t *testing.T) {
 	zombie.IP, zombie.ISP = "112.96.66.1", "联通"
 	if got := Classify(zombie); got != ReasonHuman {
 		t.Fatalf("家宽带全头应判真人, got %s", got)
+	}
+	// Meta 爬虫网段(2026-11-28 取证): 57.141.14.0/24 落 /16 → datacenter
+	meta := Input{UA: uaChromeWin, AcceptLanguage: "en-US,en;q=0.9", SecFetchMode: "cors", IP: "57.141.14.101", ISP: ""}
+	if got := Classify(meta); got != ReasonDatacenter {
+		t.Fatalf("Meta 爬虫网段应判 datacenter, got %s", got)
+	}
+	// 同段换 IP 仍命中
+	meta.IP = "57.141.200.7"
+	if got := Classify(meta); got != ReasonDatacenter {
+		t.Fatalf("Meta /16 全段应判 datacenter, got %s", got)
 	}
 	// 客户端自报 webdriver 优先于请求头
 	wd := Input{UA: uaChromeWin, WebDriver: true}
