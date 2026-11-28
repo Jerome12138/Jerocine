@@ -665,10 +665,12 @@ func (s *FilmService) runDoubanBackfill(ctx context.Context, targets []repositor
 		}
 	}
 	p := s.DoubanBatchProgress()
+	// 收尾文案：轮次（剩多少）在前，结果在后 —— 页面会在前面再补「上次 HH:mm」
+	remain, _ := s.movie.CountDoubanMissing(context.WithoutCancel(ctx))
 	setDoubanBatchProgress(func(x *DoubanBatchProgress) {
 		x.State = "done"
-		x.Message = fmt.Sprintf("补查完成：更新 %d，豆瓣无评分 %d，失败 %d（耗时 %s）",
-			p.Updated, p.NoScore, p.Failed, time.Since(start).Round(time.Second))
+		x.Message = fmt.Sprintf("第%d轮（剩%d）· 更新 %d，无分 %d，失败 %d（耗时 %s）",
+			p.Round, remain, p.Updated, p.NoScore, p.Failed, time.Since(start).Round(time.Second))
 	})
 	// 推进扫描游标到本批最后一部（下一批从这里往后走）
 	if len(targets) > 0 {

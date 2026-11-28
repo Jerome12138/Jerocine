@@ -71,9 +71,12 @@ func (s *FilmService) doubanStatusFor(task string) func(context.Context) taskcen
 		if p.Total > 0 {
 			st.Progress = &taskcenter.Progress{Total: p.Total, Done: p.Done, Failed: p.Failed, Unit: "部"}
 		}
-		// 补查的"第几轮 + 剩余候选"：让页面能说清"这一批在整体里的位置"
-		if p.Task == "douban_backfill" && (p.Round > 0 || p.Remain > 0) {
-			st.Message = fmt.Sprintf("第 %d 轮 · 共 %d 部仍无评分", p.Round, p.Remain)
+		// 补查的"第几轮 + 剩余候选"：只在**运行中/暂停**时覆盖文案。
+		// 之前无条件覆盖，把收尾时写好的"补查完成：更新 X，豆瓣无评分 Y，失败 Z（耗时 …）"
+		// 直接盖掉了 —— 用户实测只看到"第 1 轮 · 共 27475 部仍无评分"。
+		if p.Task == "douban_backfill" && (p.State == "running" || p.State == "paused") &&
+			(p.Round > 0 || p.Remain > 0) {
+			st.Message = fmt.Sprintf("第%d轮 · 待补%d", p.Round, p.Remain) // 简写：轮次 + 待补数量
 		}
 		switch p.State {
 		case "running":
