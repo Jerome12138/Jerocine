@@ -693,10 +693,15 @@ func (s *FilmService) runDoubanBackfill(ctx context.Context, targets []repositor
 	if len(targets) > 0 {
 		left, _ = s.movie.CountDoubanMissingAfter(context.WithoutCancel(ctx), targets[len(targets)-1].Mid)
 	}
+	// 失败为 0 时不显示"失败 0"（用户要求：没有失败就不必出现这一项）
+	msg := fmt.Sprintf("第%d批 · 剩余%d · 更新 %d，无分 %d", batch, left, p.Updated, p.NoScore)
+	if p.Failed > 0 {
+		msg += fmt.Sprintf("，失败 %d", p.Failed)
+	}
+	msg += fmt.Sprintf("（耗时 %s）", time.Since(start).Round(time.Second))
 	setDoubanBatchProgress(func(x *DoubanBatchProgress) {
 		x.State = "done"
-		x.Message = fmt.Sprintf("第%d批 · 剩余%d · 更新 %d，无分 %d，失败 %d（耗时 %s）",
-			batch, left, p.Updated, p.NoScore, p.Failed, time.Since(start).Round(time.Second))
+		x.Message = msg
 	})
 	// 推进扫描游标到本批最后一部（下一批从这里往后走）
 	if len(targets) > 0 {
