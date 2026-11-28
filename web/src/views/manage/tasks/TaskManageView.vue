@@ -1455,7 +1455,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
           <span class="text-sm font-[var(--jc-fw-medium)]">{{ r.name }}</span>
           <span class="text-xs text-muted">{{ fmtTime(r.startedAt) }}</span>
           <span v-if="r.endedAt > 0" class="text-xs text-muted">耗时 {{ fmtDuration(r.endedAt - r.startedAt) }}</span>
-          <span v-else-if="r.running || r.state === 'running'" class="text-xs text-muted tabular-nums">
+          <span v-else-if="r.status === 'running'" class="text-xs text-muted tabular-nums">
             耗时 {{ fmtElapsedFrom(r.startedAt) }}
           </span>
           <span class="min-w-0 flex-1 break-all text-xs text-[var(--jc-danger)]">{{ r.error }}</span>
