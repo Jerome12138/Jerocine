@@ -580,8 +580,6 @@ func (s *FilmService) StartDoubanScoreBackfill(ctx context.Context, limit int) e
 	if cursorMid == 0 {
 		batch = 0
 	}
-	batch++
-	saveDoubanScanBatch(ctx, batch)
 	targets, err := s.movie.ListDoubanBackfillTargets(ctx, cursorMid, limit)
 	if err != nil {
 		doubanBatchBusy.Store(false)
@@ -591,6 +589,9 @@ func (s *FilmService) StartDoubanScoreBackfill(ctx context.Context, limit int) e
 		doubanBatchBusy.Store(false)
 		return fmt.Errorf("没有需要补查的影片（有豆瓣 id 但无评分的已为 0）")
 	}
+	// 确认本批确实有活才占号：空批（扫尾/全部补完）不自增，避免批号虚增
+	batch++
+	saveDoubanScanBatch(ctx, batch)
 	remainLeft, _ := s.movie.CountDoubanMissingAfter(ctx, cursorMid)
 	setDoubanBatchProgress(func(p *DoubanBatchProgress) {
 		*p = DoubanBatchProgress{
