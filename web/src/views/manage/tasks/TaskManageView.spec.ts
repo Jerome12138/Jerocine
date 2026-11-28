@@ -912,5 +912,6 @@ it('计划任务行：豆瓣批暂停时仍显示已完成 x/y（不能只剩批
   await flushPromises()
   const meta = w.find('.task-meta').text()
   expect(meta).toContain('已完成 800/2000 部')
+  expect(meta, '批次说明不能因有进度就被吞掉').toContain('第 2 轮')
   w.unmount()
 })

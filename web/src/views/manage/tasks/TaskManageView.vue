@@ -1291,11 +1291,12 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
                 <!-- 只显示**真实配置**的间隔；没有可配间隔的任务不再回落到说明性文案（用户要求去掉） -->
                 <span v-if="t.intervalMs > 0">间隔 {{ fmtInterval(t.intervalMs) }}</span>
                 <!-- 右侧：跑着看进度，跑完看"时间 + 结果摘要"（摘要里的"完成："等前缀已剥掉） -->
-                <!-- 运行中/已暂停都显示进度：暂停只是"本批挂起"，x/y 仍是我们判断要不要继续的依据 -->
-                <span
-                  v-if="hasRowProgress(t) && (t.state === 'running' || t.state === 'paused')"
-                  class="ml-auto tabular-nums"
-                >{{ rowProgressText(t) }}</span>
+                <!-- 运行中/已暂停：**批次说明 + 进度一起显示**。
+                     之前只显示 x/y，把"第1轮 · 待补27475"这条上下文吞掉了（用户实测）。 -->
+                <template v-if="hasRowProgress(t) && (t.state === 'running' || t.state === 'paused')">
+                  <span v-if="rowResult(t)" class="ml-auto">{{ rowResult(t) }}</span>
+                  <span class="tabular-nums" :class="rowResult(t) ? '' : 'ml-auto'">{{ rowProgressText(t) }}</span>
+                </template>
                 <span
                   v-else-if="rowResult(t)"
                   class="ml-auto max-w-[520px] truncate"
