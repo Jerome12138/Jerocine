@@ -134,7 +134,17 @@ var datacenterCIDRs = []string{
 	"35.80.0.0/14",
 	// Meta/Facebook 爬虫网段(2026-11-28 取证): meta-externalagent 一天 3,612 条单跳会话,
 	// 57.141.14.0/24 全落此 /16 —— Meta 自有 AS32934, 无家宽分配。
+	// 部署后又见 173.252.x / 69.171.x(meta-webindexer 换段) → 补齐 AS32934 全部常用段
+	// (含经典老段 66.220.144.0/20 —— 残留 282 条全是它)。Meta 家族换域/换段频繁,
+	// 兜底主力是 UA 的 docs 链 catch-all, CIDR 只作 belt-and-braces。
 	"57.141.0.0/16",
+	"173.252.64.0/18",
+	"69.171.224.0/19",
+	"31.13.64.0/18",
+	"129.134.0.0/17",
+	"66.220.144.0/20",
+	"69.63.176.0/20",
+	"204.15.20.0/22",
 }
 
 var datacenterPrefixes = mustParsePrefixes(datacenterCIDRs)
@@ -181,10 +191,13 @@ var botUASubstrings = []string{
 	"bot", "spider", "crawl", "slurp", "curl", "wget", "python", "go-http",
 	"scrapy", "masscan", "zgrab", "nmap", "censys",
 	"semrush", "ahrefs", "mj12", "dotbot", "bytespider", "facebookexternalhit",
-	// Meta 新爬虫舰队(2026-11-28 线上取证): meta-externalagent(AI 训练)+ meta-externalfetcher
-	// 一天灌了 3,612 条单跳会话(57.141.14.0/24, 全部新鲜 UUID)—— 新 UA 刻意不含 "bot" 字样,
-	// 旧规则 facebookexternalhit 抓不到它们。让平台自报家门的词, 加了不会误伤真人。
-	"meta-externalagent", "meta-externalfetcher",
+	// Meta 新爬虫舰队(2026-11-28 线上取证): 一天灌了 3,612 条单跳会话(57.141.14.0/24,
+	// 全部新鲜 UUID)—— 新 UA 刻意不含 "bot" 字样, 旧规则 facebookexternalhit 抓不到。
+	// 已实录四种: meta-externalagent / meta-externalfetcher / meta-webindexer(Fix 后仍漏网)
+	// 以及更老的 facebookbot; 全部自带 +https://developers.facebook.com/docs/sharing/... 自报家门,
+	// 故再加 docs 链 catch-all —— 一条规则覆盖该家族现在与未来的全部变体(真浏览器 UA 不会含此 URL)。
+	"meta-externalagent", "meta-externalfetcher", "meta-webindexer",
+	"developers.facebook.com/docs/sharing",
 	// ── 搜索引擎/收录爬虫 ──
 	"googlebot", "googleother", "adsbot-google", "mediapartners-google",
 	"bingbot", "bingpreview", "baiduspider", "360spider", "yisouspider",

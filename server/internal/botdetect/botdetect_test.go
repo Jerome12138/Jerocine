@@ -22,6 +22,9 @@ func TestIsBotUA(t *testing.T) {
 		// Meta 新爬虫(2026-11-28 线上取证): UA 刻意不含 "bot" 字样, 必须显式列名
 		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 (compatible; meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmaster))",
 		"Mozilla/5.0 (compatible; meta-externalfetcher/1.0)",
+		// meta-webindexer(部署 meta-externalagent 修复后仍漏网的第四变体) + docs 链 catch-all
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 (compatible; meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmaster))",
+		"Mozilla/5.0 (compatible; FutureMetaCrawler/2.0 (+https://developers.facebook.com/docs/sharing/webmaster))",
 	}
 	for _, ua := range bots {
 		if !IsBotUA(ua) {
@@ -64,10 +67,16 @@ func TestClassify(t *testing.T) {
 	if got := Classify(meta); got != ReasonDatacenter {
 		t.Fatalf("Meta 爬虫网段应判 datacenter, got %s", got)
 	}
-	// 同段换 IP 仍命中
+	// 同段换 IP 仍命中; 部署后 meta-webindexer 换段的三个网段也要命中
 	meta.IP = "57.141.200.7"
 	if got := Classify(meta); got != ReasonDatacenter {
 		t.Fatalf("Meta /16 全段应判 datacenter, got %s", got)
+	}
+	for _, ip := range []string{"173.252.78.27", "69.171.230.15", "31.13.94.7", "129.134.5.1", "66.220.149.4", "69.63.180.1", "204.15.20.5"} {
+		meta.IP = ip
+		if got := Classify(meta); got != ReasonDatacenter {
+			t.Fatalf("Facebook 网段 %s 应判 datacenter, got %s", ip, got)
+		}
 	}
 	// 客户端自报 webdriver 优先于请求头
 	wd := Input{UA: uaChromeWin, WebDriver: true}
