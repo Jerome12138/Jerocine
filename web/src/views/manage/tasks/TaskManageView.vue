@@ -485,7 +485,8 @@ async function loadSources(): Promise<void> {
 async function loadAll(): Promise<void> {
   void loadOverview()
   if (activeTab.value === 'running') void loadJobs()
-  if (activeTab.value === 'schedule') void loadTc()
+  // 历史页的类型下拉同样依赖 tcList（注册表 + cron 任务），否则只有"采集/补采"两项
+  if (activeTab.value === 'schedule' || activeTab.value === 'history') void loadTc()
   if (activeTab.value === 'history') void loadRuns()
   if (activeTab.value === 'errs') void loadErrRuns()
   if (activeTab.value === 'failures') void loadFailures()
@@ -913,7 +914,7 @@ const RUN_TYPE_OPTIONS = computed<{ label: string; value: string }[]>(() => {
     const value = t.kind === 'collect' ? t.key : t.type
     if (!value || seen.has(value)) continue
     seen.add(value)
-    const opt = { label: t.kind === 'collect' ? t.name : runTypeText(t.type), value }
+    const opt = { label: t.name || runTypeText(t.type), value }
     ;(t.kind === 'collect' ? collect : builtin).push(opt)
   }
   // 顺序稳定：内置按文案、采集按任务名，避免刷新时选项顺序抖动
