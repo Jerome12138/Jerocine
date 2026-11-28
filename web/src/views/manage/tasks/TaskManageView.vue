@@ -526,6 +526,7 @@ function switchTab(tab: TabKey): void {
 }
 
 onMounted(() => {
+  tickTimer = setInterval(() => { nowTick.value = Date.now() }, 1000)
   void loadSources()
   // 直接带 ?tab=history&type=... 打开时先把 URL 筛选灌进 refs，再统一拉取
   if (activeTab.value === 'history') applyRunQuery()
@@ -533,7 +534,11 @@ onMounted(() => {
   schedulePoll()
 })
 
-onBeforeUnmount(stopPoll)
+onBeforeUnmount(() => {
+  stopPoll()
+  if (tickTimer) clearInterval(tickTimer)
+  tickTimer = null
+})
 
 // ---- 写操作: useAsyncAction 单点提示(busy 防连点, silent 关拦截器提示) ----
 const { busy, run } = useAsyncAction()
@@ -719,6 +724,15 @@ async function recover(ids?: number[]): Promise<void> {
 // ---- 展示格式化 ----
 function fmtTime(ms: number): string {
   return ms ? formatDateTime(ms) : '—'
+}
+
+// 运行中任务的"当前时长"：每秒重算一次，页面不用等轮询才更新
+const nowTick = ref(Date.now())
+let tickTimer: ReturnType<typeof setInterval> | null = null
+
+function fmtElapsedFrom(startMs: number): string {
+  if (!startMs) return '—'
+  return fmtDuration(Math.max(0, nowTick.value - startMs))
 }
 
 function fmtDuration(ms: number): string {
@@ -1081,7 +1095,11 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
             <BaseTag variant="info" size="xs">采集</BaseTag>
             <span class="text-xs text-muted">目标 {{ j.hour > 0 ? `近 ${j.hour} 小时` : '全量' }}</span>
             <span class="text-xs text-muted">启动 {{ j.startedAt ? formatDateTime(j.startedAt * 1000) : '—' }}</span>
-            <span class="text-xs text-muted">耗时 {{ j.elapsedMs > 0 ? fmtDuration(j.elapsedMs) : '—' }}</span>
+            <span class="text-xs text-muted tabular-nums">
+              耗时 {{ j.state === 'running' && j.startedAt
+                ? fmtElapsedFrom(j.startedAt * 1000)
+                : (j.elapsedMs > 0 ? fmtDuration(j.elapsedMs) : '—') }}
+            </span>
 
             <!-- 文字进度一直保留（完成态也显示"已完成 x/共 y 页 · 100%"）；
                  只有下方的**进度条**按活跃态隐藏（2026-11-26 用户要求：只删条、留文字） -->
@@ -1437,6 +1455,9 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
           <span class="text-sm font-[var(--jc-fw-medium)]">{{ r.name }}</span>
           <span class="text-xs text-muted">{{ fmtTime(r.startedAt) }}</span>
           <span v-if="r.endedAt > 0" class="text-xs text-muted">耗时 {{ fmtDuration(r.endedAt - r.startedAt) }}</span>
+          <span v-else-if="r.running || r.state === 'running'" class="text-xs text-muted tabular-nums">
+            耗时 {{ fmtElapsedFrom(r.startedAt) }}
+          </span>
           <span class="min-w-0 flex-1 break-all text-xs text-[var(--jc-danger)]">{{ r.error }}</span>
           <span v-if="r.ignored" class="text-xs text-muted">已忽略</span>
           <ManageButton size="sm" variant="ghost" :disabled="busy" @click="rerunTaskRun(r)">重新执行</ManageButton>
