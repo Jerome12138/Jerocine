@@ -139,6 +139,8 @@ const doubanCursorPrefix = "v1:douban:cursor:"
 const (
 	doubanScanCursorKey = "v1:douban:scan:backfill"
 	doubanScanRoundKey  = "v1:douban:scan:backfill:round"
+	// 当前一轮里的第几批：用户只关心"跑到第几批"，轮次对使用没有意义
+	doubanScanBatchKey = "v1:douban:scan:backfill:batch"
 )
 
 func loadDoubanScanCursor(ctx context.Context) (int64, int) {
@@ -149,6 +151,20 @@ func loadDoubanScanCursor(ctx context.Context) (int64, int) {
 	mid, _ := rdb.Get(ctx, doubanScanCursorKey).Int64()
 	round, _ := rdb.Get(ctx, doubanScanRoundKey).Int()
 	return mid, round
+}
+
+func loadDoubanScanBatch(ctx context.Context) int {
+	if rdb := cache.CoordClient(); rdb != nil {
+		n, _ := rdb.Get(ctx, doubanScanBatchKey).Int()
+		return n
+	}
+	return 0
+}
+
+func saveDoubanScanBatch(ctx context.Context, n int) {
+	if rdb := cache.CoordClient(); rdb != nil {
+		rdb.Set(ctx, doubanScanBatchKey, n, 0)
+	}
 }
 
 func saveDoubanScanCursor(ctx context.Context, mid int64, round int) {
@@ -506,6 +522,7 @@ type DoubanBatchProgress struct {
 	// Round 补查的第几轮（扫完全部候选算一轮）；Remain 剩余候选数（db_score=0 的影片）。
 	// 「页面显示清楚」用：让用户看到"这一批在整体里的位置"，而不是只看到 0/2000。
 	Round     int   `json:"round"`
+	Batch     int   `json:"batch"`
 	Remain    int64 `json:"remain"`
 	StartedAt int64 `json:"startedAt"`
 	UpdatedAt int64 `json:"updatedAt"`
@@ -558,6 +575,13 @@ func (s *FilmService) StartDoubanScoreBackfill(ctx context.Context, limit int) e
 	if round == 0 {
 		round = 1
 	}
+	// 批次序号：回绕（cursorMid==0）时清零重新数；中途中断不影响下一次继续 +
+	batch := loadDoubanScanBatch(ctx)
+	if cursorMid == 0 {
+		batch = 0
+	}
+	batch++
+	saveDoubanScanBatch(ctx, batch)
 	targets, err := s.movie.ListDoubanBackfillTargets(ctx, cursorMid, limit)
 	if err != nil {
 		doubanBatchBusy.Store(false)
@@ -567,14 +591,13 @@ func (s *FilmService) StartDoubanScoreBackfill(ctx context.Context, limit int) e
 		doubanBatchBusy.Store(false)
 		return fmt.Errorf("没有需要补查的影片（有豆瓣 id 但无评分的已为 0）")
 	}
-	remain, _ := s.movie.CountDoubanMissing(ctx)
+	remainLeft, _ := s.movie.CountDoubanMissingAfter(ctx, cursorMid)
 	setDoubanBatchProgress(func(p *DoubanBatchProgress) {
 		*p = DoubanBatchProgress{
 			State: "running", Task: "douban_backfill", Total: len(targets),
-			Round: round, Remain: remain,
+			Round: round, Batch: batch,
 			StartedAt: time.Now().UnixMilli(),
-			Message: fmt.Sprintf("第 %d 轮 · 本批 %d 部（mid≥%d）· 共 %d 部仍无评分",
-				round, len(targets), targets[0].Mid, remain),
+			Message:   fmt.Sprintf("第%d批 · 剩余%d", batch, remainLeft),
 		}
 	})
 	// 脱离请求 ctx（页面关掉也要跑完），但保留可取消句柄供"中途停止"
@@ -582,12 +605,12 @@ func (s *FilmService) StartDoubanScoreBackfill(ctx context.Context, limit int) e
 	gen := setDoubanBatchCancel(cancel)
 	go func() {
 		defer func() { clearDoubanBatchCancel(gen); cancel() }()
-		s.runDoubanBackfill(bg, targets, round)
+		s.runDoubanBackfill(bg, targets, round, batch)
 	}()
 	return nil
 }
 
-func (s *FilmService) runDoubanBackfill(ctx context.Context, targets []repository.DoubanTarget, round int) {
+func (s *FilmService) runDoubanBackfill(ctx context.Context, targets []repository.DoubanTarget, round, batch int) {
 	defer doubanBatchBusy.Store(false)
 	defer func() {
 		if r := recover(); r != nil {
@@ -665,12 +688,15 @@ func (s *FilmService) runDoubanBackfill(ctx context.Context, targets []repositor
 		}
 	}
 	p := s.DoubanBatchProgress()
-	// 收尾文案：轮次（剩多少）在前，结果在后 —— 页面会在前面再补「上次 HH:mm」
-	remain, _ := s.movie.CountDoubanMissing(context.WithoutCancel(ctx))
+	// 收尾文案：批次 + 剩余（按本批最后一部之后的游标算，能看到批次推进）+ 结果
+	var left int64
+	if len(targets) > 0 {
+		left, _ = s.movie.CountDoubanMissingAfter(context.WithoutCancel(ctx), targets[len(targets)-1].Mid)
+	}
 	setDoubanBatchProgress(func(x *DoubanBatchProgress) {
 		x.State = "done"
-		x.Message = fmt.Sprintf("第%d轮（剩%d）· 更新 %d，无分 %d，失败 %d（耗时 %s）",
-			p.Round, remain, p.Updated, p.NoScore, p.Failed, time.Since(start).Round(time.Second))
+		x.Message = fmt.Sprintf("第%d批 · 剩余%d · 更新 %d，无分 %d，失败 %d（耗时 %s）",
+			batch, left, p.Updated, p.NoScore, p.Failed, time.Since(start).Round(time.Second))
 	})
 	// 推进扫描游标到本批最后一部（下一批从这里往后走）
 	if len(targets) > 0 {

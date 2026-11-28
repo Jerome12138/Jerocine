@@ -22,6 +22,8 @@ type MovieRepository interface {
 	UpdateDbScore(ctx context.Context, mid int64, dbScore float64) error
 	// CountDoubanMissing 有豆瓣 id 但没评分的影片数（补查进度展示用）。
 	CountDoubanMissing(ctx context.Context) (int64, error)
+	// CountDoubanMissingAfter 只统计 mid > afterMid 的欠账（补查"剩余"口径：随批次递减）。
+	CountDoubanMissingAfter(ctx context.Context, afterMid int64) (int64, error)
 	// ListDoubanSyncTargets 近半年同步的片单（按上线日期，pub_date 倒序）。只取 mid/db_id。
 	ListDoubanSyncTargets(ctx context.Context, monthFrom string, limit int) ([]DoubanTarget, error)
 	// ListDoubanBackfillTargets 欠账补查的片单（有 id 无分，按 mid 游标升序）。

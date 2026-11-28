@@ -469,10 +469,19 @@ func (r *movieRepo) SetYear(ctx context.Context, mid int64, year int) error {
 
 // CountDoubanMissing 有豆瓣 id 但没评分的影片数（补查进度展示用）。
 func (r *movieRepo) CountDoubanMissing(ctx context.Context) (int64, error) {
+	return r.CountDoubanMissingAfter(ctx, 0)
+}
+
+// CountDoubanMissingAfter 游标之后的欠账数：补查看这个数字才能看到"每批在推进"
+// （全量口径永远把"豆瓣没开分"的片算进去，看起来一直不动）。
+func (r *movieRepo) CountDoubanMissingAfter(ctx context.Context, afterMid int64) (int64, error) {
 	var n int64
-	err := dbFrom(ctx, r.db).Model(&entity.Movie{}).
-		Where("deleted_at = 0 AND db_id > 0 AND db_score = 0").Count(&n).Error
-	return n, err
+	q := dbFrom(ctx, r.db).Model(&entity.Movie{}).
+		Where("deleted_at = 0 AND db_id > 0 AND db_score = 0")
+	if afterMid > 0 {
+		q = q.Where("mid > ?", afterMid)
+	}
+	return n, q.Count(&n).Error
 }
 
 // ListDoubanSyncTargets 近半年同步：按上线日期取近期片（pub_date 索引已实测生效：
