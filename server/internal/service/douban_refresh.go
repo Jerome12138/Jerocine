@@ -20,6 +20,7 @@ import (
 	"server/internal/cache"
 	"server/internal/domain/repository"
 	"server/internal/douban"
+	"server/internal/taskcenter"
 )
 
 // manualDouban 手工刷新用的客户端（低频，包级单例即可）。
@@ -357,7 +358,7 @@ func (s *FilmService) RunDoubanScoreSync(ctx context.Context) {
 // 已被占用时直接返回错误（单飞），不阻塞等待。
 func (s *FilmService) RunDoubanScoreSyncOnce(ctx context.Context) error {
 	if !doubanBatchBusy.CompareAndSwap(false, true) {
-		return fmt.Errorf("已有豆瓣刷分任务在执行中")
+		return fmt.Errorf("%w：豆瓣批次", taskcenter.ErrAlreadyRunning)
 	}
 	defer doubanBatchBusy.Store(false)
 	s.runDoubanScoreSyncLocked(ctx)
@@ -367,7 +368,7 @@ func (s *FilmService) RunDoubanScoreSyncOnce(ctx context.Context) error {
 // StartDoubanScoreSyncOnce 手动触发一次"近半年评分同步"（异步，供任务中心"立即执行"用）。
 func (s *FilmService) StartDoubanScoreSyncOnce(ctx context.Context) error {
 	if !doubanBatchBusy.CompareAndSwap(false, true) {
-		return fmt.Errorf("已有豆瓣刷分任务在执行中，请稍后再试")
+		return fmt.Errorf("%w：豆瓣批次", taskcenter.ErrAlreadyRunning)
 	}
 	// 脱离请求 ctx（页面关掉也要跑完），但**保留一个可取消的句柄**供"中途停止"用
 	bg, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -560,7 +561,7 @@ func (s *FilmService) StartDoubanScoreBackfill(ctx context.Context, limit int) e
 		limit = 20000
 	}
 	if !doubanBatchBusy.CompareAndSwap(false, true) {
-		return fmt.Errorf("已有豆瓣刷分任务在执行中，请稍后再试")
+		return fmt.Errorf("%w：豆瓣批次", taskcenter.ErrAlreadyRunning)
 	}
 	cursorMid, round := loadDoubanScanCursor(ctx)
 	// 扫到头就回绕：从头开始新一轮（豆瓣后来开分的片会在新的一轮里被补上）

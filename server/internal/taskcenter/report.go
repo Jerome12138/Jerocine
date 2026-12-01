@@ -1,6 +1,7 @@
 package taskcenter
 
 import (
+	"errors"
 	"sync"
 	"time"
 )
@@ -39,3 +40,7 @@ func CostLabel(d time.Duration) string {
 	}
 	return r.String()
 }
+
+// ErrAlreadyRunning 任务已有实例在跑（单飞锁未抢到）。
+// 这是**预期内的冲突**而不是故障：调度器/manual 入口识别它后会记"跳过"，不进任务异常页。
+var ErrAlreadyRunning = errors.New("任务已有实例在运行")

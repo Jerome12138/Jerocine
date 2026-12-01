@@ -11,6 +11,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"sort"
@@ -296,6 +297,10 @@ func (s *TaskScheduler) runOne(ctx context.Context, d taskcenter.Def) {
 
 	if runID > 0 {
 		switch {
+		case err != nil && errors.Is(err, taskcenter.ErrAlreadyRunning):
+			// 已有实例在跑属于预期冲突：记"已取消/跳过"，不进任务异常页
+			taskcenter.TakeNote(d.Type)
+			led.Finish(runID, entity.TaskRunCanceled, 0, 0, 0, "跳过：已有实例在运行", "")
 		case err != nil:
 			taskcenter.TakeNote(d.Type) // 失败时丢弃上一次的摘要，避免被下一轮成功误用
 			led.Finish(runID, entity.TaskRunFailed, 0, 0, 0, "", errclass.Format(err))

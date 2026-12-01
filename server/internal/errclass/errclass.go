@@ -130,6 +130,14 @@ func FormatMsg(msg string) string {
 		return msg
 	}
 	c := ClassifyMsg(msg)
+	if c.Code == CodeUnknown {
+		// 未归类时保留原文（截断），否则台账只剩 "[unknown] 未知错误"，线上无从排查
+		r := []rune(msg)
+		if len(r) > 160 {
+			msg = string(r[:160]) + "…"
+		}
+		return "[unknown] " + msg
+	}
 	return "[" + c.Code + "] " + c.Short
 }
 

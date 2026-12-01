@@ -5,6 +5,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -381,6 +382,11 @@ func (s *TaskCenterService) runManualBuiltin(ctx context.Context, def taskcenter
 	}
 	if err != nil {
 		taskcenter.TakeNote(def.Type) // 失败时丢弃摘要，避免被下一轮成功误用
+		if errors.Is(err, taskcenter.ErrAlreadyRunning) {
+			// 预期冲突：记"已取消/跳过"，不返回失败，免得页面报红
+			led.Finish(runID, entity.TaskRunCanceled, 0, 0, 0, "跳过：已有实例在运行", "")
+			return nil
+		}
 		led.Finish(runID, entity.TaskRunFailed, 0, 0, 0, "", errclass.Format(err))
 		return err
 	}
