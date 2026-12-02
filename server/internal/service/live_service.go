@@ -15,6 +15,7 @@ import (
 	"server/internal/domain/entity"
 	"server/internal/domain/repository"
 	"server/internal/live"
+	"server/internal/taskcenter"
 )
 
 // 直播源频道解析缓存：源站清单低频变更，30min 足够新鲜；空解析（拉不到/解析为空）
@@ -636,6 +637,36 @@ type ProbeResultView struct {
 
 // ProbeChannels 批量探源：并发探该源全部(可见)频道, 结果写 Redis(7d) 供公开列表/后台读取。
 // origin 用于模拟浏览器跨域请求(响应头有无 ACAO 即 CORS 判据)。
+// ReprobeFailedSources 复探"曾失败过"的源（供任务中心定时任务调用）。
+//
+// 只探 fail_streak >= 1 的源：探源会并发探测该源全部频道地址，全量探代价高；
+// 这些源在探源过程中会按结果自动记失败（继续退避）或清零（恢复）。
+func (s *LiveService) ReprobeFailedSources(ctx context.Context, limit int) (int, int, error) {
+	srcs, err := s.repo.ListNeedProbe(ctx, limit)
+	if err != nil {
+		return 0, 0, err
+	}
+	probed, recovered := 0, 0
+	for _, src := range srcs {
+		if ctx.Err() != nil {
+			break
+		}
+		if _, err := s.ProbeChannels(ctx, src.Id, ""); err != nil {
+			log.Printf("[live] source %d 复探失败: %v", src.Id, err)
+			continue
+		}
+		probed++
+		if cur, err := s.repo.Get(ctx, src.Id); err == nil && cur.FailStreak == 0 {
+			recovered++
+		}
+	}
+	if probed > 0 {
+		// 回传完成情况：走统一的台账摘要通道
+		taskcenter.Note("live_reprobe", fmt.Sprintf("复探 %d 个源：恢复 %d", probed, recovered))
+	}
+	return probed, recovered, nil
+}
+
 func (s *LiveService) ProbeChannels(ctx context.Context, sourceID int64, origin string) ([]ProbeResultView, error) {
 	if _, err := s.repo.Get(ctx, sourceID); err != nil {
 		return nil, err
