@@ -243,16 +243,15 @@ public class WebShellActivity extends BridgeActivity
         if (wentBackground) {
             wentBackground = false;
             if (suppressNextHomeRefresh) {
-                // 是我们自己拉起原生播放器/外链后回来的：不算"离开应用"，不刷首页
+                // 我们自己拉起原生播放器/外链后回来的：不整页刷新，改走"数据刷新"逻辑
+                // （2026-12-02 用户口径：这三种返回都按数据刷新处理）
                 suppressNextHomeRefresh = false;
+                if (isHomeUrl(wv == null ? null : wv.getUrl())) refreshHomeData();
             } else {
                 reloadIfAtHome();
             }
         }
-        // 清掉计时：切后台期间不计入"二级页停留"（2026-12-02 审查 I4 的产品口径）
-        if (secondLevelEnteredAt != 0L) {
-            secondLevelEnteredAt = System.currentTimeMillis();
-        }
+        // 注：切后台时间**计**入"二级页停留"（2026-12-02 用户口径）
     }
 
     // ===== 二级页停留 ≥30s 后回首页：只刷数据、不刷页面（2026-12-02 需求）=====
@@ -275,9 +274,13 @@ public class WebShellActivity extends BridgeActivity
         secondLevelEnteredAt = 0L;
         if (entered == 0L) return;
         if (System.currentTimeMillis() - entered < HOME_DATA_REFRESH_MIN_STAY_MS) return;
+        refreshHomeData();
+    }
+
+    /** 只刷数据不重载页面：调前端首页暴露的钩子（原生播放器返回、二级页停留 ≥30s 都用它） */
+    private void refreshHomeData() {
         WebView wv = (bridge != null) ? bridge.getWebView() : null;
         if (wv == null || !isOnline()) return;
-        // 关键：不 reload，只调前端首页暴露的"重新拉数据"钩子
         wv.post(() -> wv.evaluateJavascript(
                 "window.__jcHomeDataRefresh && window.__jcHomeDataRefresh();", null));
     }
