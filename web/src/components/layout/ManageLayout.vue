@@ -42,6 +42,7 @@ onMounted(async () => {
   <div
     class="jc-manage h-screen overflow-hidden flex bg-base text-primary"
     :data-mode="mode"
+    :style="{ height: '100dvh' }"
   >
     <ManageSidebar
       :variant="isMobile ? 'drawer' : isTablet ? 'mini' : 'full'"
