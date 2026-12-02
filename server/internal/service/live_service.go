@@ -662,6 +662,25 @@ func (s *LiveService) ProbeChannels(ctx context.Context, sourceID int64, origin 
 		}(i)
 	}
 	wg.Wait()
+	// 源级健康度阶梯停用（迁移 000078）：全部频道探不通 => 记一次失败（30min→24h→长期）；
+	// 有任一存活 => 清零。判定口径与"用户能否看到可用频道"一致，避免误伤只是个别频道挂掉的源。
+	aliveN := 0
+	for _, r := range results {
+		if r.Alive {
+			aliveN++
+		}
+	}
+	if len(results) > 0 {
+		if aliveN == 0 {
+			if until, err := s.repo.RecordLiveSourceFail(ctx, sourceID); err != nil {
+				log.Printf("[live] source %d 失败计数写入失败: %v", sourceID, err)
+			} else {
+				log.Printf("[live] source %d 全部频道探不通，停用至 %d", sourceID, until)
+			}
+		} else if err := s.repo.RecordLiveSourceSuccess(ctx, sourceID); err != nil {
+			log.Printf("[live] source %d 健康计数清零失败: %v", sourceID, err)
+		}
+	}
 	srcKey := cache.EpKeyOf(fmt.Sprintf("%d", sourceID))
 	for _, r := range results {
 		b, _ := json.Marshal(map[string]bool{"alive": r.Alive, "cors": r.CORS})
