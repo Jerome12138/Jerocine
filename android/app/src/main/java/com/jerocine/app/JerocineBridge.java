@@ -211,6 +211,8 @@ public class JerocineBridge {
             return jsonErr("invalid scheme (only http/https allowed)");
         }
         try {
+            // 外链：离开应用去浏览器，返回时按"数据刷新"处理而不是整页刷新（2026-12-02 口径）
+            if (activity instanceof WebShellActivity) ((WebShellActivity) activity).suppressNextHomeRefresh();
             Intent it = new Intent(Intent.ACTION_VIEW, u);
             it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             // 显式清组件/选择器, 避免被构造成定向到特定组件

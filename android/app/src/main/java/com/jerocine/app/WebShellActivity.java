@@ -218,6 +218,39 @@ public class WebShellActivity extends BridgeActivity
         promptServerUrl();
     }
 
+    /** 锁屏广播：锁屏返回同样按"数据刷新"处理（用户口径），而不是当成本 app 内切换 */
+    private android.content.BroadcastReceiver screenOffReceiver;
+    private boolean screenOffReceiverRegistered = false;
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (!screenOffReceiverRegistered) {
+            screenOffReceiver = new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(android.content.Context c, android.content.Intent i) {
+                    suppressNextHomeRefresh = true;
+                }
+            };
+            android.content.IntentFilter f = new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF);
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(screenOffReceiver, f, android.content.Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(screenOffReceiver, f);
+            }
+            screenOffReceiverRegistered = true;
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (screenOffReceiverRegistered) {
+            try { unregisterReceiver(screenOffReceiver); } catch (Exception ignore) { /* 已注销 */ }
+            screenOffReceiverRegistered = false;
+        }
+        super.onDestroy();
+    }
+
     @Override
     public void onStop() {
         super.onStop();

@@ -219,8 +219,17 @@ onMounted(() => {
   })
   // 首页数据刷新钩子：原生壳回首页时调用（只重拉数据，不 reload 页面）
   // 用自定义事件解耦：首页各区块自行 listen('jc:home-data-refresh') 触发各自的 load()
+  ;(window as unknown as { __jcHomeRefreshPending?: boolean }).__jcHomeRefreshPending = false
   ;(window as unknown as { __jcHomeDataRefresh?: () => void }).__jcHomeDataRefresh = () => {
+    ;(window as unknown as { __jcHomeRefreshPending?: boolean }).__jcHomeRefreshPending = true
     window.dispatchEvent(new CustomEvent('jc:home-data-refresh'))
+  }
+  // 供首页在挂载时补消费（解决"事件早于监听注册"的竞态）
+  ;(window as unknown as { __jcConsumeHomeRefresh?: () => boolean }).__jcConsumeHomeRefresh = () => {
+    const w = window as unknown as { __jcHomeRefreshPending?: boolean }
+    const pending = !!w.__jcHomeRefreshPending
+    w.__jcHomeRefreshPending = false
+    return pending
   }
 
   // 站点信息 / 顶级导航预热（并行，失败静默，不阻塞页面渲染）

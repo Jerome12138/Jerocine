@@ -130,8 +130,9 @@ const { list: tvHistoryList } = storeToRefs(historyStore)
 const userStore = useUserStore()
 const { isLoggedIn } = storeToRefs(userStore)
 
-async function loadIndex(): Promise<void> {
-  state.value.loading = true
+async function loadIndex(silent = false): Promise<void> {
+  // silent = 不置 loading（"只刷数据"时避免整页骨架闪一下，观感等同重载）
+  if (!silent) state.value.loading = true
   state.value.errored = false
   try {
     const data = await filmApi.getHome()
@@ -186,7 +187,8 @@ watch(isTV, updateHeaderGate)
 
 /** 原生壳从二级页回到首页（停留 ≥30s）时的"只刷数据"入口：重拉首页数据，不重载页面 */
 function onHomeDataRefresh() {
-  loadIndex()
+  ;(window as unknown as { __jcHomeRefreshPending?: boolean }).__jcHomeRefreshPending = false
+  loadIndex(true)
   loadBanners()
 }
 
@@ -197,6 +199,9 @@ onMounted(() => {
   remeasureHeaderGate()
   window.addEventListener('resize', onWinResize)
   window.addEventListener('jc:home-data-refresh', onHomeDataRefresh)
+  // 事件可能在组件挂载前就派发（HomeView 是懒加载）：挂载时补一次
+  const consume = (window as unknown as { __jcConsumeHomeRefresh?: () => boolean }).__jcConsumeHomeRefresh
+  if (consume?.()) onHomeDataRefresh()
   // TV 金刚区直播卡: 只看有无源(用户原话"不受开关控制"), 复用在顶部 PublicHeader 同一缓存 key
   // 'live:sources', 此处只是让 key 在 HomeView 渲染阶段预热(若该 key 还没被其他页面触发过)。
   // hasLiveSources 是 ref, 有值即可; 不 await, 加载态下卡片默认隐藏(0 源时)更合理。
