@@ -3,6 +3,8 @@ package mysql
 import (
 	"context"
 	"errors"
+	"math"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -20,11 +22,53 @@ func NewLiveSourceRepository(db *gorm.DB) repository.LiveSourceRepository {
 
 func (r *liveSourceRepo) ListEnabled(ctx context.Context) ([]entity.LiveSource, error) {
 	var out []entity.LiveSource
+	// 只取"可用"的源：启用的 + 未处于阶梯停用期的（迁移 000078）
 	err := dbFrom(ctx, r.db).
 		Where("state = ?", entity.LiveSourceEnabled).
+		Where("disabled_until = 0 OR disabled_until < ?", time.Now().UnixMilli()).
 		Order("sort ASC, id ASC").
 		Find(&out).Error
 	return out, err
+}
+
+// 阶梯停用时长的唯一事实来源：1 次 30 分钟，2 次 24 小时，>=3 次长期停用。
+func liveSourceCooldownMs(streak int) int64 {
+	switch {
+	case streak <= 1:
+		return 30 * 60 * 1000
+	case streak == 2:
+		return 24 * 60 * 60 * 1000
+	default:
+		return math.MaxInt64
+	}
+}
+
+// RecordFail 记一次失败并按阶梯延长停用期，返回本次停用截止时刻。
+func (r *liveSourceRepo) RecordLiveSourceFail(ctx context.Context, id int64) (int64, error) {
+	var src entity.LiveSource
+	if err := dbFrom(ctx, r.db).Where("id = ?", id).First(&src).Error; err != nil {
+		return 0, err
+	}
+	streak := src.FailStreak + 1
+	until := time.Now().UnixMilli() + liveSourceCooldownMs(streak)
+	err := dbFrom(ctx, r.db).Model(&entity.LiveSource{}).Where("id = ?", id).
+		Updates(map[string]any{
+			"fail_streak":    streak,
+			"disabled_until": until,
+			"last_fail_at":   time.Now().UnixMilli(),
+		}).Error
+	return until, err
+}
+
+// RecordSuccess 成功一次即清零健康计数。
+func (r *liveSourceRepo) RecordLiveSourceSuccess(ctx context.Context, id int64) error {
+	return dbFrom(ctx, r.db).Model(&entity.LiveSource{}).Where("id = ?", id).
+		Updates(map[string]any{"fail_streak": 0, "disabled_until": 0}).Error
+}
+
+// ResetHealth 管理端"恢复"：清空失败计数与停用期。
+func (r *liveSourceRepo) ResetLiveSourceHealth(ctx context.Context, id int64) error {
+	return r.RecordLiveSourceSuccess(ctx, id)
 }
 
 func (r *liveSourceRepo) ListAll(ctx context.Context) ([]entity.LiveSource, error) {

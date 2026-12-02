@@ -323,6 +323,10 @@ type BannerRepository interface {
 // LiveSourceRepository 直播源（m3u 播放列表）配置。
 type LiveSourceRepository interface {
 	// ListEnabled 启用的直播源, 按 sort/id 升序（公开端点）。
+	// 健康度阶梯停用（迁移 000078）：失败按 30min -> 24h -> 长期 递增，成功清零，管理端可恢复
+	RecordLiveSourceFail(ctx context.Context, id int64) (int64, error)
+	RecordLiveSourceSuccess(ctx context.Context, id int64) error
+	ResetLiveSourceHealth(ctx context.Context, id int64) error
 	ListEnabled(ctx context.Context) ([]entity.LiveSource, error)
 	// ListAll 后台全量列表, 按 sort/id 升序。
 	ListAll(ctx context.Context) ([]entity.LiveSource, error)

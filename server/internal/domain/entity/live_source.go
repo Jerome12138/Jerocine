@@ -10,6 +10,10 @@ type LiveSource struct {
 	Remark    string `gorm:"column:remark" json:"remark"`
 	Sort      int    `gorm:"column:sort" json:"sort"`
 	State     int8   `gorm:"column:state" json:"state"`
+	// 健康度阶梯停用（迁移 000078）
+	FailStreak    int   `gorm:"column:fail_streak" json:"failStreak"`
+	DisabledUntil int64 `gorm:"column:disabled_until" json:"disabledUntil"`
+	LastFailAt    int64 `gorm:"column:last_fail_at" json:"lastFailAt"`
 	CreatedAt int64  `gorm:"column:created_at;autoCreateTime:milli" json:"createdAt"`
 	UpdatedAt int64  `gorm:"column:updated_at;autoUpdateTime:milli" json:"updatedAt"`
 }
