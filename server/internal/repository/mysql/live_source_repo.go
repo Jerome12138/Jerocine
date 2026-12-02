@@ -67,12 +67,19 @@ func (r *liveSourceRepo) RecordLiveSourceFail(ctx context.Context, id int64) (in
 		return 0, err
 	}
 	streak := src.FailStreak + 1
-	until := time.Now().UnixMilli() + liveSourceCooldownMs(streak)
+	cd := liveSourceCooldownMs(streak)
+	now := time.Now().UnixMilli()
+	// 长期停用直接落哨兵 MaxInt64，**不参与加法**（now+MaxInt64 会溢出成负数，
+	// 导致"停用源仍下发给用户 + 仍被复探"，2026-12-02 审查 C1）
+	until := int64(math.MaxInt64)
+	if cd != math.MaxInt64 {
+		until = now + cd
+	}
 	err := dbFrom(ctx, r.db).Model(&entity.LiveSource{}).Where("id = ?", id).
 		Updates(map[string]any{
 			"fail_streak":    streak,
 			"disabled_until": until,
-			"last_fail_at":   time.Now().UnixMilli(),
+			"last_fail_at":   now,
 		}).Error
 	return until, err
 }
