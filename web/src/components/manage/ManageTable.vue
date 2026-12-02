@@ -239,7 +239,10 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
 </script>
 
 <template>
-  <section class="bg-surface rounded-card shadow-card overflow-hidden" :class="{ 'jc-table--fit': isFit }">
+  <section
+    class="bg-surface rounded-card shadow-card overflow-hidden"
+    :class="{ 'jc-table--fit': isFit, 'flex min-h-0 flex-1 flex-col': useCardMode }"
+  >
     <header
       v-if="$slots.toolbar"
       class="px-[var(--jc-space-5)] py-[var(--jc-space-4)] border-b border-subtle flex flex-wrap gap-[var(--jc-space-3)] items-center justify-between"
@@ -257,7 +260,7 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
 
     <div
       v-else-if="useCardMode"
-      class="jc-card-list flex flex-col gap-[var(--jc-space-3)] p-[var(--jc-space-3)]"
+      class="jc-card-list jc-scrollauto jc-scroll-y block min-h-0 flex-1 space-y-[var(--jc-space-3)] overflow-y-auto p-[var(--jc-space-3)]"
     >
       <article
         v-for="(row, idx) in props.rows"
