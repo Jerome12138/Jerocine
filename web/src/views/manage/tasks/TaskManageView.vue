@@ -5,6 +5,7 @@ import * as tasksApi from '@/api/manage/tasks'
 import type { TaskCenterItem } from '@/api/manage/tasks'
 import type { SpiderJob } from '@/api/manage/collect'
 import type { CollectFailure, CronTask, TaskOverview, TaskRun } from '@/types/manage'
+import ManageCard from '@/components/manage/ManageCard.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
 import BaseTag from '@/components/base/BaseTag.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
@@ -963,31 +964,26 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
       </div>
     </header>
 
-    <!-- 统计卡 -->
+    <!-- 统计卡（统一走 ManageCard，口径与仪表盘一致） -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-[var(--jc-space-3)] mb-[var(--jc-space-5)]">
-      <div :class="statCard('running', ov.running)">
-        <div class="stat-card__value">{{ ov.running }}</div>
-        <div class="stat-card__label">运行中任务</div>
-      </div>
-      <div :class="statCard('todaySuccess', ov.todaySuccess)">
-        <div class="stat-card__value">{{ ov.todaySuccess }}</div>
-        <div class="stat-card__label">今日成功</div>
-      </div>
-      <div :class="statCard('todayFailed', ov.todayFailed, ov.todayFailed > 0)">
-        <!-- 数字右边挂"待处理 N 条"：今日失败里扣掉之后已跑成功的（自愈/手动重跑/忽略都可能），
-             解释"卡片有数、任务异常页没数"，不用「自愈」口径避免与人工处理混淆 -->
-        <div class="flex items-baseline gap-[var(--jc-space-2)]">
-          <div class="stat-card__value">{{ ov.todayFailed }}</div>
+      <ManageCard stacked :value="ov.running" label="运行中任务" />
+      <ManageCard stacked :value="ov.todaySuccess" label="今日成功" />
+      <ManageCard stacked :danger="ov.todayFailed > 0">
+        <span class="flex items-baseline gap-[var(--jc-space-2)]">
+          <span class="text-[28px] font-[var(--jc-fw-semibold)] leading-tight">{{ ov.todayFailed }}</span>
+          <!-- 待处理 = 今日失败 − 之后已跑成功的（自愈/重跑/忽略） -->
           <span v-if="ov.todayFailed > 0" class="ml-auto text-xs text-muted">
             待处理 {{ Math.max(0, ov.todayFailed - (ov.todayHealed ?? 0)) }} 条
           </span>
-        </div>
-        <div class="stat-card__label">今日失败</div>
-      </div>
-      <div :class="statCard('pendingFailures', ov.pendingFailures, ov.pendingFailures > 0)">
-        <div class="stat-card__value">{{ ov.pendingFailures }}</div>
-        <div class="stat-card__label">待补采失败页</div>
-      </div>
+        </span>
+        <span class="text-xs text-muted">今日失败</span>
+      </ManageCard>
+      <ManageCard
+        stacked
+        :value="ov.pendingFailures"
+        label="待补采失败页"
+        :danger="ov.pendingFailures > 0"
+      />
     </div>
 
     <!-- 页签(ManageTabs underline) -->

@@ -1,23 +1,24 @@
 <script setup lang="ts">
 /**
- * ManageCard —— 管理端统一卡片容器。
+ * ManageCard —— 管理端统计卡/内容卡的统一口径。
  *
- * 口径对齐仪表盘统计卡（同 padding / 同圆角 / 同阴影 / 同最小高度），
- * 解决各页面自写卡片导致的"移动端特别臃肿"：仪表盘是 min-h-[76px] + px-3 py-2，
- * 而任务中心此前用 p-3/p-4 + flex-col gap-2，手机上一条记录占掉半屏。
- *
- * 用法：
- *   <ManageCard>单行内容</ManageCard>
- *   <ManageCard stacked>多行内容（纵向排列）</ManageCard>
+ * 基准：仪表盘统计卡（bg-surface + rounded-card + shadow-card + px-3 py-2 + min-h-[76px]）。
+ * 三种用法：
+ *   1) 纯容器：<ManageCard>任意内容</ManageCard>
+ *   2) 数值卡（值在上）：<ManageCard stacked :value="n" label="今日成功" />
+ *   3) 数值卡（值在下，遥测用）：<ManageCard stacked label-first :value="n" label="PV" />
+ * danger 用于"需要注意"的数值（如错误数、今日失败）。
  */
 withDefaults(
   defineProps<{
-    /** 纵向排列（默认单行居中对齐，与仪表盘一致） */
+    value?: string | number
+    label?: string
     stacked?: boolean
-    /** 语义标签，列表项用 article，统计块用 div */
+    labelFirst?: boolean
+    danger?: boolean
     as?: string
   }>(),
-  { stacked: false, as: 'div' }
+  { stacked: false, labelFirst: false, danger: false, as: 'div' }
 )
 </script>
 
@@ -27,6 +28,14 @@ withDefaults(
     class="bg-surface rounded-card shadow-card px-[var(--jc-space-3)] py-[var(--jc-space-2)] min-h-[76px]"
     :class="stacked ? 'flex flex-col justify-center gap-[var(--jc-space-1)]' : 'flex items-center gap-[var(--jc-space-2)]'"
   >
-    <slot />
+    <template v-if="label !== undefined">
+      <span v-if="labelFirst" class="text-xs text-muted">{{ label }}</span>
+      <span
+        class="text-[28px] font-[var(--jc-fw-semibold)] leading-tight"
+        :class="danger ? 'text-[var(--jc-color-danger,#ef4444)]' : ''"
+      >{{ value }}</span>
+      <span v-if="!labelFirst" class="text-xs text-muted">{{ label }}</span>
+    </template>
+    <slot v-else />
   </component>
 </template>
