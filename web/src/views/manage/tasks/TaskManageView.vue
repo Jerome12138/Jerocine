@@ -886,8 +886,6 @@ function rowProgressText(t: TaskCenterItem): string {
   return `已完成 ${p.done}/${p.total} ${p.unit} · ${Math.round((p.done / p.total) * 100)}%`
 }
 
-const statCard = (_label: string, _value: number | string, danger = false): string =>
-  `stat-card${danger ? ' stat-card--danger' : ''}`
 
 // 历史台账筛选下拉(value 保字符串类型)
 const RUN_STATUS_OPTIONS = [
@@ -962,7 +960,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
     </header>
 
     <!-- 统计卡（统一 ManageCard，口径 = 仪表盘统计卡） -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-[var(--jc-space-3)] mb-[var(--jc-space-5)]">
+    <div class="grid shrink-0 grid-cols-2 lg:grid-cols-4 gap-[var(--jc-space-3)] mb-[var(--jc-space-5)]">
       <ManageCard
         :value="ov.running"
         label="运行中任务"
@@ -976,7 +974,6 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         tint="from-[#22c55e] to-[#4ad1e5]"
       />
       <ManageCard
-        label="今日失败"
         icon="info"
         tint="from-[#f97316] to-[#ef4444]"
         :danger="ov.todayFailed > 0"
@@ -1547,26 +1544,6 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
 </template>
 
 <style scoped>
-.stat-card {
-  background: var(--jc-bg-elevated);
-  border: 1px solid var(--jc-border-subtle);
-  border-radius: var(--jc-radius-md);
-  padding: var(--jc-space-4);
-}
-.stat-card__value {
-  font-size: 28px;
-  font-weight: var(--jc-fw-semibold);
-  line-height: 1.2;
-}
-.stat-card__label {
-  font-size: var(--jc-fs-xs);
-  color: var(--jc-text-muted);
-  margin-top: var(--jc-space-1);
-}
-.stat-card--danger .stat-card__value {
-  color: var(--jc-color-danger, #ef4444);
-}
-
 /* 计划任务第二行：相邻描述项之间加「|」分隔（项是条件渲染的，所以用 CSS 而非写死文本）。
    间距口径：竖线左右各留 --jc-space-2，视觉上与文字间距一致；右侧被 ml-auto 推开的项、以及失败原因(task-meta-error)都不挂竖线。 */
 .task-meta {
@@ -1582,68 +1559,6 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
   padding-left: var(--jc-space-3);
 }
 
-.jc-job {
-  background: var(--jc-bg-elevated);
-  border: 1px solid var(--jc-border-subtle);
-  border-radius: var(--jc-radius-md);
-  padding: var(--jc-space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--jc-space-3);
-}
-.jc-job__head {
-  display: flex;
-  align-items: center;
-  gap: var(--jc-space-3);
-  flex-wrap: wrap;
-}
-.jc-job__name {
-  font-weight: var(--jc-fw-semibold);
-  font-size: var(--jc-fs-md);
-}
-.jc-job__bar {
-  position: relative;
-  height: 22px;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: var(--jc-radius-sm);
-  overflow: hidden;
-}
-.jc-job__bar-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: linear-gradient(90deg, var(--jc-brand-purple), var(--jc-brand-cyan));
-  transition: width var(--jc-dur-base) var(--jc-ease-standard);
-}
-.jc-job__bar-fill--paused {
-  background: linear-gradient(90deg, #d97706, #f59e0b);
-  opacity: 0.7;
-}
-.jc-job__bar-text {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--jc-fs-xs);
-  color: var(--jc-text-primary);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
-}
-.jc-job__error {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--jc-space-2);
-  font-size: var(--jc-fs-xs);
-  color: var(--jc-color-danger, #ef4444);
-  background: rgba(239, 68, 68, 0.08);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  border-radius: var(--jc-radius-sm);
-  padding: var(--jc-space-2) var(--jc-space-3);
-}
-.jc-job__actions {
-  display: flex;
-  gap: var(--jc-space-2);
-  align-items: center;
-}
 .jc-tm-empty {
   padding: var(--jc-space-12) var(--jc-space-4);
   text-align: center;
