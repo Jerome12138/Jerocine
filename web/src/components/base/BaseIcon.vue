@@ -170,7 +170,14 @@ const PATHS: Record<IconName, string> = {
     'M12 3C6.5 3 2 6.58 2 11c0 2.52 1.42 4.93 3.89 6.38L5 21l3.76-2.08C9.83 19.3 10.9 19.5 12 19.5c5.5 0 10-3.58 10-8s-4.5-8-10-8M7 10.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3m5 0a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3m5 0a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3z'
 }
 
-const path = computed(() => PATHS[props.name as IconName] ?? '')
+const path = computed(() => {
+  const d = PATHS[props.name as IconName]
+  // 未知名字以前会"静默渲染空白"（2026-12-02 线上踩过：check/alert/clock 都不存在）
+  if (import.meta.env.DEV && !d) {
+    console.warn(`[BaseIcon] 未知图标名: ${props.name}`)
+  }
+  return d ?? ''
+})
 </script>
 
 <template>
