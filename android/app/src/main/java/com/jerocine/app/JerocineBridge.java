@@ -101,6 +101,7 @@ public class JerocineBridge {
 
     @JavascriptInterface
     public void playVideo(String url, String title) {
+        if (activity instanceof WebShellActivity) ((WebShellActivity) activity).suppressNextHomeRefresh();
         try {
             JSONObject args = new JSONObject().put("url", url).put("title", title == null ? "" : title);
             handlePlayVideo(args);
@@ -109,6 +110,7 @@ public class JerocineBridge {
 
     @JavascriptInterface
     public void playPlaylist(String configJson) {
+        if (activity instanceof WebShellActivity) ((WebShellActivity) activity).suppressNextHomeRefresh();
         try {
             handlePlayPlaylist(new JSONObject(configJson == null ? "{}" : configJson));
         } catch (Exception ignore) {}

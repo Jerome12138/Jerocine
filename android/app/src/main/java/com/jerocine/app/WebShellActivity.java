@@ -82,6 +82,18 @@ public class WebShellActivity extends BridgeActivity
      * 后者不该刷首页，否则每次授权弹窗都会白刷一次。
      */
     private boolean wentBackground = false;
+
+    /**
+     * 下一次 onResume 不刷首页（2026-12-02 审查 I1）。
+     * 用于"我们自己切到原生播放器"这类同 app 内的前台切换 —— 它同样会触发 onStop，
+     * 但用户并没有离开应用，不该把首页整页刷掉。
+     */
+    private volatile boolean suppressNextHomeRefresh = false;
+
+    /** 供 JerocineBridge 在拉起原生播放器前调用 */
+    public void suppressNextHomeRefresh() {
+        suppressNextHomeRefresh = true;
+    }
     /** 首页双击返回退出应用的确认窗口 */
     private static final long EXIT_CONFIRM_MS = 2000L;
     /** 品牌首屏最长展示时间 — 超时强制淡出, 露出 WebView 内容/错误(方案 §7.3 兜底) */
@@ -230,7 +242,16 @@ public class WebShellActivity extends BridgeActivity
         // ③ 有网（断网 reload 只会落到 Chromium 错误页）。
         if (wentBackground) {
             wentBackground = false;
-            reloadIfAtHome();
+            if (suppressNextHomeRefresh) {
+                // 是我们自己拉起原生播放器/外链后回来的：不算"离开应用"，不刷首页
+                suppressNextHomeRefresh = false;
+            } else {
+                reloadIfAtHome();
+            }
+        }
+        // 清掉计时：切后台期间不计入"二级页停留"（2026-12-02 审查 I4 的产品口径）
+        if (secondLevelEnteredAt != 0L) {
+            secondLevelEnteredAt = System.currentTimeMillis();
         }
     }
 
