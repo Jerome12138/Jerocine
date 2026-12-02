@@ -101,7 +101,6 @@ public class JerocineBridge {
 
     @JavascriptInterface
     public void playVideo(String url, String title) {
-        if (activity instanceof WebShellActivity) ((WebShellActivity) activity).suppressNextHomeRefresh();
         try {
             JSONObject args = new JSONObject().put("url", url).put("title", title == null ? "" : title);
             handlePlayVideo(args);
@@ -110,7 +109,6 @@ public class JerocineBridge {
 
     @JavascriptInterface
     public void playPlaylist(String configJson) {
-        if (activity instanceof WebShellActivity) ((WebShellActivity) activity).suppressNextHomeRefresh();
         try {
             handlePlayPlaylist(new JSONObject(configJson == null ? "{}" : configJson));
         } catch (Exception ignore) {}
@@ -277,7 +275,9 @@ public class JerocineBridge {
         Intent it = new Intent(activity, PlayerActivity.class);
         it.putExtra(PlayerActivity.EXTRA_URL, url);
         it.putExtra(PlayerActivity.EXTRA_TITLE, title);
-        runOnUi(() -> activity.startActivity(it));
+                    // 真正要离开 WebView 去原生播放器了：返回时按"数据刷新"处理（放在启动前，避免早退误置位）
+            if (activity instanceof WebShellActivity) ((WebShellActivity) activity).suppressNextHomeRefresh();
+runOnUi(() -> activity.startActivity(it));
         return jsonOk();
     }
 
@@ -326,7 +326,9 @@ public class JerocineBridge {
         // 缺省 false = 旧载荷/影片播放向后兼容。
         it.putExtra(PlayerActivity.EXTRA_IS_LIVE, cfg.optBoolean("isLive", false));
         // 方案B: 代理 base, 原生据此对原始 m3u8 每集自行包装代理过滤
-        runOnUi(() -> activity.startActivity(it));
+                    // 真正要离开 WebView 去原生播放器了：返回时按"数据刷新"处理（放在启动前，避免早退误置位）
+            if (activity instanceof WebShellActivity) ((WebShellActivity) activity).suppressNextHomeRefresh();
+runOnUi(() -> activity.startActivity(it));
         return jsonOk();
     }
 

@@ -138,6 +138,8 @@ async function loadIndex(silent = false): Promise<void> {
     const data = await filmApi.getHome()
     state.value = { loading: false, errored: false, data }
   } catch {
+    // 静默刷新失败：保留已展示内容，绝不把正常页面换成整页错误页
+    if (silent) return
     state.value = { loading: false, errored: true, data: null }
   }
 }
@@ -241,7 +243,7 @@ onBeforeUnmount(() => {
           description="无法获取首页数据，请稍后重试或检查网络。"
         >
           <template #action>
-            <BaseButton variant="primary" size="md" @click="loadIndex">
+            <BaseButton variant="primary" size="md" @click="loadIndex()">
               重新加载
             </BaseButton>
           </template>
