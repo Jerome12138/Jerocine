@@ -89,10 +89,14 @@ public class WebShellActivity extends BridgeActivity
      * 但用户并没有离开应用，不该把首页整页刷掉。
      */
     private volatile boolean suppressNextHomeRefresh = false;
+    /** 标记置位时刻：超过 _STALE_MS 未被消费就清掉，避免残留污染下一次"真正离开应用"（审查 I3） */
+    private volatile long suppressNextHomeRefreshAt = 0L;
+    private static final long SUPPRESS_STALE_MS = 60_000L;
 
     /** 供 JerocineBridge 在拉起原生播放器前调用 */
     public void suppressNextHomeRefresh() {
         suppressNextHomeRefresh = true;
+        suppressNextHomeRefreshAt = System.currentTimeMillis();
     }
     /** 首页双击返回退出应用的确认窗口 */
     private static final long EXIT_CONFIRM_MS = 2000L;
@@ -273,6 +277,13 @@ public class WebShellActivity extends BridgeActivity
         // 从系统回到应用：停在首页就整页刷新一次（2026-12-02 需求）
         // 判据三条，缺一不可：① 确实离开过后台；② 当前就是首页（二级页交给"数据刷新"链路）；
         // ③ 有网（断网 reload 只会落到 Chromium 错误页）。
+        // 未被消费的陈旧标记（例如锁屏机型未触发 onStop）就清掉，别影响真正的"离开应用"
+        if (!wentBackground && suppressNextHomeRefresh
+                && suppressNextHomeRefreshAt > 0
+                && System.currentTimeMillis() - suppressNextHomeRefreshAt > SUPPRESS_STALE_MS) {
+            suppressNextHomeRefresh = false;
+            suppressNextHomeRefreshAt = 0L;
+        }
         if (wentBackground) {
             wentBackground = false;
             if (suppressNextHomeRefresh) {

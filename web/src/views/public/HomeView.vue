@@ -195,15 +195,15 @@ function onHomeDataRefresh() {
 }
 
 onMounted(() => {
-  loadIndex()
+  // 事件可能早于监听注册（HomeView 懒加载）：挂载时先消费；命中则跳过初始加载，避免双拉（审查 I5）
+  const consumeEarly = (window as unknown as { __jcConsumeHomeRefresh?: () => boolean }).__jcConsumeHomeRefresh
+  if (consumeEarly?.()) onHomeDataRefresh()
+  else loadIndex()
   loadBanners()
   updateHeaderGate()
   remeasureHeaderGate()
   window.addEventListener('resize', onWinResize)
   window.addEventListener('jc:home-data-refresh', onHomeDataRefresh)
-  // 事件可能在组件挂载前就派发（HomeView 是懒加载）：挂载时补一次
-  const consume = (window as unknown as { __jcConsumeHomeRefresh?: () => boolean }).__jcConsumeHomeRefresh
-  if (consume?.()) onHomeDataRefresh()
   // TV 金刚区直播卡: 只看有无源(用户原话"不受开关控制"), 复用在顶部 PublicHeader 同一缓存 key
   // 'live:sources', 此处只是让 key 在 HomeView 渲染阶段预热(若该 key 还没被其他页面触发过)。
   // hasLiveSources 是 ref, 有值即可; 不 await, 加载态下卡片默认隐藏(0 源时)更合理。
