@@ -327,6 +327,8 @@ type LiveSourceRepository interface {
 	RecordLiveSourceFail(ctx context.Context, id int64) (int64, error)
 	RecordLiveSourceSuccess(ctx context.Context, id int64) error
 	ResetLiveSourceHealth(ctx context.Context, id int64) error
+	// ListNeedProbe 待复探的源（启用中 + 曾失败过 + 未长期停用），按最近失败时间升序
+	ListNeedProbe(ctx context.Context, limit int) ([]entity.LiveSource, error)
 	ListEnabled(ctx context.Context) ([]entity.LiveSource, error)
 	// ListAll 后台全量列表, 按 sort/id 升序。
 	ListAll(ctx context.Context) ([]entity.LiveSource, error)

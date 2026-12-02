@@ -31,6 +31,23 @@ func (r *liveSourceRepo) ListEnabled(ctx context.Context) ([]entity.LiveSource, 
 	return out, err
 }
 
+// ListNeedProbe 待复探的源：启用中、曾经失败过（fail_streak >= 1）、且未处于长期停用。
+// 只探"失败过"的源是刻意的成本控制——探源会并发请求该源的全部频道地址，全量探一次代价很高。
+func (r *liveSourceRepo) ListNeedProbe(ctx context.Context, limit int) ([]entity.LiveSource, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	var out []entity.LiveSource
+	err := dbFrom(ctx, r.db).
+		Where("state = ?", entity.LiveSourceEnabled).
+		Where("fail_streak >= 1").
+		Where("disabled_until <> ?", int64(math.MaxInt64)).
+		Order("last_fail_at ASC, id ASC").
+		Limit(limit).
+		Find(&out).Error
+	return out, err
+}
+
 // 阶梯停用时长的唯一事实来源：1 次 30 分钟，2 次 24 小时，>=3 次长期停用。
 func liveSourceCooldownMs(streak int) int64 {
 	switch {
