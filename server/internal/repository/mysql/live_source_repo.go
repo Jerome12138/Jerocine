@@ -62,26 +62,25 @@ func liveSourceCooldownMs(streak int) int64 {
 
 // RecordFail 记一次失败并按阶梯延长停用期，返回本次停用截止时刻。
 func (r *liveSourceRepo) RecordLiveSourceFail(ctx context.Context, id int64) (int64, error) {
+	now := time.Now().UnixMilli()
+	// I1：改成单条原子 SQL —— 原"读-改-写"在手动探源与定时复探并发时会丢更新（阶梯升级偏慢），
+	// 且返回值与库中最终值可能不一致。这里用 gorm.Expr 让 SQL 侧完成 +1 与 CASE 阶梯，避免竞争。
+	err := dbFrom(ctx, r.db).Model(&entity.LiveSource{}).Where("id = ?", id).
+		Updates(map[string]any{
+			"fail_streak": gorm.Expr("fail_streak + 1"),
+			"disabled_until": gorm.Expr("CASE fail_streak + 1 WHEN 1 THEN ? WHEN 2 THEN ? ELSE ? END",
+				now+30*60*1000, now+24*60*60*1000, int64(math.MaxInt64)),
+			"last_fail_at": now,
+		}).Error
+	if err != nil {
+		return 0, err
+	}
+	// 回读，保证返回值与落库一致
 	var src entity.LiveSource
 	if err := dbFrom(ctx, r.db).Where("id = ?", id).First(&src).Error; err != nil {
 		return 0, err
 	}
-	streak := src.FailStreak + 1
-	cd := liveSourceCooldownMs(streak)
-	now := time.Now().UnixMilli()
-	// 长期停用直接落哨兵 MaxInt64，**不参与加法**（now+MaxInt64 会溢出成负数，
-	// 导致"停用源仍下发给用户 + 仍被复探"，2026-12-02 审查 C1）
-	until := int64(math.MaxInt64)
-	if cd != math.MaxInt64 {
-		until = now + cd
-	}
-	err := dbFrom(ctx, r.db).Model(&entity.LiveSource{}).Where("id = ?", id).
-		Updates(map[string]any{
-			"fail_streak":    streak,
-			"disabled_until": until,
-			"last_fail_at":   now,
-		}).Error
-	return until, err
+	return src.DisabledUntil, nil
 }
 
 // RecordSuccess 成功一次即清零健康计数。
