@@ -207,7 +207,21 @@ onMounted(() => {
   // native playerProgress 事件分别驱动 watching。
   // PV: 首次载入由 startOnlineHeartbeat 的首跳计, 之后每次路由切换各计一次(不去重)。
   startOnlineHeartbeat()
-  router.afterEach(() => trackPageview())
+  router.afterEach((to) => {
+    trackPageview()
+    // 路由变化上报原生：用于"二级页停留 ≥30s 后回首页只刷数据"（Android 壳）
+    try {
+      ;(window as unknown as { JerocineNative?: { markRoute?: (p: string) => void } })
+        .JerocineNative?.markRoute?.(to.path)
+    } catch {
+      /* 纯 web 端没有该桥，忽略 */
+    }
+  })
+  // 首页数据刷新钩子：原生壳回首页时调用（只重拉数据，不 reload 页面）
+  // 用自定义事件解耦：首页各区块自行 listen('jc:home-data-refresh') 触发各自的 load()
+  ;(window as unknown as { __jcHomeDataRefresh?: () => void }).__jcHomeDataRefresh = () => {
+    window.dispatchEvent(new CustomEvent('jc:home-data-refresh'))
+  }
 
   // 站点信息 / 顶级导航预热（并行，失败静默，不阻塞页面渲染）
   Promise.all([siteStore.ensureLoaded(), navStore.ensureLoaded()])
