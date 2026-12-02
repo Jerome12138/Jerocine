@@ -23,6 +23,7 @@ import type {
   ApiPerfItem,
   IssueStatusFilter
 } from '@/api/manage/telemetry'
+import ManageCard from '@/components/manage/ManageCard.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
 import BaseTag from '@/components/base/BaseTag.vue'
@@ -228,24 +229,23 @@ watch(statusFilter, () => void loadAll())
     </BaseEmpty>
 
     <template v-else>
-    <!-- 顶部数字卡 -->
+    <!-- 顶部数字卡（唯一口径：ManageCard = 仪表盘统计卡形态） -->
     <section class="grid grid-cols-2 md:grid-cols-4 gap-[var(--jc-space-4)] mb-[var(--jc-space-6)]">
-      <div class="jc-tm-card">
-        <span class="jc-tm-card__label">PV</span>
-        <span class="jc-tm-card__value">{{ overview?.pv ?? '-' }}</span>
-      </div>
-      <div class="jc-tm-card">
-        <span class="jc-tm-card__label">UV (sessions)</span>
-        <span class="jc-tm-card__value">{{ overview?.uv ?? '-' }}</span>
-      </div>
-      <div class="jc-tm-card jc-tm-card--err">
-        <span class="jc-tm-card__label">错误数</span>
-        <span class="jc-tm-card__value">{{ overview?.errorCount ?? '-' }}</span>
-      </div>
-      <div class="jc-tm-card">
-        <span class="jc-tm-card__label">平均 API 响应</span>
-        <span class="jc-tm-card__value">{{ overview ? fmtMs(overview.avgApiMs) : '-' }}</span>
-      </div>
+      <ManageCard :value="overview?.pv ?? '-'" label="PV" icon="eye" tint="from-[#6366f1] to-[#22d3ee]" />
+      <ManageCard :value="overview?.uv ?? '-'" label="UV (sessions)" icon="user" tint="from-[#22c55e] to-[#4ad1e5]" />
+      <ManageCard
+        :value="overview?.errorCount ?? '-'"
+        label="错误数"
+        icon="alert"
+        tint="from-[#f97316] to-[#ef4444]"
+        :danger="(overview?.errorCount ?? 0) > 0"
+      />
+      <ManageCard
+        :value="overview ? fmtMs(overview.avgApiMs) : '-'"
+        label="平均 API 响应"
+        icon="clock"
+        tint="from-[#eab308] to-[#f97316]"
+      />
     </section>
 
     <!-- 错误列表 -->
