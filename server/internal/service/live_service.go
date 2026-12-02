@@ -115,6 +115,10 @@ func (s *LiveService) LiveChannels(ctx context.Context, id int64) (LiveChannelsR
 	if src.State != entity.LiveSourceEnabled {
 		return LiveChannelsResp{}, domain.ErrNotFound
 	}
+	// I3：仅 state 判断挡不住按 id 直连 —— 处于停用期的源一律不可见
+	if src.DisabledUntil != 0 && src.DisabledUntil > time.Now().UnixMilli() {
+		return LiveChannelsResp{}, domain.ErrNotFound
+	}
 	urlKey := cache.EpKeyOf(src.URL)
 	resp, _, err := cache.GetOrLoadTTL(ctx, cache.KeyLiveChannels(src.Id, urlKey), liveChannelsTTL, liveChannelsNegTTL,
 		func(ctx context.Context) (LiveChannelsResp, bool, error) {
@@ -126,6 +130,12 @@ func (s *LiveService) LiveChannels(ctx context.Context, id int64) (LiveChannelsR
 				return LiveChannelsResp{}, false, nil
 			}
 			chs := live.ParsePlaylist(text)
+			// I4：用户端实际能拉到频道就是"源活着"，按失败过才清零，避免每请求都写库
+			if src.FailStreak > 0 && len(chs) > 0 {
+				if err := s.repo.RecordLiveSourceSuccess(ctx, src.Id); err != nil {
+					log.Printf("[live] source %d 成功清零失败: %v", src.Id, err)
+				}
+			}
 			out := make([]LiveChannelView, 0, len(chs))
 			for i := range chs {
 				out = append(out, LiveChannelView{
