@@ -637,6 +637,16 @@ type ProbeResultView struct {
 
 // ProbeChannels 批量探源：并发探该源全部(可见)频道, 结果写 Redis(7d) 供公开列表/后台读取。
 // origin 用于模拟浏览器跨域请求(响应头有无 ACAO 即 CORS 判据)。
+// ResetSourceHealth 管理端"恢复"：清空失败计数与停用期（审查 I2）。
+// 顺带失效该源的频道缓存，避免恢复后仍读到停用期的旧解析结果。
+func (s *LiveService) ResetSourceHealth(ctx context.Context, id int64) error {
+	if err := s.repo.ResetLiveSourceHealth(ctx, id); err != nil {
+		return err
+	}
+	s.invalidateChannelCache(ctx, id)
+	return nil
+}
+
 // ReprobeFailedSources 复探"曾失败过"的源（供任务中心定时任务调用）。
 //
 // 只探 fail_streak >= 1 的源：探源会并发探测该源全部频道地址，全量探代价高；
