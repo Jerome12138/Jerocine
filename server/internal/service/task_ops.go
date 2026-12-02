@@ -374,6 +374,11 @@ func (s *TaskCenterService) runManualBuiltin(ctx context.Context, def taskcenter
 		// 启动失败要立刻收尾；启动成功则交给观察者（真跑完才知道结果）
 		if err != nil {
 			taskcenter.TakeNote(def.Type) // 启动失败：丢弃可能已登记的摘要
+			if errors.Is(err, taskcenter.ErrAlreadyRunning) {
+				// 异步任务（豆瓣批）抢锁失败同样是预期冲突：记"跳过"，不报红
+				led.Finish(runID, entity.TaskRunCanceled, 0, 0, 0, "跳过：已有实例在运行", "")
+				return nil
+			}
 			led.Finish(runID, entity.TaskRunFailed, 0, 0, 0, "", errclass.Format(err))
 			return err
 		}
