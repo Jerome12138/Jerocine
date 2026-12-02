@@ -153,6 +153,17 @@ func (h *Handlers) DeleteLiveSource(c *gin.Context) {
 	respond(c, nil, h.Live.DeleteLiveSource(c.Request.Context(), id))
 }
 
+// ResetLiveSourceHealth POST /manage/live-sources/:id/health/reset
+// 管理端"恢复"：清空该直播源的失败计数与停用期（审查 I2）。
+func (h *Handlers) ResetLiveSourceHealth(c *gin.Context) {
+	id, ok := pathInt64(c, "id")
+	if !ok {
+		dto.Error(c, http.StatusBadRequest, "invalid id")
+		return
+	}
+	respond(c, nil, h.Live.ResetSourceHealth(c.Request.Context(), id))
+}
+
 // ---- 直播频道管理（/manage/live-channels） ----
 
 // ListLiveChannelsManage GET /manage/live-channels?sourceId= — 解析频道+覆盖层合并（含隐藏项）。
