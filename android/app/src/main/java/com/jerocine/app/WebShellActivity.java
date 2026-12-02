@@ -243,7 +243,9 @@ public class WebShellActivity extends BridgeActivity
     /** 前端路由变化时由 JerocineBridge 上报（首页传 "" 或 "/"） */
     public void onRouteChanged(String path) {
         String p = (path == null) ? "" : path.trim();
-        boolean atHome = p.isEmpty() || "/".equals(p) || "/#/".equals(p) || "/#".equals(p);
+        // 首页真实路径是 /index（`/` 只是 redirect 到 /index，history 模式），
+        // 之前只认 ""/"/" 导致本功能整体失效（2026-12-02 代码审查 C1 修复）
+        boolean atHome = p.isEmpty() || "/".equals(p) || "/index".equals(p);
         if (!atHome) {
             if (secondLevelEnteredAt == 0L) secondLevelEnteredAt = System.currentTimeMillis();
             return;
@@ -274,7 +276,8 @@ public class WebShellActivity extends BridgeActivity
         if (home == null || home.isEmpty()) return false;
         if (!originOf(current).equals(originOf(home))) return false;
         String path = pathOf(current);
-        return path.isEmpty() || "/".equals(path) || path.equals(pathOf(home));
+        // 同 C1：首页 = 空路径 / 根 / /index / 与配置首页路径一致
+        return path.isEmpty() || "/".equals(path) || "/index".equals(path) || path.equals(pathOf(home));
     }
 
     /** 取 "协议://host[:port]"，用于同源比较（不引入 Uri 依赖，避免解析异常） */
