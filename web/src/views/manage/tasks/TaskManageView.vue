@@ -950,13 +950,10 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
 </script>
 
 <template>
-  <div class="container-page jc-scrollauto jc-scroll-y flex flex-1 min-h-0 flex-col overflow-y-auto py-[var(--jc-space-5)]">
-    <header class="flex items-center justify-between mb-[var(--jc-space-5)]">
+  <div class="container-page flex flex-1 min-h-0 flex-col py-[var(--jc-space-5)]">
+    <header class="flex shrink-0 items-center justify-between mb-[var(--jc-space-5)]">
       <div>
         <h1 class="text-2xl font-[var(--jc-fw-semibold)]">任务中心</h1>
-        <p class="text-muted text-sm mt-[var(--jc-space-1)]">
-          内置任务与采集任务的统一入口：计划、状态、手动执行与失败重跑
-        </p>
       </div>
       <div class="flex items-center gap-[var(--jc-space-3)]">
         <span class="text-muted text-sm" v-if="jobsLoading || runsLoading">刷新中…</span>
@@ -1007,13 +1004,15 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
 
     <!-- 页签(ManageTabs underline) -->
     <ManageTabs
-      class="mb-[var(--jc-space-4)]"
+      class="mb-[var(--jc-space-4)] shrink-0"
       :model-value="activeTab"
       :tabs="tabs"
       variant="underline"
       @update:model-value="switchTab"
     />
 
+    <!-- 内容区：页签以上固定，只有这里滚动 -->
+    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto jc-scrollauto jc-scroll-y">
     <!-- ===== 运行中 ===== -->
     <template v-if="activeTab === 'running'">
       <!-- 正在运行的内置任务（台账口径）：采集 job 有 Redis 进度、内置任务只有台账，
@@ -1540,6 +1539,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         </template>
       </ManageTable>
     </template>
+    </div>
   </div>
 
   <!-- 采集任务的建模面弹窗（新建/编辑任务类型·时长·资源站） -->
