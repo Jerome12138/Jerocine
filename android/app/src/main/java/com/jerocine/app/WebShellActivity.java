@@ -234,6 +234,31 @@ public class WebShellActivity extends BridgeActivity
         }
     }
 
+    // ===== 二级页停留 ≥30s 后回首页：只刷数据、不刷页面（2026-12-02 需求）=====
+    /** 进入二级页的时刻（0 = 当前不在二级页） */
+    private long secondLevelEnteredAt = 0L;
+    /** 触发数据刷新所需的最短停留时长 */
+    private static final long HOME_DATA_REFRESH_MIN_STAY_MS = 30_000L;
+
+    /** 前端路由变化时由 JerocineBridge 上报（首页传 "" 或 "/"） */
+    public void onRouteChanged(String path) {
+        String p = (path == null) ? "" : path.trim();
+        boolean atHome = p.isEmpty() || "/".equals(p) || "/#/".equals(p) || "/#".equals(p);
+        if (!atHome) {
+            if (secondLevelEnteredAt == 0L) secondLevelEnteredAt = System.currentTimeMillis();
+            return;
+        }
+        long entered = secondLevelEnteredAt;
+        secondLevelEnteredAt = 0L;
+        if (entered == 0L) return;
+        if (System.currentTimeMillis() - entered < HOME_DATA_REFRESH_MIN_STAY_MS) return;
+        WebView wv = (bridge != null) ? bridge.getWebView() : null;
+        if (wv == null || !isOnline()) return;
+        // 关键：不 reload，只调前端首页暴露的"重新拉数据"钩子
+        wv.post(() -> wv.evaluateJavascript(
+                "window.__jcHomeDataRefresh && window.__jcHomeDataRefresh();", null));
+    }
+
     /** 仅在"当前停留在首页"时整页刷新；二级页不刷，避免打断用户正在看的内容 */
     private void reloadIfAtHome() {
         WebView wv = (bridge != null) ? bridge.getWebView() : null;

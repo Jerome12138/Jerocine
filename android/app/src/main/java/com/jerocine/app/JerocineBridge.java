@@ -114,6 +114,17 @@ public class JerocineBridge {
         } catch (Exception ignore) {}
     }
 
+    /**
+     * 前端路由变化上报（首页传 "" 或 "/"）。
+     * 原生据此判断"二级页是否停留 ≥30s"，回到首页时只刷数据不刷页面。
+     */
+    @JavascriptInterface
+    public void markRoute(String path) {
+        if (activity instanceof WebShellActivity) {
+            ((WebShellActivity) activity).onRouteChanged(path);
+        }
+    }
+
     @JavascriptInterface
     public String getPlatform() { return "android-tv"; }
 
