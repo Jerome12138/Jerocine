@@ -964,24 +964,43 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
       </div>
     </header>
 
-    <!-- 统计卡（统一走 ManageCard，口径与仪表盘一致） -->
+    <!-- 统计卡（统一 ManageCard，口径 = 仪表盘统计卡） -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-[var(--jc-space-3)] mb-[var(--jc-space-5)]">
-      <ManageCard stacked :value="ov.running" label="运行中任务" />
-      <ManageCard stacked :value="ov.todaySuccess" label="今日成功" />
-      <ManageCard stacked :danger="ov.todayFailed > 0">
+      <ManageCard
+        :value="ov.running"
+        label="运行中任务"
+        icon="play"
+        tint="from-[#6366f1] to-[#22d3ee]"
+      />
+      <ManageCard
+        :value="ov.todaySuccess"
+        label="今日成功"
+        icon="check"
+        tint="from-[#22c55e] to-[#4ad1e5]"
+      />
+      <ManageCard
+        label="今日失败"
+        icon="alert"
+        tint="from-[#f97316] to-[#ef4444]"
+        :danger="ov.todayFailed > 0"
+      >
+        <span class="text-secondary text-xs truncate">今日失败</span>
         <span class="flex items-baseline gap-[var(--jc-space-2)]">
-          <span class="text-[28px] font-[var(--jc-fw-semibold)] leading-tight">{{ ov.todayFailed }}</span>
-          <!-- 待处理 = 今日失败 − 之后已跑成功的（自愈/重跑/忽略） -->
+          <span
+            class="text-[length:var(--jc-fs-lg)] md:text-[length:var(--jc-fs-xl)] font-[var(--jc-fw-black)] tabular-nums"
+            :class="ov.todayFailed > 0 ? 'text-[var(--jc-color-danger,#ef4444)]' : ''"
+          >{{ ov.todayFailed }}</span>
+          <!-- 待处理 = 今日失败 − 之后已跑成功的 -->
           <span v-if="ov.todayFailed > 0" class="ml-auto text-xs text-muted">
             待处理 {{ Math.max(0, ov.todayFailed - (ov.todayHealed ?? 0)) }} 条
           </span>
         </span>
-        <span class="text-xs text-muted">今日失败</span>
       </ManageCard>
       <ManageCard
-        stacked
         :value="ov.pendingFailures"
         label="待补采失败页"
+        icon="refresh"
+        tint="from-[#eab308] to-[#f97316]"
         :danger="ov.pendingFailures > 0"
       />
     </div>
