@@ -75,6 +75,13 @@ public class WebShellActivity extends BridgeActivity
     // 改色必漏改一处; 2026-10-12 收编(见 docs/单包合并架构复盘与共性件组织方案-2026-10-12.md §3.4)。
     /** 出厂站点地址(web 壳加载页默认, 设置抽屉可改) —— 构建期注入(JEROCINE_WEB_BASE), 公开仓不含真实域名 */
     private static final String DEFAULT_SERVER_URL = BuildConfig.JEROCINE_WEB_BASE;
+
+    /**
+     * 是否"真的离开过后台"（onStop 之后又 onResume）。
+     * 用于把"从系统切回应用"与"弹窗/权限框返回触发的 onResume"区分开 ——
+     * 后者不该刷首页，否则每次授权弹窗都会白刷一次。
+     */
+    private boolean wentBackground = false;
     /** 首页双击返回退出应用的确认窗口 */
     private static final long EXIT_CONFIRM_MS = 2000L;
     /** 品牌首屏最长展示时间 — 超时强制淡出, 露出 WebView 内容/错误(方案 §7.3 兜底) */
@@ -200,6 +207,12 @@ public class WebShellActivity extends BridgeActivity
     }
 
     @Override
+    public void onStop() {
+        super.onStop();
+        wentBackground = true;
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         // 播放器报错后回到主界面: 通知前端 fallback (关 adFilter 重播)
@@ -212,6 +225,54 @@ public class WebShellActivity extends BridgeActivity
                 );
             }
         }
+        // 从系统回到应用：停在首页就整页刷新一次（2026-12-02 需求）
+        // 判据三条，缺一不可：① 确实离开过后台；② 当前就是首页（二级页交给"数据刷新"链路）；
+        // ③ 有网（断网 reload 只会落到 Chromium 错误页）。
+        if (wentBackground) {
+            wentBackground = false;
+            reloadIfAtHome();
+        }
+    }
+
+    /** 仅在"当前停留在首页"时整页刷新；二级页不刷，避免打断用户正在看的内容 */
+    private void reloadIfAtHome() {
+        WebView wv = (bridge != null) ? bridge.getWebView() : null;
+        if (wv == null || !isOnline()) return;
+        if (!isHomeUrl(wv.getUrl())) return;
+        wv.reload();
+    }
+
+    /** 当前 URL 是否就是应用首页（同源 + 路径为空/根/与配置的首页路径一致） */
+    private boolean isHomeUrl(String current) {
+        if (current == null) return false;
+        String home = prefs().getString(KEY_SERVER_URL, DEFAULT_SERVER_URL);
+        if (home == null || home.isEmpty()) return false;
+        if (!originOf(current).equals(originOf(home))) return false;
+        String path = pathOf(current);
+        return path.isEmpty() || "/".equals(path) || path.equals(pathOf(home));
+    }
+
+    /** 取 "协议://host[:port]"，用于同源比较（不引入 Uri 依赖，避免解析异常） */
+    private static String originOf(String url) {
+        String s = url.trim();
+        int i = s.indexOf("://");
+        if (i < 0) return s;
+        int j = s.indexOf('/', i + 3);
+        return (j < 0) ? s : s.substring(0, j);
+    }
+
+    /** 取路径部分（不含 query/hash）；无路径返回空串 */
+    private static String pathOf(String url) {
+        String s = url.trim();
+        int i = s.indexOf("://");
+        int start = (i < 0) ? 0 : s.indexOf('/', i + 3);
+        if (start < 0) return "";
+        int end = s.length();
+        int q = s.indexOf('?', start);
+        int h = s.indexOf('#', start);
+        if (q >= 0 && q < end) end = q;
+        if (h >= 0 && h < end) end = h;
+        return s.substring(start, end);
     }
 
     private SharedPreferences prefs() {
