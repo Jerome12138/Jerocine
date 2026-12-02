@@ -73,3 +73,9 @@ export const getLiveNav = (): Promise<{ liveNavEnabled: boolean }> =>
 /** PUT /manage/live-nav {liveNavEnabled} 写直播顶栏开关并失效配置缓存 */
 export const updateLiveNav = (liveNavEnabled: boolean, config?: { silent?: boolean }): Promise<void> =>
   http.put<unknown, void>('/manage/live-nav', { liveNavEnabled }, config)
+
+/** POST /manage/live-sources/:id/health/reset 恢复直播源健康（清空失败计数与停用期） */
+export const resetLiveSourceHealth = (id: number, config?: { silent?: boolean }): Promise<void> =>
+  http.post(`/manage/live-sources/${id}/health/reset`, {}, config).then(() => {
+    invalidateCache('live:')
+  })
