@@ -711,14 +711,24 @@ func (s *LiveService) ProbeChannels(ctx context.Context, sourceID int64, origin 
 			aliveN++
 		}
 	}
-	if len(results) > 0 {
-		if aliveN == 0 {
-			if until, err := s.repo.RecordLiveSourceFail(ctx, sourceID); err != nil {
-				log.Printf("[live] source %d 失败计数写入失败: %v", sourceID, err)
-			} else {
-				log.Printf("[live] source %d 全部频道探不通，停用至 %d", sourceID, until)
-			}
-		} else if err := s.repo.RecordLiveSourceSuccess(ctx, sourceID); err != nil {
+	if len(results) == 0 {
+		// 拉不到 m3u / 解析为空 —— 恰恰是最典型的死源，必须记一次失败（审查 I5）。
+		// 否则它永远进不了 fail_streak>=1 的复探范围，阶梯与恢复都拿不到它。
+		if until, err := s.repo.RecordLiveSourceFail(ctx, sourceID); err != nil {
+			log.Printf("[live] source %d 空解析失败计数写入失败: %v", sourceID, err)
+		} else {
+			log.Printf("[live] source %d 未解析出任何频道，记一次失败，停用至 %d", sourceID, until)
+		}
+	} else if aliveN == 0 {
+		// 全部频道探不通 => 记一次失败（30min→24h→长期）
+		if until, err := s.repo.RecordLiveSourceFail(ctx, sourceID); err != nil {
+			log.Printf("[live] source %d 失败计数写入失败: %v", sourceID, err)
+		} else {
+			log.Printf("[live] source %d 全部频道探不通，停用至 %d", sourceID, until)
+		}
+	} else {
+		// 有任一存活 => 清零
+		if err := s.repo.RecordLiveSourceSuccess(ctx, sourceID); err != nil {
 			log.Printf("[live] source %d 健康计数清零失败: %v", sourceID, err)
 		}
 	}
