@@ -975,12 +975,12 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
       <ManageCard
         :value="ov.todaySuccess"
         label="今日成功"
-        icon="check"
+        icon="star"
         tint="from-[#22c55e] to-[#4ad1e5]"
       />
       <ManageCard
         label="今日失败"
-        icon="alert"
+        icon="info"
         tint="from-[#f97316] to-[#ef4444]"
         :danger="ov.todayFailed > 0"
       >

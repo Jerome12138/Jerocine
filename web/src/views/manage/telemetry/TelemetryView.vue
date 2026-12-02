@@ -236,14 +236,14 @@ watch(statusFilter, () => void loadAll())
       <ManageCard
         :value="overview?.errorCount ?? '-'"
         label="错误数"
-        icon="alert"
+        icon="info"
         tint="from-[#f97316] to-[#ef4444]"
         :danger="(overview?.errorCount ?? 0) > 0"
       />
       <ManageCard
         :value="overview ? fmtMs(overview.avgApiMs) : '-'"
         label="平均 API 响应"
-        icon="clock"
+        icon="history"
         tint="from-[#eab308] to-[#f97316]"
       />
     </section>
