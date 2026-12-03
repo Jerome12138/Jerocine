@@ -107,3 +107,25 @@ export interface LiveProbeResult {
   alive: boolean
   cors: boolean
 }
+
+/** 一条节目的时间区间（epoch 毫秒；服务端已把 XMLTV 偏移归一为绝对时间）。 */
+export interface LiveProgramme {
+  title: string
+  startMs: number
+  stopMs: number
+  desc?: string
+}
+
+/** 单频道的「正在播 / 接下来」。 */
+export interface LiveEpgNowItem {
+  /** 频道地址（与 channel.url 对齐，作为唯一键） */
+  url: string
+  now?: LiveProgramme
+  next?: LiveProgramme
+}
+
+/** GET /live/sources/:id/epg/now 整源批量节目信息。 */
+export interface LiveEpgNowResp {
+  sourceId: number
+  channels: LiveEpgNowItem[]
+}

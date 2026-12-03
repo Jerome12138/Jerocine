@@ -7,7 +7,8 @@
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, nextTick } from 'vue'
 import { liveApi } from '@/api'
-import type { LiveChannel, LiveSource } from '@/types/live'
+import type { LiveChannel, LiveProgramme, LiveSource } from '@/types/live'
+import { epgProgress as progressOf, hhmm, isEnded } from '@/utils/epg'
 import { groupChannels, isFlvUrl, isMiguUrl, probeLiveChannelsLimited, readLiveLast, writeLiveLast, type LiveProbeResult } from '@/utils/live'
 import { usePlayer } from '@/composables/usePlayer'
 import { useViewMode } from '@/composables/useViewMode'
@@ -58,6 +59,57 @@ function channelBadgeText(ch: LiveChannel): string {
 }
 /** 当前选中频道（回显高亮 + 记忆恢复用 localStorage） */
 const activeUrl = ref('')
+/**
+ * EPG「正在播/接下来」：按频道 URL 索引。
+ * 批量接口一次拿全源，逐频道请求会把前后端都打满。
+ */
+const epgNow = reactive<Record<string, { now?: LiveProgramme; next?: LiveProgramme }>>({})
+/** 进度条用的“现在”：定时器更新，避免每秒重渲染整个列表 */
+const nowTick = ref(Date.now())
+let epgTimer: ReturnType<typeof setInterval> | null = null
+let epgAbort: AbortController | null = null
+
+/** 当前节目播放进度（0–100）。数据缺失/时间异常时给 0，不显示怪值。 */
+function epgProgress(url: string): number {
+  const p = epgNow[url]?.now
+  return p ? progressOf(nowTick.value, p.startMs, p.stopMs) : 0
+}
+
+/** 拉当前源的 EPG（失败静默：没有节目单就不渲染，不影响播放） */
+async function loadEpgNow(sourceId: number): Promise<void> {
+  epgAbort?.abort()
+  for (const k of Object.keys(epgNow)) delete epgNow[k]
+  if (!sourceId) return
+  const ctrl = new AbortController()
+  epgAbort = ctrl
+  try {
+    const resp = await liveApi.getLiveEpgNow(sourceId, { signal: ctrl.signal })
+    if (ctrl.signal.aborted) return
+    for (const item of resp.channels) {
+      epgNow[item.url] = { now: item.now, next: item.next }
+    }
+    nowTick.value = Date.now()
+  } catch {
+    /* 静默：EPG 只是增强信息 */
+  }
+}
+
+/** 30s 推进进度条；跨节目时重新拉一次（节目切换点由服务端判定更准） */
+function startEpgTicker(): void {
+  stopEpgTicker()
+  epgTimer = setInterval(() => {
+    nowTick.value = Date.now()
+    if (!activeSourceId.value) return
+    // 当前节目已结束（或即将结束）→ 重拉，让「正在播/接下来」跟着走
+    const stale = Object.values(epgNow).some((e) => e.now && isEnded(Date.now(), e.now.stopMs))
+    if (stale) void loadEpgNow(activeSourceId.value)
+  }, 30_000)
+}
+function stopEpgTicker(): void {
+  if (epgTimer) clearInterval(epgTimer)
+  epgTimer = null
+}
+
 /** 端侧探源结果缓存（sourceId → { urlHash → 结果+时间戳 }），过期 24h */
 const PROBE_CACHE_KEY = 'jc-live-probe-cache'
 const PROBE_CACHE_TTL_MS = 24 * 60 * 60 * 1000
@@ -270,6 +322,8 @@ async function loadChannels(sourceId: number): Promise<void> {
   channelsLoading.value = true
   channelsError.value = ''
   channels.value = []
+  // EPG 与频道列表并行：拿不到就当没有节目单（不阻塞列表、不影响播放）
+  void loadEpgNow(sourceId)
   try {
     const resp = await liveApi.getLiveChannels(sourceId)
     channels.value = resp.channels
@@ -343,6 +397,7 @@ onMounted(async () => {
   } finally {
     sourcesLoading.value = false
   }
+  startEpgTicker()
   await nextTick()
   if (playerEl.value) {
     initPlayer(playerEl.value)
@@ -350,6 +405,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  stopEpgTicker()
+  epgAbort?.abort()
   disposePlayer()
 })
 
@@ -429,7 +486,24 @@ const pageTitle = '直播'
                 <span v-else class="jc-live-channel__logo jc-live-channel__logo--fallback" aria-hidden="true">
                   <BaseIcon name="tv" size="16px" />
                 </span>
-                <span class="jc-live-channel__name">{{ ch.name }}</span>
+                <span class="jc-live-channel__main">
+                  <span class="jc-live-channel__name">{{ ch.name }}</span>
+                  <!-- EPG: 有节目单才渲染（无数据时与现状完全一致，不出现空行） -->
+                  <template v-if="epgNow[ch.url]?.now">
+                    <span class="jc-live-channel__now">
+                      <span class="jc-live-channel__now-text">{{ epgNow[ch.url]!.now!.title }}</span>
+                      <span class="jc-live-channel__bar" aria-hidden="true">
+                        <span
+                          class="jc-live-channel__bar-fill"
+                          :style="{ width: epgProgress(ch.url) + '%' }"
+                        />
+                      </span>
+                    </span>
+                    <span v-if="epgNow[ch.url]?.next" class="jc-live-channel__next">
+                      接下来 {{ epgNow[ch.url]!.next!.title }} {{ hhmm(epgNow[ch.url]!.next!.startMs) }}
+                    </span>
+                  </template>
+                </span>
                 <!-- 探源标记: CORS 不通(浏览器拉不到) / 流离线 —— 仍可点击强试, 置灰+角标提示 -->
                 <span v-if="channelUnavailable(ch)" class="jc-live-channel__badge">{{ channelBadgeText(ch) }}</span>
               </button>
@@ -665,6 +739,53 @@ const pageTitle = '直播'
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* 频道名 + EPG 两行；min-width:0 才能让内部文字正常省略 */
+.jc-live-channel__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.jc-live-channel__now {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--jc-text-secondary);
+}
+.jc-live-channel__now-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 进度条：细、不抢焦点；宽度由 now/start-stop 实时算 */
+.jc-live-channel__bar {
+  flex: none;
+  width: 32px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.jc-live-channel__bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--jc-brand-primary);
+  transition: width 1s linear;
+}
+.jc-live-channel__next {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--jc-text-muted, var(--jc-text-secondary));
+  opacity: 0.75;
 }
 
 /* TV: 焦点环 */

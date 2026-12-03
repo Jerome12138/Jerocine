@@ -65,6 +65,22 @@ func (h *Handlers) LiveEPG(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// LiveEPGNow GET /live/sources/:id/epg/now —— 整源频道的「正在播/接下来」批量查询。
+// 频道列表页用：一次请求代替逐频道 N 次。未配 EPG 的源返回空数组（前端不渲染）。
+func (h *Handlers) LiveEPGNow(c *gin.Context) {
+	id, ok := pathInt64(c, "id")
+	if !ok {
+		dto.Error(c, http.StatusBadRequest, "invalid id")
+		return
+	}
+	resp, err := h.Live.LiveEPGNow(c.Request.Context(), id)
+	if err != nil {
+		dto.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
 // DanmuAggregate GET /danmu/aggregate?title=&episode=&year=&from=&to= —— 按标题匹配的聚合弹幕。
 // from/to（秒, 可选）: 分片过滤 time∈[from,to) —— 前端懒加载起播段+按进度预取；
 // 缺省返回整集。响应 total = 整集总条数（与 comments 数对比判断是否拉完）。

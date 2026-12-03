@@ -10,7 +10,8 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 vi.mock('@/api', () => ({
   liveApi: {
     getLiveSources: vi.fn(),
-    getLiveChannels: vi.fn()
+    getLiveChannels: vi.fn(),
+    getLiveEpgNow: vi.fn()
   }
 }))
 
@@ -41,6 +42,7 @@ import { liveApi } from '@/api'
 const m = liveApi as unknown as {
   getLiveSources: ReturnType<typeof vi.fn>
   getLiveChannels: ReturnType<typeof vi.fn>
+  getLiveEpgNow: ReturnType<typeof vi.fn>
 }
 
 import LiveView from './LiveView.vue'
@@ -72,6 +74,9 @@ describe('LiveView', () => {
     localStorage.clear()
     m.getLiveSources.mockReset()
     m.getLiveChannels.mockReset()
+    m.getLiveEpgNow.mockReset()
+    // 默认无节目单：与现状一致（不渲染 EPG 行）
+    m.getLiveEpgNow.mockResolvedValue({ sourceId: 1, channels: [] })
     m.getLiveSources.mockResolvedValue(sources)
     m.getLiveChannels.mockImplementation((id: number) =>
       Promise.resolve(id === 2 ? chans2 : chans1)
@@ -203,5 +208,33 @@ describe('LiveView', () => {
     } finally {
       delete (window as unknown as Record<string, unknown>).JerocinePlayer
     }
+  })
+
+  it('EPG: 有节目单时显示「正在播 + 进度 + 接下来」，无数据不渲染', async () => {
+    const now = Date.now()
+    m.getLiveEpgNow.mockResolvedValue({
+      sourceId: 1,
+      channels: [
+        {
+          url: 'http://s/cctv1',
+          now: { title: '新闻联播', startMs: now - 60_000, stopMs: now + 60_000 },
+          next: { title: '焦点访谈', startMs: now + 60_000, stopMs: now + 120_000 }
+        }
+      ]
+    })
+    const w = mountView()
+    await flushPromises()
+
+    const cards = w.findAll('.jc-live-channel')
+    // 只有第一条带节目单 → 只有它出现「正在播」块
+    expect(w.findAll('.jc-live-channel__now')).toHaveLength(1)
+    expect(cards[0]!.find('.jc-live-channel__now-text').text()).toContain('新闻联播')
+    expect(cards[0]!.find('.jc-live-channel__next').text()).toContain('焦点访谈')
+    // 进度条有宽度（不渲染成 0 宽或 NaN）
+    const fill = cards[0]!.find('.jc-live-channel__bar-fill').attributes('style') ?? ''
+    expect(fill).toMatch(/width:\s*[1-9]/)
+
+    // 未匹配到节目单的频道：完全不渲染（不出现空行占位）
+    expect(cards[1]!.find('.jc-live-channel__now').exists()).toBe(false)
   })
 })

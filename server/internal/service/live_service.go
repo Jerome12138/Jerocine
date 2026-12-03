@@ -192,6 +192,91 @@ func (s *LiveService) LiveChannels(ctx context.Context, id int64) (LiveChannelsR
 	return resp, nil
 }
 
+// loadEPGDoc 取该源的节目单文档（26h 缓存 / 10min 负缓存）。
+// 单频道接口与批量接口共用这一处，避免两条路的缓存口径漂移。
+func (s *LiveService) loadEPGDoc(ctx context.Context, src *entity.LiveSource) (*live.EPG, error) {
+	urlKey := cache.EpKeyOf(src.EPGURL)
+	doc, _, err := cache.GetOrLoadTTL(ctx, cache.KeyLiveEPG(src.Id, urlKey), liveEPGTTL, liveEPGNegTTL,
+		func(ctx context.Context) (*live.EPG, bool, error) {
+			d, ok := s.fetchEPG(ctx, src.EPGURL)
+			return d, ok, nil // ok=false → 写负缓存 10min，避免源站抖动时每请求都回源
+		})
+	return doc, err
+}
+
+// LiveEPGNowItem 一条频道的「正在播 / 接下来」。
+//
+// 以频道 URL 为键（不是 tvgId）：频道未必有 tvgId（靠 names 兜底匹配），
+// 而 URL 是前端手里已有的唯一标识，直接对齐不会错位。
+type LiveEPGNowItem struct {
+	URL  string             `json:"url"`
+	Now  *live.EPGProgramme `json:"now,omitempty"`
+	Next *live.EPGProgramme `json:"next,omitempty"`
+}
+
+// LiveEPGNowResp 整源频道的当前节目（列表页一次拿全，避免逐频道 N 次请求）。
+type LiveEPGNowResp struct {
+	SourceID int64            `json:"sourceId"`
+	Channels []LiveEPGNowItem `json:"channels"`
+}
+
+// LiveEPGNow 批量返回该源所有频道的「正在播 / 接下来」。
+//
+// 用于直播页频道列表：逐频道调 /epg 会有 N 次请求，这里一次算完。
+// 未配 epg_url / 咪咕源 / 文档不可用 → 返回空数组（前端完全不渲染，与现状一致）。
+func (s *LiveService) LiveEPGNow(ctx context.Context, id int64) (LiveEPGNowResp, error) {
+	src, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return LiveEPGNowResp{}, err
+	}
+	if src.State != entity.LiveSourceEnabled {
+		return LiveEPGNowResp{}, domain.ErrNotFound
+	}
+	if src.DisabledUntil != 0 && src.DisabledUntil > time.Now().UnixMilli() {
+		return LiveEPGNowResp{}, domain.ErrNotFound
+	}
+	empty := LiveEPGNowResp{SourceID: src.Id, Channels: []LiveEPGNowItem{}}
+	// 咪咕源的频道是虚拟地址、也没有 epg_url —— 不参与 EPG
+	if src.Kind == entity.LiveSourceKindMigu || strings.TrimSpace(src.EPGURL) == "" {
+		return empty, nil
+	}
+	doc, err := s.loadEPGDoc(ctx, src)
+	if err != nil {
+		return LiveEPGNowResp{}, err
+	}
+	if doc == nil {
+		return empty, nil // 负缓存命中
+	}
+
+	chs, err := s.LiveChannels(ctx, id)
+	if err != nil {
+		return LiveEPGNowResp{}, err
+	}
+	nowMs := time.Now().UnixMilli()
+	out := make([]LiveEPGNowItem, 0, len(chs.Channels))
+	for _, ch := range chs.Channels {
+		if ch.URL == "" {
+			continue
+		}
+		matched := doc.MatchChannelID(ch.TvgID, ch.TvgName, ch.Name)
+		if matched == "" {
+			continue // 宁缺勿错：匹配不上就不渲染
+		}
+		item := LiveEPGNowItem{URL: ch.URL}
+		if p, ok := doc.Now(matched, nowMs); ok {
+			item.Now = &p
+		}
+		if p, ok := doc.Next(matched, nowMs); ok {
+			item.Next = &p
+		}
+		if item.Now == nil && item.Next == nil {
+			continue
+		}
+		out = append(out, item)
+	}
+	return LiveEPGNowResp{SourceID: src.Id, Channels: out}, nil
+}
+
 // LiveEPGChannel 单个频道的节目单（now/next + 节目列表）。
 type LiveEPGChannel struct {
 	ChannelID string          `json:"channelId"`
@@ -246,12 +331,7 @@ func (s *LiveService) LiveEPG(ctx context.Context, id int64, tvgID, tvgName, cha
 		return LiveEPGResp{SourceID: src.Id, Programs: []live.EPGProgramme{}}, nil
 	}
 
-	urlKey := cache.EpKeyOf(src.EPGURL)
-	epgDoc, _, err := cache.GetOrLoadTTL(ctx, cache.KeyLiveEPG(src.Id, urlKey), liveEPGTTL, liveEPGNegTTL,
-		func(ctx context.Context) (*live.EPG, bool, error) {
-			doc, ok := s.fetchEPG(ctx, src.EPGURL)
-			return doc, ok, nil // ok=false → 写负缓存 10min，避免源站抖动时每请求都回源
-		})
+	epgDoc, err := s.loadEPGDoc(ctx, src)
 	if err != nil {
 		return LiveEPGResp{}, err
 	}

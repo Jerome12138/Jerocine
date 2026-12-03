@@ -61,3 +61,62 @@ func TestLiveEPG_trimsProgrammes(t *testing.T) {
 		t.Fatal("now 应存在（当前有节目在播）")
 	}
 }
+
+// 批量接口：一次拿全源频道，按 URL 对齐，未匹配的不出现。
+func TestLiveEPGNow_batchByURL(t *testing.T) {
+	setupLiveCache(t)
+	xml := testEPGXML(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(xml))
+	}))
+	defer srv.Close()
+
+	m3u := "#EXTM3U\n" +
+		`#EXTINF:-1 tvg-id="cctv1" group-title="央视",CCTV-1 综合` + "\nhttp://s/1.m3u8\n" +
+		`#EXTINF:-1 group-title="卫视",湖南卫视` + "\nhttp://s/2.m3u8\n"
+	m3uSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(m3u))
+	}))
+	defer m3uSrv.Close()
+
+	repo := &fakeLiveSourceRepo{byID: map[int64]*entity.LiveSource{
+		7: {Id: 7, Name: "带节目单", URL: m3uSrv.URL + "/list.m3u", EPGURL: srv.URL + "/epg.xml",
+			State: entity.LiveSourceEnabled},
+	}}
+	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
+
+	resp, err := svc.LiveEPGNow(context.Background(), 7)
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	// 只有 cctv1 能匹配上（湖南卫视没有 tvg-id、名字也对不上 display-name）
+	if len(resp.Channels) != 1 {
+		t.Fatalf("应只返回 1 条匹配频道, got %d: %+v", len(resp.Channels), resp.Channels)
+	}
+	item := resp.Channels[0]
+	if item.URL != "http://s/1.m3u8" {
+		t.Fatalf("URL = %q，应以频道地址为键", item.URL)
+	}
+	if item.Now == nil || item.Now.Title != "新闻联播" {
+		t.Fatalf("Now = %+v, want 新闻联播", item.Now)
+	}
+	if item.Next == nil || item.Next.Title != "焦点访谈" {
+		t.Fatalf("Next = %+v, want 焦点访谈", item.Next)
+	}
+}
+
+// 未配 epg_url 的源：返回空数组，且不报错（前端按「无数据不渲染」处理）。
+func TestLiveEPGNow_noEPGURL(t *testing.T) {
+	setupLiveCache(t)
+	repo := &fakeLiveSourceRepo{byID: map[int64]*entity.LiveSource{
+		8: {Id: 8, Name: "无节目单", URL: "http://x/list.m3u", State: entity.LiveSourceEnabled},
+	}}
+	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
+	resp, err := svc.LiveEPGNow(context.Background(), 8)
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if len(resp.Channels) != 0 {
+		t.Fatalf("未配 EPG 应返回空, got %d", len(resp.Channels))
+	}
+}
