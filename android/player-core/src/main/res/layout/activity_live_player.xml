@@ -116,4 +116,7 @@
             android:clipToPadding="false"
             android:paddingBottom="12dp" />
     </LinearLayout>
+
+    <!-- 四列浮层(源/频道分组/频道/指南, 滑动窗口): 默认 gone, OK 键打开; 渲染在抽屉之上 -->
+    <include layout="@layout/activity_live_overlay" />
 </FrameLayout>

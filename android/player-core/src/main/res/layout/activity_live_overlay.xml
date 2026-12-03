@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  直播页四列浮层（M1）。四列横排：源/频道分组/频道/指南；滑动窗口只显示部分列（Activity 控制可见）。
+  顶部右侧：当前频道信息条（频道名 + 当前节目 + 码流）。底部：操作提示。
+  契约 id: live_overlay / channel_info_bar / columns_row /
+            column_src / column_group / column_channels / column_guide / overlay_hint。
+  注意: 四列 RecyclerView 与 columns_row 设 android:clipChildren=false + clipToPadding=false,
+        行聚焦环用辉光外显, 不被容器裁掉。layoutManager 不在 XML 设, 由 Activity 代码设。
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/live_overlay"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/jc_scrim"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="12dp">
+
+        <!-- 顶部：当前频道信息条（频道名 + 当前节目 + 码流） -->
+        <TextView
+            android:id="@+id/channel_info_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
+            android:background="@drawable/jc_badge_bg"
+            android:textColor="@color/jc_text"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <!-- 四列横排（滑动窗口：Activity 按当前列控制可见性） -->
+        <LinearLayout
+            android:id="@+id/columns_row"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:clipChildren="false"
+            android:clipToPadding="false">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/column_src"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:overScrollMode="never"
+                android:clipChildren="false"
+                android:clipToPadding="false" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/column_group"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:overScrollMode="never"
+                android:clipChildren="false"
+                android:clipToPadding="false" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/column_channels"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:overScrollMode="never"
+                android:clipChildren="false"
+                android:clipToPadding="false" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/column_guide"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:overScrollMode="never"
+                android:clipChildren="false"
+                android:clipToPadding="false" />
+        </LinearLayout>
+
+        <!-- 底部：操作提示 -->
+        <TextView
+            android:id="@+id/overlay_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
+            android:text="@string/live_overlay_hint"
+            android:textColor="@color/jc_text_tertiary"
+            android:textSize="12sp" />
+    </LinearLayout>
+</FrameLayout>
