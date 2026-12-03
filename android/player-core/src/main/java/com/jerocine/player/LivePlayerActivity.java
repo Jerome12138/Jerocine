@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -100,6 +101,8 @@ public class LivePlayerActivity extends AppCompatActivity {
 
     // ============================ 常量 ============================
 
+    private static final String TAG = "LivePlayer";
+
     /** BACK 双击确认窗口(沿用 PlayerKeyEventHelper.BACK_CONFIRM_MS = 2s)。 */
     private static final long BACK_CONFIRM_MS = 2000L;
 
@@ -149,6 +152,18 @@ public class LivePlayerActivity extends AppCompatActivity {
 
     /** 正在切台/换源(装载起 true, STATE_READY 清) — 与点播 episodeSwitching 同语义的直播版。 */
     private boolean switching;
+
+    /**
+     * 播放器里当前 playlist 所属的源下标（从未装载为 -1）—— M2 快路径判据：
+     * 同源整表未变时，切台只需 seek，不必 setMediaItems 重建 timeline。
+     */
+    private int loadedSourceIndex = -1;
+
+    /** 按源缓存的 MediaItem 整表（懒构建；同源多次切台不再逐条 fromUri）。 */
+    private final List<List<MediaItem>> playlistCache = new ArrayList<>();
+
+    /** 本次切台的起始时刻（elapsedRealtime）；STATE_READY 时算「按键 → 首帧」耗时。 */
+    private long switchTraceStartMs = 0L;
 
     // ============================ 视图 ============================
 
@@ -310,11 +325,14 @@ public class LivePlayerActivity extends AppCompatActivity {
         DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this)
                 .setEnableDecoderFallback(true)
                 .forceEnableMediaCodecAsynchronousQueueing();
-        // 缓冲: 起播阈值 1.5s, 卡顿后 2.5s 恢复; 稳态 20s / 上限 60s; 留 30s 回看缓冲
+        // 缓冲: 起播门槛 1.0s(M2 从 1.5s 下调), 卡顿后 2.5s 恢复; 稳态 20s / 上限 60s;
+        // 留 30s 回看缓冲。参数集中在 LiveLoadControlPolicy（纯函数可测）。
+        LiveLoadControlPolicy lc = LiveLoadControlPolicy.LIVE;
         LoadControl loadControl = new DefaultLoadControl.Builder()
-                .setBufferDurationsMs(20_000, 60_000, 1_500, 2_500)
+                .setBufferDurationsMs(lc.minBufferMs(), lc.maxBufferMs(),
+                        lc.bufferForPlaybackMs(), lc.bufferForPlaybackAfterRebufferMs())
                 .setPrioritizeTimeOverSizeThresholds(true)
-                .setBackBuffer(30_000, true)
+                .setBackBuffer(lc.backBufferMs(), true)
                 .build();
         player = new ExoPlayer.Builder(this, renderersFactory)
                 .setMediaSourceFactory(msFactory)
@@ -328,6 +346,12 @@ public class LivePlayerActivity extends AppCompatActivity {
                 bufferSpinner.setVisibility(
                         state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
                 if (state == Player.STATE_READY) {
+                    // M2 埋点：切台「按键 → 首帧」耗时（优化效果靠它验证，不占日志量）
+                    if (switching && switchTraceStartMs > 0L) {
+                        long cost = SystemClock.elapsedRealtime() - switchTraceStartMs;
+                        Log.d(TAG, "切台首帧 " + channelName(currentChannelIndex) + " " + cost + "ms");
+                        switchTraceStartMs = 0L;
+                    }
                     switching = false; // 装载完成, 清切台标记
                 }
             }
@@ -517,18 +541,51 @@ public class LivePlayerActivity extends AppCompatActivity {
         SourceInfo src = sources.get(sourceIndex);
         if (channelIndex < 0 || channelIndex >= src.urls.size()) return;
         stopWatchAndRecord(); // 结算离开频道的连续观看时长(≥30min 才计入最近观看)
-        List<MediaItem> items = new ArrayList<>();
-        for (String url : src.urls) {
-            items.add(MediaItem.fromUri(url));
-        }
+        List<MediaItem> items = cachedPlaylist(sourceIndex);
         if (items.isEmpty()) return;
+
+        // M2: 同源/表未变/换频道 ⇒ 走 seek 快路径，不重建 timeline。
+        LivePlaylistSwitcher.Mode mode = LivePlaylistSwitcher.decide(
+                loadedSourceIndex, sourceIndex,
+                player.getMediaItemCount(), src.urls.size(),
+                player.getCurrentMediaItemIndex(), channelIndex);
+
         currentSourceIndex = sourceIndex;
         currentChannelIndex = channelIndex;
         startWatch(); // 进入新频道, 开始连续观看计时
         switching = true;
-        player.setMediaItems(items, channelIndex, 0);
-        player.prepare();
-        player.setPlayWhenReady(true);
+        switchTraceStartMs = SystemClock.elapsedRealtime();
+
+        if (mode == LivePlaylistSwitcher.Mode.SEEK_ONLY) {
+            player.seekToDefaultPosition(channelIndex);
+            if (player.getPlaybackState() == Player.STATE_IDLE) player.prepare();
+            player.setPlayWhenReady(true);
+            // seek 不产生 PLAYLIST_CHANGED，手动补发：否则壳层「上次观看」会停在旧频道
+            // (PL2-1 契约：liveChannelChange 每条装载路恰好一次)。
+            emitLiveChannelChange();
+        } else {
+            player.setMediaItems(items, channelIndex, 0);
+            player.prepare();
+            player.setPlayWhenReady(true);
+            // PLAYLIST_CHANGED 由 Player.Listener 统一发事件；此处只需记 playlist 归属
+            loadedSourceIndex = sourceIndex;
+        }
+    }
+
+    /**
+     * 取该源的 MediaItem 整表（懒构建并缓存）。源表在会话内不变（intent 解析一次），
+     * 故缓存无需失效；文档句很轻（URI + 元数据），整源缓存内存可控。
+     */
+    private List<MediaItem> cachedPlaylist(int sourceIndex) {
+        while (playlistCache.size() <= sourceIndex) playlistCache.add(null);
+        List<MediaItem> cached = playlistCache.get(sourceIndex);
+        if (cached == null) {
+            SourceInfo src = sources.get(sourceIndex);
+            cached = new ArrayList<>(src.urls.size());
+            for (String url : src.urls) cached.add(MediaItem.fromUri(url));
+            playlistCache.set(sourceIndex, cached);
+        }
+        return cached;
     }
 
     /**
