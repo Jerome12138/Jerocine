@@ -800,7 +800,12 @@ const RUN_TYPE_TEXT: Record<string, string> = {
   backdrop: '横图补采',
   health: '源健康巡检',
   year_verify: '年份核实',
-  history_prune: '台账清理'
+  history_prune: '台账清理',
+  // 直播域（2026-12-03）：预热三个 + 复探
+  live_channels_refresh: '频道列表预热',
+  migu_refresh: '咪咕频道树预热',
+  epg_refresh: 'EPG 节目单刷新',
+  live_reprobe: '直播源复探'
 }
 function runTypeText(t: string): string {
   return RUN_TYPE_TEXT[t] ?? t

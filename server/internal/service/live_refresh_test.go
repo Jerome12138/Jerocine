@@ -367,3 +367,30 @@ func TestLiveRefreshTaskDefs(t *testing.T) {
 		t.Fatal("live_reprobe 不应被当成预热任务")
 	}
 }
+
+// 注册链路：AttachLive 后三个预热任务必须真的出现在任务中心目录里。
+//
+// 只测 LiveService.TaskDefs() 是不够的 —— 注册环节漏接（或 AttachLive 没被调用）
+// 时任务列表里根本没有它们，调度器也就永远不会跑。
+func TestLiveRefreshTasksRegisteredInCatalog(t *testing.T) {
+	svc := NewTaskCenterService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		TaskCenterOptions{})
+	svc.AttachLive(&LiveService{})
+
+	got := make(map[string]taskcenter.Def)
+	for _, d := range svc.Definitions() {
+		got[d.Key] = d
+	}
+	for _, key := range []string{
+		"builtin:live_channels_refresh", "builtin:migu_refresh", "builtin:epg_refresh",
+	} {
+		if _, ok := got[key]; !ok {
+			t.Fatalf("任务中心目录缺少 %s（AttachLive 没接上？）", key)
+		}
+	}
+	// 间隔可编辑是「接口间隔」能被用户调的前提
+	d := got["builtin:migu_refresh"]
+	if d.DefaultIntervalMs <= 0 {
+		t.Fatalf("migu_refresh 默认间隔应 > 0, got %d", d.DefaultIntervalMs)
+	}
+}
