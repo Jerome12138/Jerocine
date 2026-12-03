@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"strings"
-	"sync"
 	"time"
 
 	"server/internal/cache"
@@ -25,8 +24,8 @@ const (
 	miguRefreshAfter = 30 * time.Minute
 	// miguTreeTTL 缓存保留时长：远大于刷新阈值 —— 刷新失败时旧值仍可兜底。
 	miguTreeTTL = 7 * 24 * time.Hour
-	// miguFetchConcurrency 分类并发拉取上限（8 个分类，别把上游打爆）。
-	miguFetchConcurrency = 4
+	// 分类拉取改为「顺序 + 间隔」（见 fetchMiguTree）：
+	// 并发 8 次/秒对同一 host 极易被判爬虫，间隔由任务配置注入。
 )
 
 // miguChannels 取咪咕源频道列表（stale-while-revalidate）。
@@ -110,53 +109,33 @@ func (s *LiveService) fetchMiguTree(ctx context.Context, voms string) (live.Migu
 	}
 
 	byVoms := make(map[string][]live.MiguRaw, len(cats))
-	var mu sync.Mutex
-	sem := make(chan struct{}, miguFetchConcurrency)
-	var wg sync.WaitGroup
 	var firstErr error
+	// 分类**顺序**拉取 + 每次之间等间隔（而不是并发打满）。
+	// 频道树是 9 次上游请求（根 + 8 分类），并发虽然快，但一秒内对同一 host
+	// 连打 8 次很容易被判成爬虫（部分源站直接封 IP）。间隔由任务中心按
+	// 「接口间隔」注入（默认 300ms），8 个分类多花 ~2.4s，对后台预热无所谓。
 	for _, c := range cats {
-		wg.Add(1)
-		go func(cat live.MiguCategory) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			if ctx.Err() != nil {
-				return
-			}
-			raw, ferr := s.client.Fetch(ctx, s.miguTreeURL(cat.VomsID))
-			if ferr != nil {
-				mu.Lock()
-				if firstErr == nil {
-					firstErr = fmt.Errorf("分类 %s 拉取失败: %w", cat.Name, ferr)
-				}
-				mu.Unlock()
-				return
-			}
-			chs, perr := live.ParseMiguChannels([]byte(raw))
-			if perr != nil {
-				mu.Lock()
-				if firstErr == nil {
-					firstErr = fmt.Errorf("分类 %s 解析失败: %w", cat.Name, perr)
-				}
-				mu.Unlock()
-				return
-			}
-			mu.Lock()
-			byVoms[cat.VomsID] = chs
-			mu.Unlock()
-		}(c)
-	}
-	wg.Wait()
-
-	if len(byVoms) == 0 {
-		if firstErr != nil {
-			return live.MiguTree{}, firstErr
+		if ctx.Err() != nil {
+			break
 		}
-		return live.MiguTree{}, fmt.Errorf("频道树所有分类均无数据")
-	}
-	if firstErr != nil {
-		// 部分分类失败：仍用拿到的部分（可用性优先），但留痕便于排障
-		log.Printf("[live] migu 频道树部分分类失败(其余照常): %v", firstErr)
+		if !s.pauseBetween(ctx, "migu_refresh") {
+			break
+		}
+		raw, ferr := s.client.Fetch(ctx, s.miguTreeURL(c.VomsID))
+		if ferr != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("分类 %s 拉取失败: %w", c.Name, ferr)
+			}
+			continue
+		}
+		chs, perr := live.ParseMiguChannels([]byte(raw))
+		if perr != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("分类 %s 解析失败: %w", c.Name, perr)
+			}
+			continue
+		}
+		byVoms[c.VomsID] = chs
 	}
 
 	chs := live.BuildMiguChannels(cats, byVoms, true)

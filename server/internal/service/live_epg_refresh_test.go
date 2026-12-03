@@ -133,8 +133,12 @@ func TestLiveTaskDefs_epgRefreshMeta(t *testing.T) {
 		if d.Type != "epg_refresh" {
 			t.Fatalf("Type = %q, want epg_refresh", d.Type)
 		}
-		if d.Enabled {
-			t.Fatal("epg_refresh 必须默认停用")
+		// 2026-12-03 用户要求「频道列表与节目单都做任务中心定时拉取」：
+		// 因此 epg_refresh 改为**默认启用**（此前默认停用，理由是不主动打外网）。
+		// 不想让服务器访问外部 EPG 时，在任务中心关掉即可 —— 关掉只是回到
+		// 「首个访问者承担抓取延迟」，功能不受影响。
+		if !d.Enabled {
+			t.Fatal("epg_refresh 应默认启用（定时预热是本次改动的目的）")
 		}
 		if d.DefaultSchedule != "daily:06:00" {
 			t.Fatalf("调度 = %q, want daily:06:00", d.DefaultSchedule)

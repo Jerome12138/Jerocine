@@ -61,6 +61,25 @@ type LiveChannelsResp struct {
 	NativeOnly bool `json:"nativeOnly,omitempty"`
 }
 
+// liveChannelsRespOf 由解析结果构造公开频道列表响应。
+//
+// 抽出来是为了让「cache-aside 读」与「定时预热」写进缓存的**是同一份结构** ——
+// 两处各写一遍映射，字段一改就会一半新一半旧。
+func liveChannelsRespOf(src *entity.LiveSource, chs []live.Channel) LiveChannelsResp {
+	out := make([]LiveChannelView, 0, len(chs))
+	for i := range chs {
+		out = append(out, LiveChannelView{
+			Name:    chs[i].Name,
+			Group:   chs[i].Group,
+			Logo:    chs[i].Logo,
+			URL:     chs[i].URL,
+			TvgID:   chs[i].TvgID,
+			TvgName: chs[i].TvgName,
+		})
+	}
+	return LiveChannelsResp{ID: src.Id, Name: src.Name, Channels: out}
+}
+
 // LiveSourceInput 管理端直播源写入（Create 全字段 / Update 整体覆盖）。
 type LiveSourceInput struct {
 	Name   string `json:"name"`
@@ -83,6 +102,58 @@ type LiveService struct {
 	// miguBase 咪咕频道树基地址（末尾带 /）。默认走官方域名；
 	// 单独成字段是为了测试能指向 httptest（否则整条链路无法离线验证）。
 	miguBase string
+
+	// pauseMu/pauses 预热任务的「接口间隔」：按任务类型分开存 ——
+	// 同一个 LiveService 被三个预热任务共用，各自间隔不同（EPG 单请求大、
+	// 频道列表请求小而多），共用一个值会串味。由任务中心在执行前按生效配置注入。
+	pauseMu sync.Mutex
+	pauses  map[string]int // taskType -> 毫秒
+}
+
+// liveRefreshPauseDefault 未注入配置时的默认调用间隔。
+// 直播源普遍对高频拉取敏感（部分源站会直接封 IP），预热宁可慢一点：
+// 300ms 对「9 次分类请求」和「几十个源」都是可接受的量级。
+const liveRefreshPauseDefault = 300 * time.Millisecond
+
+// SetRefreshPause 注入某类预热任务的接口间隔（毫秒）。0 = 不等待；负数按 0 处理。
+func (s *LiveService) SetRefreshPause(taskType string, ms int) {
+	if s == nil {
+		return
+	}
+	if ms < 0 {
+		ms = 0
+	}
+	s.pauseMu.Lock()
+	defer s.pauseMu.Unlock()
+	if s.pauses == nil {
+		s.pauses = make(map[string]int)
+	}
+	s.pauses[taskType] = ms
+}
+
+// pauseBetween 两次上游调用之间等待。返回 false 表示 ctx 已取消，调用方应立即收尾。
+func (s *LiveService) pauseBetween(ctx context.Context, taskType string) bool {
+	ms, ok := -1, false
+	s.pauseMu.Lock()
+	if s.pauses != nil {
+		ms, ok = s.pauses[taskType]
+	}
+	s.pauseMu.Unlock()
+	d := liveRefreshPauseDefault
+	if ok {
+		d = time.Duration(ms) * time.Millisecond
+	}
+	if d <= 0 {
+		return ctx.Err() == nil
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
 }
 
 // NewLiveService 构造直播源服务。
@@ -163,18 +234,8 @@ func (s *LiveService) LiveChannels(ctx context.Context, id int64) (LiveChannelsR
 					log.Printf("[live] source %d 成功清零失败: %v", src.Id, err)
 				}
 			}
-			out := make([]LiveChannelView, 0, len(chs))
-			for i := range chs {
-				out = append(out, LiveChannelView{
-					Name:    chs[i].Name,
-					Group:   chs[i].Group,
-					Logo:    chs[i].Logo,
-					URL:     chs[i].URL,
-					TvgID:   chs[i].TvgID,
-					TvgName: chs[i].TvgName,
-				})
-			}
-			return LiveChannelsResp{ID: src.Id, Name: src.Name, Channels: out}, len(out) > 0, nil
+			resp := liveChannelsRespOf(src, chs)
+			return resp, len(resp.Channels) > 0, nil
 		})
 	if err != nil {
 		return LiveChannelsResp{}, err
@@ -419,11 +480,142 @@ func (s *LiveService) RefreshEPGAll(ctx context.Context) (EPGRefreshResult, erro
 		doc, ok := s.fetchEPG(ctx, src.EPGURL)
 		if !ok {
 			res.Failed++
+			// 失败也照常等间隔：负缓存只有 10min，快速失败连打仍然是压力
+			if !s.pauseBetween(ctx, "epg_refresh") {
+				break
+			}
 			continue // 失败保留旧缓存
 		}
 		key := cache.KeyLiveEPG(src.Id, cache.EpKeyOf(src.EPGURL))
 		if err := cache.Set(ctx, key, liveEPGTTL, doc); err != nil {
 			log.Printf("[live] epg 源 %d(%s) 写缓存失败: %v", src.Id, src.Name, err)
+			res.Failed++
+			continue
+		}
+		res.OK++
+		if !s.pauseBetween(ctx, "epg_refresh") {
+			break
+		}
+	}
+	return res, nil
+}
+
+// LiveRefreshResult 一次频道列表预热的结果（源级计数）。
+type LiveRefreshResult struct {
+	Total   int // 参与预热的源数（启用 + 未阶梯停用 + 类型匹配）
+	OK      int // 成功写入缓存
+	Failed  int // 拉取/解析失败或无有效频道（**旧缓存保留**）
+	Skipped int // 阶梯停用期内跳过
+}
+
+// RefreshChannelListsAll 预热 m3u 源的频道列表缓存。
+//
+// 为什么要有它：GET 路是 cache-aside（30min TTL），过期后第一个访问者要等一次
+// 完整的「抓 m3u + 解析 + 合并覆盖层」；坏源还会吃满 8s 超时。定时预热把这段
+// 延迟移出用户路径，也让坏源在后台暴露而不是让用户先撞上。
+//
+// 与探源的关系：这里只拉 m3u 清单（1 次/源），不等于探源（探源会逐频道探测）。
+// 咪咕源跳过（频道来自频道树，见 RefreshMiguTreeAll）。
+func (s *LiveService) RefreshChannelListsAll(ctx context.Context) (LiveRefreshResult, error) {
+	srcs, err := s.repo.ListAll(ctx)
+	if err != nil {
+		return LiveRefreshResult{}, err
+	}
+	now := time.Now().UnixMilli()
+	var res LiveRefreshResult
+	for i := range srcs {
+		src := srcs[i]
+		if ctx.Err() != nil {
+			break
+		}
+		if src.State != entity.LiveSourceEnabled || src.Kind == entity.LiveSourceKindMigu {
+			continue
+		}
+		if src.DisabledUntil != 0 && src.DisabledUntil > now {
+			res.Skipped++
+			continue
+		}
+		res.Total++
+		if s.warmOneChannelList(ctx, &src) {
+			res.OK++
+		} else {
+			res.Failed++
+		}
+		if !s.pauseBetween(ctx, "live_channels_refresh") {
+			break
+		}
+	}
+	return res, nil
+}
+
+// warmOneChannelList 预热单个 m3u 源的频道缓存：**先拉取、成功才写**。
+//
+// 为什么不复用 RefreshSourceChannels：那个是管理端「手动刷新」的语义 ——
+// 拉完就**失效**缓存，让下一次读去重新抓。用在预热上等于「拉一遍然后扔掉」，
+// 上游压力翻倍而缓存依旧是冷的。这里必须显式写入。
+//
+// 失败/空表一律不写：旧值继续服务（宁可用 30 分钟前的列表，也别让用户看到空频道）。
+func (s *LiveService) warmOneChannelList(ctx context.Context, src *entity.LiveSource) bool {
+	if src == nil {
+		return false
+	}
+	fresh := s.parseChannels(ctx, src)
+	if len(fresh) == 0 {
+		log.Printf("[live] 预热源 %d(%s) 无有效频道（保留旧缓存）", src.Id, src.Name)
+		return false
+	}
+	resp := liveChannelsRespOf(src, fresh)
+	key := cache.KeyLiveChannels(src.Id, cache.EpKeyOf(src.URL))
+	if err := cache.Set(ctx, key, liveChannelsTTL, resp); err != nil {
+		log.Printf("[live] 预热源 %d(%s) 写缓存失败: %v", src.Id, src.Name, err)
+		return false
+	}
+	return true
+}
+
+// RefreshMiguTreeAll 预热咪咕源的频道树缓存。
+//
+// 频道树是「根 + 8 个分类」共 9 次上游请求（分类与分类之间由 fetchMiguTree 内的
+// 间隔控制）。只处理咪咕类型且启用的源；退化响应按失败处理并保留旧缓存。
+func (s *LiveService) RefreshMiguTreeAll(ctx context.Context) (LiveRefreshResult, error) {
+	srcs, err := s.repo.ListAll(ctx)
+	if err != nil {
+		return LiveRefreshResult{}, err
+	}
+	now := time.Now().UnixMilli()
+	var res LiveRefreshResult
+	seen := make(map[string]bool) // 多个咪咕源可能指向同一 voms，别重复拉
+	for i := range srcs {
+		src := srcs[i]
+		if ctx.Err() != nil {
+			break
+		}
+		if src.State != entity.LiveSourceEnabled || src.Kind != entity.LiveSourceKindMigu {
+			continue
+		}
+		if src.DisabledUntil != 0 && src.DisabledUntil > now {
+			res.Skipped++
+			continue
+		}
+		voms := strings.TrimSpace(src.URL)
+		if voms == "" {
+			voms = live.MiguDefaultVomsID
+		}
+		if seen[voms] {
+			continue
+		}
+		seen[voms] = true
+
+		key := cache.KeyLiveMiguTree(voms)
+		res.Total++
+		tree, ferr := s.fetchMiguTree(ctx, voms)
+		if ferr != nil {
+			log.Printf("[live] 预热咪咕频道树失败(保留旧缓存): %v", ferr)
+			res.Failed++
+			continue
+		}
+		if serr := cache.Set(ctx, key, miguTreeTTL, tree); serr != nil {
+			log.Printf("[live] 咪咕频道树写缓存失败: %v", serr)
 			res.Failed++
 			continue
 		}
