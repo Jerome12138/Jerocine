@@ -32,5 +32,28 @@ func (s *LiveService) TaskDefs() []taskcenter.Def {
 				return nil
 			},
 		},
+		{
+			// EPG 节目单预热：GET 路是 cache-aside 按需加载，缓存 miss 时首个访问者要承担
+			// 整份 XMLTV 的抓取+解析（实测全量 CN 明文 12~14s / gz ~3s）。日更 EPG 不能空窗，
+			// 所以在低峰预热。默认停用：上线即拉外部 EPG 是不可控外网行为。
+			Key: "builtin:epg_refresh", Kind: taskcenter.KindBuiltin, Type: "epg_refresh",
+			Name: "EPG 节目单刷新", Target: "已配置节目单地址的直播源",
+			Detail:          "预热节目单缓存：只处理启用且配了 epg_url 的源；单源失败不影响其它源，且保留旧缓存（不写不删）。默认停用。",
+			DefaultSchedule: "daily:06:00", Enabled: false,
+			Editable: editBasicFields, Caps: capsRun,
+			Status: idleWithMessage("每天 06:00 刷新（默认停用）"),
+			Run: func(ctx context.Context) error {
+				if s == nil {
+					return fmt.Errorf("直播服务未装配")
+				}
+				res, err := s.RefreshEPGAll(ctx)
+				if err != nil {
+					return err
+				}
+				taskcenter.Note("epg_refresh",
+					fmt.Sprintf("刷新 %d 个源：成功 %d，失败 %d", res.Total, res.OK, res.Failed))
+				return nil
+			},
+		},
 	}
 }

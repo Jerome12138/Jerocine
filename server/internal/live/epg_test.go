@@ -161,3 +161,66 @@ func TestNow_overlapCrossMidnight(t *testing.T) {
 		t.Fatalf("cross-midnight Now = %+v ok=%v", now, ok)
 	}
 }
+
+// ---- 请求时裁剪 ----
+
+func progList(n int) []EPGProgramme {
+	out := make([]EPGProgramme, 0, n)
+	for i := 0; i < n; i++ {
+		start := int64(i) * 3600_000
+		out = append(out, EPGProgramme{ChannelID: "c", StartMs: start, StopMs: start + 3600_000, Title: "P"})
+	}
+	return out
+}
+
+// 从「正在播」那条开始取：前面已播完的要丢掉（用户不关心历史）。
+func TestProgrammesFrom_startsAtNow(t *testing.T) {
+	list := progList(10) // 0..9 点，每档 1 小时
+	got := ProgrammesFrom(list, 3*3600_000+1000, 4) // 3 点档正在播
+	if len(got) != 4 {
+		t.Fatalf("len = %d, want 4", len(got))
+	}
+	if got[0].StartMs != 3*3600_000 {
+		t.Fatalf("首条应是正在播的 3 点档, got start=%d", got[0].StartMs)
+	}
+}
+
+// 恰好落在 stop 边界：该档已结束，应从下一档开始（右开区间，与 Now() 同口径）。
+func TestProgrammesFrom_exactlyAtStop(t *testing.T) {
+	list := progList(10)
+	got := ProgrammesFrom(list, 3*3600_000, 2) // 3 点档刚好结束
+	if len(got) != 2 || got[0].StartMs != 3*3600_000 {
+		t.Fatalf("边界不符: %+v", got)
+	}
+	// 2 点的 stop = 3 点，用 now=3 点：2 点档应被跳过
+	if got[0].StartMs == 2*3600_000 {
+		t.Fatal("已结束的档不应出现")
+	}
+}
+
+// 不足 limit 条时返回剩余全部。
+func TestProgrammesFrom_fewerThanLimit(t *testing.T) {
+	list := progList(3)
+	got := ProgrammesFrom(list, 0, 10)
+	if len(got) != 3 {
+		t.Fatalf("len = %d, want 3", len(got))
+	}
+}
+
+// now 晚于全部节目 → 空（无当前/未来，前端不渲染）。
+func TestProgrammesFrom_allEnded(t *testing.T) {
+	list := progList(3)
+	if got := ProgrammesFrom(list, 100*3600_000, 5); len(got) != 0 {
+		t.Fatalf("应返回空, got %d", len(got))
+	}
+}
+
+// 空输入 / 非法 limit 不 panic。
+func TestProgrammesFrom_edge(t *testing.T) {
+	if got := ProgrammesFrom(nil, 0, 5); got != nil {
+		t.Fatal("nil 输入应返回 nil")
+	}
+	if got := ProgrammesFrom(progList(3), 0, 0); got != nil {
+		t.Fatal("limit<=0 应返回 nil")
+	}
+}

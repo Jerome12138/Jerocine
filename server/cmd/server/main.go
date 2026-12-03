@@ -318,6 +318,9 @@ func buildApp(cfg *config.Config) (*App, error) {
 			Ledger:        taskSvc, // 台账写入口与采集任务共用同一条实现
 		})
 
+	// 直播域内置任务（EPG 刷新，默认停用）挂进任务中心
+	taskCenterSvc.AttachLive(liveSvc)
+
 	handlers := &handler.Handlers{
 		Film: filmSvc, User: userSvc, Config: configSvc,
 		Telemetry: telemetrySvc, Manage: manageSvc, Spider: spiderSvc, Banner: bannerSvc,

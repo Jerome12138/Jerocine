@@ -254,3 +254,27 @@ func (e *EPG) programmes(channelID string) []EPGProgramme {
 	}
 	return e.ByChannel[channelID]
 }
+
+// ProgrammesFrom 返回「正在播或尚未开始」的最多 limit 条节目（输入须按 start 升序）。
+//
+// 为什么在**请求时**裁剪而不是缓存时：缓存存「今天+明天」的完整节目集，请求时按当前
+// 时刻算窗口，才不会把刷新那一刻的窗口固化下来（那会让「正在播」随时间推移失真）。
+//
+// 边界：now 早于全部节目 → 取最前 limit 条；now 晚于全部节目 → 返回空（无当前/未来节目）。
+func ProgrammesFrom(programmes []EPGProgramme, nowMs int64, limit int) []EPGProgramme {
+	if len(programmes) == 0 || limit <= 0 {
+		return nil
+	}
+	start := 0
+	for start < len(programmes) && programmes[start].StopMs <= nowMs {
+		start++
+	}
+	if start >= len(programmes) {
+		return nil
+	}
+	end := start + limit
+	if end > len(programmes) {
+		end = len(programmes)
+	}
+	return programmes[start:end]
+}

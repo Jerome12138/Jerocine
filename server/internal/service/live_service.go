@@ -198,6 +198,11 @@ const liveEPGTTL = 26 * time.Hour
 // liveEPGNegTTL 拉取失败负缓存：短于正缓存，允许较快重试，但不至于每请求都打源站。
 const liveEPGNegTTL = 10 * time.Minute
 
+// epgUpcomingLimit 单次返回的节目条数上限（正在播 + 接下来）。
+// 缓存里存的仍是「今天+明天」的完整节目集；这里只是按当前时刻裁剪响应体，
+// 避免每次切频道都把整段节目集（几十上百条）发给端上。
+const epgUpcomingLimit = 24
+
 // LiveEPG 公开：取指定直播源某频道的节目单（XMLTV，带缓存）。
 //
 // 匹配策略见 live.EPG.MatchChannelID（tvg-id → tvg-name → 归一化名），全不命中返回空
@@ -221,18 +226,8 @@ func (s *LiveService) LiveEPG(ctx context.Context, id int64, tvgID, tvgName, cha
 	urlKey := cache.EpKeyOf(src.EPGURL)
 	epgDoc, _, err := cache.GetOrLoadTTL(ctx, cache.KeyLiveEPG(src.Id, urlKey), liveEPGTTL, liveEPGNegTTL,
 		func(ctx context.Context) (*live.EPG, bool, error) {
-			// FetchBig：节目单体积大（明文数 MB / 十几秒），不能用 m3u 的 8s client
-			text, ferr := s.client.FetchBig(ctx, src.EPGURL)
-			if ferr != nil {
-				log.Printf("[live] epg 源 %d(%s) 拉取失败(负缓存 10min): %v", src.Id, src.Name, ferr)
-				return nil, false, nil
-			}
-			doc, perr := live.ParseXMLTV(strings.NewReader(text))
-			if perr != nil {
-				log.Printf("[live] epg 源 %d(%s) 解析失败(负缓存 10min): %v", src.Id, src.Name, perr)
-				return nil, false, nil
-			}
-			return doc, len(doc.ByChannel) > 0, nil
+			doc, ok := s.fetchEPG(ctx, src.EPGURL)
+			return doc, ok, nil // ok=false → 写负缓存 10min，避免源站抖动时每请求都回源
 		})
 	if err != nil {
 		return LiveEPGResp{}, err
@@ -247,10 +242,12 @@ func (s *LiveService) LiveEPG(ctx context.Context, id int64, tvgID, tvgName, cha
 		return resp, nil // 没匹配上：宁缺勿错，前端不渲染
 	}
 	resp.TvgID = matched
-	if list, ok := epgDoc.ByChannel[matched]; ok {
-		resp.Programs = list
-	}
 	nowMs := time.Now().UnixMilli()
+	if list, ok := epgDoc.ByChannel[matched]; ok {
+		// 请求时裁剪：只给「正在播 + 接下来 N 条」。裁剪必须发生在**请求时**而不是
+		// 缓存时 —— 否则窗口会被固化在刷新那一刻，「正在播」随时间推移就失真了。
+		resp.Programs = live.ProgrammesFrom(list, nowMs, epgUpcomingLimit)
+	}
 	if p, ok := epgDoc.Now(matched, nowMs); ok {
 		resp.Now = &p
 	}
@@ -258,6 +255,78 @@ func (s *LiveService) LiveEPG(ctx context.Context, id int64, tvgID, tvgName, cha
 		resp.Next = &p
 	}
 	return resp, nil
+}
+
+// fetchEPG 拉取并解析一份 XMLTV 节目单。
+//
+// ok=false 的统一含义：拉不到 / 解析失败 / 解析出 0 个频道 —— 三种都按「这份 EPG 当前
+// 不可用」处理（调用方据此写负缓存或保留旧值），不细分错误种类以免上层分支膨胀。
+func (s *LiveService) fetchEPG(ctx context.Context, epgURL string) (*live.EPG, bool) {
+	// FetchBig：节目单体积大（明文数 MB / 十几秒），不能用 m3u 的 8s client
+	text, err := s.client.FetchBig(ctx, epgURL)
+	if err != nil {
+		log.Printf("[live] epg 拉取失败 %s: %v", epgURL, err)
+		return nil, false
+	}
+	doc, err := live.ParseXMLTV(strings.NewReader(text))
+	if err != nil {
+		log.Printf("[live] epg 解析失败 %s: %v", epgURL, err)
+		return nil, false
+	}
+	if len(doc.ByChannel) == 0 {
+		return nil, false
+	}
+	return doc, true
+}
+
+// EPGRefreshResult 一次节目单刷新的结果汇总（任务台账回传用）。
+type EPGRefreshResult struct {
+	Total  int // 参与刷新的源数（启用 + 配了 epg_url + 未被阶梯停用）
+	OK     int // 成功写入缓存
+	Failed int // 拉取/解析失败（**旧缓存保留**）
+}
+
+// RefreshEPGAll 预热刷新所有「启用且配了 epg_url」的源的节目单缓存。
+//
+// 为什么要有它：GET 路是 cache-aside 按需加载，缓存 miss 时首个访问者要承担整份
+// XMLTV 的抓取 + 解析（实测全量 CN 明文 12~14s / gz ~3s）。日更 EPG 又不能让缓存空窗，
+// 所以在低峰定时预热，把这段延迟移出用户路径。
+//
+// 失败语义：单源失败**不影响其它源**，且**不写不删**（旧缓存原样保留）——
+// 否则一次源站抖动会让节目单突然消失一整天。
+func (s *LiveService) RefreshEPGAll(ctx context.Context) (EPGRefreshResult, error) {
+	srcs, err := s.repo.ListAll(ctx)
+	if err != nil {
+		return EPGRefreshResult{}, err
+	}
+	now := time.Now().UnixMilli()
+	var res EPGRefreshResult
+	for i := range srcs {
+		src := srcs[i]
+		if src.State != entity.LiveSourceEnabled {
+			continue
+		}
+		if src.DisabledUntil != 0 && src.DisabledUntil > now {
+			continue // 阶梯停用期内的源不刷，免得白打上游
+		}
+		if strings.TrimSpace(src.EPGURL) == "" {
+			continue // 未配置节目单：不参与（与 GET 路口径一致）
+		}
+		res.Total++
+		doc, ok := s.fetchEPG(ctx, src.EPGURL)
+		if !ok {
+			res.Failed++
+			continue // 失败保留旧缓存
+		}
+		key := cache.KeyLiveEPG(src.Id, cache.EpKeyOf(src.EPGURL))
+		if err := cache.Set(ctx, key, liveEPGTTL, doc); err != nil {
+			log.Printf("[live] epg 源 %d(%s) 写缓存失败: %v", src.Id, src.Name, err)
+			res.Failed++
+			continue
+		}
+		res.OK++
+	}
+	return res, nil
 }
 
 // applyChannelOverrides 合并频道覆盖层到解析结果：
