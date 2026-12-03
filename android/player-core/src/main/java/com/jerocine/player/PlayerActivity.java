@@ -472,7 +472,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
         // FLV 阶段 0：容器直连（.flv/.ts/mp4/mkv/m4a）走 Progressive，数据源用**不带 cache** 的
         // manifestFactory（纯 OkHttp + DefaultDataSource，兼容 file:// 本地集）；m3u8/无后缀仍走 HLS。
         // 咪咕：migu:// 现签成真实地址（服务端所在区域调 playurl 会 403，只能端上签）。
-        miguResolver = new MiguResolver(this::fetchMiguPlayurl);
+        miguResolver = new MiguResolver(this::fetchMiguPlayurl,
+                new MiguResolver.OrgJsonParser(), this::followMiguPlaylist);
         DataSource.Factory resolvedManifest = JcMediaSourceFactory.wrapMigu(manifestFactory, miguResolver);
         // 咪咕 HLS 回落用**无广告过滤**的 HLS 工厂：migu 清单形态与常规 IPTV 不同，
         // 走过滤链路有误删分片风险（方案 §4.3）。它同样不入 SimpleCache。
@@ -480,8 +481,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                 new HlsManifestSplitDataSourceFactory(resolvedManifest, resolvedManifest));
         hlsNoFilter.setAllowChunklessPreparation(true);
         jcFactory = new JcMediaSourceFactory(hlsFactory, resolvedManifest)
-                .withMiguHlsFactory(hlsNoFilter)
-                .withMiguResolver(miguResolver);
+                .withMiguHlsFactory(hlsNoFilter);
         MediaSource.Factory msFactory = jcFactory;
         // 解码: 硬解吃不消时回退软解; 异步队列送解码(全机型强制开)
         DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this)
@@ -814,20 +814,40 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                 .build();
     }
 
-    /** 取咪咕 playurl 原始响应（loader 线程同步执行）。 */
+    /**
+     * 咪咕 playurl 请求（v1 签名接口，loader 线程同步执行）。
+     * <p>四个 android 头是必需项（2026-12-04 实测）：值不对就是 401「节目异常」。
+     */
     private String fetchMiguPlayurl(String url) throws java.io.IOException {
         okhttp3.Request req = new okhttp3.Request.Builder()
                 .url(url)
                 .header("User-Agent", MEDIA_UA)
-                .header("AppVersion", "26000370")
+                .header("AppVersion", "2600037000")
                 .header("TerminalId", "android")
-                .header("X-UP-CLIENT-CHANNEL-ID", "26000370")
-                .header("appCode", "migu")
+                .header("X-UP-CLIENT-CHANNEL-ID", "2600037000-99000-200300220100002")
+                .header("appCode", "miguvideo_default_android")
                 .build();
         OkHttpClient client = mediaHttp != null ? mediaHttp : buildMediaHttp();
         try (okhttp3.Response resp = client.newCall(req).execute()) {
             okhttp3.ResponseBody body = resp.body();
             return body == null ? "" : body.string();
+        }
+    }
+
+    /** 跟随 302 取最终地址（子清单是相对地址，必须按跳转后的主机解析）。 */
+    private String followMiguPlaylist(String url) throws java.io.IOException {
+        okhttp3.Request req = new okhttp3.Request.Builder()
+                .url(url)
+                .header("User-Agent", MEDIA_UA)
+                .build();
+        OkHttpClient client = mediaHttp != null ? mediaHttp : buildMediaHttp();
+        try (okhttp3.Response resp = client.newCall(req).execute()) {
+            if (!resp.isSuccessful()) {
+                throw new java.io.IOException("咪咕播放列表 HTTP " + resp.code());
+            }
+            okhttp3.ResponseBody body = resp.body();
+            if (body != null) body.close();
+            return resp.request().url().toString();
         }
     }
 

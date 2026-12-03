@@ -1,44 +1,68 @@
 package com.jerocine.player;
 
+import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
-import java.io.UnsupportedEncodingException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.TimeZone;
 
 /**
- * 咪咕 playurl 返回地址的 ddCalcu 扰码（纯函数，JVM 可测）。
+ * 咪咕 playurl 返回地址的 {@code ddCalcu} 参数（纯函数，JVM 可测）。
  *
- * <p>上游给的地址带一串参数，其中 {@code puData} 需要按固定规则**打乱重排**后
- * 作为 {@code ddCalcu} 参数拼回去，否则 CDN 直接拒绝（表现为 403/空流）。
- * 规则（keys="cdabyzwxkl" 版本，2026-12-02 实测）：
+ * <p>上游给的地址带一串参数，其中 {@code puData} 需要按固定规则**重排**后作为
+ * {@code ddCalcu} 拼回去，否则 CDN 直接拒绝（表现为 {@code 661}/空流）。
+ *
+ * <p>算法版本（2026-12-04 实测可用，来源 wjjxqx/migu-live-source 的 android 变体）：
  *
  * <pre>
- *   s = "2624"                       // 四个取样下标
- *   u = userid[2]        （缺省 'e'）
- *   l = timestamp[6]     （缺省 't'）
- *   c = ProgramID[2]     （缺省 'c'）
- *   f = Channel_ID[len-4]（缺省 'n'）
- *   从 puData 两端向中间交替取字符，并在第 1/2/3/4 步后各插入 u/l/c/f
+ *   keys = "cdabyzwxkl"                 // 取值表
+ *   p = 1 插 'v'（= words[0]，标清固定 'v'）
+ *   p = 2 插 keys[日期首位]              // 日期 yyyyMMdd，如 "20261204" → '2' → 'a'
+ *   p = 3 插 keys[ProgramID[6]]
+ *   p = 4 插 'a'（= words[3]）
+ *   主体：从 puData 两端向中间交替取字符（末尾→开头→倒数第二→第二个…）
  * </pre>
+ *
+ * <p><b>不要再换回「从 userid/timestamp 取 4 个字符」那套</b>：那是 2026-11-24 之前的
+ * 旧变体，现在算出来一定是 {@code 661}。老实现（INDEXES="2624"）已随本版删除。
  *
  * <p>**纯函数 + 幂等保护**：已经带 ddCalcu 的地址原样返回，避免重复叠加。
  */
 public final class MiguScrambler {
 
-    /** 取样下标串（对应 userid/timestamp/ProgramID/Channel_ID 的取位）。 */
-    static final String INDEXES = "2624";
+    /** 取值表（p=2/p=3 的插入位用）。 */
+    static final String KEYS = "cdabyzwxkl";
     static final String DD_PARAM = "ddCalcu";
+    /** p=1 的插入词（标清固定，与上游 android 端一致）。 */
+    static final char WORD_HEAD = 'v';
+    /** p=4 的插入词。 */
+    static final char WORD_TAIL = 'a';
+    /** ProgramID 的取样下标。 */
+    static final int PROGRAM_INDEX = 6;
+    /**
+     * 日期时区固定东八区：日期首位参与算法，若跟随设备时区，跨零点/时区错设会算出
+     * 整串错的 ddCalcu（表现是全频道 661，且看不出原因）。
+     */
+    static final TimeZone DATE_TZ = TimeZone.getTimeZone("Asia/Shanghai");
 
     private MiguScrambler() {}
 
     /**
-     * 给 playurl 返回的地址追加 {@code ddCalcu} 参数。
+     * 给 playurl 返回的地址追加 {@code ddCalcu} 参数（本机当前时间参与计算）。
      *
      * @param url 上游返回的绝对地址
-     * @return 追加了 ddCalcu 的地址；无可扰码数据/已扰码过时原样返回
+     * @return 追加了 ddCalcu 的地址；无可扰码数据 / 已扰码过时原样返回
      */
     public static String scramble(String url) {
+        return scramble(url, System.currentTimeMillis());
+    }
+
+    /** 同上，但显式给定时间（单测固定日期用）。 */
+    static String scramble(String url, long nowMs) {
         if (url == null || url.isEmpty()) return url;
         int q = url.indexOf('?');
         if (q < 0) return url;
@@ -49,53 +73,54 @@ public final class MiguScrambler {
         if (params.containsKey(DD_PARAM)) return url; // 幂等
 
         String puData = params.get("puData");
+        String programId = params.get("ProgramID");
         if (puData == null || puData.isEmpty()) return url; // 无需扰码
+        if (programId == null || programId.length() <= PROGRAM_INDEX) return url;
 
-        String userid = orDefault(params.get("userid"), "eeeeeeeee");
-        String timestamp = orDefault(params.get("timestamp"), "tttttttttttttt");
-        String programId = orDefault(params.get("ProgramID"), "ccccccccc");
-        String channelId = orDefault(params.get("Channel_ID"), "nnnnnnnnnnnnnnnn");
+        String dd = compute(puData, programId, nowMs);
+        if (dd.isEmpty()) return url;
+        return base + "?" + query + "&" + DD_PARAM + "=" + dd;
+    }
 
-        char u = pick(userid, INDEXES.charAt(0), 'e');
-        char l = pick(timestamp, INDEXES.charAt(1), 't');
-        char c = pick(programId, INDEXES.charAt(2), 'c');
-        // 第 4 位是「从末尾倒数」，与前三位的「正数第 N 位」不同（上游规则如此）
-        char f = pickFromEnd(channelId, INDEXES.charAt(3), 'n');
+    /**
+     * 计算 ddCalcu 串（纯函数）。
+     *
+     * @param puData    上游 32 位十六进制串
+     * @param programId 频道号（取第 7 位做 keys 下标）
+     * @param nowMs     参与取日期的时间戳
+     */
+    static String compute(String puData, String programId, long nowMs) {
+        if (puData == null || puData.isEmpty()) return "";
+        if (programId == null || programId.length() <= PROGRAM_INDEX) return "";
 
-        StringBuilder sb = new StringBuilder(puData.length() + 8);
+        char dateChar = KEYS.charAt(digitOf(dateString(nowMs).charAt(0)));
+        char progChar = KEYS.charAt(digitOf(programId.charAt(PROGRAM_INDEX)));
+
+        StringBuilder sb = new StringBuilder(puData.length() + 4);
         int p = 0;
         int len = puData.length();
         while (p * 2 < len) {
             sb.append(puData.charAt(len - p - 1));
             if (p < len - p - 1) sb.append(puData.charAt(p));
-            if (p == 1) sb.append(u);
-            if (p == 2) sb.append(l);
-            if (p == 3) sb.append(c);
-            if (p == 4) sb.append(f);
+            if (p == 1) sb.append(WORD_HEAD);
+            if (p == 2) sb.append(dateChar);
+            if (p == 3) sb.append(progChar);
+            if (p == 4) sb.append(WORD_TAIL);
             p++;
         }
-        return base + "?" + query + "&" + DD_PARAM + "=" + sb;
+        return sb.toString();
     }
 
-    /** 正数第 idx 位（越界/空串回退默认字符）。 */
-    private static char pick(String s, char idxChar, char fallback) {
-        if (s == null || s.isEmpty()) return fallback;
-        int i = idxChar - '0';
-        if (i < 0 || i >= s.length()) return fallback;
-        return s.charAt(i);
+    /** 字符转 0-9 下标（非数字按 0，与上游 intval 行为一致）。 */
+    private static int digitOf(char c) {
+        return (c >= '0' && c <= '9') ? (c - '0') : 0;
     }
 
-    /** 倒数第 idx 位（越界/空串回退默认字符）。 */
-    private static char pickFromEnd(String s, char idxChar, char fallback) {
-        if (s == null || s.isEmpty()) return fallback;
-        int i = idxChar - '0';
-        int pos = s.length() - i;
-        if (pos < 0 || pos >= s.length()) return fallback;
-        return s.charAt(pos);
-    }
-
-    private static String orDefault(String v, String def) {
-        return (v == null || v.isEmpty()) ? def : v;
+    /** yyyyMMdd（东八区）。 */
+    static String dateString(long nowMs) {
+        SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd", Locale.US);
+        f.setTimeZone(DATE_TZ);
+        return f.format(new Date(nowMs));
     }
 
     /** 解析查询串（保留原始顺序；重复键取第一个）。 */

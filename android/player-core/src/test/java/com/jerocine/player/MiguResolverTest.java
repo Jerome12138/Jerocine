@@ -63,15 +63,25 @@ public class MiguResolverTest {
     }
 
     @Test
-    public void scramble_usesDocumentedPositions() {
-        // 固定输入 → 固定输出，四个取样位全部走一遍：
-        //   u=userid[2]='c'  l=timestamp[6]='7'  c=ProgramID[2]='0'  f=Channel_ID[len-4]='0'
-        // puData="abcdefghij"，两端交替取并在 p=1/2/3/4 后各插入 u/l/c/f。
-        String url = "https://h/x?userid=abcd&timestamp=1234567890&ProgramID=pp0pp&"
-                + "Channel_ID=ccccccc0ccc&puData=abcdefghij";
-        String out = MiguScrambler.scramble(url);
-        String dd = out.substring(out.indexOf("ddCalcu=") + 8);
-        assertEquals("jaibchc7gd0fe0", dd);
+    public void scramble_matchesUpstreamKeysVariant() {
+        // 固定向量（2026-12-04 实测可用的 keys 变体）：
+        //   puData="abcdefghij"、ProgramID="608807420"（第 7 位 '4' → keys[4]='y'）、
+        //   日期 2026-12-04（首位 '2' → keys[2]='a'）
+        //   p=0: j,a   p=1: i,b,'v'   p=2: h,c,'a'   p=3: g,d,'y'   p=4: f,e,'a'
+        assertEquals("jaibvhcagdyfea",
+                MiguScrambler.compute("abcdefghij", "608807420", 1796316000000L));
+
+        String url = "https://h/x?ProgramID=608807420&puData=abcdefghij";
+        assertTrue(MiguScrambler.scramble(url, 1796316000000L)
+                .endsWith("&ddCalcu=jaibvhcagdyfea"));
+    }
+
+    @Test
+    public void scramble_shortProgramId_leavesUrlUntouched() {
+        // ProgramID 短于 7 位算不出取样位：宁可原样返回（上层按 661 处理），
+        // 也不能瞎补一个字符——补错长度会让 CDN 判成签名错误且更难查。
+        String url = "https://h/x?ProgramID=1234&puData=abcdefghij";
+        assertEquals(url, MiguScrambler.scramble(url, 1796316000000L));
     }
 
     @Test
@@ -190,58 +200,48 @@ public class MiguResolverTest {
         MiguResolver r = new MiguResolver(
                 url -> "{}",
                 json -> "https://real/x.m3u8?puData=1234&userid=abcd&timestamp=1234567890"
-                        + "&ProgramID=pp0pp&Channel_ID=ccccccc0ccc");
+                        + "&ProgramID=608807420&Channel_ID=ccccccc0ccc");
         String out = r.resolve("migu://1?f=flv");
         assertTrue(out.contains("ddCalcu="));
         assertTrue(out.endsWith("&sv=10004&ct=android"));
     }
 
-    // ===== FLV 起播失败 → HLS 回落（方案 §5.4） =====
+    // ===== 跟随 302 取最终地址 =====
 
     @Test
-    public void forceHls_switchesFormatOnNextResolve() throws Exception {
-        List<String> urls = new ArrayList<>();
+    public void resolve_followsRedirectToFinalUrl() throws Exception {
+        // 主清单 302 到另一台 CDN，子清单是相对地址：解析结果必须是跳转后的地址，
+        // 否则播放器把相对地址拼到旧主机上 → 661（2026-12-04 实测踩过）。
+        String[] seen = new String[1];
         MiguResolver r = new MiguResolver(
+                url -> "{}",
+                json -> "https://real/x.m3u8?puData=1234&ProgramID=608807420",
                 url -> {
-                    urls.add(url);
-                    return "{}";
-                },
-                json -> "https://real/x?puData=z");
-        r.resolve("migu://123?f=flv");
-        assertTrue("首次应请求 FLV", urls.get(0).contains("flvEnable=true"));
-
-        r.forceHls("123");
-        r.resolve("migu://123?f=flv"); // 地址仍写着 flv，但已被判定要回落
-        assertTrue("回落应改用 HLS 重签", urls.get(urls.size() - 1).contains("flvEnable=false"));
+                    seen[0] = url;
+                    return "http://cdn2.migu:8080/wd_r2/cctv/600/index.m3u8?sig=1";
+                });
+        String out = r.resolve("migu://1?f=flv");
+        assertEquals("http://cdn2.migu:8080/wd_r2/cctv/600/index.m3u8?sig=1", out);
+        assertTrue("跟随重定向前必须已带 ddCalcu", seen[0].contains("ddCalcu="));
+        assertTrue("跟随重定向前必须已带端侧尾参", seen[0].endsWith("&sv=10004&ct=android"));
     }
 
     @Test
-    public void isFlvRequest_and_pidOf() {
-        assertTrue(MiguResolver.isFlvRequest("migu://539637?f=flv"));
-        assertTrue(MiguResolver.isFlvRequest("migu://539637"));
-        assertFalse(MiguResolver.isFlvRequest("migu://539637?f=hls"));
-        assertFalse(MiguResolver.isFlvRequest("http://x/a.m3u8"));
+    public void resolve_redirectFailureClassifiedAsNetwork() {
+        MiguResolver r = new MiguResolver(
+                url -> "{}",
+                json -> "https://real/x.m3u8?puData=1234&ProgramID=608807420",
+                url -> {
+                    throw new IOException("playlist 403");
+                });
+        MiguResolver.ResolveException e = assertThrows(MiguResolver.ResolveException.class,
+                () -> r.resolve("migu://1?f=flv"));
+        assertEquals(MiguResolver.FailureKind.NETWORK, e.kind);
+    }
+
+    @Test
+    public void pidOf_readsAuthority() {
         assertEquals("539637", MiguResolver.pidOf("migu://539637?f=flv"));
         assertEquals("", MiguResolver.pidOf("http://x"));
-    }
-
-    // ===== 回落后的「有效封装」判定 =====
-
-    @Test
-    public void effectiveKind_forcedHlsWins() {
-        // 地址串还写着 f=flv，但已回落到 HLS：必须按 HLS 建媒体源，
-        // 否则 m3u8 会被喂给 FLV 解封装器（解析必败、表现为「切了格式还是黑屏」）。
-        assertEquals(JcSourceKind.Kind.PROGRESSIVE,
-                JcMediaSourceFactory.effectiveKind("migu://1?f=flv", false));
-        assertEquals(JcSourceKind.Kind.HLS,
-                JcMediaSourceFactory.effectiveKind("migu://1?f=flv", true));
-    }
-
-    @Test
-    public void effectiveKind_nonMiguUnaffected() {
-        assertEquals(JcSourceKind.Kind.HLS,
-                JcMediaSourceFactory.effectiveKind("http://x/a.m3u8", false));
-        assertEquals(JcSourceKind.Kind.PROGRESSIVE,
-                JcMediaSourceFactory.effectiveKind("http://x/a.flv", false));
     }
 }

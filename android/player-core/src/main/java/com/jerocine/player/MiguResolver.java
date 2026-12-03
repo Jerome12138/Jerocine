@@ -21,8 +21,15 @@ import java.util.concurrent.ConcurrentHashMap;
  *       全部自动覆盖，UI 与 PlayerSession 零改动；</li>
  *   <li>**会话内缓存**：同一 (pid, 封装) 60s 内复用，避免每次 DataSpec 都签一遍
  *       （HLS 的分片地址已是真实地址，不会再进这里）；</li>
+ *   <li>**必须跟随 302**：playurl 给的地址会跳到另一台 CDN（同路径不同主机），而 HLS 清单里的
+ *       子清单是**相对地址**——按跳转前的主机去解析会 661。所以解析结果必须是跳转后的最终地址
+ *       （见 {@link RedirectResolver}）；</li>
  *   <li>**失败可分类**：版权受限 / 签名失效 / 网络，上层据此决定「提示不可用」还是「重试」。</li>
  * </ul>
+ *
+ * <p>2026-12-04 起上游现状：playurl 只回 m3u8（不再有 FLV），且取流必须带
+ * {@code AppVersion/TerminalId/X-UP-CLIENT-CHANNEL-ID/appCode} 四个 android 头，
+ * 否则 v1 接口一律 {@code 401 节目异常}。
  */
 public final class MiguResolver {
 
@@ -67,6 +74,18 @@ public final class MiguResolver {
         String parseUrl(String json) throws ResolveException;
     }
 
+    /**
+     * 跟随 302 取最终地址（可注入）。
+     *
+     * <p>为什么必须做：playurl 给的主清单会 302 到另一台 CDN（路径不变、主机/端口变），
+     * 而主清单里的子清单（{@code 01.m3u8?...}）是**相对地址**。若把跳转前的地址交给播放器，
+     * 播放器会把相对地址解析到跳转前的主机上，那个节点不认这串 {@code encrypt} 参数 → 661。
+     */
+    public interface RedirectResolver {
+        /** @return 跟随重定向后的最终地址 */
+        String effectiveUrl(String url) throws IOException;
+    }
+
     /** 解析出的虚拟地址组成。 */
     static final class Parsed {
         final String pid;
@@ -94,25 +113,26 @@ public final class MiguResolver {
 
     private final Fetcher fetcher;
     private final ResponseParser parser;
+    /** 可为 null（单测只验签名/扰码，不发真实请求）。 */
+    private final RedirectResolver redirects;
     /**
      * 解析结果缓存。**必须并发安全**：ResolvingDataSource 在 loader 线程调用，
      * 而 HLS/多轨场景下可能有不止一个 loader 线程；普通 HashMap 并发写会丢条目甚至死循环。
      */
     private final Map<String, Entry> cache = new ConcurrentHashMap<>();
 
-    /**
-     * 已判定「FLV 播不了、改用 HLS」的 pid（方案 §5.4 的回落）。
-     * 回落是**同源换封装**，不是换源：不计入源健康度、不触发换源 UI。
-     */
-    private final java.util.Set<String> forcedHls = java.util.concurrent.ConcurrentHashMap.newKeySet();
-
     public MiguResolver(Fetcher fetcher) {
-        this(fetcher, new OrgJsonParser());
+        this(fetcher, new OrgJsonParser(), null);
     }
 
     public MiguResolver(Fetcher fetcher, ResponseParser parser) {
+        this(fetcher, parser, null);
+    }
+
+    public MiguResolver(Fetcher fetcher, ResponseParser parser, @Nullable RedirectResolver redirects) {
         this.fetcher = fetcher;
         this.parser = parser;
+        this.redirects = redirects;
     }
 
     /** 是否咪咕虚拟地址。 */
@@ -127,10 +147,6 @@ public final class MiguResolver {
      */
     public String resolve(String miguUri) throws IOException {
         Parsed p = parseMiguUri(miguUri);
-        if (p.flv && forcedHls.contains(p.pid)) {
-            // 该频道已被判定 FLV 不可用 → 用 HLS 重新签名（缓存键含封装，不会撞上旧的 FLV 条目）
-            p = new Parsed(p.pid, false);
-        }
         long now = System.currentTimeMillis();
         Entry cached = cache.get(p.cacheKey());
         if (cached != null && now - cached.atMs < CACHE_TTL_MS) {
@@ -146,32 +162,6 @@ public final class MiguResolver {
             String url = doResolve(p, System.currentTimeMillis());
             cache.put(p.cacheKey(), new Entry(url, System.currentTimeMillis()));
             return url;
-        }
-    }
-
-    /**
-     * 标记「该频道改用 HLS」。由播放侧在 FLV 起播失败时调用一次（幂等）。
-     * 只影响后续 resolve，不动已经缓存好的 FLV 地址（键不同）。
-     */
-    public void forceHls(@Nullable String pid) {
-        if (pid != null && !pid.isEmpty()) {
-            forcedHls.add(pid);
-            cache.remove(pid + "|hls"); // 让下一次重新签，避免用到过期地址
-        }
-    }
-
-    /** 该 pid 是否已被判定「改用 HLS」。工厂据此选媒体源类型（虚拟地址里的 f 已不代表真实封装）。 */
-    public boolean isForcedHls(@Nullable String pid) {
-        return pid != null && !pid.isEmpty() && forcedHls.contains(pid);
-    }
-
-    /** 该地址是否请求 FLV 封装（migu://...?f=flv 或缺省）。 */
-    public static boolean isFlvRequest(@Nullable String uri) {
-        if (!isMiguUri(uri)) return false;
-        try {
-            return parseMiguUri(uri).flv;
-        } catch (ResolveException e) {
-            return false;
         }
     }
 
@@ -203,7 +193,14 @@ public final class MiguResolver {
             throw new ResolveException(FailureKind.SIGN_INVALID, "咪咕 playurl 未返回播放地址");
         }
         // ddCalcu 扰码 + 端侧参数（缺任一步 CDN 都会拒）
-        return MiguScrambler.appendAndroidTail(MiguScrambler.scramble(raw));
+        String signed = MiguScrambler.appendAndroidTail(MiguScrambler.scramble(raw));
+        if (redirects == null) return signed;
+        // 主清单会 302 到另一台 CDN；子清单是相对地址，必须给播放器**跳转后**的地址
+        try {
+            return redirects.effectiveUrl(signed);
+        } catch (IOException e) {
+            throw new ResolveException(FailureKind.NETWORK, "咪咕播放列表取流失败", e);
+        }
     }
 
     // ---- 纯函数部分（JVM 可测） ----

@@ -178,9 +178,6 @@ public class LivePlayerActivity extends AppCompatActivity {
     private JcMediaSourceFactory jcFactory;
     /** 咪咕设备侧签名取流（阶段 2）：migu:// 在 loader 线程现签成真实地址。 */
     private MiguResolver miguResolver;
-    /** 已回落到 HLS 的咪咕 pid（同一频道只回落一次，防来回抖）。 */
-    private final java.util.Set<String> miguHlsFallbackTried =
-            java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** 媒体 HTTP 客户端：fetchMiguPlayurl 复用同一个（每次新建会白扔连接池，取流变慢）。 */
     private OkHttpClient mediaHttp;
     /** FLV 断流重连闸门：3 次 / 60s 窗口，间隔 1s→2s→4s。 */
@@ -368,14 +365,15 @@ public class LivePlayerActivity extends AppCompatActivity {
         DataSource.Factory dataSourceFactory = new DefaultDataSource.Factory(this, okHttp);
         // 咪咕：migu:// 虚拟地址在 loader 线程现签（端侧签名，服务端所在区域调 playurl 会 403）。
         // 非 migu 地址原样放行，对现有源零影响。
-        miguResolver = new MiguResolver(this::fetchMiguPlayurl);
+        miguResolver = new MiguResolver(this::fetchMiguPlayurl, new MiguResolver.OrgJsonParser(),
+                this::followMiguPlaylist);
         DataSource.Factory resolvedDs = JcMediaSourceFactory.wrapMigu(dataSourceFactory, miguResolver);
         HlsMediaSource.Factory hlsFactory = new HlsMediaSource.Factory(
                 new HlsManifestSplitDataSourceFactory(resolvedDs, resolvedDs));
         hlsFactory.setAllowChunklessPreparation(true);
         // FLV 阶段 0：按地址后缀分派 —— .flv/.ts/mp4 等容器直连走 Progressive（纯 OkHttp，
         // **不入缓存**：直播是无限流，写盘会无限增长）；m3u8/无后缀仍走 HLS（现状不变）。
-        jcFactory = new JcMediaSourceFactory(hlsFactory, resolvedDs).withMiguResolver(miguResolver);
+        jcFactory = new JcMediaSourceFactory(hlsFactory, resolvedDs);
         MediaSource.Factory msFactory = jcFactory;
         // 解码: 硬解吃不消时回退软解; 异步队列送解码(全机型强制开, 同点播)
         DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this)
@@ -476,8 +474,6 @@ public class LivePlayerActivity extends AppCompatActivity {
                 // 咪咕专属判定必须排在最前：版权受限若先落到 FLV 重连，会白等 7s 再提示，
                 // 还会把重连额度烧掉（后面真抖动时就没得用了）。
                 if (maybeReportMiguFailure(error)) return;
-                // 咪咕 FLV 起播失败 → 同源换封装（f=hls 重签一次），不计源健康
-                if (maybeFallbackMiguToHls(error)) return;
                 // FLV(渐进式)直播断流: 单条长连接，断了只能整条重开；限次 + 退避
                 if (maybeReconnectFlv(error)) return;
                 // HLS 解析失败但其实是 FLV（无后缀源）: 一次性降级为 Progressive
@@ -1096,23 +1092,47 @@ public class LivePlayerActivity extends AppCompatActivity {
     // ============================ OSD / 中央反馈 ============================
 
     /**
-     * 取咪咕 playurl 原始响应（在 loader 线程同步执行）。
-     * <p>{@code AppVersion/TerminalId/X-UP-CLIENT-CHANNEL-ID/appCode} 是上游校验项，
-     * 缺了会直接 661/空地址。
+     * 咪咕 playurl 请求（v1 签名接口，在 loader 线程同步执行）。
+     * <p>四个 android 头是**必需**的（2026-12-04 实测）：少任何一个、或值不对，
+     * v1 接口一律回 {@code 401 节目异常}。头的取值固定照上游 android 客户端，
+     * 不要拿别的值凑。
      */
     private String fetchMiguPlayurl(String url) throws java.io.IOException {
         okhttp3.Request req = new okhttp3.Request.Builder()
                 .url(url)
                 .header("User-Agent", PlayerActivity.MEDIA_UA)
-                .header("AppVersion", "26000370")
+                .header("AppVersion", "2600037000")
                 .header("TerminalId", "android")
-                .header("X-UP-CLIENT-CHANNEL-ID", "26000370")
-                .header("appCode", "migu")
+                .header("X-UP-CLIENT-CHANNEL-ID", "2600037000-99000-200300220100002")
+                .header("appCode", "miguvideo_default_android")
                 .build();
         OkHttpClient client = mediaHttp != null ? mediaHttp : buildMediaHttp();
         try (okhttp3.Response resp = client.newCall(req).execute()) {
             okhttp3.ResponseBody body = resp.body();
             return body == null ? "" : body.string();
+        }
+    }
+
+    /**
+     * 跟随 302 取最终地址（{@link MiguResolver.RedirectResolver} 的生产实现）。
+     *
+     * <p>主清单会跳到另一台 CDN（路径不变、主机/端口变），子清单又是相对地址；
+     * 不取跳转后的地址，播放器会把子清单解析到旧主机上 → 661。
+     */
+    private String followMiguPlaylist(String url) throws java.io.IOException {
+        okhttp3.Request req = new okhttp3.Request.Builder()
+                .url(url)
+                .header("User-Agent", PlayerActivity.MEDIA_UA)
+                .build();
+        OkHttpClient client = mediaHttp != null ? mediaHttp : buildMediaHttp();
+        try (okhttp3.Response resp = client.newCall(req).execute()) {
+            if (!resp.isSuccessful()) {
+                throw new java.io.IOException("咪咕播放列表 HTTP " + resp.code());
+            }
+            okhttp3.ResponseBody body = resp.body();
+            if (body != null) body.close();
+            // resp.request() 是 OkHttp 跟随重定向后的**最终**请求，其 URL 即最终地址
+            return resp.request().url().toString();
         }
     }
 
@@ -1131,31 +1151,6 @@ public class LivePlayerActivity extends AppCompatActivity {
             }
         }
         return false;
-    }
-
-    /**
-     * 咪咕 FLV 起播失败 → 用 {@code f=hls} 重签一次（方案 §5.4「同源换封装」）。
-     *
-     * <p>**不是换源**：不计源健康度、不触发换源文案，否则一个封装问题会把整源拖进阶梯停用。
-     * 触发条件刻意保守：只认「解析失败 / HTTP 状态或内容类型不对」——这类是封装层问题；
-     * 纯网络抖动交给 FLV 重连（那条更便宜）。
-     */
-    private boolean maybeFallbackMiguToHls(PlaybackException error) {
-        String uri = currentMediaUri();
-        if (!MiguResolver.isFlvRequest(uri)) return false; // 非 migu 或已经是 hls
-        String pid = MiguResolver.pidOf(uri);
-        if (pid.isEmpty() || miguResolver == null) return false;
-        boolean formatIssue = FlvReconnectPolicy.isParseFailure(error.errorCode, error.getCause())
-                || error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
-                || error.errorCode == PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE;
-        if (!formatIssue) return false;
-        if (miguHlsFallbackTried.contains(pid)) return false; // 只回落一次，防来回抖
-        miguHlsFallbackTried.add(pid);
-        miguResolver.forceHls(pid);
-        Log.w(TAG, "咪咕 FLV 起播失败，回落 f=hls: pid=" + pid);
-        showCenterToast("正在切换播放格式…", 1500);
-        loadChannel(currentSourceIndex, currentChannelIndex);
-        return true;
     }
 
     /** 当前媒体项地址（无则空串）。 */
