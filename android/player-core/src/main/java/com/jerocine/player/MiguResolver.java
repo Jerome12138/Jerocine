@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <ul>
  *   <li>**集中一处**：由 {@code ResolvingDataSource} 在 loader 线程调用，切台/重试/换源
  *       全部自动覆盖，UI 与 PlayerSession 零改动；</li>
- *   <li>**会话内缓存**：同一 (pid, 封装) 60s 内复用，避免每次 DataSpec 都签一遍
+ *   <li>**会话内缓存**：同一 pid 60s 内复用，避免每次 DataSpec 都签一遍
  *       （HLS 的分片地址已是真实地址，不会再进这里）；</li>
  *   <li>**必须跟随 302**：playurl 给的地址会跳到另一台 CDN（同路径不同主机），而 HLS 清单里的
  *       子清单是**相对地址**——按跳转前的主机去解析会 661。所以解析结果必须是跳转后的最终地址
@@ -86,18 +86,21 @@ public final class MiguResolver {
         String effectiveUrl(String url) throws IOException;
     }
 
-    /** 解析出的虚拟地址组成。 */
+    /**
+     * 解析出的虚拟地址组成。
+     *
+     * <p>只有 pid：虚拟地址里的 {@code f=flv|hls} 是历史字段（上游现在只出 m3u8），
+     * 不再影响取流，保留解析兼容即可。
+     */
     static final class Parsed {
         final String pid;
-        final boolean flv;
 
-        Parsed(String pid, boolean flv) {
+        Parsed(String pid) {
             this.pid = pid;
-            this.flv = flv;
         }
 
         String cacheKey() {
-            return pid + "|" + (flv ? "flv" : "hls");
+            return pid;
         }
     }
 
@@ -181,15 +184,21 @@ public final class MiguResolver {
     }
 
     private String doResolve(Parsed p, long timestampMs) throws IOException {
-        String playUrl = buildPlayurl(p.pid, p.flv, timestampMs);
-        String json;
-        try {
-            json = fetcher.get(playUrl);
-        } catch (IOException e) {
-            throw new ResolveException(FailureKind.NETWORK, "咪咕 playurl 请求失败", e);
+        // 720P 优先，拿不到再退 540P：上游对部分频道/时段会把 720P 压成空地址或 409，
+        // 但 540P 基本always 有。版权受限（RESTRICTED）不降画质重试 —— 降了也一样。
+        String raw = "";
+        ResolveException last = null;
+        for (int rate : new int[] {RATE_HD, RATE_SD}) {
+            try {
+                raw = fetchStreamUrl(p.pid, rate, timestampMs);
+                if (raw != null && !raw.isEmpty()) break;
+            } catch (ResolveException e) {
+                if (e.kind == FailureKind.RESTRICTED) throw e;
+                last = e;
+            }
         }
-        String raw = parser.parseUrl(json);
         if (raw == null || raw.isEmpty()) {
+            if (last != null) throw last;
             throw new ResolveException(FailureKind.SIGN_INVALID, "咪咕 playurl 未返回播放地址");
         }
         // ddCalcu 扰码 + 端侧参数（缺任一步 CDN 都会拒）
@@ -220,8 +229,8 @@ public final class MiguResolver {
             if (pid.isEmpty()) {
                 throw new ResolveException(FailureKind.UNKNOWN, "咪咕地址缺少 pid: " + uri);
             }
-            String fmt = queryParam(u.getRawQuery(), "f");
-            return new Parsed(pid, !"hls".equalsIgnoreCase(fmt));
+            // f=flv|hls 是历史字段，上游现在只出 m3u8，解析时不再区分
+            return new Parsed(pid);
         } catch (java.net.URISyntaxException e) {
             throw new ResolveException(FailureKind.UNKNOWN, "咪咕地址解析失败: " + uri, e);
         }
@@ -233,17 +242,36 @@ public final class MiguResolver {
      * <p>注意 {@code flvEnable} 与 {@code f} 必须一致：想拿 HLS 却传 true，上游会继续给 FLV，
      * 回落链路就形同虚设。
      */
-    static String buildPlayurl(String pid, boolean flv, long timestampMs) {
-        String sign = MiguSigner.sign(timestampMs, pid);
+    static String buildPlayurl(String pid, String salt, int rateType, long timestampMs) {
+        String sign = MiguSigner.sign(timestampMs, pid, salt);
         return "https://play.miguvideo.com/playurl/v1/play/playurl"
                 + "?sign=" + sign
+                + "&rateType=" + rateType
                 + "&contId=" + MiguScrambler.encode(pid)
                 + "&timestamp=" + timestampMs
-                + "&salt=1230024"
-                + "&rateType=2"
-                + "&flvEnable=" + flv
-                + "&super4k=true";
+                + "&salt=" + salt
+                + "&flvEnable=true"
+                + "&super4k=true"
+                + "&4kvivid=true&2Kvivid=true&vivid=2";
     }
+
+    /** 取一次 playurl，返回（已签名的）播放地址；空串表示该画质没有可用地址。 */
+    private String fetchStreamUrl(String pid, int rateType, long timestampMs) throws IOException {
+        String salt = MiguSigner.newSalt();
+        String playUrl = buildPlayurl(pid, salt, rateType, timestampMs);
+        String json;
+        try {
+            json = fetcher.get(playUrl);
+        } catch (IOException e) {
+            throw new ResolveException(FailureKind.NETWORK, "咪咕 playurl 请求失败", e);
+        }
+        return parser.parseUrl(json);
+    }
+
+    /** 首选画质：旧版客户端的 720P。 */
+    static final int RATE_HD = 3;
+    /** 回落画质：540P。1080P（4）要会员，一律 409，不做。 */
+    static final int RATE_SD = 2;
 
     /** 取查询参数（不解码，够用）。 */
     static String queryParam(String rawQuery, String name) {

@@ -21,7 +21,7 @@ import java.util.TimeZone;
  * <pre>
  *   keys = "cdabyzwxkl"                 // 取值表
  *   p = 1 插 'v'（= words[0]，标清固定 'v'）
- *   p = 2 插 keys[日期首位]              // 日期 yyyyMMdd，如 "20261204" → '2' → 'a'
+ *   p = 2 插 keys[日期第 3 位]            // 日期 yyyyMMdd，如 "20261204" → '2' → 'a'
  *   p = 3 插 keys[ProgramID[6]]
  *   p = 4 插 'a'（= words[3]）
  *   主体：从 puData 两端向中间交替取字符（末尾→开头→倒数第二→第二个…）
@@ -43,6 +43,13 @@ public final class MiguScrambler {
     static final char WORD_TAIL = 'a';
     /** ProgramID 的取样下标。 */
     static final int PROGRAM_INDEX = 6;
+    /**
+     * 日期取样下标：**第 3 位**（旧版 720P 链路的变体）。
+     * 注意不是第 1 位——参考实现里 `getddCalcu`（新版）用 [0]、`getddCalcu720p`（旧版）用 [2]，
+     * 我们整条链路都走旧版客户端（为了 720P），所以这里跟旧版。
+     * 2026 年内两位都是 '2'，算出来一样，别据此认为两者等价。
+     */
+    static final int DATE_INDEX = 2;
     /**
      * 日期时区固定东八区：日期首位参与算法，若跟随设备时区，跨零点/时区错设会算出
      * 整串错的 ddCalcu（表现是全频道 661，且看不出原因）。
@@ -93,7 +100,7 @@ public final class MiguScrambler {
         if (puData == null || puData.isEmpty()) return "";
         if (programId == null || programId.length() <= PROGRAM_INDEX) return "";
 
-        char dateChar = KEYS.charAt(digitOf(dateString(nowMs).charAt(0)));
+        char dateChar = KEYS.charAt(digitOf(dateString(nowMs).charAt(DATE_INDEX)));
         char progChar = KEYS.charAt(digitOf(programId.charAt(PROGRAM_INDEX)));
 
         StringBuilder sb = new StringBuilder(puData.length() + 4);

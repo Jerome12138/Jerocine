@@ -25,17 +25,27 @@ public class MiguResolverTest {
     @Test
     public void sign_isStable() {
         // 同输入必须同输出（否则连重签兜底都不可靠）
-        String a = MiguSigner.sign(1733234567890L, "608807420");
-        String b = MiguSigner.sign(1733234567890L, "608807420");
+        String a = MiguSigner.sign(1733234567890L, "608807420", "12345625");
+        String b = MiguSigner.sign(1733234567890L, "608807420", "12345625");
         assertEquals(a, b);
         assertEquals(32, a.length()); // MD5 十六进制
     }
 
     @Test
-    public void sign_changesWithTimestampAndPid() {
-        String base = MiguSigner.sign(1733234567890L, "608807420");
-        assertNotEquals(base, MiguSigner.sign(1733234567891L, "608807420"));
-        assertNotEquals(base, MiguSigner.sign(1733234567890L, "608807421"));
+    public void sign_changesWithTimestampPidAndSalt() {
+        String base = MiguSigner.sign(1733234567890L, "608807420", "12345625");
+        assertNotEquals(base, MiguSigner.sign(1733234567891L, "608807420", "12345625"));
+        assertNotEquals(base, MiguSigner.sign(1733234567890L, "608807421", "12345625"));
+        // salt 前 4 位参与外层哈希：换了就必须换签名，否则上游对不上（401/661）
+        assertNotEquals(base, MiguSigner.sign(1733234567890L, "608807420", "65432125"));
+    }
+
+    @Test
+    public void newSalt_shape() {
+        String salt = MiguSigner.newSalt();
+        assertEquals(8, salt.length());
+        assertTrue(salt.endsWith("25"));
+        for (int i = 0; i < 6; i++) assertTrue(Character.isDigit(salt.charAt(i)));
     }
 
     @Test
@@ -93,18 +103,11 @@ public class MiguResolverTest {
     // ===== URI 解析 =====
 
     @Test
-    public void parseMiguUri_flvAndHls() throws Exception {
-        MiguResolver.Parsed flv = MiguResolver.parseMiguUri("migu://539637?f=flv");
-        assertEquals("539637", flv.pid);
-        assertTrue(flv.flv);
-
-        MiguResolver.Parsed hls = MiguResolver.parseMiguUri("migu://539637?f=hls");
-        assertFalse(hls.flv);
-    }
-
-    @Test
-    public void parseMiguUri_defaultsToFlv() throws Exception {
-        assertTrue(MiguResolver.parseMiguUri("migu://539637").flv);
+    public void parseMiguUri_readsPid() throws Exception {
+        // f=flv|hls 是历史字段（上游现在只出 m3u8），解析只取 pid
+        assertEquals("539637", MiguResolver.parseMiguUri("migu://539637?f=flv").pid);
+        assertEquals("539637", MiguResolver.parseMiguUri("migu://539637?f=hls").pid);
+        assertEquals("539637", MiguResolver.parseMiguUri("migu://539637").pid);
     }
 
     @Test
@@ -116,16 +119,15 @@ public class MiguResolverTest {
     // ===== playurl 拼接 =====
 
     @Test
-    public void buildPlayurl_carriesFlvFlag() {
-        String flv = MiguResolver.buildPlayurl("539637", true, 1733234567890L);
-        assertTrue(flv.contains("contId=539637"));
-        assertTrue(flv.contains("flvEnable=true"));
-        assertTrue(flv.contains("timestamp=1733234567890"));
-        assertTrue(flv.contains("sign=" + MiguSigner.sign(1733234567890L, "539637")));
-
-        String hls = MiguResolver.buildPlayurl("539637", false, 1L);
-        // 回落链路的关键：要 HLS 就必须 flvEnable=false，否则上游还回 FLV
-        assertTrue(hls.contains("flvEnable=false"));
+    public void buildPlayurl_carriesRateSaltAndSign() {
+        String url = MiguResolver.buildPlayurl("539637", "12345625", MiguResolver.RATE_HD, 1733234567890L);
+        assertTrue(url.contains("contId=539637"));
+        assertTrue(url.contains("rateType=" + MiguResolver.RATE_HD));
+        assertTrue(url.contains("salt=12345625"));
+        assertTrue(url.contains("timestamp=1733234567890"));
+        assertTrue(url.contains("sign=" + MiguSigner.sign(1733234567890L, "539637", "12345625")));
+        // 720P 必须走旧版客户端的画质开关（新版同参数只给 540P）
+        assertTrue(url.contains("super4k=true"));
     }
 
     // ===== 解析流程（注入替身，不碰网络） =====
@@ -207,6 +209,19 @@ public class MiguResolverTest {
     }
 
     // ===== 跟随 302 取最终地址 =====
+
+    @Test
+    public void resolve_fallsBackToSdWhenHdUnavailable() throws Exception {
+        // 上游对部分频道/时段会把 720P 压成空地址；必须自动退 540P，不能让用户看到黑屏
+        int[] calls = {0};
+        MiguResolver r = new MiguResolver(
+                url -> "{}",
+                json -> (++calls[0] == 1 ? ""
+                        : "https://real/x.m3u8?puData=1234&ProgramID=608807420"));
+        String out = r.resolve("migu://1");
+        assertTrue(out.contains("https://real/x.m3u8"));
+        assertEquals("720P 失败应退 540P 再签一次", 2, calls[0]);
+    }
 
     @Test
     public void resolve_followsRedirectToFinalUrl() throws Exception {

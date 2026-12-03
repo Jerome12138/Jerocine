@@ -178,6 +178,15 @@ public class LivePlayerActivity extends AppCompatActivity {
     private JcMediaSourceFactory jcFactory;
     /** 咪咕设备侧签名取流（阶段 2）：migu:// 在 loader 线程现签成真实地址。 */
     private MiguResolver miguResolver;
+    /**
+     * 咪咕 token 过期重签闸门：pid → 上次重签时刻（elapsedRealtime）。
+     *
+     * <p>playurl 给的地址带时效 token，HLS 直播会一直重拉同一张播放列表；token 过了以后
+     * 表现为分片/清单 4xx（661）。此时把解析缓存丢掉重新签一次即可，不必让用户手动切台。
+     */
+    private final java.util.Map<String, Long> miguRefreshAtMs = new java.util.HashMap<>();
+    /** 同一频道两次重签的最小间隔：太密会变成「反复重载」的死循环。 */
+    private static final long MIGU_REFRESH_MIN_INTERVAL_MS = 60_000L;
     /** 媒体 HTTP 客户端：fetchMiguPlayurl 复用同一个（每次新建会白扔连接池，取流变慢）。 */
     private OkHttpClient mediaHttp;
     /** FLV 断流重连闸门：3 次 / 60s 窗口，间隔 1s→2s→4s。 */
@@ -474,6 +483,9 @@ public class LivePlayerActivity extends AppCompatActivity {
                 // 咪咕专属判定必须排在最前：版权受限若先落到 FLV 重连，会白等 7s 再提示，
                 // 还会把重连额度烧掉（后面真抖动时就没得用了）。
                 if (maybeReportMiguFailure(error)) return;
+                // 咪咕地址过期（token 时效）→ 丢掉缓存重签重载；必须排在 FLV 重连之前：
+                // 咪咕是 HLS，走不到 FLV 重连，但顺序上先给「重签」机会更符合因果。
+                if (maybeRefreshMiguToken(error)) return;
                 // FLV(渐进式)直播断流: 单条长连接，断了只能整条重开；限次 + 退避
                 if (maybeReconnectFlv(error)) return;
                 // HLS 解析失败但其实是 FLV（无后缀源）: 一次性降级为 Progressive
@@ -1134,6 +1146,38 @@ public class LivePlayerActivity extends AppCompatActivity {
             // resp.request() 是 OkHttp 跟随重定向后的**最终**请求，其 URL 即最终地址
             return resp.request().url().toString();
         }
+    }
+
+    /**
+     * 咪咕地址过期 → 重签重载（同一频道 60s 内只做一次）。
+     *
+     * <p>为什么需要：playurl 给的地址带时效 token，而 HLS 直播会**一直重拉同一张播放列表**；
+     * token 过期后表现为清单/分片 4xx（上游 661），播放器自己重试同一个 URL 永远不会成功。
+     * 这里把解析缓存丢掉、重新走一遍 playurl（含 720P→540P 回落），再重载当前频道。
+     *
+     * <p>只在「像是过期/不可用」的错误上触发：HTTP 状态不对、内容类型不对、IO 类。
+     * 纯解码错误不重签（重签也不会有用），交给外层报错。
+     */
+    private boolean maybeRefreshMiguToken(PlaybackException error) {
+        String uri = currentMediaUri();
+        if (!MiguResolver.isMiguUri(uri) || miguResolver == null) return false;
+        boolean stale = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+                || error.errorCode == PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE
+                || error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+                || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+                || error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND;
+        if (!stale) return false;
+        String pid = MiguResolver.pidOf(uri);
+        if (pid.isEmpty()) return false;
+        long now = SystemClock.elapsedRealtime();
+        Long last = miguRefreshAtMs.get(pid);
+        if (last != null && now - last < MIGU_REFRESH_MIN_INTERVAL_MS) return false;
+        miguRefreshAtMs.put(pid, now);
+        miguResolver.clear(); // 丢掉 60s 缓存里那条已经失效的地址
+        Log.w(TAG, "咪咕地址疑似过期，重签重载: pid=" + pid);
+        showCenterToast("正在刷新播放地址…", 1500);
+        loadChannel(currentSourceIndex, currentChannelIndex);
+        return true;
     }
 
     /**

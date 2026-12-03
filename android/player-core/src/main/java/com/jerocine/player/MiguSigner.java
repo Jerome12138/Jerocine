@@ -3,6 +3,7 @@ package com.jerocine.player;
 import java.io.UnsupportedEncodingException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 
 /**
  * 咪咕 playurl 签名（纯函数，无 Android 依赖，JVM 可测）。
@@ -11,33 +12,55 @@ import java.security.NoSuchAlgorithmException;
  * {@code 403 COPYRIGHT_AREA_INVALID} —— 这是**地域**限制，不是签名问题；
  * 服务端转发直播属明确不做项。所以签名 + 取流只能在原生端完成。
  *
- * <p>算法（2026-12-02 实测）：
+ * <p>算法（2026-12-04 实测，来源 wjjxqx/migu-live-source 的「旧版 720P」链路）：
  * <pre>
- *   sign = md5( md5(ts + pid + "26000370") + "3ce941cc3cbc40528bfd1c64f9fdf6c0migu0123" )
+ *   appVersion = "2600034600"          // 旧版客户端；新版只给 540P
+ *   salt       = 6 位随机数字 + "25"    // 8 位，参与 suffix
+ *   inner      = md5(timestamp + pid + appVersion[0..8])
+ *   sign       = md5(inner + "2cac4f2c6c3346a5b34e085725ef7e33migu" + salt[0..4])
  * </pre>
+ *
+ * <p><b>为什么不用新版客户端（2600037000）</b>：新版即使 `rateType=3` 也只回
+ * 「标清 540P」（实测 codeRate 75），旧版同样参数回「高清 720P」（codeRate 150）。
+ * 1080P（`rateType=4`）要会员，一律 409，所以**免费能拿到的最高就是 720P**。
  *
  * <p>这些常量本就随 App 公开（反编译即可得），写死在端上不产生泄密增量；
  * 若上游改算法需要发版，再考虑改成接口下发（方案 §5.5）。
  */
 public final class MiguSigner {
 
-    /** 参与内层哈希的固定盐（AppVersion 同源）。 */
-    static final String SALT = "26000370";
-    /** 外层哈希的固定密钥。 */
-    static final String KEY = "3ce941cc3cbc40528bfd1c64f9fdf6c0migu0123";
+    /** 旧版客户端版本号（8 位参与内层哈希，10 位整体作为 AppVersion 头）。 */
+    static final String APP_VERSION = "2600034600";
+    /** 旧版外层哈希的固定前缀（后面拼 salt 前 4 位）。 */
+    static final String KEY_PREFIX = "2cac4f2c6c3346a5b34e085725ef7e33migu";
+    /** salt 固定后两位。 */
+    private static final String SALT_TAIL = "25";
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private MiguSigner() {}
+
+    /** 生成一个 salt（6 位随机数字 + "25"，共 8 位）。 */
+    static String newSalt() {
+        int n = RANDOM.nextInt(1_000_000);
+        StringBuilder sb = new StringBuilder(8);
+        String digits = Integer.toString(n);
+        for (int i = digits.length(); i < 6; i++) sb.append('0');
+        sb.append(digits).append(SALT_TAIL);
+        return sb.toString();
+    }
 
     /**
      * 计算签名。
      *
-     * @param timestampMs 毫秒时间戳（与请求里带的 timestamp **必须是同一个值**，
-     *                    否则上游算出来对不上，表现为 661/空地址）
+     * @param timestampMs 毫秒时间戳（与请求里的 timestamp **必须是同一个值**，
+     *                    否则上游算出来对不上，表现为 401/661/空地址）
      * @param pid         频道 pID
+     * @param salt        本次请求的 salt（见 {@link #newSalt()}），必须与 URL 里的一致
      */
-    public static String sign(long timestampMs, String pid) {
-        String inner = md5(timestampMs + (pid == null ? "" : pid) + SALT);
-        return md5(inner + KEY);
+    public static String sign(long timestampMs, String pid, String salt) {
+        String inner = md5(timestampMs + (pid == null ? "" : pid) + APP_VERSION.substring(0, 8));
+        String suffix = KEY_PREFIX + (salt == null || salt.length() < 4 ? "" : salt.substring(0, 4));
+        return md5(inner + suffix);
     }
 
     /** 小写十六进制 MD5。 */
