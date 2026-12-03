@@ -227,7 +227,7 @@ public class WebShellActivity extends BridgeActivity
     private boolean screenOffReceiverRegistered = false;
 
     @Override
-    protected void onStart() {
+    public void onStart() {
         super.onStart();
         if (!screenOffReceiverRegistered) {
             screenOffReceiver = new android.content.BroadcastReceiver() {
@@ -244,15 +244,6 @@ public class WebShellActivity extends BridgeActivity
             }
             screenOffReceiverRegistered = true;
         }
-    }
-
-    @Override
-    protected void onDestroy() {
-        if (screenOffReceiverRegistered) {
-            try { unregisterReceiver(screenOffReceiver); } catch (Exception ignore) { /* 已注销 */ }
-            screenOffReceiverRegistered = false;
-        }
-        super.onDestroy();
     }
 
     @Override
@@ -290,7 +281,9 @@ public class WebShellActivity extends BridgeActivity
                 // 我们自己拉起原生播放器/外链后回来的：不整页刷新，改走"数据刷新"逻辑
                 // （2026-12-02 用户口径：这三种返回都按数据刷新处理）
                 suppressNextHomeRefresh = false;
-                if (isHomeUrl(wv == null ? null : wv.getUrl())) refreshHomeData();
+                // 注意：上面播放器分支里的 wv 是局部变量，这里重新取
+                WebView wvNow = (bridge != null) ? bridge.getWebView() : null;
+                if (wvNow != null && isHomeUrl(wvNow.getUrl())) refreshHomeData();
             } else {
                 reloadIfAtHome();
             }
@@ -488,6 +481,11 @@ public class WebShellActivity extends BridgeActivity
         // 不清掉会钉住整个 Activity+WebView 泄漏, 且回调继续向已销毁 WebView evaluateJavascript。
         // 同 NativeShellActivity.onDestroy 范式。
         JerocinePlayer.config().setCallback(null);
+        // 注销锁屏接收器（onStart 里注册）
+        if (screenOffReceiverRegistered) {
+            try { unregisterReceiver(screenOffReceiver); } catch (Exception ignore) { /* 已注销 */ }
+            screenOffReceiverRegistered = false;
+        }
         super.onDestroy();
     }
 
