@@ -303,6 +303,8 @@ public class LivePlayerActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        // 退出/退后台: 结算当前频道的连续观看时长(≥30min 才计入最近观看)
+        stopWatchAndRecord();
         // 不后台播: 离开/熄屏/切后台即暂停
         if (player != null && player.isPlaying()) player.pause();
     }
@@ -310,6 +312,7 @@ public class LivePlayerActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        stopWatchAndRecord(); // 退出兜底结算(loadChannel 已结算时 watchSourceId 为空, 此处无副作用)
         toastHandler.removeCallbacksAndMessages(null);
         iconHandler.removeCallbacksAndMessages(null);
         drawerHandler.removeCallbacksAndMessages(null);
