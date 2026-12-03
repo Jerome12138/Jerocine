@@ -120,6 +120,10 @@ public class LivePlayerActivity extends AppCompatActivity {
         final List<String> titles = new ArrayList<>();
         /** 与 urls 等长的分组名（M3U group-title，可空串）。 */
         final List<String> groups = new ArrayList<>();
+        /** 与 urls 等长的 EPG 频道 id（tvg-id，可空串）。 */
+        final List<String> tvgIds = new ArrayList<>();
+        /** 与 urls 等长的 EPG 频道名（tvg-name，可空串）。 */
+        final List<String> tvgNames = new ArrayList<>();
 
         SourceInfo(String id, String name) {
             this.id = id;
@@ -276,6 +280,9 @@ public class LivePlayerActivity extends AppCompatActivity {
         List<String> srcNames = new ArrayList<>();
         for (SourceInfo s : sources) srcNames.add(s.name);
         overlayController.setSources(srcNames);
+        // 直播指南列：接口根由壳层传入（空则不拉）；复用播放器的 OkHttp 连接池
+        overlayController.setEpgSource(
+                intent.getStringExtra(PlayerActivity.EXTRA_API_BASE), new LiveEpgClient(buildMediaHttp()));
         loadChannel(currentSourceIndex, currentChannelIndex);
         syncOverlayHighlight();
     }
@@ -504,6 +511,8 @@ public class LivePlayerActivity extends AppCompatActivity {
                         info.urls.add(u);
                         info.titles.add(ep.optString("title", ""));
                         info.groups.add(ep.optString("group", ""));
+                        info.tvgIds.add(ep.optString("tvgId", ""));
+                        info.tvgNames.add(ep.optString("tvgName", ""));
                     }
                 }
                 sources.add(info);
@@ -814,7 +823,8 @@ public class LivePlayerActivity extends AppCompatActivity {
     private void syncOverlayHighlight() {
         SourceInfo src = currentSource();
         if (src != null) {
-            overlayController.onChannelChanged(src.id, src.titles, src.groups, currentSourceIndex,
+            overlayController.onChannelChanged(src.id, src.titles, src.groups,
+                    src.tvgIds, src.tvgNames, currentSourceIndex,
                     currentChannelIndex, currentResolution);
         }
         saveLastChannel();

@@ -28,6 +28,10 @@ private data class LivePlayerEpisode(
     val title: String,
     /** 频道分组（M3U group-title）；空串表示未分组。player-core 据此归集分类列。 */
     val group: String = "",
+    /** EPG 频道 id（tvg-id）——节目单匹配首选键。 */
+    val tvgId: String = "",
+    /** EPG 频道名（tvg-name）——匹配兜底键。 */
+    val tvgName: String = "",
 )
 
 /**
@@ -44,6 +48,7 @@ fun buildLivePlayerPayload(
     currentSourceId: Long,
     startChannelIndex: Int,
     filmName: String = "直播",
+    apiBase: String = "",
 ): NativePlayerPayload? {
     val mapped = sources.mapNotNull { source ->
         val episodes = (channelsBySource[source.id] ?: emptyList())
@@ -53,6 +58,8 @@ fun buildLivePlayerPayload(
                     url = ch.url,
                     title = ch.name.ifBlank { "频道" },
                     group = ch.group,
+                    tvgId = ch.tvgId,
+                    tvgName = ch.tvgName.ifBlank { ch.name },
                 )
             }
         if (episodes.isEmpty()) null else LivePlayerSource(id = source.id.toString(), name = source.name, episodes = episodes)
@@ -75,5 +82,6 @@ fun buildLivePlayerPayload(
         // Q③: 直播标志 → PlayerActivity.EXTRA_IS_LIVE → PlayerSession.isLive
         // （播放器据此隐藏进度行/屏蔽 ±10s seek/短路预取）
         isLive = true,
+        apiBase = apiBase,
     )
 }

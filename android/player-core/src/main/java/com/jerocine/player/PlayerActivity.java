@@ -90,6 +90,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
     public static final String EXTRA_FILM_ID = "film_id";
     public static final String EXTRA_FILM_NAME = "film_name";
     public static final String EXTRA_SOURCES_JSON = "sources_json";
+    /** 接口根（到 /api/v1，无尾斜杠）：直播指南列按需拉 EPG 用；影片不读。 */
+    public static final String EXTRA_API_BASE = "extra_api_base";
     public static final String EXTRA_CURRENT_SOURCE_ID = "current_source_id";
     /** 直播标志(Q③): TV buildLivePlayerPayload / web nativeLive.ts / JerocineBridge 三入口都要带上;
      *  旧载荷不传 = false(向后兼容, 一律按 VOD 处理)。 */

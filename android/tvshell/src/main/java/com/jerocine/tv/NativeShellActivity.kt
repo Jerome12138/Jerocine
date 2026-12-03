@@ -146,6 +146,8 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
                     channelsBySource = channelsBySource,
                     currentSourceId = last?.sourceId ?: sources.first().id,
                     startChannelIndex = last?.index ?: 0,
+                    // 指南列按需拉 EPG：接口根由构建注入/站点地址决定，不在播放器里猜
+                    apiBase = com.jerocine.tv.data.ServiceLocator.effectiveApiBase,
                 )
                 if (payload == null) {
                     GlassToast.show(this@NativeShellActivity, "暂无可播放的直播频道")

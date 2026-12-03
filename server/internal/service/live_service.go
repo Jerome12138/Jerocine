@@ -41,10 +41,12 @@ type LiveSourcesResp struct {
 // Alive/CORS 为探源结果（nil = 未探测）：CORS=false → 浏览器跨域拉不到流（前台置灰"跨域受限"）；
 // Alive=false → 流不可达（前台置灰"离线"）。两项独立。
 type LiveChannelView struct {
-	Name  string `json:"name"`
-	Group string `json:"group"`
-	Logo  string `json:"logo"`
-	URL   string `json:"url"`
+	Name    string `json:"name"`
+	Group   string `json:"group"`
+	Logo    string `json:"logo"`
+	URL     string `json:"url"`
+	TvgID   string `json:"tvgId,omitempty"`   // EPG 匹配首选键（m3u tvg-id）
+	TvgName string `json:"tvgName,omitempty"` // EPG 匹配兜底键（m3u tvg-name）
 	Alive *bool  `json:"alive,omitempty"`
 	CORS  *bool  `json:"cors,omitempty"`
 }
@@ -141,10 +143,12 @@ func (s *LiveService) LiveChannels(ctx context.Context, id int64) (LiveChannelsR
 			out := make([]LiveChannelView, 0, len(chs))
 			for i := range chs {
 				out = append(out, LiveChannelView{
-					Name:  chs[i].Name,
-					Group: chs[i].Group,
-					Logo:  chs[i].Logo,
-					URL:   chs[i].URL,
+					Name:    chs[i].Name,
+					Group:   chs[i].Group,
+					Logo:    chs[i].Logo,
+					URL:     chs[i].URL,
+					TvgID:   chs[i].TvgID,
+					TvgName: chs[i].TvgName,
 				})
 			}
 			return LiveChannelsResp{ID: src.Id, Name: src.Name, Channels: out}, len(out) > 0, nil

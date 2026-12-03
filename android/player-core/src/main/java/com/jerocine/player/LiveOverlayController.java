@@ -72,6 +72,14 @@ public final class LiveOverlayController {
     /** 当前选中的分类下标（分组列）。 */
     private int currentCategoryPos;
 
+    /** 接口根（到 /api/v1）；空 = 不拉 EPG（指南列不渲染）。 */
+    private String apiBase = "";
+    /** EPG 拉取器（宿主注入；null 时指南列不渲染）。 */
+    private LiveEpgClient epgClient;
+    /** 当前频道的 EPG 匹配线索。 */
+    private String currentTvgId = "";
+    private String currentTvgName = "";
+
     public LiveOverlayController(Context context, View overlay, TextView infoBar,
                                  RecyclerView colSrc, RecyclerView colGroup,
                                  RecyclerView colChannels, RecyclerView colGuide) {
@@ -108,6 +116,12 @@ public final class LiveOverlayController {
     }
 
     public void attach(Host h) { this.host = h; }
+
+    /** 注入接口根与 EPG 拉取器（宿主在 onCreate 调用）。 */
+    public void setEpgSource(String apiBase, LiveEpgClient client) {
+        this.apiBase = apiBase == null ? "" : apiBase.trim();
+        this.epgClient = client;
+    }
 
     /** 浮层状态（宿主按键路由读 state + currentColumn）。 */
     public LiveUiState uiState() { return uiState; }
@@ -199,6 +213,13 @@ public final class LiveOverlayController {
      */
     public void onChannelChanged(String sourceId, List<String> titles, List<String> groups,
                                  int sourceIndex, int channelIndex, String resolution) {
+        onChannelChanged(sourceId, titles, groups, null, null, sourceIndex, channelIndex, resolution);
+    }
+
+    /** 带 EPG 线索的版本（tvgIds/tvgNames 与 titles 等长，可空）。 */
+    public void onChannelChanged(String sourceId, List<String> titles, List<String> groups,
+                                 List<String> tvgIds, List<String> tvgNames,
+                                 int sourceIndex, int channelIndex, String resolution) {
         boolean sourceChanged = !this.currentSourceId.equals(sourceId == null ? "" : sourceId);
         this.currentSourceId = sourceId == null ? "" : sourceId;
         this.currentTitles = titles != null ? new ArrayList<>(titles) : new ArrayList<>();
@@ -207,10 +228,13 @@ public final class LiveOverlayController {
         this.currentSourceIndex = sourceIndex;
         this.currentChannelIndex = channelIndex;
         this.currentResolution = resolution == null ? "" : resolution;
+        this.currentTvgId = pick(tvgIds, channelIndex);
+        this.currentTvgName = pick(tvgNames, channelIndex);
         srcAdapter.setCurrentIndex(sourceIndex);
         refreshChannel();
         updateInfoBar();
         if (isOpen()) applyColumnWindow();
+        refreshGuide();
     }
 
     /** 分辨率变化（宿主 onVideoSizeChanged 推送）：只在变化时刷新顶部信息。 */
@@ -309,6 +333,58 @@ public final class LiveOverlayController {
         currentCategoryPos = groupPos;
         groupAdapter.setCurrentIndex(groupPos);
         refreshChannel();
+    }
+
+    /** 取某下标对应的字符串（列表空/越界返回空串）。 */
+    private static String pick(List<String> list, int idx) {
+        if (list == null || idx < 0 || idx >= list.size()) return "";
+        String v = list.get(idx);
+        return v == null ? "" : v;
+    }
+
+    /**
+     * 拉取并渲染指南列（当前频道的 EPG）。
+     *
+     * <p>**无数据不渲染**：没配 apiBase / 没注入拉取器 / 拉回来是空 → 指南列置空，
+     * 不出现一列空节目。回调在快速切台时可能后到，用「线索是否仍是当前频道」做守卫。
+     */
+    private void refreshGuide() {
+        if (epgClient == null || apiBase.isEmpty() || currentSourceId.isEmpty()) {
+            clearGuide();
+            return;
+        }
+        final String srcKey = currentSourceId;
+        final String chName = pick(currentTitles, currentChannelIndex);
+        final String tvgId = currentTvgId;
+        final String tvgName = currentTvgName;
+        epgClient.fetch(apiBase, srcKey, tvgId, tvgName, chName, programmes -> {
+            // 守卫：结果回来时若频道已经切走，丢弃这次结果（避免旧节目单覆盖新频道）
+            if (!srcKey.equals(currentSourceId) || !chName.equals(pick(currentTitles, currentChannelIndex))) {
+                return;
+            }
+            applyGuide(programmes);
+        });
+    }
+
+    private void applyGuide(List<LiveGuide.Programme> programmes) {
+        List<LiveGuide.Row> rows = LiveGuide.buildRows(programmes, System.currentTimeMillis(), null);
+        if (rows.isEmpty()) {
+            clearGuide();
+            return;
+        }
+        List<String> names = new ArrayList<>();
+        for (LiveGuide.Row r : rows) {
+            // 时间在行间隙（行首前缀），行本体只显示节目名
+            names.add(r.timeLabel + "   " + r.title);
+        }
+        guideAdapter.setRows(names, null);
+        int cur = LiveGuide.currentIndex(rows);
+        guideAdapter.setCurrentIndex(cur >= 0 ? cur : 0);
+    }
+
+    private void clearGuide() {
+        guideAdapter.setRows(new ArrayList<>(), null);
+        guideAdapter.setCurrentIndex(0);
     }
 
     /** 显示下标 → 源内原始下标（越界返回 -1）。 */

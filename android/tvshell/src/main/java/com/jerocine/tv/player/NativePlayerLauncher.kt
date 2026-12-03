@@ -20,6 +20,11 @@ data class NativePlayerPayload(
     val filmName: String,
     /** 直播标志(Q③): 直播载荷必须 true → 播放器隐藏进度行/屏蔽 ±10s seek/短路预取; 影片缺省 false。 */
     val isLive: Boolean = false,
+    /**
+     * 接口根（到 /api/v1，无尾斜杠）。直播指南列按需拉 EPG 用；空则指南列不渲染
+     * （player-core 无网络入口，不猜地址）。
+     */
+    val apiBase: String = "",
 )
 
 @Serializable
@@ -111,6 +116,8 @@ fun launchNativePlayer(context: Context, payload: NativePlayerPayload) {
         putExtra(PlayerActivity.EXTRA_FILM_ID, payload.filmId)
         putExtra(PlayerActivity.EXTRA_FILM_NAME, payload.filmName)
         putExtra(PlayerActivity.EXTRA_IS_LIVE, payload.isLive)
+        // 直播指南列按需拉 EPG 的接口根（影片不用，传空无副作用）
+        putExtra(PlayerActivity.EXTRA_API_BASE, payload.apiBase)
     }
     context.startActivity(intent)
 }

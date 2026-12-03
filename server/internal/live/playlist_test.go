@@ -94,3 +94,26 @@ func TestParsePlaylistEmpty(t *testing.T) {
 		t.Fatalf("仅头行应返回空切片: %+v", chs)
 	}
 }
+
+// tvg-id/tvg-name 必须被解析出来（EPG 匹配的唯一可靠键；丢了就只能靠名字模糊匹配）。
+func TestParsePlaylistTvgID(t *testing.T) {
+	text := "#EXTM3U\n" +
+		"#EXTINF:-1 tvg-id=\"cctv1\" tvg-name=\"CCTV1\" tvg-logo=\"http://l/1.png\" group-title=\"央视\",CCTV-1 综合\n" +
+		"http://s/1.m3u8\n" +
+		"#EXTINF:-1 group-title=\"卫视\",湖南卫视\n" +
+		"http://s/2.m3u8\n"
+	chs := ParsePlaylist(text)
+	if len(chs) != 2 {
+		t.Fatalf("channels = %d, want 2", len(chs))
+	}
+	if chs[0].TvgID != "cctv1" || chs[0].TvgName != "CCTV1" {
+		t.Fatalf("first: id=%q name=%q", chs[0].TvgID, chs[0].TvgName)
+	}
+	// 无 tvg-id 时 TvgName 回落为频道名（供二级匹配用），TvgID 保持空
+	if chs[1].TvgID != "" {
+		t.Fatalf("second tvgID should be empty, got %q", chs[1].TvgID)
+	}
+	if chs[1].TvgName != "湖南卫视" {
+		t.Fatalf("second tvgName should fall back to name, got %q", chs[1].TvgName)
+	}
+}
