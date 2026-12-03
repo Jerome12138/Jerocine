@@ -71,12 +71,23 @@ function countText(s: LiveSourceManage): string {
   return `${v} 个频道`
 }
 
-/** 表格行: 源 + 派生「频道数」文案列 */
+/**
+ * 健康度展示文案（迁移 000078 阶梯停用）。
+ * 0 次失败 → 正常；停用中 → 冷却中·剩余 Xs；长期停用 → 已停用。
+ */
+function healthText(s: LiveSourceManage): string {
+  if (s.failStreak <= 0) return '正常'
+  if (s.disabledUntil > Date.now()) return `冷却中 · ${Math.max(1, Math.round((s.disabledUntil - Date.now()) / 1000))}s`
+  return '已停用'
+}
+
+/** 表格行: 源 + 派生「频道数 / 健康」文案列 */
 interface LiveSourceRow extends LiveSourceManage {
   channelCountText: string
+  healthText: string
 }
 const rows = computed<LiveSourceRow[]>(() =>
-  sources.value.map((s) => ({ ...s, channelCountText: countText(s) }))
+  sources.value.map((s) => ({ ...s, channelCountText: countText(s), healthText: healthText(s) }))
 )
 
 const columns: Column<LiveSourceRow>[] = [
@@ -84,6 +95,7 @@ const columns: Column<LiveSourceRow>[] = [
   { key: 'url', label: '地址' },
   { key: 'remark', label: '备注', width: '160px' },
   { key: 'channelCountText', label: '频道数', width: '120px' },
+  { key: 'healthText', label: '健康', width: '150px' },
   { key: 'sort', label: '排序', width: '80px' }
 ]
 
