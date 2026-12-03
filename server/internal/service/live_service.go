@@ -221,7 +221,8 @@ func (s *LiveService) LiveEPG(ctx context.Context, id int64, tvgID, tvgName, cha
 	urlKey := cache.EpKeyOf(src.EPGURL)
 	epgDoc, _, err := cache.GetOrLoadTTL(ctx, cache.KeyLiveEPG(src.Id, urlKey), liveEPGTTL, liveEPGNegTTL,
 		func(ctx context.Context) (*live.EPG, bool, error) {
-			text, ferr := s.client.Fetch(ctx, src.EPGURL)
+			// FetchBig：节目单体积大（明文数 MB / 十几秒），不能用 m3u 的 8s client
+			text, ferr := s.client.FetchBig(ctx, src.EPGURL)
 			if ferr != nil {
 				log.Printf("[live] epg 源 %d(%s) 拉取失败(负缓存 10min): %v", src.Id, src.Name, ferr)
 				return nil, false, nil
