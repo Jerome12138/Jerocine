@@ -39,6 +39,8 @@ public class LiveColumnAdapter extends RecyclerView.Adapter<LiveColumnAdapter.Ro
     private final List<Boolean> stars = new ArrayList<>();
     /** 当前选中行下标 — 高亮(▶/品牌色/加粗)的唯一依据 */
     private int currentIndex;
+    /** 当前**焦点**行下标 — 遥控 OK 作用的行（与选中项可能不同） */
+    private int focusedIndex = RecyclerView.NO_POSITION;
     private final OnRowClick listener;
 
     public LiveColumnAdapter(Context context, OnRowClick listener) {
@@ -54,6 +56,7 @@ public class LiveColumnAdapter extends RecyclerView.Adapter<LiveColumnAdapter.Ro
         stars.clear();
         if (s != null) stars.addAll(s);
         while (stars.size() < names.size()) stars.add(false);
+        focusedIndex = RecyclerView.NO_POSITION; // 数据换血后旧焦点下标已失效
         notifyDataSetChanged();
     }
 
@@ -68,13 +71,26 @@ public class LiveColumnAdapter extends RecyclerView.Adapter<LiveColumnAdapter.Ro
 
     public int currentIndex() { return currentIndex; }
 
+    /** 当前焦点行下标（未聚焦时返回 -1）；OK 键应按它执行而不是选中项。 */
+    public int focusedIndex() { return focusedIndex; }
+
     @NonNull @Override
     public RowVH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View row = inflater.inflate(R.layout.item_live_row, parent, false);
         // 焦点缩放照 makeStepperRow: focus 时 scaleX/Y 1.04 / 120ms
-        row.setOnFocusChangeListener((v, hasFocus) ->
-                v.animate().scaleX(hasFocus ? 1.04f : 1f).scaleY(hasFocus ? 1.04f : 1f)
-                        .setDuration(120).start());
+        row.setOnFocusChangeListener((v, hasFocus) -> {
+            v.animate().scaleX(hasFocus ? 1.04f : 1f).scaleY(hasFocus ? 1.04f : 1f)
+                    .setDuration(120).start();
+            if (hasFocus) {
+                RecyclerView rv = (RecyclerView) v.getParent();
+                if (rv != null) focusedIndex = rv.getChildAdapterPosition(v);
+            } else {
+                RecyclerView rv = (RecyclerView) v.getParent();
+                if (rv != null && rv.getChildAdapterPosition(v) == focusedIndex) {
+                    focusedIndex = RecyclerView.NO_POSITION;
+                }
+            }
+        });
         return new RowVH(row);
     }
 

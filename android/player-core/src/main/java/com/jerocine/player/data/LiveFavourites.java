@@ -66,6 +66,20 @@ public final class LiveFavourites {
         while (recent.size() > RECENT_MAX) recent.remove(recent.size() - 1);
     }
 
+    /**
+     * 从持久化恢复一条最近观看：**不校验时长门槛**（当初已过门槛才落盘），
+     * 按 ts 倒序插回、同键去重、超上限挤掉最早。
+     */
+    public synchronized void restoreRecent(String sourceId, int channelIndex, long ts) {
+        if (sourceId == null || sourceId.isEmpty()) return;
+        String k = key(sourceId, channelIndex);
+        recent.removeIf(r -> key(r.sourceId, r.channelIndex).equals(k));
+        int at = 0;
+        while (at < recent.size() && recent.get(at).ts >= ts) at++;
+        recent.add(at, new Recent(sourceId, channelIndex, ts));
+        while (recent.size() > RECENT_MAX) recent.remove(recent.size() - 1);
+    }
+
     public synchronized boolean recentContains(String sourceId, int channelIndex) {
         String k = key(sourceId, channelIndex);
         for (Recent r : recent) {

@@ -64,4 +64,26 @@ public class LiveFavouritesTest {
         assertTrue(f.recentContains("s", 2));
         assertFalse(f.recentContains("s", 1));
     }
+
+    @Test public void restoreRecent_skipsThresholdButKeepsOrder() {
+        LiveFavourites f = new LiveFavourites();
+        f.restoreRecent("s", 5, 1000L);
+        f.restoreRecent("s", 6, 3000L);
+        f.restoreRecent("s", 7, 2000L);
+        // 按 ts 倒序: 6(3000) > 7(2000) > 5(1000)
+        assertEquals(3, f.recentSize());
+        assertEquals(6, f.recentAt(0).channelIndex);
+        assertEquals(7, f.recentAt(1).channelIndex);
+        assertEquals(5, f.recentAt(2).channelIndex);
+    }
+
+    @Test public void restoreRecent_dedupeAndCap() {
+        LiveFavourites f = new LiveFavourites();
+        for (int i = 0; i < 12; i++) f.restoreRecent("s", i, 1000L + i);
+        assertEquals(LiveFavourites.RECENT_MAX, f.recentSize());
+        // 重复恢复同一键 → 不新增, 置到对应位置
+        f.restoreRecent("s", 11, 9999L);
+        assertEquals(LiveFavourites.RECENT_MAX, f.recentSize());
+        assertEquals(11, f.recentAt(0).channelIndex);
+    }
 }
