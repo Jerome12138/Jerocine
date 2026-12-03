@@ -48,6 +48,10 @@ export interface LiveSourceManage {
   state: number
   createdAt: number
   updatedAt: number
+  // 健康度阶梯停用（迁移 000078）
+  failStreak: number
+  disabledUntil: number
+  lastFailAt: number
 }
 
 /** 管理端直播源写入 */
