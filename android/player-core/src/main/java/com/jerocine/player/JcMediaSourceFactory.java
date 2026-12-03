@@ -1,0 +1,121 @@
+package com.jerocine.player;
+
+import androidx.annotation.Nullable;
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.DataSource;
+import androidx.media3.exoplayer.drm.DrmSessionManagerProvider;
+import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.exoplayer.source.ProgressiveMediaSource;
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
+import androidx.media3.extractor.DefaultExtractorsFactory;
+
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * 媒体源分派工厂（FLV 阶段 0）。
+ *
+ * <p>按 {@link JcSourceKind#decide(String)} 的判定，把每个 {@link MediaItem} 交给
+ * HLS 或 Progressive 工厂。**判据只写一份**（纯函数 + 单测），这里只做转发。
+ *
+ * <p>两条硬约束（见方案 §3.1）：
+ * <ul>
+ *   <li><b>无后缀 / m3u8 一律走 HLS</b> —— 现网大量「无后缀但返回 m3u8」的源，
+ *       改成嗅探会把它们全部打断；</li>
+ *   <li><b>非 HLS 不入 SimpleCache</b> —— 直播 FLV/TS 是无限流，写盘会无限增长。
+ *       调用方传入的 progressive 数据源必须是不带 CacheDataSource 的纯 OkHttp 栈。</li>
+ * </ul>
+ *
+ * <p>DRM / LoadError 策略同时下发到两个子工厂：ExoPlayer.Builder 会对本工厂调用这两处
+ * setter，不下发就丢了（HLS 侧原本是直接挂在 HlsMediaSource.Factory 上的）。
+ */
+@UnstableApi
+public final class JcMediaSourceFactory implements MediaSource.Factory {
+
+    private final MediaSource.Factory hlsFactory;
+    private final MediaSource.Factory progressiveFactory;
+    /**
+     * 一次性降级名单：解析失败（如「无后缀其实是 FLV」）后由宿主把该地址记进来，
+     * 重载时强制走 Progressive。**按地址匹配**（不改写 URL —— 签名地址加参数会失效）。
+     */
+    private final Set<String> forcedProgressive = Collections.synchronizedSet(new HashSet<>());
+
+    public JcMediaSourceFactory(MediaSource.Factory hlsFactory,
+                               DataSource.Factory progressiveDataSourceFactory) {
+        this.hlsFactory = hlsFactory;
+        // DefaultExtractorsFactory 内置 FLV / TS / MP4 / MKV 等容器嗅探，正是我们要的能力：
+        // 判据用后缀（保守），容器解析交给 extractor（准确）。
+        this.progressiveFactory = new ProgressiveMediaSource.Factory(
+                progressiveDataSourceFactory, new DefaultExtractorsFactory());
+    }
+
+    @Override
+    public MediaSource.Factory setDrmSessionManagerProvider(DrmSessionManagerProvider provider) {
+        hlsFactory.setDrmSessionManagerProvider(provider);
+        progressiveFactory.setDrmSessionManagerProvider(provider);
+        return this;
+    }
+
+    @Override
+    public MediaSource.Factory setLoadErrorHandlingPolicy(LoadErrorHandlingPolicy policy) {
+        hlsFactory.setLoadErrorHandlingPolicy(policy);
+        progressiveFactory.setLoadErrorHandlingPolicy(policy);
+        return this;
+    }
+
+    @Override
+    public int[] getSupportedTypes() {
+        // 本工厂自己按 URI 分派，不看 content type；两类都声明，避免被 Builder 判为不支持。
+        return new int[] {C.CONTENT_TYPE_OTHER, C.CONTENT_TYPE_HLS};
+    }
+
+    @Override
+    public MediaSource createMediaSource(MediaItem mediaItem) {
+        return factoryFor(uriOf(mediaItem)).createMediaSource(mediaItem);
+    }
+
+    /** 取媒体项地址；缺 localConfiguration（如纯占位项）按 HLS 处理，保持改造前行为。 */
+    private static String uriOf(MediaItem mediaItem) {
+        if (mediaItem == null || mediaItem.localConfiguration == null
+                || mediaItem.localConfiguration.uri == null) {
+            return "";
+        }
+        return mediaItem.localConfiguration.uri.toString();
+    }
+
+    /**
+     * 把某个地址标记为「强制 Progressive」（HLS 解析失败后的一次性降级用）。
+     * 幂等；同一会话内重复标记无副作用。
+     */
+    public void forceProgressive(@Nullable String uri) {
+        if (uri != null && !uri.isEmpty()) {
+            forcedProgressive.add(uri);
+        }
+    }
+
+    /** 测试/会话重置用：清空降级名单。 */
+    public void clearForcedProgressive() {
+        forcedProgressive.clear();
+    }
+
+    /** 该地址是否已被强制降级（宿主用于「降级只做一次」判定）。 */
+    public boolean isForcedProgressive(@Nullable String uri) {
+        return uri != null && forcedProgressive.contains(uri);
+    }
+
+    /** 分派（包内可见，便于单测直接断言选中的是哪个子工厂）。 */
+    MediaSource.Factory factoryFor(String uri) {
+        if (isForcedProgressive(uri)) return progressiveFactory;
+        return JcSourceKind.decide(uri) == JcSourceKind.Kind.PROGRESSIVE
+                ? progressiveFactory : hlsFactory;
+    }
+
+    /** 测试用：取被判为 Progressive 的子工厂类型名（避免测试依赖具体实现类）。 */
+    @Nullable
+    static String kindOf(String uri) {
+        return JcSourceKind.decide(uri).name();
+    }
+}

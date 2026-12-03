@@ -32,6 +32,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.LoadControl;
 import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.ui.PlayerView;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -158,6 +159,12 @@ public class LivePlayerActivity extends AppCompatActivity {
 
     /** 正在切台/换源(装载起 true, STATE_READY 清) — 与点播 episodeSwitching 同语义的直播版。 */
     private boolean switching;
+
+    /** 媒体源分派工厂（FLV 阶段 0）：保留引用是为了「解析失败 → 一次性降级」时标记地址。 */
+    private JcMediaSourceFactory jcFactory;
+    /** FLV 断流重连闸门：3 次 / 60s 窗口，间隔 1s→2s→4s。 */
+    private final FlvReconnectPolicy.Gate flvReconnectGate = new FlvReconnectPolicy.Gate();
+    private final Handler reconnectHandler = new Handler(Looper.getMainLooper());
 
     /**
      * 播放器里当前 playlist 所属的源下标（从未装载为 -1）—— M2 快路径判据：
@@ -302,6 +309,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         stopWatchAndRecord(); // 退出兜底结算(loadChannel 已结算时 watchSourceId 为空, 此处无副作用)
         toastHandler.removeCallbacksAndMessages(null);
         iconHandler.removeCallbacksAndMessages(null);
+        reconnectHandler.removeCallbacksAndMessages(null);
         if (player != null) {
             player.release();
             player = null;
@@ -327,9 +335,13 @@ public class LivePlayerActivity extends AppCompatActivity {
         DataSource.Factory okHttp = new OkHttpDataSource.Factory(http)
                 .setUserAgent(PlayerActivity.MEDIA_UA);
         DataSource.Factory dataSourceFactory = new DefaultDataSource.Factory(this, okHttp);
-        HlsMediaSource.Factory msFactory = new HlsMediaSource.Factory(
+        HlsMediaSource.Factory hlsFactory = new HlsMediaSource.Factory(
                 new HlsManifestSplitDataSourceFactory(dataSourceFactory, dataSourceFactory));
-        msFactory.setAllowChunklessPreparation(true);
+        hlsFactory.setAllowChunklessPreparation(true);
+        // FLV 阶段 0：按地址后缀分派 —— .flv/.ts/mp4 等容器直连走 Progressive（纯 OkHttp，
+        // **不入缓存**：直播是无限流，写盘会无限增长）；m3u8/无后缀仍走 HLS（现状不变）。
+        jcFactory = new JcMediaSourceFactory(hlsFactory, dataSourceFactory);
+        MediaSource.Factory msFactory = jcFactory;
         // 解码: 硬解吃不消时回退软解; 异步队列送解码(全机型强制开, 同点播)
         DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this)
                 .setEnableDecoderFallback(true)
@@ -355,6 +367,8 @@ public class LivePlayerActivity extends AppCompatActivity {
                 bufferSpinner.setVisibility(
                         state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
                 if (state == Player.STATE_READY) {
+                    // 播放正常 → FLV 重连额度复位（一次抖动不该吃掉整场会话的额度）
+                    flvReconnectGate.reset();
                     // M2 埋点：切台「按键 → 首帧」耗时（优化效果靠它验证，不占日志量）
                     if (switching && switchTraceStartMs > 0L) {
                         long cost = SystemClock.elapsedRealtime() - switchTraceStartMs;
@@ -422,6 +436,10 @@ public class LivePlayerActivity extends AppCompatActivity {
                 // behind-live/reset 类 → seekToDefaultPosition+prepare 重定位滑窗边缘,
                 // 不弹错; 防循环由 RecoveryGate 短窗限次(与 PlayerActivity 同款, 原样复用)。
                 if (maybeRecoverBehindLive(error)) return;
+                // FLV(渐进式)直播断流: 单条长连接，断了只能整条重开；限次 + 退避
+                if (maybeReconnectFlv(error)) return;
+                // HLS 解析失败但其实是 FLV（无后缀源）: 一次性降级为 Progressive
+                if (maybeDowngradeToProgressive(error)) return;
                 // 其余报错: center toast 即可, **不自动退出** —— 用户可切台自救。
                 String currentUrl = "";
                 try {
@@ -883,6 +901,65 @@ public class LivePlayerActivity extends AppCompatActivity {
     }
 
     // ============================ OSD / 中央反馈 ============================
+
+    /** 当前媒体项地址（无则空串）。 */
+    private String currentMediaUri() {
+        try {
+            if (player != null && player.getCurrentMediaItem() != null
+                    && player.getCurrentMediaItem().localConfiguration != null) {
+                return String.valueOf(player.getCurrentMediaItem().localConfiguration.uri);
+            }
+        } catch (Exception ignore) {
+        }
+        return "";
+    }
+
+    /** 当前这条是否已被判定/强制为渐进式（FLV/TS 等容器直连）。 */
+    private boolean isProgressiveNow(String uri) {
+        if (uri.isEmpty()) return false;
+        return (jcFactory != null && jcFactory.isForcedProgressive(uri))
+                || JcSourceKind.decide(uri) == JcSourceKind.Kind.PROGRESSIVE;
+    }
+
+    /**
+     * FLV 直播断流原地重连：只对渐进式生效（HLS 有分片续拉，不需要这套）。
+     * 限次 + 退避由 {@link FlvReconnectPolicy.Gate} 决定；额度用尽后落到可见报错。
+     */
+    private boolean maybeReconnectFlv(PlaybackException error) {
+        if (player == null) return false;
+        if (!isProgressiveNow(currentMediaUri())) return false;
+        if (!FlvReconnectPolicy.isLiveDisconnect(error.errorCode, error.getCause())) return false;
+        long delay = flvReconnectGate.tryAcquire(SystemClock.elapsedRealtime());
+        if (delay < 0L) {
+            Log.w(TAG, "FLV 重连额度用尽(60s 内 3 次)，交给报错路径");
+            return false;
+        }
+        Log.w(TAG, "FLV 断流， " + delay + "ms 后重连");
+        showCenterToast("直播断流，正在重连…", (int) Math.max(1200L, delay));
+        reconnectHandler.postDelayed(() -> {
+            if (player == null) return;
+            player.seekToDefaultPosition();
+            player.prepare();
+        }, delay);
+        return true;
+    }
+
+    /**
+     * 解析失败 → 一次性降级为 Progressive。
+     *
+     * <p>救的是「无后缀但其实是 FLV」这类源（判据保守走 HLS，解析不了才降级）。
+     * 按地址记入工厂的降级名单，重载即生效；同一地址只降级一次（幂等，防来回抖）。
+     */
+    private boolean maybeDowngradeToProgressive(PlaybackException error) {
+        if (player == null || jcFactory == null) return false;
+        String uri = currentMediaUri();
+        if (uri.isEmpty() || jcFactory.isForcedProgressive(uri)) return false;
+        if (!FlvReconnectPolicy.isParseFailure(error.errorCode, error.getCause())) return false;
+        Log.w(TAG, "解析失败，降级 Progressive 重载: " + ErrorDiag.safeUrl(uri));
+        jcFactory.forceProgressive(uri);
+        loadChannel(currentSourceIndex, currentChannelIndex);
+        return true;
+    }
 
     /**
      * 切台/换源 OSD: center_toast 显示「源名 · 频道名」2s。频道名空串时以「频道 N」兜底,

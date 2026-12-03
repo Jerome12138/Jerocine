@@ -8,7 +8,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, nextTick } from 'vue'
 import { liveApi } from '@/api'
 import type { LiveChannel, LiveSource } from '@/types/live'
-import { groupChannels, probeLiveChannelsLimited, readLiveLast, writeLiveLast, type LiveProbeResult } from '@/utils/live'
+import { groupChannels, isFlvUrl, probeLiveChannelsLimited, readLiveLast, writeLiveLast, type LiveProbeResult } from '@/utils/live'
 import { usePlayer } from '@/composables/usePlayer'
 import { useViewMode } from '@/composables/useViewMode'
 import { isNative } from '@/utils/jerocineNative'
@@ -126,6 +126,12 @@ async function probeChannels(sourceId: number, chs: LiveChannel[]): Promise<void
 /** 频道按 HLS 装载：IPTV 地址大量无 .m3u8 后缀（带 token/查询串），显式声明 mime
  *  让 usePlayer 走 hls.js 而非 video.src 直链 */
 const HLS_TYPE = 'application/x-mpegURL'
+const FLV_TYPE = 'video/x-flv'
+
+/** 频道地址 → 播放器 type：FLV 直连交给 mpegts，其余仍是 hls.js（现状）。 */
+function typeFor(url: string): string {
+  return isFlvUrl(url) ? FLV_TYPE : HLS_TYPE
+}
 
 function selectSource(id: number): void {
   if (id === activeSourceId.value) return
@@ -168,7 +174,7 @@ function selectChannel(ch: LiveChannel): void {
   pendingPlay = true
   // 同 URL 重复点击(hls fatal 自毁后重试): playSrc watcher 对同值不触发 —— 强制走 load
   if (playSrc.value === ch.url && errored.value) {
-    playerLoad(ch.url, HLS_TYPE)
+    playerLoad(ch.url, typeFor(ch.url))
     return
   }
   playSrc.value = ch.url
@@ -189,6 +195,8 @@ function rememberLast(ch: LiveChannel): void {
 /* ---------- 播放器（isLive） ---------- */
 const playerEl = ref<HTMLDivElement | null>(null)
 const playSrc = ref('')
+/** 随当前地址变化的播放类型：.flv → mpegts，其余 → hls.js。 */
+const playType = computed(() => typeFor(playSrc.value))
 const buffering = ref(false)
 const {
   init: initPlayer,
@@ -200,7 +208,7 @@ const {
   errored
 } = usePlayer({
   src: playSrc,
-  type: HLS_TYPE,
+  type: playType,
   // 不传 poster: ArtPlayer option 校验对显式 undefined 会抛 Type Error(播放器构造失败 → 点击频道无反应)
   autoplay: false,
   volume: 0.6,

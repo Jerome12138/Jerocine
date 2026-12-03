@@ -152,3 +152,18 @@ export async function probeLiveChannelsLimited(
   await Promise.allSettled(workers)
   return out
 }
+
+/** 是否 FLV/FLV-类直连（mpegts.js 播放）。type 优先（端侧代理给的 mime），其次看路径后缀。 */
+export function isFlvUrl(url: string, type?: string): boolean {
+  if (type) return /x-flv|flv/i.test(type)
+  if (!url) return false
+  // 只看路径末段：query 里出现 .flv 不算
+  const noFrag = url.split('#')[0] ?? ''
+  const path = noFrag.split('?')[0] ?? ''
+  return /\.flv$/i.test(path)
+}
+
+/** 是否咪咕虚拟地址（migu://<pid>?f=flv|hls）。Web 端不可播，只做展示与提示。 */
+export function isMiguUrl(url: string): boolean {
+  return /^migu:/i.test((url || '').trim())
+}

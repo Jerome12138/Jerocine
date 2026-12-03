@@ -41,6 +41,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.LoadControl;
 import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.PlayerView;
 
@@ -208,6 +209,12 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
             new PlayerLiveErrorPolicy.RecoveryGate(
                     PlayerLiveErrorPolicy.MAX_RECOVERS_PER_WINDOW,
                     PlayerLiveErrorPolicy.RECOVERY_WINDOW_MS);
+
+    /** 媒体源分派工厂（FLV 阶段 0）：保留引用用于「解析失败 → 一次性降级」。 */
+    private JcMediaSourceFactory jcFactory;
+    /** FLV 断流重连闸门（3 次 / 60s，间隔 1s→2s→4s）。 */
+    private final FlvReconnectPolicy.Gate flvReconnectGate = new FlvReconnectPolicy.Gate();
+    private final Handler flvReconnectHandler = new Handler(Looper.getMainLooper());
 
     // ============================ 生命周期 ============================
 
@@ -453,10 +460,14 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
         // 统一挂在工厂上, 在线/本地分片装载同一条路(2026-10-09 去掉 offlinePlayback 特例)。
         // Q①(2026-11-05): DATA_TYPE_MANIFEST(master/媒体清单)绕过 SimpleCache 每次回源 ——
         // 直播清单被缓存成静态快照 → PlaylistStuckException 的根因; 分片维持 CacheDataSource。
-        HlsMediaSource.Factory msFactory = new HlsMediaSource.Factory(
+        HlsMediaSource.Factory hlsFactory = new HlsMediaSource.Factory(
                 new HlsManifestSplitDataSourceFactory(manifestFactory, cacheFactory));
-        msFactory.setPlaylistParserFactory(adFilterHelper.new FilterPlaylistParserFactory());
-        msFactory.setAllowChunklessPreparation(true);
+        hlsFactory.setPlaylistParserFactory(adFilterHelper.new FilterPlaylistParserFactory());
+        hlsFactory.setAllowChunklessPreparation(true);
+        // FLV 阶段 0：容器直连（.flv/.ts/mp4/mkv/m4a）走 Progressive，数据源用**不带 cache** 的
+        // manifestFactory（纯 OkHttp + DefaultDataSource，兼容 file:// 本地集）；m3u8/无后缀仍走 HLS。
+        jcFactory = new JcMediaSourceFactory(hlsFactory, manifestFactory);
+        MediaSource.Factory msFactory = jcFactory;
         // 解码: 硬解吃不消时回退软解; 异步队列送解码(全机型强制开)
         DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this)
                 .setEnableDecoderFallback(true)
@@ -561,6 +572,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                 // Q②(2026-11-05) 直播兜底: behind-live/reset 类 → seekToDefaultPosition+prepare
                 // 重定位滑窗边缘, 不弹错不退出; 防循环由 RecoveryGate 短窗限次。其余路径原样。
                 if (maybeRecoverBehindLive(error)) return;
+                // FLV 直播断流（单条长连接）：限次 + 退避重连，不走「换源」语义
+                if (maybeReconnectFlv(error)) return;
+                // 解析失败但其实是 FLV（无后缀源）：一次性降级 Progressive
+                if (maybeDowngradeToProgressive(error)) return;
                 PlayerControl.get().markPlaybackFailed();
                 String currentUrl = "";
                 try {
@@ -660,6 +675,66 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
         android.util.Log.w("PlayerActivity", "behind-live/reset -> seekToDefaultPosition+prepare");
         session.player.seekToDefaultPosition();
         session.player.prepare();
+        return true;
+    }
+
+    /** 当前媒体项地址（无则空串）。 */
+    private String currentMediaUri() {
+        try {
+            if (session.player != null && session.player.getCurrentMediaItem() != null
+                    && session.player.getCurrentMediaItem().localConfiguration != null) {
+                return String.valueOf(
+                        session.player.getCurrentMediaItem().localConfiguration.uri);
+            }
+        } catch (Exception ignore) {
+        }
+        return "";
+    }
+
+    /** 当前是否渐进式（已被判定或强制降级）。 */
+    private boolean isProgressiveNow(String uri) {
+        if (uri.isEmpty()) return false;
+        return (jcFactory != null && jcFactory.isForcedProgressive(uri))
+                || JcSourceKind.decide(uri) == JcSourceKind.Kind.PROGRESSIVE;
+    }
+
+    /**
+     * FLV 直播断流原地重连。**仅在直播态 + 渐进式**生效：
+     * 点播的 Progressive 断了没有「续上」的语义（应该报错而不是反复重开）。
+     */
+    private boolean maybeReconnectFlv(PlaybackException error) {
+        if (session.player == null || !session.isLiveNow()) return false;
+        if (!isProgressiveNow(currentMediaUri())) return false;
+        if (!FlvReconnectPolicy.isLiveDisconnect(error.errorCode, error.getCause())) return false;
+        long delay = flvReconnectGate.tryAcquire(SystemClock.elapsedRealtime());
+        if (delay < 0L) {
+            android.util.Log.w("PlayerActivity", "FLV 重连额度用尽(60s 内 3 次)");
+            return false;
+        }
+        android.util.Log.w("PlayerActivity", "FLV 断流，" + delay + "ms 后重连");
+        session.host().showCenterToast("直播断流，正在重连…", (int) Math.max(1200L, delay));
+        flvReconnectHandler.postDelayed(() -> {
+            if (session.player == null) return;
+            session.player.seekToDefaultPosition();
+            session.player.prepare();
+        }, delay);
+        return true;
+    }
+
+    /**
+     * 解析失败 → 一次性降级 Progressive（救「无后缀其实是 FLV」）。
+     * 用 retryCurrentItem 重建 MediaSource，工厂据降级名单改走 Progressive。
+     */
+    private boolean maybeDowngradeToProgressive(PlaybackException error) {
+        if (session.player == null || jcFactory == null) return false;
+        String uri = currentMediaUri();
+        if (uri.isEmpty() || jcFactory.isForcedProgressive(uri)) return false;
+        if (!FlvReconnectPolicy.isParseFailure(error.errorCode, error.getCause())) return false;
+        int idx = session.player.getCurrentMediaItemIndex();
+        if (idx < 0 || idx >= session.currentRawUrls.size()) return false;
+        android.util.Log.w("PlayerActivity", "解析失败，降级 Progressive: " + ErrorDiag.safeUrl(uri));
+        jcFactory.forceProgressive(uri);
+        session.retryCurrentItem(idx, "正在切换播放格式…");
         return true;
     }
 

@@ -7,7 +7,9 @@ import {
   readLiveLast,
   writeLiveLast,
   clearLiveLast,
-  liveLastLabel
+  liveLastLabel,
+  isFlvUrl,
+  isMiguUrl
 } from './live'
 import type { LiveChannel } from '@/types/live'
 
@@ -171,5 +173,37 @@ describe('上次观看记忆 (read/write/clear/label)', () => {
     expect(liveLastLabel({ channelName: 'CCTV-1' })).toBe('CCTV-1')
     expect(liveLastLabel(null)).toBe('')
     expect(liveLastLabel({})).toBe('')
+  })
+})
+
+describe('isFlvUrl / isMiguUrl（FLV 阶段 0/3 的分流判据）', () => {
+  it('.flv 直连判为 FLV（mpegts 播放）', () => {
+    expect(isFlvUrl('http://s/live/cctv1.flv')).toBe(true)
+    expect(isFlvUrl('http://s/live/CCTV1.FLV')).toBe(true)
+    expect(isFlvUrl('http://s/live/a.flv?token=1&ts=2')).toBe(true)
+    expect(isFlvUrl('http://s/live/a.flv#frag')).toBe(true)
+  })
+
+  it('m3u8 / 无后缀 都不算 FLV（必须继续走 hls.js，回归红线）', () => {
+    expect(isFlvUrl('http://s/live/a.m3u8')).toBe(false)
+    expect(isFlvUrl('http://s/live/a')).toBe(false)
+    expect(isFlvUrl('http://s/live')).toBe(false)
+    expect(isFlvUrl('')).toBe(false)
+  })
+
+  it('query 里出现 .flv 不算（只看路径末段）', () => {
+    expect(isFlvUrl('http://s/live?next=a.flv')).toBe(false)
+  })
+
+  it('显式 mime 优先', () => {
+    expect(isFlvUrl('http://s/live/anything', 'video/x-flv')).toBe(true)
+    expect(isFlvUrl('http://s/live/a.flv', 'application/x-mpegURL')).toBe(false)
+  })
+
+  it('migu:// 虚拟地址识别（Web 端不可播，阶段 3 用）', () => {
+    expect(isMiguUrl('migu://539637?f=flv')).toBe(true)
+    expect(isMiguUrl('MIGU://1')).toBe(true)
+    expect(isMiguUrl('http://s/live/a.m3u8')).toBe(false)
+    expect(isMiguUrl('')).toBe(false)
   })
 })
