@@ -214,6 +214,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
     private JcMediaSourceFactory jcFactory;
     /** 咪咕设备侧签名取流（阶段 2）。 */
     private MiguResolver miguResolver;
+    /** 媒体 HTTP 客户端（fetchMiguPlayurl 复用，避免每次签名都新建连接池）。 */
+    private OkHttpClient mediaHttp;
     /** FLV 断流重连闸门（3 次 / 60s，间隔 1s→2s→4s）。 */
     private final FlvReconnectPolicy.Gate flvReconnectGate = new FlvReconnectPolicy.Gate();
     private final Handler flvReconnectHandler = new Handler(Looper.getMainLooper());
@@ -455,6 +457,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
 
     private void initPlayer() {
         OkHttpClient http = buildMediaHttp();
+        mediaHttp = http;
         DataSource.Factory cacheFactory = buildCacheFactory(http);
         DataSource.Factory manifestFactory = buildManifestDataSourceFactory(http);
         // 端侧本地广告过滤: 全 HLS 内容用自定义播放列表解析器, 抓到 m3u8 后用本地内核剔除广告再解析.
@@ -477,7 +480,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                 new HlsManifestSplitDataSourceFactory(resolvedManifest, resolvedManifest));
         hlsNoFilter.setAllowChunklessPreparation(true);
         jcFactory = new JcMediaSourceFactory(hlsFactory, resolvedManifest)
-                .withMiguHlsFactory(hlsNoFilter);
+                .withMiguHlsFactory(hlsNoFilter)
+                .withMiguResolver(miguResolver);
         MediaSource.Factory msFactory = jcFactory;
         // 解码: 硬解吃不消时回退软解; 异步队列送解码(全机型强制开)
         DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this)
@@ -820,7 +824,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                 .header("X-UP-CLIENT-CHANNEL-ID", "26000370")
                 .header("appCode", "migu")
                 .build();
-        try (okhttp3.Response resp = buildMediaHttp().newCall(req).execute()) {
+        OkHttpClient client = mediaHttp != null ? mediaHttp : buildMediaHttp();
+        try (okhttp3.Response resp = client.newCall(req).execute()) {
             okhttp3.ResponseBody body = resp.body();
             return body == null ? "" : body.string();
         }

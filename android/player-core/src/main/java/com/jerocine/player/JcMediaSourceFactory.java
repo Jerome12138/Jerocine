@@ -45,6 +45,10 @@ public final class JcMediaSourceFactory implements MediaSource.Factory {
      */
     @Nullable
     private MediaSource.Factory hlsNoFilterFactory;
+
+    /** 咪咕解析器（可选）：只用来查「该频道是否已回落 HLS」。 */
+    @Nullable
+    private MiguResolver miguResolver;
     /**
      * 一次性降级名单：解析失败（如「无后缀其实是 FLV」）后由宿主把该地址记进来，
      * 重载时强制走 Progressive。**按地址匹配**（不改写 URL —— 签名地址加参数会失效）。
@@ -58,6 +62,12 @@ public final class JcMediaSourceFactory implements MediaSource.Factory {
         // 判据用后缀（保守），容器解析交给 extractor（准确）。
         this.progressiveFactory = new ProgressiveMediaSource.Factory(
                 progressiveDataSourceFactory, new DefaultExtractorsFactory());
+    }
+
+    /** 注入咪咕解析器（可选）：回落 HLS 后，媒体源类型要跟着变。 */
+    public JcMediaSourceFactory withMiguResolver(@Nullable MiguResolver resolver) {
+        this.miguResolver = resolver;
+        return this;
     }
 
     /** 设置咪咕专用 HLS 工厂（可选）。 */
@@ -91,10 +101,17 @@ public final class JcMediaSourceFactory implements MediaSource.Factory {
     @Override
     public MediaSource createMediaSource(MediaItem mediaItem) {
         String uri = uriOf(mediaItem);
-        // 咪咕 HLS 回落：换用无广告过滤的 HLS 工厂（清单形态不同，过滤有误删风险）
-        if (MiguResolver.isMiguUri(uri) && hlsNoFilterFactory != null
-                && JcSourceKind.decide(uri) == JcSourceKind.Kind.HLS) {
-            return hlsNoFilterFactory.createMediaSource(mediaItem);
+        if (MiguResolver.isMiguUri(uri)) {
+            // 封装的**真实**归属以解析器为准：虚拟地址里的 f 可能与回落后的实际封装不一致
+            // （FLV 起播失败 → 改用 f=hls 重签，但 MediaItem 的地址串还是 f=flv）。
+            // 只按虚拟地址判类型的话，会把 m3u8 喂给 FLV 解封装器，必然失败。
+            boolean forced = miguResolver != null && miguResolver.isForcedHls(MiguResolver.pidOf(uri));
+            boolean useHls = effectiveKind(uri, forced) == JcSourceKind.Kind.HLS;
+            if (useHls) {
+                return (hlsNoFilterFactory != null ? hlsNoFilterFactory : hlsFactory)
+                        .createMediaSource(mediaItem);
+            }
+            return progressiveFactory.createMediaSource(mediaItem);
         }
         return factoryFor(uri).createMediaSource(mediaItem);
     }
@@ -151,6 +168,15 @@ public final class JcMediaSourceFactory implements MediaSource.Factory {
             if (!MiguResolver.isMiguUri(u)) return spec;
             return spec.withUri(android.net.Uri.parse(resolver.resolve(u)));
         });
+    }
+
+    /**
+     * 有效封装判定：**回落状态优先于地址串**。
+     * 纯函数，便于单测（把「m3u8 被喂给 FLV 解封装器」这类错配钉死）。
+     */
+    static JcSourceKind.Kind effectiveKind(String uri, boolean forcedHls) {
+        if (forcedHls) return JcSourceKind.Kind.HLS;
+        return JcSourceKind.decide(uri);
     }
 
     /** 测试用：取被判为 Progressive 的子工厂类型名（避免测试依赖具体实现类）。 */

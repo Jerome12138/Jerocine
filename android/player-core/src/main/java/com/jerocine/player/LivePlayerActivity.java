@@ -164,6 +164,11 @@ public class LivePlayerActivity extends AppCompatActivity {
     private JcMediaSourceFactory jcFactory;
     /** 咪咕设备侧签名取流（阶段 2）：migu:// 在 loader 线程现签成真实地址。 */
     private MiguResolver miguResolver;
+    /** 已回落到 HLS 的咪咕 pid（同一频道只回落一次，防来回抖）。 */
+    private final java.util.Set<String> miguHlsFallbackTried =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** 媒体 HTTP 客户端：fetchMiguPlayurl 复用同一个（每次新建会白扔连接池，取流变慢）。 */
+    private OkHttpClient mediaHttp;
     /** FLV 断流重连闸门：3 次 / 60s 窗口，间隔 1s→2s→4s。 */
     private final FlvReconnectPolicy.Gate flvReconnectGate = new FlvReconnectPolicy.Gate();
     private final Handler reconnectHandler = new Handler(Looper.getMainLooper());
@@ -331,6 +336,7 @@ public class LivePlayerActivity extends AppCompatActivity {
      */
     private void initPlayer() {
         OkHttpClient http = buildMediaHttp();
+        mediaHttp = http;
         // 清单与分片共用同一工厂: OkHttp 上游包一层 DefaultDataSource(非 http(s) 协议
         // 由 DefaultDataSource 兜底, OkHttpDataSource 对其会抛 Malformed URL), 再同参传给
         // 拆分工厂 —— 无 SimpleCache 可绕, DATA_TYPE_MANIFEST 分流在此退化为直通。
@@ -346,7 +352,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         hlsFactory.setAllowChunklessPreparation(true);
         // FLV 阶段 0：按地址后缀分派 —— .flv/.ts/mp4 等容器直连走 Progressive（纯 OkHttp，
         // **不入缓存**：直播是无限流，写盘会无限增长）；m3u8/无后缀仍走 HLS（现状不变）。
-        jcFactory = new JcMediaSourceFactory(hlsFactory, resolvedDs);
+        jcFactory = new JcMediaSourceFactory(hlsFactory, resolvedDs).withMiguResolver(miguResolver);
         MediaSource.Factory msFactory = jcFactory;
         // 解码: 硬解吃不消时回退软解; 异步队列送解码(全机型强制开, 同点播)
         DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this)
@@ -442,12 +448,15 @@ public class LivePlayerActivity extends AppCompatActivity {
                 // behind-live/reset 类 → seekToDefaultPosition+prepare 重定位滑窗边缘,
                 // 不弹错; 防循环由 RecoveryGate 短窗限次(与 PlayerActivity 同款, 原样复用)。
                 if (maybeRecoverBehindLive(error)) return;
+                // 咪咕专属判定必须排在最前：版权受限若先落到 FLV 重连，会白等 7s 再提示，
+                // 还会把重连额度烧掉（后面真抖动时就没得用了）。
+                if (maybeReportMiguFailure(error)) return;
+                // 咪咕 FLV 起播失败 → 同源换封装（f=hls 重签一次），不计源健康
+                if (maybeFallbackMiguToHls(error)) return;
                 // FLV(渐进式)直播断流: 单条长连接，断了只能整条重开；限次 + 退避
                 if (maybeReconnectFlv(error)) return;
                 // HLS 解析失败但其实是 FLV（无后缀源）: 一次性降级为 Progressive
                 if (maybeDowngradeToProgressive(error)) return;
-                // 咪咕版权/地域受限：频道级事实，提示即可（不重试、不记源失败）
-                if (maybeReportMiguFailure(error)) return;
                 // 其余报错: center toast 即可, **不自动退出** —— 用户可切台自救。
                 String currentUrl = "";
                 try {
@@ -924,7 +933,8 @@ public class LivePlayerActivity extends AppCompatActivity {
                 .header("X-UP-CLIENT-CHANNEL-ID", "26000370")
                 .header("appCode", "migu")
                 .build();
-        try (okhttp3.Response resp = buildMediaHttp().newCall(req).execute()) {
+        OkHttpClient client = mediaHttp != null ? mediaHttp : buildMediaHttp();
+        try (okhttp3.Response resp = client.newCall(req).execute()) {
             okhttp3.ResponseBody body = resp.body();
             return body == null ? "" : body.string();
         }
@@ -945,6 +955,31 @@ public class LivePlayerActivity extends AppCompatActivity {
             }
         }
         return false;
+    }
+
+    /**
+     * 咪咕 FLV 起播失败 → 用 {@code f=hls} 重签一次（方案 §5.4「同源换封装」）。
+     *
+     * <p>**不是换源**：不计源健康度、不触发换源文案，否则一个封装问题会把整源拖进阶梯停用。
+     * 触发条件刻意保守：只认「解析失败 / HTTP 状态或内容类型不对」——这类是封装层问题；
+     * 纯网络抖动交给 FLV 重连（那条更便宜）。
+     */
+    private boolean maybeFallbackMiguToHls(PlaybackException error) {
+        String uri = currentMediaUri();
+        if (!MiguResolver.isFlvRequest(uri)) return false; // 非 migu 或已经是 hls
+        String pid = MiguResolver.pidOf(uri);
+        if (pid.isEmpty() || miguResolver == null) return false;
+        boolean formatIssue = FlvReconnectPolicy.isParseFailure(error.errorCode, error.getCause())
+                || error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+                || error.errorCode == PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE;
+        if (!formatIssue) return false;
+        if (miguHlsFallbackTried.contains(pid)) return false; // 只回落一次，防来回抖
+        miguHlsFallbackTried.add(pid);
+        miguResolver.forceHls(pid);
+        Log.w(TAG, "咪咕 FLV 起播失败，回落 f=hls: pid=" + pid);
+        showCenterToast("正在切换播放格式…", 1500);
+        loadChannel(currentSourceIndex, currentChannelIndex);
+        return true;
     }
 
     /** 当前媒体项地址（无则空串）。 */
@@ -999,6 +1034,8 @@ public class LivePlayerActivity extends AppCompatActivity {
         if (player == null || jcFactory == null) return false;
         String uri = currentMediaUri();
         if (uri.isEmpty() || jcFactory.isForcedProgressive(uri)) return false;
+        // 咪咕的封装由服务端拼的 f 参数决定，本地强制 Progressive 只会把 HLS 内容当 FLV 解
+        if (MiguResolver.isMiguUri(uri)) return false;
         if (!FlvReconnectPolicy.isParseFailure(error.errorCode, error.getCause())) return false;
         Log.w(TAG, "解析失败，降级 Progressive 重载: " + ErrorDiag.safeUrl(uri));
         jcFactory.forceProgressive(uri);

@@ -6,8 +6,8 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.net.URI;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 咪咕虚拟地址 {@code migu://<pid>?f=flv|hls} → 真实可播地址（端侧现签）。
@@ -94,7 +94,17 @@ public final class MiguResolver {
 
     private final Fetcher fetcher;
     private final ResponseParser parser;
-    private final Map<String, Entry> cache = new HashMap<>();
+    /**
+     * 解析结果缓存。**必须并发安全**：ResolvingDataSource 在 loader 线程调用，
+     * 而 HLS/多轨场景下可能有不止一个 loader 线程；普通 HashMap 并发写会丢条目甚至死循环。
+     */
+    private final Map<String, Entry> cache = new ConcurrentHashMap<>();
+
+    /**
+     * 已判定「FLV 播不了、改用 HLS」的 pid（方案 §5.4 的回落）。
+     * 回落是**同源换封装**，不是换源：不计入源健康度、不触发换源 UI。
+     */
+    private final java.util.Set<String> forcedHls = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public MiguResolver(Fetcher fetcher) {
         this(fetcher, new OrgJsonParser());
@@ -117,6 +127,10 @@ public final class MiguResolver {
      */
     public String resolve(String miguUri) throws IOException {
         Parsed p = parseMiguUri(miguUri);
+        if (p.flv && forcedHls.contains(p.pid)) {
+            // 该频道已被判定 FLV 不可用 → 用 HLS 重新签名（缓存键含封装，不会撞上旧的 FLV 条目）
+            p = new Parsed(p.pid, false);
+        }
         long now = System.currentTimeMillis();
         Entry cached = cache.get(p.cacheKey());
         if (cached != null && now - cached.atMs < CACHE_TTL_MS) {
@@ -132,6 +146,42 @@ public final class MiguResolver {
             String url = doResolve(p, System.currentTimeMillis());
             cache.put(p.cacheKey(), new Entry(url, System.currentTimeMillis()));
             return url;
+        }
+    }
+
+    /**
+     * 标记「该频道改用 HLS」。由播放侧在 FLV 起播失败时调用一次（幂等）。
+     * 只影响后续 resolve，不动已经缓存好的 FLV 地址（键不同）。
+     */
+    public void forceHls(@Nullable String pid) {
+        if (pid != null && !pid.isEmpty()) {
+            forcedHls.add(pid);
+            cache.remove(pid + "|hls"); // 让下一次重新签，避免用到过期地址
+        }
+    }
+
+    /** 该 pid 是否已被判定「改用 HLS」。工厂据此选媒体源类型（虚拟地址里的 f 已不代表真实封装）。 */
+    public boolean isForcedHls(@Nullable String pid) {
+        return pid != null && !pid.isEmpty() && forcedHls.contains(pid);
+    }
+
+    /** 该地址是否请求 FLV 封装（migu://...?f=flv 或缺省）。 */
+    public static boolean isFlvRequest(@Nullable String uri) {
+        if (!isMiguUri(uri)) return false;
+        try {
+            return parseMiguUri(uri).flv;
+        } catch (ResolveException e) {
+            return false;
+        }
+    }
+
+    /** 取 pid（解析失败返回空串）。 */
+    public static String pidOf(@Nullable String uri) {
+        if (!isMiguUri(uri)) return "";
+        try {
+            return parseMiguUri(uri).pid;
+        } catch (ResolveException e) {
+            return "";
         }
     }
 

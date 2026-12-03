@@ -9,4 +9,5 @@ ALTER TABLE live_source
 INSERT INTO live_source (name, url, remark, sort, state, kind, fail_streak, disabled_until, last_fail_at, epg_url, created_at, updated_at)
 SELECT '咪咕直播', '', '咪咕内置频道树（默认停用，需升级 App 后启用）', 80, 1, 1, 0, 0, 0, '',
        UNIX_TIMESTAMP() * 1000, UNIX_TIMESTAMP() * 1000
+FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM live_source WHERE kind = 1 AND name = '咪咕直播');

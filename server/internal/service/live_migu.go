@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"strings"
@@ -61,20 +62,36 @@ func (s *LiveService) miguChannels(ctx context.Context, src *entity.LiveSource) 
 
 // refreshMiguTree 单飞刷新并写缓存。
 func (s *LiveService) refreshMiguTree(ctx context.Context, voms, key string) (live.MiguTree, error) {
-	var out live.MiguTree
-	// singleflight：并发请求只让一个去打上游（频道树是 8 个分类 × 1 次请求）
-	_, _, err := cache.Flight(key, func() (string, bool, error) {
+	// singleflight：并发请求只让一个去打上游（频道树是 8 个分类 × 1 次请求）。
+	//
+	// ⚠️ 结果**必须通过 Flight 的返回值传出**，不能用闭包外变量旁路：
+	// 旁路只对「抢到执行权」的那个 goroutine 有效，等锁的那些调用方会拿到零值
+	// → 表现为「并发时偶尔整列频道空白」，且日志里一切正常，极难排查。
+	data, found, err := cache.Flight(key, func() (string, bool, error) {
 		tree, ferr := s.fetchMiguTree(ctx, voms)
 		if ferr != nil {
 			return "", false, ferr
 		}
-		out = tree
+		b, merr := json.Marshal(tree)
+		if merr != nil {
+			return "", false, merr
+		}
 		if serr := cache.Set(ctx, key, miguTreeTTL, tree); serr != nil {
 			log.Printf("[live] migu 频道树写缓存失败(不影响本次返回): %v", serr)
 		}
-		return "", true, nil
+		return string(b), true, nil
 	})
-	return out, err
+	if err != nil {
+		return live.MiguTree{}, err
+	}
+	if !found || data == "" {
+		return live.MiguTree{}, fmt.Errorf("频道树刷新无结果")
+	}
+	var out live.MiguTree
+	if jerr := json.Unmarshal([]byte(data), &out); jerr != nil {
+		return live.MiguTree{}, fmt.Errorf("频道树结果解码失败: %w", jerr)
+	}
+	return out, nil
 }
 
 // fetchMiguTree 拉全量频道树：根节点取分类 → 逐分类取频道 → 归并去重。

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -168,5 +169,67 @@ func TestProbeChannels_skipsMigu(t *testing.T) {
 	// 失败计数会写进 repo.byID 的 FailStreak —— 咪咕源必须保持 0
 	if got := repo.byID[4].FailStreak; got != 0 {
 		t.Fatalf("咪咕源不该被记失败, failStreak=%d", got)
+	}
+}
+
+// 并发回归：冷缓存时多个请求同时进来，**每一个**都必须拿到完整频道列表。
+//
+// 曾经的实现把结果用闭包外变量旁路传出 —— 抢到执行权的那个拿到树，等锁的全部拿到
+// 零值（空列表），且日志一切正常。这条测试就是钉死它。
+func TestMiguChannels_concurrentColdStartAllNonEmpty(t *testing.T) {
+	setupLiveCache(t)
+	var hits int32
+	const rootVoms = "v-root"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		voms := strings.TrimPrefix(r.URL.Path, "/live/v2/tv-data/")
+		if voms == rootVoms {
+			fmt.Fprint(w, `{"code":200,"body":{"liveList":[
+				{"name":"央视","vomsID":"v-cctv"},{"name":"卫视","vomsID":"v-sat"}],"dataList":[]}}`)
+			return
+		}
+		atomic.AddInt32(&hits, 1)
+		time.Sleep(30 * time.Millisecond) // 制造重叠，否则并发退化成串行
+		var b strings.Builder
+		b.WriteString(`{"code":200,"body":{"dataList":[`)
+		for i := 0; i < 8; i++ {
+			if i > 0 {
+				b.WriteString(",")
+			}
+			fmt.Fprintf(&b, `{"name":"CH-%s-%d","pID":"6088%02d%02d"}`, voms, i, len(voms), i)
+		}
+		b.WriteString(`]}}`)
+		fmt.Fprint(w, b.String())
+	}))
+	defer srv.Close()
+
+	src := &entity.LiveSource{Id: 9, Name: "咪咕", URL: rootVoms,
+		State: entity.LiveSourceEnabled, Kind: entity.LiveSourceKindMigu}
+	svc := miguSvcFor(t, srv, src)
+
+	const n = 6
+	var wg sync.WaitGroup
+	results := make([]int, n)
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			resp, err := svc.LiveChannels(context.Background(), 9)
+			if err != nil {
+				results[idx] = -1
+				return
+			}
+			results[idx] = len(resp.Channels)
+		}(i)
+	}
+	wg.Wait()
+
+	for i, got := range results {
+		if got != 16 {
+			t.Fatalf("第 %d 个并发请求拿到 %d 条频道（want 16）—— singleflight 结果没共享", i, got)
+		}
+	}
+	// 单飞生效：分类请求数应远小于 n*2（2 个分类 × 6 个并发）
+	if got := atomic.LoadInt32(&hits); got >= int32(n*2) {
+		t.Fatalf("上游被打 %d 次，单飞没生效（应 < %d）", got, n*2)
 	}
 }

@@ -195,4 +195,53 @@ public class MiguResolverTest {
         assertTrue(out.contains("ddCalcu="));
         assertTrue(out.endsWith("&sv=10004&ct=android"));
     }
+
+    // ===== FLV 起播失败 → HLS 回落（方案 §5.4） =====
+
+    @Test
+    public void forceHls_switchesFormatOnNextResolve() throws Exception {
+        List<String> urls = new ArrayList<>();
+        MiguResolver r = new MiguResolver(
+                url -> {
+                    urls.add(url);
+                    return "{}";
+                },
+                json -> "https://real/x?puData=z");
+        r.resolve("migu://123?f=flv");
+        assertTrue("首次应请求 FLV", urls.get(0).contains("flvEnable=true"));
+
+        r.forceHls("123");
+        r.resolve("migu://123?f=flv"); // 地址仍写着 flv，但已被判定要回落
+        assertTrue("回落应改用 HLS 重签", urls.get(urls.size() - 1).contains("flvEnable=false"));
+    }
+
+    @Test
+    public void isFlvRequest_and_pidOf() {
+        assertTrue(MiguResolver.isFlvRequest("migu://539637?f=flv"));
+        assertTrue(MiguResolver.isFlvRequest("migu://539637"));
+        assertFalse(MiguResolver.isFlvRequest("migu://539637?f=hls"));
+        assertFalse(MiguResolver.isFlvRequest("http://x/a.m3u8"));
+        assertEquals("539637", MiguResolver.pidOf("migu://539637?f=flv"));
+        assertEquals("", MiguResolver.pidOf("http://x"));
+    }
+
+    // ===== 回落后的「有效封装」判定 =====
+
+    @Test
+    public void effectiveKind_forcedHlsWins() {
+        // 地址串还写着 f=flv，但已回落到 HLS：必须按 HLS 建媒体源，
+        // 否则 m3u8 会被喂给 FLV 解封装器（解析必败、表现为「切了格式还是黑屏」）。
+        assertEquals(JcSourceKind.Kind.PROGRESSIVE,
+                JcMediaSourceFactory.effectiveKind("migu://1?f=flv", false));
+        assertEquals(JcSourceKind.Kind.HLS,
+                JcMediaSourceFactory.effectiveKind("migu://1?f=flv", true));
+    }
+
+    @Test
+    public void effectiveKind_nonMiguUnaffected() {
+        assertEquals(JcSourceKind.Kind.HLS,
+                JcMediaSourceFactory.effectiveKind("http://x/a.m3u8", false));
+        assertEquals(JcSourceKind.Kind.PROGRESSIVE,
+                JcMediaSourceFactory.effectiveKind("http://x/a.flv", false));
+    }
 }
