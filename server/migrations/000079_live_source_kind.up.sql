@@ -6,8 +6,13 @@ ALTER TABLE live_source
 
 -- 内置一条咪咕源，**默认停用**：老客户端收到 migu:// 会直接报错，
 -- 必须等两壳都升到支持版本后在后台一键启用（见方案 §4.5）。
-INSERT INTO live_source (name, url, remark, sort, state, kind, fail_streak, disabled_until, last_fail_at, epg_url, created_at, updated_at)
-SELECT '咪咕直播', '', '咪咕内置频道树（默认停用，需升级 App 后启用）', 80, 1, 1, 0, 0, 0, '',
+--
+-- ⚠ 列清单里**不能出现 epg_url**：该列由 000080 才创建，而迁移按编号升序执行（79 先跑）。
+-- 带上它会报 Error 1054；更糟的是上面的 ADD COLUMN 是 DDL（隐式提交、不回滚），
+-- 重跑时会改报 1060 Duplicate column，把发版永久卡死在这个编号上。
+-- epg_url 是 NOT NULL DEFAULT ''，省略即取默认值。
+INSERT INTO live_source (name, url, remark, sort, state, kind, fail_streak, disabled_until, last_fail_at, created_at, updated_at)
+SELECT '咪咕直播', '', '咪咕内置频道树（默认停用，需升级 App 后启用）', 80, 1, 1, 0, 0, 0,
        UNIX_TIMESTAMP() * 1000, UNIX_TIMESTAMP() * 1000
 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM live_source WHERE kind = 1 AND name = '咪咕直播');
