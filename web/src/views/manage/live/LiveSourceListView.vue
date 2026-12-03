@@ -77,6 +77,8 @@ function countText(s: LiveSourceManage): string {
  */
 function healthText(s: LiveSourceManage): string {
   if (s.failStreak <= 0) return '正常'
+  // 长期停用哨兵 MaxInt64 必须先判，否则会被算成"冷却中·巨大秒数"
+  if (s.disabledUntil >= Number.MAX_SAFE_INTEGER) return '已停用'
   if (s.disabledUntil > Date.now()) return `冷却中 · ${Math.max(1, Math.round((s.disabledUntil - Date.now()) / 1000))}s`
   return '已停用'
 }
