@@ -210,10 +210,31 @@ func TestMigu_failNegativeCache(t *testing.T) {
 	}
 
 	before := atomic.LoadInt32(&treeHits)
+
+	// 负缓存期内**异常仍要累加**（第四轮 §3.6 的不变式）：
+	// 前两次请求已经记了 2 次异常，再来一次就够阈值 3 → 触发一次自愈。
+	// 若谁把 noteAnomaly 挪到负缓存短路之后，这里会等不到自愈而超时。
+	for i := 0; i < 3 && atomic.LoadInt32(&treeHits) == before; i++ {
+		_, _ = svc.LiveChannels(ctx, 11)
+	}
+	if !waitUntil(t, 2*time.Second, func() bool {
+		return atomic.LoadInt32(&treeHits) > before
+	}) {
+		t.Fatal("负缓存期内仍应上报异常，并在攒够阈值后触发一次自愈回源（当前一次都没有 = 异常计数被短路了）")
+	}
+
+	// 自愈只允许回源**一次**：它绕过负缓存（这是有意的，自愈就是要重新拉），
+	// 但不能变成每次请求都回源 —— 负缓存把压力从 O(请求数) 压到 O(冷却周期)。
+	after := atomic.LoadInt32(&treeHits)
+	if after-before != 1 {
+		t.Fatalf("自愈应恰好回源 1 次, got %d", after-before)
+	}
+
+	// 自愈之后（仍在负缓存期 + 冷却内）：请求路径不得再回源
 	for i := 0; i < 5; i++ {
 		_, _ = svc.LiveChannels(ctx, 11)
 	}
-	if after := atomic.LoadInt32(&treeHits); after != before {
-		t.Fatalf("负缓存期内不得再回源: before=%d after=%d", before, after)
+	if got := atomic.LoadInt32(&treeHits); got != after {
+		t.Fatalf("自愈之后请求路径不得再回源: before=%d after=%d", after, got)
 	}
 }

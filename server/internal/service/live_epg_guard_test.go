@@ -20,7 +20,12 @@ func epgWithChannels(n int) string {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n<tv>\n")
 	base := time.Now().UTC().Truncate(time.Hour)
-	start := base.Add(-30 * time.Minute)
+	// 节目窗口必须**覆盖全天**：早前每个频道只有一条 1 小时的节目，若测试在该小时之外
+	// 才跑（如 21:31 跑 20:30~21:30 的夹具），ProgrammesFrom 会认为全部已播完而返回空 ——
+	// 表现为「同一份用例时过时不过」的 flake。改成一条覆盖 24h 的节目，任何时刻都有当前档；
+	// 频道数仍是 n（退化守卫只看这个）。
+	start := base.Add(-2 * time.Hour)
+	stop := start.Add(24 * time.Hour)
 	f := func(t time.Time) string {
 		return t.In(time.FixedZone("CST", 8*3600)).Format("20060102150405") + " +0800"
 	}
@@ -28,7 +33,7 @@ func epgWithChannels(n int) string {
 		id := fmt.Sprintf("ch%02d", i)
 		fmt.Fprintf(&b, "  <channel id=%q><display-name>频道%02d</display-name></channel>\n", id, i)
 		fmt.Fprintf(&b, "  <programme start=%q stop=%q channel=%q><title>节目%02d</title></programme>\n",
-			f(start), f(start.Add(time.Hour)), id, i)
+			f(start), f(stop), id, i)
 	}
 	b.WriteString("</tv>\n")
 	return b.String()

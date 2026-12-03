@@ -143,6 +143,19 @@ func Flight(key string, fn func() (string, bool, error)) (string, bool, error) {
 	return res.data, res.found, err
 }
 
+// TTLOf 读某键的剩余 TTL。供测试断言与排障（如确认「回落值是否用了短 TTL」）。
+// 键不存在返回 0；缓存未启用返回 0。
+func TTLOf(ctx context.Context, key string) time.Duration {
+	if cacheRdb == nil {
+		return 0
+	}
+	d, err := cacheRdb.TTL(ctx, key).Result()
+	if err != nil || d < 0 {
+		return 0
+	}
+	return d
+}
+
 // Set 主动写缓存(TTL 叠抖动)。供采集后预热等场景。
 func Set[T any](ctx context.Context, key string, ttl time.Duration, v T) error {
 	if cacheRdb == nil {

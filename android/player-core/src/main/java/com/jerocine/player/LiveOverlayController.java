@@ -390,8 +390,15 @@ public final class LiveOverlayController {
         guideAdapter.setRows(names, null);
         int cur = LiveGuide.currentIndex(rows);
         guideAdapter.setCurrentIndex(cur >= 0 ? cur : 0);
-        // 滚到当前节目：指南列是一整天节目，当前档往往在列表中下方，
-        // 不滚的话打开浮层只能看到早上那几档，高亮在视野外等于没高亮。
+        // 滚到当前节目（**异常路径兜底，正常情况不会触发**）。
+        //
+        // 服务端返回的 programs 已按「正在播 + 接下来 N 条」在请求时裁剪过，
+        // 所以服务端 now 匹配得上时，当前档必然在首条（cur == 0，无需滚动）。
+        // 但若服务器 now 匹配不上（节目已轮换、EPG 数据过期），buildRows 会回退
+        // 本地时钟，这时首条可能已播完、当前档落在下方 —— 不滚就等于高亮在视野外。
+        //
+        // 早前这里的注释写成「指南列是一整天节目、当前档常在下方」，那个前提在
+        // 「请求时裁剪」落地后就不成立了，已按实际口径更正。
         if (cur > 0 && colGuide != null) {
             final int target = cur;
             colGuide.post(() -> colGuide.scrollToPosition(target));

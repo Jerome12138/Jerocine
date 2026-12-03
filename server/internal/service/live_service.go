@@ -276,12 +276,34 @@ func (s *LiveService) LiveChannels(ctx context.Context, id int64) (LiveChannelsR
 func (s *LiveService) loadEPGDoc(ctx context.Context, src *entity.LiveSource) (*live.EPG, error) {
 	urlKey := cache.EpKeyOf(src.EPGURL)
 	key := cache.KeyLiveEPG(src.Id, urlKey)
+	prevKey := key + ":prev"
+
 	doc, _, err := cache.GetOrLoadTTL(ctx, key, liveEPGTTL, liveEPGNegTTL,
 		func(ctx context.Context) (*live.EPG, bool, error) {
-			d, ok := s.fetchEPG(ctx, src.EPGURL, key+":prev")
+			d, ok := s.fetchEPG(ctx, src.EPGURL, prevKey)
 			return d, ok, nil // ok=false → 写负缓存 10min，避免源站抖动时每请求都回源
 		})
-	return doc, err
+	if err != nil || doc != nil {
+		return doc, err
+	}
+
+	// 走到这里 = 拉取失败或**判了退化**（fetchEPG 都返回 found=false）。
+	//
+	// 必须回落到 :prev：退化守卫的本意是「保住上一版继续服务」，而 GET 路
+	// （正缓存过期后的首次回源）才是线上主路径 —— 只把旧值留在 :prev 里没人读，
+	// 用户拿到的就是「没有节目单」，与决策意图相反，且会在源端真缩水时造成
+	// 整段空窗（每 10min 回源一次全量 XMLTV 却始终被同一个守卫拒掉）。
+	if prev, ok := cache.Get[*live.EPG](ctx, prevKey); ok && prev != nil && len(prev.ByChannel) > 0 {
+		// 用短 TTL 覆盖刚写入的负缓存：① 让 30min 内的请求直接命中，不必每次
+		// 反序列化一份完整文档；② 不让过期数据被当成 26h 新鲜数据固化。
+		if serr := cache.Set(ctx, key, liveEPGDegradedTTL, prev); serr != nil {
+			log.Printf("[live] epg 退化回落写缓存失败(不影响本次返回): %v", serr)
+		}
+		log.Printf("[live] epg 源 %d(%s) 回落上一版节目单（%d 频道，最多再保留 30min）",
+			src.Id, src.Name, len(prev.ByChannel))
+		return prev, nil
+	}
+	return nil, nil
 }
 
 // LiveEPGNowItem 一条频道的「正在播 / 接下来」。
@@ -387,11 +409,22 @@ const liveEPGTTL = 26 * time.Hour
 // liveEPGNegTTL 拉取失败负缓存：短于正缓存，允许较快重试，但不至于每请求都打源站。
 const liveEPGNegTTL = 10 * time.Minute
 
-// liveEPGPrevTTL 上一版节目单的保留时长，**只用于退化比较**。
+// liveEPGPrevTTL 上一版节目单的保留时长。
 //
-// 必须显著长于 liveEPGTTL：正缓存过期时会连同它一起消失，而退化守卫需要
-// 「上一版有多少个频道」这个基准；基准没了守卫就形同虚设。
-const liveEPGPrevTTL = 7 * 24 * time.Hour
+// 两个用途：① 退化比较的基准；② 退化/失败时**回落给用户看的旧文档**。
+//
+// 必须长于 liveEPGTTL：正缓存过期时基准不能跟着消失，否则守卫形同虚设。
+// 但**不能太长**：它同时决定「源端真缩水时最多空窗多久」。原为 7 天，意味着
+// 上游一旦改成分区域发布、只剩几个台，用户会连续一周看不到节目单；48h 是
+// 「够兜住一次故障 + 真缩水时最多延迟两天」的折中。
+const liveEPGPrevTTL = 48 * time.Hour
+
+// liveEPGDegradedTTL 退化回落时写回正缓存的 TTL。
+//
+// 为什么不用 liveEPGTTL（26h）：回落的是**旧文档**，节目可能已经播完了。
+// 用 26h 会把过期数据当新鲜数据固化一整天；用负缓存的 10min 又会让回源过密
+// （30min 一次是可接受的回源频率，也够上游抖动恢复后及时换回新数据）。
+const liveEPGDegradedTTL = 30 * time.Minute
 
 // epgDegraded 判断新解析出的节目单是否「显著小于」上一版。
 //
@@ -401,8 +434,11 @@ const liveEPGPrevTTL = 7 * 24 * time.Hour
 // 阈值用**相对**而非绝对：EPG 源大小差异极大（有的 700 个台、有的只有几个地方台），
 // 绝对值必然误伤小源。新 < 旧的一半视为退化。
 //
-// 代价：源真实缩水一半时会被拒绝一次，但正缓存 26h 后自然过期，下次无基准可比即接受，
-// 所以最多延迟一天，不会永久卡住。
+// 代价：源真实缩水一半时会被拒绝，用户看到的是回落的旧节目单；等 :prev 的 48h
+// 过期后无基准可比即接受，所以**最多延迟两天**，不会永久卡住。
+//
+// 注意这个「两天」不是 26h：基准是独立键、TTL 独立于正缓存，不会跟着正缓存一起过期
+// （早期注释写的「最多延迟一天」是错的，已按实际 TTL 更正）。
 func epgDegraded(prevChannels, newChannels int) bool {
 	if prevChannels <= 0 || newChannels <= 0 {
 		return false // 无基准 / 新值为空（空值由调用方按失败处理）
