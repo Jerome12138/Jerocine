@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"server/internal/danmu"
 	"server/internal/domain"
@@ -238,6 +241,58 @@ func (f *fakeLiveSourceRepo) Get(_ context.Context, id int64) (*entity.LiveSourc
 	}
 	cp := *s
 	return &cp, nil
+}
+
+func (f *fakeLiveSourceRepo) RecordLiveSourceFail(_ context.Context, id int64) (int64, error) {
+	s, ok := f.byID[id]
+	if !ok {
+		return 0, domain.ErrNotFound
+	}
+	streak := s.FailStreak + 1
+	s.FailStreak = streak
+	s.LastFailAt = time.Now().UnixMilli()
+	switch {
+	case streak <= 1:
+		s.DisabledUntil = s.LastFailAt + 30*60*1000
+	case streak == 2:
+		s.DisabledUntil = s.LastFailAt + 24*60*60*1000
+	default:
+		s.DisabledUntil = int64(math.MaxInt64)
+	}
+	return s.DisabledUntil, nil
+}
+
+func (f *fakeLiveSourceRepo) RecordLiveSourceSuccess(_ context.Context, id int64) error {
+	s, ok := f.byID[id]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	s.FailStreak = 0
+	s.DisabledUntil = 0
+	return nil
+}
+
+func (f *fakeLiveSourceRepo) ResetLiveSourceHealth(ctx context.Context, id int64) error {
+	return f.RecordLiveSourceSuccess(ctx, id)
+}
+
+func (f *fakeLiveSourceRepo) ListNeedProbe(_ context.Context, limit int) ([]entity.LiveSource, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	var out []entity.LiveSource
+	for _, s := range f.byID {
+		if s.State != entity.LiveSourceEnabled || s.FailStreak < 1 || s.DisabledUntil == int64(math.MaxInt64) {
+			continue
+		}
+		cp := *s
+		out = append(out, cp)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].LastFailAt < out[j].LastFailAt })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
 }
 
 func (f *fakeLiveSourceRepo) Update(_ context.Context, s *entity.LiveSource) error {
