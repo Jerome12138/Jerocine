@@ -1,6 +1,7 @@
 package com.jerocine.player;
 
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -35,7 +36,10 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.jerocine.player.ui.LiveChannelAdapter;
+import com.jerocine.player.ui.LiveColumnAdapter;
 import com.jerocine.player.ui.LiveSourceChipAdapter;
+import com.jerocine.player.data.LiveFavourites;
+import com.jerocine.player.data.LiveLastChannel;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -155,6 +159,7 @@ public class LivePlayerActivity extends AppCompatActivity {
     private PlayerView playerView;
     private ProgressBar bufferSpinner;
     private TextView resolutionBadge;
+    private String currentResolution = "";
     private TextView centerToast;
     private ImageView centerIcon;
     private View channelOsd;
@@ -166,6 +171,28 @@ public class LivePlayerActivity extends AppCompatActivity {
 
     private LiveSourceChipAdapter chipAdapter;
     private LiveChannelAdapter channelAdapter;
+
+    // ============================ 四列浮层 ============================
+
+    private View overlay;
+    private TextView channelInfoBar;
+    private RecyclerView colSrc;
+    private RecyclerView colGroup;
+    private RecyclerView colChannels;
+    private RecyclerView colGuide;
+    private LiveColumnAdapter srcAdapter;
+    private LiveColumnAdapter groupAdapter;
+    private LiveColumnAdapter channelColAdapter;
+    private LiveColumnAdapter guideAdapter;
+
+    private final LiveUiState uiState = new LiveUiState();
+    private final LiveFavourites liveFavourites = new LiveFavourites();
+    private SharedPreferences livePrefs;
+
+    /** 最近观看连续时长计时：进入频道开始，切走/退出时结算。 */
+    private long watchStartMs;
+    private String watchSourceId;
+    private int watchChannelIndex;
 
     // ============================ Handler ============================
 
@@ -207,6 +234,28 @@ public class LivePlayerActivity extends AppCompatActivity {
         channelList.setLayoutManager(
                 new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
 
+        // 四列浮层：绑定视图 + 纵向布局 + 四列适配器（点击为触摸兜底，遥控走焦点+OK）
+        livePrefs = getSharedPreferences(LiveLastChannel.prefsName(), MODE_PRIVATE);
+        overlay = findViewById(R.id.live_overlay);
+        channelInfoBar = findViewById(R.id.channel_info_bar);
+        colSrc = findViewById(R.id.column_src);
+        colGroup = findViewById(R.id.column_group);
+        colChannels = findViewById(R.id.column_channels);
+        colGuide = findViewById(R.id.column_guide);
+        LinearLayoutManager vert = new LinearLayoutManager(this, RecyclerView.VERTICAL, false);
+        colSrc.setLayoutManager(vert);
+        colGroup.setLayoutManager(vert);
+        colChannels.setLayoutManager(vert);
+        colGuide.setLayoutManager(vert);
+        srcAdapter = new LiveColumnAdapter(this, pos -> switchSource(pos, false));
+        groupAdapter = new LiveColumnAdapter(this, pos -> switchGroup(pos));
+        channelColAdapter = new LiveColumnAdapter(this, pos -> switchChannelByClick(pos));
+        guideAdapter = new LiveColumnAdapter(this, pos -> { /* M3 指南列：查看/切节目 */ });
+        colSrc.setAdapter(srcAdapter);
+        colGroup.setAdapter(groupAdapter);
+        colChannels.setAdapter(channelColAdapter);
+        colGuide.setAdapter(guideAdapter);
+
         // AndroidX OnBackPressedDispatcher 接管返回(predictive back / 系统手势 / 导航栏返回
         // 都走这里), 必须注册 callback —— 否则手势/导航栏返回会被 dispatcher 默认直接
         // finish(), 绕过 handleBack 的「收抽屉 + 双击 2s 确认退出」契约, 与遥控器 BACK
@@ -241,7 +290,10 @@ public class LivePlayerActivity extends AppCompatActivity {
         }
         // 起始频道下标钳进当前源频道表(载荷越界不炸, 与点播钳制思路一致)
         int startIndex = intent.getIntExtra(PlayerActivity.EXTRA_START_INDEX, 0);
-        currentChannelIndex = Math.max(0, Math.min(startIndex, current.urls.size() - 1));
+        loadLastChannel(); // 恢复上次观看(有记忆则覆盖 intent 起点)
+        if (LiveLastChannel.sourceId(livePrefs).isEmpty()) {
+            currentChannelIndex = Math.max(0, Math.min(startIndex, current.urls.size() - 1));
+        }
         chipAdapter.setCurrentIndex(currentSourceIndex);
         channelAdapter.setTitles(current.titles);
         channelAdapter.setCurrentIndex(currentChannelIndex);
@@ -322,7 +374,6 @@ public class LivePlayerActivity extends AppCompatActivity {
                     // 暂停: 中央暂停图标持久显示 + 弹出抽屉(不抢焦点, 暂停中不排自动隐藏)
                     if (player.getPlaybackState() == Player.STATE_READY) {
                         showCenterIconPersistent(R.drawable.ic_pause);
-                        showDrawer(false);
                     }
                 } else {
                     showCenterIcon(R.drawable.ic_play, 600);
@@ -337,8 +388,10 @@ public class LivePlayerActivity extends AppCompatActivity {
                 String label = PlayerQuality.resolutionLabel(videoSize.width, videoSize.height);
                 if (label == null) {
                     resolutionBadge.setVisibility(View.GONE);
+                    currentResolution = "";
                 } else {
                     resolutionBadge.setText(label);
+                    currentResolution = label;
                     resolutionBadge.setVisibility(View.VISIBLE);
                 }
             }
@@ -517,6 +570,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         if (player == null || sourceIndex < 0 || sourceIndex >= sources.size()) return;
         SourceInfo src = sources.get(sourceIndex);
         if (channelIndex < 0 || channelIndex >= src.urls.size()) return;
+        stopWatchAndRecord(); // 结算离开频道的连续观看时长(≥30min 才计入最近观看)
         List<MediaItem> items = new ArrayList<>();
         for (String url : src.urls) {
             items.add(MediaItem.fromUri(url));
@@ -524,6 +578,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         if (items.isEmpty()) return;
         currentSourceIndex = sourceIndex;
         currentChannelIndex = channelIndex;
+        startWatch(); // 进入新频道, 开始连续观看计时
         switching = true;
         player.setMediaItems(items, channelIndex, 0);
         player.prepare();
@@ -568,7 +623,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         // (2026-11-08 复审修复: 此前只有 OSD 换了名, 抽屉 ▶ 还停在上一个频道)。
         channelAdapter.setCurrentIndex(target);
         showChannelOsd(target + 1, channelName(target));
-        showDrawer(false); // 不抢焦点
+        syncOverlayHighlight();
     }
 
     /**
@@ -593,7 +648,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         channelAdapter.setTitles(target.titles);
         channelAdapter.setCurrentIndex(currentChannelIndex);
         showChannelOsd(currentChannelIndex + 1, channelName(currentChannelIndex));
-        if (!keepDrawerOpen) showDrawer(false);
+        syncOverlayHighlight();
     }
 
     /** 抽屉频道行点击切频道: 下标即 titles 下标(点击路径不步进, 越界/原地静默忽略)。 */
@@ -606,6 +661,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         loadChannel(currentSourceIndex, channelIndex);
         channelAdapter.setCurrentIndex(channelIndex);
         showChannelOsd(channelIndex + 1, channelName(channelIndex));
+        syncOverlayHighlight();
     }
 
     // ============================ 抽屉 ============================
@@ -661,74 +717,54 @@ public class LivePlayerActivity extends AppCompatActivity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int code = event.getKeyCode();
-        // BACK 必须全权处理: DOWN 走逻辑, UP 一并吞掉(同 PlayerKeyEventHelper ——
-        // 否则 UP 落到 super → onBackPressed 对 BACK 再调一次, 双击确认形同虚设)。
-        // repeat 也一并吞掉(2026-11-07 用户拍板评审修复): 长按 BACK 的 repeat 同样是
-        // ACTION_DOWN(getRepeatCount>0), 不滤则 2s 确认窗内每个 repeat 都算「再按一次」,
-        // 长按 ≈0.5s 就直接退出, 双击确认被击穿。
+        // BACK 必须全权处理: DOWN 走逻辑, UP/repeat 一并吞掉(同原口径, 防系统再触发一次,
+        // 双击 2s 确认不被击穿)。
         if (code == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 return handleBack();
             }
             return true;
         }
-        // 态一: 抽屉内任一 View 有焦点 —— 仅 BACK(上面已处理)/MENU 自理,
-        // 其余一律 super.dispatchKeyEvent, 让 RecyclerView 焦点导航自然工作。
-        // 交互顺延自动隐藏计时: 浏览列表到一半被收走的话「抽屉保持开」就不成立。
-        if (liveDrawer.findFocus() != null) {
-            if (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_INFO) {
-                // repeat 不动作(2026-11-07 用户拍板评审修复): 长按 MENU 的每个 repeat
-                // 都会 toggleDrawer, 抽屉开合闪跳。首按之外(repeat/非 DOWN)一律吞掉。
-                if (event.getAction() == KeyEvent.ACTION_DOWN
-                        && event.getRepeatCount() == 0) {
-                    toggleDrawer();
-                }
-                return true;
-            }
-            scheduleDrawerAutoHide();
-            return super.dispatchKeyEvent(event);
-        }
-        // 态二: 抽屉无焦点(含隐藏)—— 直播全量键控; 只认首按 ACTION_DOWN
-        // (getRepeatCount()==0), 其余(repeat/非 DOWN)放行 super
-        // (同 PlayerKeyEventHelper 的非 DOWN 处理)。
-        // repeat 必须过滤(2026-11-07 用户拍板评审修复): 系统长按 repeat 起始延迟约
-        // 400-500ms, 落在 SOURCE_ZAP_WINDOW_MS=700ms 判定窗内 —— 不滤则按住 ←/→ ≈0.5s
-        // 即被 LiveKeyPolicy 判成「双击」换源, 击穿「←→ 双击才换源」拍板, 且 SWITCH 后
-        // 状态清空、HINT/SWITCH 交替连切多源; 按住 ↑/↓ 每个 repeat(~50ms 一次)都
-        // stepChannelBy → loadChannel 整流重载一次频道。repeat 交给 super 走默认
-        // (本态无任何可聚焦 View, 等价忽略)。
+        // 全量键控只认首按 ACTION_DOWN(getRepeatCount()==0); repeat 放行 super
+        // (长按 ←/→ 的 repeat 会击穿 700ms 双击窗口, 长按 ↑/↓ 每个 repeat 都整流重载)。
         if (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() > 0) {
             return super.dispatchKeyEvent(event);
         }
-        switch (code) {
-            case KeyEvent.KEYCODE_MENU:
-            case KeyEvent.KEYCODE_INFO:
-                toggleDrawer(); // 开时给当前频道行设焦(showDrawer(true) 内做)
-                return true;
-            case KeyEvent.KEYCODE_DPAD_UP:
-            case KeyEvent.KEYCODE_CHANNEL_DOWN: // 沿用点播 CHANNEL_DOWN→上一个 的映射
-            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
-                stepChannelBy(-1);
-                return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-            case KeyEvent.KEYCODE_CHANNEL_UP:   // 沿用点播 CHANNEL_UP→下一个 的映射
-            case KeyEvent.KEYCODE_MEDIA_NEXT:
-                stepChannelBy(+1);
-                return true;
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-            case KeyEvent.KEYCODE_DPAD_RIGHT:
-                handleSourceKey(code == KeyEvent.KEYCODE_DPAD_RIGHT
-                        ? LiveKeyPolicy.SourceDir.NEXT : LiveKeyPolicy.SourceDir.PREV);
-                return true;
-            case KeyEvent.KEYCODE_DPAD_CENTER:
-            case KeyEvent.KEYCODE_ENTER:
-            case KeyEvent.KEYCODE_SPACE:
-            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
-                togglePlayPause();
-                return true;
-            default:
-                return super.dispatchKeyEvent(event);
+        // 画面态/浮层态两态路由: 浮层态 ↑↓ 不在此处理, 交 super 让当前列 RecyclerView 焦点导航
+        LiveKeyRouter.Action action = LiveKeyRouter.route(
+                toRouterState(uiState.state()), toRouterColumn(uiState.currentColumn()), code);
+        switch (action) {
+            case ZAP_PREV: stepChannelBy(-1); return true;
+            case ZAP_NEXT: stepChannelBy(+1); return true;
+            case SOURCE_PREV: handleSourceKey(LiveKeyPolicy.SourceDir.PREV); return true;
+            case SOURCE_NEXT: handleSourceKey(LiveKeyPolicy.SourceDir.NEXT); return true;
+            case OPEN_OVERLAY: openOverlay(); return true;
+            case MOVE_COLUMN_LEFT: moveColumn(false); return true;
+            case MOVE_COLUMN_RIGHT: moveColumn(true); return true;
+            case OK_ACTIVATE: activateCurrentColumn(); return true;
+            case COLLECT_TOGGLE: toggleCollectCurrent(); return true;
+            case PLAY_PAUSE: togglePlayPause(); return true;
+            case CLOSE: closeOverlay(); return true;
+            case EXIT: return handleBack();
+            default: return super.dispatchKeyEvent(event); // ↑↓ 等浮层态交给 RecyclerView
         }
+    }
+
+    /** LiveUiState.Column → LiveKeyRouter.Column 映射(两枚举同构)。 */
+    private static LiveKeyRouter.Column toRouterColumn(LiveUiState.Column c) {
+        switch (c) {
+            case SRC: return LiveKeyRouter.Column.SRC;
+            case GROUP: return LiveKeyRouter.Column.GROUP;
+            case CHANNELS: return LiveKeyRouter.Column.CHANNELS;
+            case GUIDE: return LiveKeyRouter.Column.GUIDE;
+            default: return LiveKeyRouter.Column.CHANNELS;
+        }
+    }
+
+    /** LiveUiState.State → LiveKeyRouter.State 映射(两枚举同构)。 */
+    private static LiveKeyRouter.State toRouterState(LiveUiState.State s) {
+        return s == LiveUiState.State.OVERLAY ? LiveKeyRouter.State.OVERLAY
+                : LiveKeyRouter.State.PLAYING;
     }
 
     /**
@@ -753,6 +789,12 @@ public class LivePlayerActivity extends AppCompatActivity {
      * 手势/导航栏返回(OnBackPressedCallback / 本覆写)三路共此一逻辑。
      */
     private boolean handleBack() {
+        if (overlay != null && overlay.getVisibility() == View.VISIBLE) {
+            closeOverlay();
+            lastBackAt = 0L;
+            return true;
+        }
+        // 旧抽屉兜底(M1 起浮层为主, 抽屉不再主动显示, 此路仅防残口)
         if (liveDrawer.getVisibility() == View.VISIBLE) {
             hideDrawer();
             lastBackAt = 0L;
@@ -793,6 +835,217 @@ public class LivePlayerActivity extends AppCompatActivity {
             player.pause();
         } else {
             player.play();
+        }
+    }
+
+    // ============================ 四列浮层 ============================
+
+    /** 打开浮层：默认落频道列、聚焦当前频道行、刷新四列、顶部频道信息。 */
+    private void openOverlay() {
+        uiState.openOverlay(); // 默认 currentColumn=CHANNELS
+        applyColumnWindow();
+        overlay.setVisibility(View.VISIBLE);
+        refreshAllColumns();
+        focusChannelRow(currentChannelIndex);
+        updateChannelInfoBar();
+    }
+
+    /** 关闭浮层：清焦点 + GONE；落一次记忆。 */
+    private void closeOverlay() {
+        if (overlay == null || overlay.getVisibility() != View.VISIBLE) return;
+        View focused = overlay.findFocus();
+        if (focused != null) focused.clearFocus();
+        uiState.closeOverlay();
+        overlay.setVisibility(View.GONE);
+        saveLastChannel();
+    }
+
+    /** ←→ 横移当前列（不回绕，到头停住）。 */
+    private void moveColumn(boolean right) {
+        LiveKeyRouter.Column cur = toRouterColumn(uiState.currentColumn());
+        LiveKeyRouter.Column next = LiveKeyRouter.moveColumn(cur, right);
+        if (next == cur) return;
+        uiState.setCurrentColumn(toLiveColumn(next));
+        applyColumnWindow();
+        focusCurrentColumn();
+    }
+
+    /** OK 执行当前列动作。 */
+    private void activateCurrentColumn() {
+        switch (uiState.currentColumn()) {
+            case SRC: switchSource(srcAdapter.currentIndex(), false); break;
+            case GROUP: switchGroup(groupAdapter.currentIndex()); break;
+            case CHANNELS: switchChannelByClick(channelColAdapter.currentIndex()); break;
+            case GUIDE: break; // M3 指南列：查看/切节目
+        }
+    }
+
+    /** 按当前列设置四列可见性（滑动窗口，恒 3 列）。 */
+    private void applyColumnWindow() {
+        List<LiveKeyRouter.Column> vis =
+                LiveColumns.visible(toRouterColumn(uiState.currentColumn()));
+        setColumnVisible(colSrc, vis.contains(LiveKeyRouter.Column.SRC));
+        setColumnVisible(colGroup, vis.contains(LiveKeyRouter.Column.GROUP));
+        setColumnVisible(colChannels, vis.contains(LiveKeyRouter.Column.CHANNELS));
+        setColumnVisible(colGuide, vis.contains(LiveKeyRouter.Column.GUIDE));
+    }
+
+    private void setColumnVisible(RecyclerView v, boolean on) {
+        if (v != null) v.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    /** 刷新四列数据。 */
+    private void refreshAllColumns() {
+        // 源列
+        List<String> srcNames = new ArrayList<>();
+        for (SourceInfo s : sources) srcNames.add(s.name);
+        srcAdapter.setRows(srcNames, null);
+        srcAdapter.setCurrentIndex(currentSourceIndex);
+        // 分组列：⭐收藏 → 最近观看 → 各分组
+        refreshGroupColumn();
+        // 频道列
+        refreshChannelColumn();
+        // 指南列：M3 接 EPG，M1 留空
+        guideAdapter.setRows(new ArrayList<>(), null);
+        guideAdapter.setCurrentIndex(0);
+    }
+
+    /** 分组列数据装配：⭐ 我的收藏 + 最近观看 + 各分组。 */
+    private void refreshGroupColumn() {
+        List<String> names = new ArrayList<>();
+        List<Boolean> stars = new ArrayList<>();
+        names.add("⭐ 我的收藏"); stars.add(false);
+        names.add("最近观看"); stars.add(false);
+        for (SourceInfo s : sources) { names.add(s.name); stars.add(false); }
+        groupAdapter.setRows(names, stars);
+        groupAdapter.setCurrentIndex(0);
+    }
+
+    /** 频道列数据：当前源频道表 + ⭐ 收藏标记。 */
+    private void refreshChannelColumn() {
+        SourceInfo src = currentSource();
+        List<String> names = src != null ? new ArrayList<>(src.titles) : new ArrayList<>();
+        List<Boolean> stars = new ArrayList<>();
+        for (int i = 0; i < names.size(); i++) {
+            stars.add(src != null && liveFavourites.isCollected(src.id, i));
+        }
+        channelColAdapter.setRows(names, stars);
+        channelColAdapter.setCurrentIndex(currentChannelIndex);
+    }
+
+    /** 切分组（M1：各分组暂同源频道表，仅更新选中态；分组语义 M4 扩展）。 */
+    private void switchGroup(int groupPos) {
+        groupAdapter.setCurrentIndex(groupPos);
+    }
+
+    /** 频道列聚焦行切换收藏（MENU/INFO）。 */
+    private void toggleCollectCurrent() {
+        if (uiState.currentColumn() != LiveUiState.Column.CHANNELS) return;
+        int pos = channelColAdapter.currentIndex();
+        SourceInfo src = currentSource();
+        if (src == null || pos < 0 || pos >= src.urls.size()) return;
+        liveFavourites.toggleCollect(src.id, pos);
+        refreshChannelColumn();
+        refreshGroupColumn();
+    }
+
+    /** 切台/换源后同步浮层高亮（若浮层打开）+ 落记忆。 */
+    private void syncOverlayHighlight() {
+        if (overlay == null || overlay.getVisibility() != View.VISIBLE) return;
+        srcAdapter.setCurrentIndex(currentSourceIndex);
+        channelColAdapter.setCurrentIndex(currentChannelIndex);
+        updateChannelInfoBar();
+        saveLastChannel();
+    }
+
+    /** 顶部右侧频道信息：频道名 + 分辨率（当前节目随 M3 EPG 接入补齐）。 */
+    private void updateChannelInfoBar() {
+        if (channelInfoBar == null) return;
+        SourceInfo src = currentSource();
+        if (src == null) { channelInfoBar.setVisibility(View.GONE); return; }
+        channelInfoBar.setText(channelName(currentChannelIndex) + " · " + currentResolution);
+        channelInfoBar.setVisibility(View.VISIBLE);
+    }
+
+    /** 聚焦当前频道行（scrollToPosition + post 取 VH）。 */
+    private void focusChannelRow(int idx) {
+        if (colChannels == null) return;
+        colChannels.scrollToPosition(idx);
+        colChannels.post(() -> {
+            RecyclerView.ViewHolder vh = colChannels.findViewHolderForAdapterPosition(idx);
+            if (vh != null) vh.itemView.requestFocus();
+        });
+    }
+
+    /** 聚焦新当前列首行。 */
+    private void focusCurrentColumn() {
+        RecyclerView v = currentColumnView();
+        if (v == null) return;
+        v.scrollToPosition(0);
+        v.post(() -> {
+            RecyclerView.ViewHolder vh = v.findViewHolderForAdapterPosition(0);
+            if (vh != null) vh.itemView.requestFocus();
+        });
+    }
+
+    private RecyclerView currentColumnView() {
+        switch (uiState.currentColumn()) {
+            case SRC: return colSrc;
+            case GROUP: return colGroup;
+            case CHANNELS: return colChannels;
+            case GUIDE: return colGuide;
+            default: return colChannels;
+        }
+    }
+
+    // ---- 观看时长计时（最近观看：连续 ≥30min 才计入）----
+
+    private void startWatch() {
+        watchStartMs = System.currentTimeMillis();
+        SourceInfo src = currentSource();
+        if (src != null) { watchSourceId = src.id; watchChannelIndex = currentChannelIndex; }
+    }
+
+    private void stopWatchAndRecord() {
+        if (watchSourceId == null) return;
+        long dur = System.currentTimeMillis() - watchStartMs;
+        if (dur >= LiveFavourites.WATCH_THRESHOLD_MS) {
+            liveFavourites.recordWatch(watchSourceId, watchChannelIndex, dur);
+        }
+        watchSourceId = null;
+    }
+
+    // ---- 记忆与恢复 ----
+
+    private void saveLastChannel() {
+        if (livePrefs == null) return;
+        int col = uiState.state() == LiveUiState.State.OVERLAY ? uiState.currentColumn().ordinal() : 2;
+        SourceInfo src = currentSource();
+        LiveLastChannel.save(livePrefs, src != null ? src.id : "", currentChannelIndex, col, currentChannelIndex);
+    }
+
+    private void loadLastChannel() {
+        if (livePrefs == null) return;
+        String lastSrc = LiveLastChannel.sourceId(livePrefs);
+        int lastCh = LiveLastChannel.channelIndex(livePrefs);
+        if (lastSrc.isEmpty() || lastCh < 0) return;
+        for (int i = 0; i < sources.size(); i++) {
+            if (sources.get(i).id.equals(lastSrc)) {
+                currentSourceIndex = i;
+                currentChannelIndex = LiveLastChannel.clampChannel(lastCh, sources.get(i).urls.size());
+                return;
+            }
+        }
+    }
+
+    /** LiveKeyRouter.Column → LiveUiState.Column 映射（两枚举同构）。 */
+    private static LiveUiState.Column toLiveColumn(LiveKeyRouter.Column c) {
+        switch (c) {
+            case SRC: return LiveUiState.Column.SRC;
+            case GROUP: return LiveUiState.Column.GROUP;
+            case CHANNELS: return LiveUiState.Column.CHANNELS;
+            case GUIDE: return LiveUiState.Column.GUIDE;
+            default: return LiveUiState.Column.CHANNELS;
         }
     }
 
