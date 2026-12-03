@@ -81,6 +81,19 @@ function healthText(s: LiveSourceManage): string {
   return '已停用'
 }
 
+/** 恢复直播源健康：清失败计数与停用期后重新拉列表 */
+const resetting = ref<Record<number, boolean>>({})
+async function resetHealth(row: LiveSourceRow): Promise<void> {
+  resetting.value[row.id] = true
+  try {
+    await manageApi.live.resetLiveSourceHealth(row.id)
+    await load()
+    toast('success', `已恢复「${row.name}」`)
+  } finally {
+    resetting.value[row.id] = false
+  }
+}
+
 /** 表格行: 源 + 派生「频道数 / 健康」文案列 */
 interface LiveSourceRow extends LiveSourceManage {
   channelCountText: string
@@ -541,6 +554,9 @@ onMounted(async () => {
           :title="row.remark"
         >{{ row.remark || '—' }}</span>
         <span v-else-if="col.key === 'channelCountText'" class="text-secondary text-xs">{{ row.channelCountText }}</span>
+        <span v-else-if="col.key === 'healthText'" class="jc-livemgr__badge" :class="row.failStreak > 0 ? 'is-off' : 'is-on'">
+          {{ row.healthText }}
+        </span>
         <span v-else>{{ row[col.key] }}</span>
       </template>
 
@@ -548,6 +564,13 @@ onMounted(async () => {
         <div class="flex gap-[var(--jc-space-1)] justify-end flex-wrap">
           <ManageButton variant="ghost" size="sm" @click="openChannels(row)">频道管理</ManageButton>
           <ManageButton variant="ghost" size="sm" @click="openEdit(row)">编辑</ManageButton>
+          <ManageButton
+            v-if="row.failStreak > 0"
+            variant="outline"
+            size="sm"
+            :loading="resetting[row.id]"
+            @click="resetHealth(row)"
+          >恢复</ManageButton>
           <ManageButton variant="ghost" size="sm" :disabled="rowBusy" @click="toggleState(row)">
             {{ row.state === 0 ? '停用' : '启用' }}
           </ManageButton>
@@ -572,6 +595,9 @@ onMounted(async () => {
             <span>排序 {{ row.sort }}</span>
           </div>
           <div class="flex gap-[var(--jc-space-2)] flex-wrap justify-end border-t border-subtle pt-[var(--jc-space-2)]">
+            <ManageButton v-if="row.failStreak > 0" variant="outline" size="sm" :loading="resetting[row.id]" @click="resetHealth(row)">
+              恢复
+            </ManageButton>
             <ManageButton variant="ghost" size="sm" @click="openChannels(row)">频道管理</ManageButton>
             <ManageButton variant="ghost" size="sm" @click="openEdit(row)">编辑</ManageButton>
             <ManageButton variant="ghost" size="sm" :disabled="rowBusy" @click="toggleState(row)">
