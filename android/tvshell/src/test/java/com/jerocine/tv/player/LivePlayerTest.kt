@@ -36,6 +36,20 @@ class LivePlayerTest {
         assertTrue(p.isLive)
     }
 
+    /** M4：频道分组（group-title）必须随 payload 传给 player-core，否则分类列拿不到真实分组。 */
+    @Test
+    fun carriesChannelGroupIntoEpisodes() {
+        val sources = listOf(LiveSource(1, "iptv-org"))
+        val map = mapOf(
+            1L to listOf(ch("CCTV1", group = "央视"), ch("HunanTV", group = "卫视")),
+        )
+
+        val p = buildLivePlayerPayload(sources, map, currentSourceId = 1, startChannelIndex = 0)!!
+
+        assertTrue(p.sourcesJson.contains("\"group\":\"央视\""))
+        assertTrue(p.sourcesJson.contains("\"group\":\"卫视\""))
+    }
+
     @Test
     fun livePayloadAlwaysFlagsIsLive() {
         val sources = listOf(LiveSource(1, "A"))

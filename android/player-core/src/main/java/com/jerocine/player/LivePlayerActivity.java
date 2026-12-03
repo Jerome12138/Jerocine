@@ -118,6 +118,8 @@ public class LivePlayerActivity extends AppCompatActivity {
         final String name;
         final List<String> urls = new ArrayList<>();
         final List<String> titles = new ArrayList<>();
+        /** 与 urls 等长的分组名（M3U group-title，可空串）。 */
+        final List<String> groups = new ArrayList<>();
 
         SourceInfo(String id, String name) {
             this.id = id;
@@ -501,6 +503,7 @@ public class LivePlayerActivity extends AppCompatActivity {
                         if (u.isEmpty()) continue;
                         info.urls.add(u);
                         info.titles.add(ep.optString("title", ""));
+                        info.groups.add(ep.optString("group", ""));
                     }
                 }
                 sources.add(info);
@@ -811,7 +814,7 @@ public class LivePlayerActivity extends AppCompatActivity {
     private void syncOverlayHighlight() {
         SourceInfo src = currentSource();
         if (src != null) {
-            overlayController.onChannelChanged(src.id, src.titles, currentSourceIndex,
+            overlayController.onChannelChanged(src.id, src.titles, src.groups, currentSourceIndex,
                     currentChannelIndex, currentResolution);
         }
         saveLastChannel();

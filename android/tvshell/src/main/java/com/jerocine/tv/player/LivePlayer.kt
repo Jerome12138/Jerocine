@@ -26,6 +26,8 @@ private data class LivePlayerSource(
 private data class LivePlayerEpisode(
     val url: String,
     val title: String,
+    /** 频道分组（M3U group-title）；空串表示未分组。player-core 据此归集分类列。 */
+    val group: String = "",
 )
 
 /**
@@ -46,7 +48,13 @@ fun buildLivePlayerPayload(
     val mapped = sources.mapNotNull { source ->
         val episodes = (channelsBySource[source.id] ?: emptyList())
             .filter { it.url.isNotBlank() }
-            .map { ch -> LivePlayerEpisode(url = ch.url, title = ch.name.ifBlank { "频道" }) }
+            .map { ch ->
+                LivePlayerEpisode(
+                    url = ch.url,
+                    title = ch.name.ifBlank { "频道" },
+                    group = ch.group,
+                )
+            }
         if (episodes.isEmpty()) null else LivePlayerSource(id = source.id.toString(), name = source.name, episodes = episodes)
     }
     if (mapped.isEmpty()) return null

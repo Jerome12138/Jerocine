@@ -12,7 +12,9 @@ import com.jerocine.player.data.LiveFavourites;
 import com.jerocine.player.ui.LiveColumnAdapter;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 四列浮层控制器（M1 拆分，2026-12-03）。
@@ -57,9 +59,18 @@ public final class LiveOverlayController {
     private List<String> sourceNames = new ArrayList<>();
     private String currentSourceId = "";
     private List<String> currentTitles = new ArrayList<>();
+    /** 与 currentTitles 等长的分组名（源内频道顺序），空串表示未分组。 */
+    private List<String> currentGroups = new ArrayList<>();
     private int currentSourceIndex;
     private int currentChannelIndex;
     private String currentResolution = "";
+
+    /** 分类列（⭐收藏 / 最近观看 / 真实分组），由 {@link LiveGrouping} 归集。 */
+    private List<LiveGrouping.Category> categories = new ArrayList<>();
+    /** 频道列当前投影：显示下标 → 源内原始下标。空表示显示全部。 */
+    private List<Integer> visibleChannels = new ArrayList<>();
+    /** 当前选中的分类下标（分组列）。 */
+    private int currentCategoryPos;
 
     public LiveOverlayController(Context context, View overlay, TextView infoBar,
                                  RecyclerView colSrc, RecyclerView colGroup,
@@ -114,7 +125,8 @@ public final class LiveOverlayController {
         applyColumnWindow();
         overlay.setVisibility(View.VISIBLE);
         refreshAll();
-        focusChannelRow(currentChannelIndex);
+        int proj = visibleChannels.indexOf(currentChannelIndex);
+        focusChannelRow(proj >= 0 ? proj : 0);
         updateInfoBar();
     }
 
@@ -142,7 +154,11 @@ public final class LiveOverlayController {
         switch (uiState.currentColumn()) {
             case SRC: if (host != null) host.switchSource(rowOf(srcAdapter)); break;
             case GROUP: switchGroup(rowOf(groupAdapter)); break;
-            case CHANNELS: if (host != null) host.switchChannel(rowOf(channelAdapter)); break;
+            case CHANNELS: {
+                int orig = originalIndexOf(rowOf(channelAdapter));
+                if (orig >= 0 && host != null) host.switchChannel(orig);
+                break;
+            }
             case GUIDE: break; // M3 指南列：查看/切节目
         }
     }
@@ -150,13 +166,16 @@ public final class LiveOverlayController {
     /** 频道列聚焦行切换收藏（MENU/INFO）：先取焦点行，刷新后把焦点还给同一行。 */
     public void toggleCollect() {
         if (uiState.currentColumn() != LiveUiState.Column.CHANNELS) return;
-        int pos = rowOf(channelAdapter);
-        if (currentSourceId.isEmpty() || pos < 0 || pos >= currentTitles.size()) return;
-        favourites.toggleCollect(currentSourceId, pos);
+        int displayPos = rowOf(channelAdapter);
+        int orig = originalIndexOf(displayPos);
+        if (currentSourceId.isEmpty() || orig < 0) return;
+        favourites.toggleCollect(currentSourceId, orig);
         persistFavourites();
         refreshChannel();
         refreshGroup();
-        focusChannelRow(pos); // 刷新会丢焦点，这里补回
+        // 刷新会丢焦点：按**原始下标**在新投影里找回位置再补焦点
+        int newPos = visibleChannels.indexOf(orig);
+        focusChannelRow(newPos >= 0 ? newPos : 0);
     }
 
     /** 当前作用于该列的行：优先焦点行，未聚焦时回退选中项。 */
@@ -178,10 +197,13 @@ public final class LiveOverlayController {
     /**
      * 切台/换源/切源后由宿主调用：同步当前源数据、刷新频道列与选中态、更新顶部信息。
      */
-    public void onChannelChanged(String sourceId, List<String> titles,
+    public void onChannelChanged(String sourceId, List<String> titles, List<String> groups,
                                  int sourceIndex, int channelIndex, String resolution) {
-        this.currentSourceId = sourceId;
+        boolean sourceChanged = !this.currentSourceId.equals(sourceId == null ? "" : sourceId);
+        this.currentSourceId = sourceId == null ? "" : sourceId;
         this.currentTitles = titles != null ? new ArrayList<>(titles) : new ArrayList<>();
+        this.currentGroups = groups != null ? new ArrayList<>(groups) : new ArrayList<>();
+        if (sourceChanged) currentCategoryPos = 0; // 换源后分类回到 ⭐收藏/首项
         this.currentSourceIndex = sourceIndex;
         this.currentChannelIndex = channelIndex;
         this.currentResolution = resolution == null ? "" : resolution;
@@ -218,30 +240,81 @@ public final class LiveOverlayController {
         guideAdapter.setCurrentIndex(0);
     }
 
+    /**
+     * 归集分类列：⭐收藏 → 最近观看 → 真实分组（M4）。
+     *
+     * <p>收藏/最近观看只取**当前源**的条目并丢弃越界下标（源换过之后旧行号可能失效，
+     * 宁缺勿错）。三者都为空时退化为「全部频道」，不出现空分类。
+     */
     private void refreshGroup() {
-        // M1：⭐收藏 / 最近观看 / 全部频道（真实频道分组来自 group-title，M4 扩展；
-        // 收藏/最近观看的过滤语义也留到 M4，本迭代只保证列与选中态正确）。
+        int n = currentTitles.size();
+
+        Set<Integer> favs = new LinkedHashSet<>();
+        for (int i = 0; i < n; i++) {
+            if (favourites.isCollected(currentSourceId, i)) favs.add(i);
+        }
+        List<Integer> recents = new ArrayList<>();
+        for (LiveFavourites.Recent r : favourites.recentList()) {
+            if (currentSourceId.equals(r.sourceId)) recents.add(r.channelIndex);
+        }
+
+        categories = LiveGrouping.build(n, currentGroups, favs, recents);
+
         List<String> names = new ArrayList<>();
         List<Boolean> stars = new ArrayList<>();
-        names.add("⭐ 我的收藏"); stars.add(false);
-        names.add("最近观看"); stars.add(false);
-        names.add("全部频道"); stars.add(false);
-        groupAdapter.setRows(names, stars);
-        groupAdapter.setCurrentIndex(0);
-    }
-
-    private void refreshChannel() {
-        List<Boolean> stars = new ArrayList<>();
-        for (int i = 0; i < currentTitles.size(); i++) {
-            stars.add(favourites.isCollected(currentSourceId, i));
+        for (LiveGrouping.Category c : categories) {
+            names.add(c.name);
+            stars.add(false);
         }
-        channelAdapter.setRows(currentTitles, stars);
-        channelAdapter.setCurrentIndex(currentChannelIndex);
+        groupAdapter.setRows(names, stars);
+
+        // 分类数变化（收藏被清空/新增）后钳制选中项，避免指向不存在的行
+        if (currentCategoryPos < 0 || currentCategoryPos >= categories.size()) currentCategoryPos = 0;
+        groupAdapter.setCurrentIndex(currentCategoryPos);
     }
 
-    /** 切分组（M1：各分组暂同源频道表，仅更新选中态；分组语义 M4 扩展）。 */
+    /** 刷新频道列：按当前分类投影（不是整个源频道表）。 */
+    private void refreshChannel() {
+        List<String> titles = new ArrayList<>();
+        List<Boolean> stars = new ArrayList<>();
+        visibleChannels = new ArrayList<>();
+
+        List<Integer> projection = projectionOf(currentCategoryPos);
+        for (int orig : projection) {
+            if (orig < 0 || orig >= currentTitles.size()) continue;
+            visibleChannels.add(orig);
+            titles.add(currentTitles.get(orig));
+            stars.add(favourites.isCollected(currentSourceId, orig));
+        }
+        channelAdapter.setRows(titles, stars);
+
+        // 当前频道若在本分类内则高亮它，否则高亮首行（不谎报「正在播」）
+        int proj = visibleChannels.indexOf(currentChannelIndex);
+        channelAdapter.setCurrentIndex(proj >= 0 ? proj : 0);
+    }
+
+    /** 取某分类的源内下标列表；分类越界退化为全部频道。 */
+    private List<Integer> projectionOf(int categoryPos) {
+        if (categoryPos >= 0 && categoryPos < categories.size()) {
+            return categories.get(categoryPos).channelIndexes;
+        }
+        List<Integer> all = new ArrayList<>();
+        for (int i = 0; i < currentTitles.size(); i++) all.add(i);
+        return all;
+    }
+
+    /** 切分类：更新选中项并把频道列重投影到该分类（M4 起分类真正过滤频道列）。 */
     private void switchGroup(int groupPos) {
+        if (groupPos < 0 || groupPos >= categories.size()) return;
+        currentCategoryPos = groupPos;
         groupAdapter.setCurrentIndex(groupPos);
+        refreshChannel();
+    }
+
+    /** 显示下标 → 源内原始下标（越界返回 -1）。 */
+    private int originalIndexOf(int displayPos) {
+        if (displayPos < 0 || displayPos >= visibleChannels.size()) return -1;
+        return visibleChannels.get(displayPos);
     }
 
     private void updateInfoBar() {
@@ -282,7 +355,11 @@ public final class LiveOverlayController {
         if (v == null) return;
         int target;
         switch (uiState.currentColumn()) {
-            case CHANNELS: target = currentChannelIndex; break;
+            case CHANNELS: {
+                int proj = visibleChannels.indexOf(currentChannelIndex);
+                target = proj >= 0 ? proj : 0;
+                break;
+            }
             case SRC: target = currentSourceIndex; break;
             case GROUP: target = Math.max(0, groupAdapter.currentIndex()); break;
             default: target = 0;
