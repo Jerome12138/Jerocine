@@ -33,6 +33,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         onPosterClick = ::openDetail,
         onHistory = ::openHistory,
         onCategory = ::openCategory,
+        onLive = ::openLive,
         onSearch = ::openSearch,
         onAccount = ::openAccount,
         onSettings = ::openSettings,
@@ -93,7 +94,11 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                         is UiState.Success -> {
                             dashboard = state.data
                             val items = mapHomeSections(state.data)
-                            navAdapter.submitList(mapHomeNavigation(state.data))
+                            val navItems = mapHomeNavigation(state.data)
+                            navAdapter.submitList(navItems)
+                            // 顶栏导航为空时连里面那条玻璃背景一起收起：只剩一个空胶囊与
+                            // 右边的登录按钮并排，看起来像个残留的「…」（真机 2026-12-03）。
+                            nav.isVisible = navItems.isNotEmpty()
                             submitHeader()
                             progress.isVisible = false
                             errorText.isVisible = items.isEmpty()
@@ -135,11 +140,12 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     }
 
     private fun openCategory(pid: Long) {
-        if (pid == LIVE_NAV_ID) {
-            (requireActivity() as NativeShellActivity).openLive()
-            return
-        }
         (requireActivity() as NativeShellActivity).openCategory(pid)
+    }
+
+    /** 金刚区「直播」卡：直进原生直播播放器（不进列表页）。 */
+    private fun openLive() {
+        (requireActivity() as NativeShellActivity).openLive()
     }
 
     private fun openHistory() {

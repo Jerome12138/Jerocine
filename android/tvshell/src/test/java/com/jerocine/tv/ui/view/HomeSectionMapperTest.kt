@@ -48,7 +48,7 @@ class HomeSectionMapperTest {
     }
 
     @Test
-    fun mapsAtMostFourTopLevelNavigationItemsPlusLive() {
+    fun mapsAtMostFourTopLevelNavigationItems() {
         val dashboard = HomeDashboard(
             home = HomeResp(
                 rows = (1L..6L).map { id ->
@@ -57,13 +57,11 @@ class HomeSectionMapperTest {
             ),
         )
 
-        // 直播固定最前, 其后是最多 4 个一级分类
+        // 顶栏导航只有一级分类（最多 4 个）；「直播」已改为金刚区卡片，不再占导航位
         val nav = mapHomeNavigation(dashboard)
-        assertEquals(LIVE_NAV_ID, nav.first().id)
-        assertEquals("直播", nav.first().title)
-        assertEquals(listOf(LIVE_NAV_ID, 1L, 2L, 3L, 4L), nav.map { it.id })
+        assertEquals(listOf(1L, 2L, 3L, 4L), nav.map { it.id })
+        assertTrue(nav.all { it.id > 0 })
     }
-
     // 000037: show=false 的分类不出现在顶栏导航(旧 server 默认 true, 兼容).
     @Test
     fun filtersHiddenNavCategories() {
@@ -79,7 +77,7 @@ class HomeSectionMapperTest {
             ),
         )
 
-        assertEquals(listOf(LIVE_NAV_ID, 1L, 3L), mapHomeNavigation(dashboard).map { it.id })
+        assertEquals(listOf(1L, 3L), mapHomeNavigation(dashboard).map { it.id })
     }
 
     private fun row(id: Long, name: String, hot: List<Card>, latest: List<Card>) = HomeRow(

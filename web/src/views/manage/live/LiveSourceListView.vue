@@ -192,6 +192,33 @@ async function openEdit(s: LiveSourceManage): Promise<void> {
 /** 源行级操作(停用/启用、删除)共享一实例: 互斥防重复提交 */
 const { busy: rowBusy, run: runSource } = useAsyncAction()
 
+/**
+ * 重排直播源：按“当前表格顺序”整体重写 sort。
+ *
+ * 让后端收一串 id 而不是两行互换 sort：互换在并发/中途失败时会落下重复 sort，
+ * 整串重写是幂等的（再点一次就对）。
+ */
+const isFirstRow = (row: LiveSourceRow): boolean => rows.value[0]?.id === row.id
+const isLastRow = (row: LiveSourceRow): boolean => {
+  const list = rows.value
+  return list.length === 0 || list[list.length - 1]?.id === row.id
+}
+
+async function moveSource(row: LiveSourceRow, delta: number): Promise<void> {
+  const list = [...rows.value]
+  const from = list.findIndex((s) => s.id === row.id)
+  const to = from + delta
+  if (from < 0 || to < 0 || to >= list.length) return
+  const [moved] = list.splice(from, 1)
+  if (!moved) return
+  list.splice(to, 0, moved)
+  await runSource({
+    action: () => manageApi.live.reorderLiveSources(list.map((s) => s.id), { silent: true }),
+    successMsg: delta < 0 ? '已上移' : '已下移',
+    after: () => load()
+  })
+}
+
 async function toggleState(s: LiveSourceManage): Promise<void> {
   const next = s.state === 0 ? 1 : 0
   await runSource({
@@ -203,7 +230,12 @@ async function toggleState(s: LiveSourceManage): Promise<void> {
           url: s.url,
           remark: s.remark,
           sort: s.sort,
-          state: next
+          state: next,
+          // 接口是「整体覆盖」语义：没回传的字段会被写回默认值。
+          // 缺 kind 时后端按 m3u 校验地址 —— 咪咕源（url 存 vomsID 或空）一启用就报
+          // 「直播源地址仅支持 http(s)」；缺 epgUrl 则会静默抹掉节目单地址。
+          kind: s.kind,
+          epgUrl: s.epgUrl
         },
         { silent: true }
       ),
@@ -588,6 +620,9 @@ onMounted(async () => {
 
       <template #actions="{ row }">
         <div class="flex gap-[var(--jc-space-1)] justify-end flex-wrap">
+          <!-- 排序：按当前表格顺序（已由后端 sort,id 升序）整体重排，上移/下移即换位 -->
+          <ManageButton variant="ghost" size="sm" :disabled="rowBusy || isFirstRow(row)" @click="moveSource(row, -1)">上移</ManageButton>
+          <ManageButton variant="ghost" size="sm" :disabled="rowBusy || isLastRow(row)" @click="moveSource(row, 1)">下移</ManageButton>
           <ManageButton variant="ghost" size="sm" @click="openChannels(row)">频道管理</ManageButton>
           <ManageButton variant="ghost" size="sm" @click="openEdit(row)">编辑</ManageButton>
           <ManageButton
@@ -621,6 +656,8 @@ onMounted(async () => {
             <span>排序 {{ row.sort }}</span>
           </div>
           <div class="flex gap-[var(--jc-space-2)] flex-wrap justify-end border-t border-subtle pt-[var(--jc-space-2)]">
+            <ManageButton variant="ghost" size="sm" :disabled="rowBusy || isFirstRow(row)" @click="moveSource(row, -1)">上移</ManageButton>
+            <ManageButton variant="ghost" size="sm" :disabled="rowBusy || isLastRow(row)" @click="moveSource(row, 1)">下移</ManageButton>
             <ManageButton v-if="row.failStreak > 0" variant="outline" size="sm" :loading="resetting[row.id]" @click="resetHealth(row)">
               恢复
             </ManageButton>

@@ -229,6 +229,8 @@ describe('LiveSourceListView 直播源管理', () => {
     const w = await mountView()
     await btn(w, '停用')!.trigger('click')
     await flushPromises()
+    // kind/epgUrl 必须一起回传：接口是整体覆盖，漏了 kind 会把咪咕源当 m3u 校验地址
+    // （启用咪咕报「仅支持 http(s)」的真因），漏了 epgUrl 会静默抹掉节目单地址。
     expect(h.updateLiveSource).toHaveBeenCalledWith(
       1,
       {
@@ -236,7 +238,9 @@ describe('LiveSourceListView 直播源管理', () => {
         url: 'https://example.com/a.m3u',
         remark: '',
         sort: 0,
-        state: 1
+        state: 1,
+        kind: 0,
+        epgUrl: ''
       },
       SILENT
     )

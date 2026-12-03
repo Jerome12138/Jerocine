@@ -50,7 +50,9 @@ fun buildLivePlayerPayload(
     filmName: String = "直播",
     apiBase: String = "",
 ): NativePlayerPayload? {
-    val mapped = sources.mapNotNull { source ->
+    // 空源（当前 0 个频道）也保留：咪咕上游降级时就是这种形态，把它整条抹掉会让用户
+    // 以为源根本没配。保留后源列能看到「咪咕直播」，选它时播放器侧自行忽略（空源不切）。
+    val mapped = sources.map { source ->
         val episodes = (channelsBySource[source.id] ?: emptyList())
             .filter { it.url.isNotBlank() }
             .map { ch ->
@@ -62,11 +64,16 @@ fun buildLivePlayerPayload(
                     tvgName = ch.tvgName.ifBlank { ch.name },
                 )
             }
-        if (episodes.isEmpty()) null else LivePlayerSource(id = source.id.toString(), name = source.name, episodes = episodes)
+        LivePlayerSource(id = source.id.toString(), name = source.name, episodes = episodes)
     }
     if (mapped.isEmpty()) return null
 
-    val selected = mapped.firstOrNull { it.id == currentSourceId.toString() } ?: mapped.first()
+    // 起播定位必须落在「有频道的源」上：空源（咪咕上游降级时就是 0 频道）保留在源列里
+    // 让人看得见，但不能当 selected —— episodes.lastIndex 在空列表是 -1，
+    // coerceIn(0, -1) 会直接抛 IllegalArgumentException。
+    val playable = mapped.filter { it.episodes.isNotEmpty() }
+    if (playable.isEmpty()) return null
+    val selected = playable.firstOrNull { it.id == currentSourceId.toString() } ?: playable.first()
     val startIndex = startChannelIndex.coerceIn(0, selected.episodes.lastIndex)
 
     return NativePlayerPayload(

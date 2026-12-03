@@ -34,11 +34,12 @@ public class LiveKeyRouterTest {
                         KeyEvent.KEYCODE_DPAD_CENTER));
     }
 
-    @Test public void playing_leftRight_sourceDoublePress() {
-        assertEquals(LiveKeyRouter.Action.SOURCE_PREV,
+    @Test public void playing_leftRight_zapNotSource() {
+        // 2026-12-03 定稿：画面态 ←→ 与 ↑↓ 一样切台；换源只在浮层源列按 OK
+        assertEquals(LiveKeyRouter.Action.ZAP_PREV,
                 LiveKeyRouter.route(LiveKeyRouter.State.PLAYING, col("CHANNELS"),
                         KeyEvent.KEYCODE_DPAD_LEFT));
-        assertEquals(LiveKeyRouter.Action.SOURCE_NEXT,
+        assertEquals(LiveKeyRouter.Action.ZAP_NEXT,
                 LiveKeyRouter.route(LiveKeyRouter.State.PLAYING, col("CHANNELS"),
                         KeyEvent.KEYCODE_DPAD_RIGHT));
     }

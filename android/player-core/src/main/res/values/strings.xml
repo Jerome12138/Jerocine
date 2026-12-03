@@ -50,4 +50,9 @@
     <string name="download_empty_done">暂无已完成\n下载完成的剧集会出现在这里</string>
     <!-- 直播四列浮层提示(2026-12-03 M1) -->
     <string name="live_overlay_hint">← → 横移列 · ↑ ↓ 列表移动 · OK 执行 · MENU 收藏 · 返回 关闭</string>
+    <!-- 四列浮层列头（对齐 UI 稿 .lhead） -->
+    <string name="live_column_src">直播源</string>
+    <string name="live_column_group">频道分组</string>
+    <string name="live_column_channels">频道列表</string>
+    <string name="live_column_guide">节目指南</string>
 </resources>

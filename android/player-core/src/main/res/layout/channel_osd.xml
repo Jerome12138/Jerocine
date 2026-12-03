@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  大字频道号 OSD 视图: 切台/换源时画面中央叠加「大字频道号 + 频道名」, 2s 自动消失。
-  与 center_toast / center_icon 互斥(由 Java 层 showChannelOsd 负责撤掉它们)。
+  大字频道号 OSD 视图：切台/换源时画面中央叠加「大字频道号 + 频道名」，2s 自动消失。
+  2026-12-03 按 UI 稿 .osd .box 重做：字号放大、留白拉开、单层玻璃底（旧版外面套一圈
+  全幅黑遮导致又挤又闷）。两种形态共用同一控件：画面态居中大字、2s 自动消失；
+  浮层态由 Java 层 applyOsdPlacement 改到右上角小卡、常驻并带分辨率（2026-12-03 用户拍板）。
+  与 center_toast / center_icon 互斥（由 Java 层 showChannelOsd 负责撤掉它们）。
   契约 id: channel_osd / channel_osd_number / channel_osd_name。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -9,30 +12,36 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:layout_gravity="center"
-    android:orientation="vertical"
-    android:gravity="center"
-    android:paddingStart="28dp"
-    android:paddingEnd="28dp"
-    android:paddingTop="14dp"
-    android:paddingBottom="14dp"
     android:background="@drawable/jc_channel_osd_bg"
+    android:elevation="12dp"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:paddingStart="52dp"
+    android:paddingEnd="52dp"
+    android:paddingTop="26dp"
+    android:paddingBottom="26dp"
     android:visibility="gone">
 
     <TextView
         android:id="@+id/channel_osd_number"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:includeFontPadding="false"
+        android:letterSpacing="0.08"
         android:textColor="@color/jc_accent"
-        android:textSize="44sp"
-        android:textStyle="bold"
-        android:includeFontPadding="false" />
+        android:textSize="64sp"
+        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/channel_osd_name"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="6dp"
+        android:includeFontPadding="false"
+        android:letterSpacing="0.06"
+        android:maxWidth="520dp"
+        android:ellipsize="end"
+        android:maxLines="1"
         android:textColor="@color/jc_text"
-        android:textSize="18sp"
-        android:includeFontPadding="false" />
+        android:textSize="21sp" />
 </LinearLayout>

@@ -88,17 +88,20 @@ public final class LiveGrouping {
      * @param groups       与频道表等长的分组名（可 null）
      * @param collected    已收藏的源内下标
      * @param recent       最近观看的源内下标（已按时间倒序，本方法按传入顺序输出）
-     * @return 分类列表；⭐/最近观看为空时不生成该分类（不出现空分类）
+     * @return 分类列表。⭐收藏 / 最近观看**总是占位**（即使为空）——
+     *     2026-12-03 真机反馈：空时整个分类消失，用户以为什么都没做；
+     *     空态改由频道列显示引导文案（「长按频道加入收藏」）。
      */
     public static List<Category> build(int channelCount, List<String> groups,
                                        Set<Integer> collected, List<Integer> recent) {
         List<Category> out = new ArrayList<>();
 
+        // 空也占位：分类列要能看到这两个入口，否则功能等于不存在
         List<Integer> favs = normalize(collected, channelCount, false);
-        if (!favs.isEmpty()) out.add(new Category("⭐ 我的收藏", true, false, favs));
+        out.add(new Category("⭐ 我的收藏", true, false, favs));
 
         List<Integer> recents = normalize(recent, channelCount, true);
-        if (!recents.isEmpty()) out.add(new Category("最近观看", false, true, recents));
+        out.add(new Category("最近观看", false, true, recents));
 
         List<Category> real = byGroup(groups);
         if (real.isEmpty() && channelCount > 0) {

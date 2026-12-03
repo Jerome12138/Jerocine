@@ -143,6 +143,22 @@ func (h *Handlers) UpdateLiveSource(c *gin.Context) {
 	respond(c, nil, h.Live.UpdateLiveSource(c.Request.Context(), id, req))
 }
 
+// ReorderLiveSources POST /manage/live-sources/reorder {ids:[3,1,2]} — 按数组顺序重写 sort。
+//
+// 用 POST + 固定子路径：gin 不允许 PUT /live-sources/:id 与 PUT /live-sources/sort 共存
+// （静态段与通配符同位置冲突，启动即 panic）。
+// 只写 sort 列：广播到整体覆盖接口会要求调用方攒齐全字段，漏 kind 就把咪咕源写成 m3u。
+func (h *Handlers) ReorderLiveSources(c *gin.Context) {
+	var req struct {
+		IDs []int64 `json:"ids"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.Error(c, http.StatusUnprocessableEntity, "invalid body")
+		return
+	}
+	respond(c, nil, h.Live.ReorderLiveSources(c.Request.Context(), req.IDs))
+}
+
 // DeleteLiveSource DELETE /manage/live-sources/:id — 删除并清该源频道缓存。
 func (h *Handlers) DeleteLiveSource(c *gin.Context) {
 	id, ok := pathInt64(c, "id")

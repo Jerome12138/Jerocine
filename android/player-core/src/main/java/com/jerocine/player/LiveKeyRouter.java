@@ -9,8 +9,8 @@ import android.view.KeyEvent;
  * 播放器/视图操作，键位决策本身无副作用、可单测锁定。
  *
  * <ul>
- *   <li>画面态（PLAYING）：↑↓/频道键 切台；←→ 双击换源（单击只提示，由 Activity 用
- *       {@link LiveKeyPolicy} 判定）；OK 开浮层；媒体键切播/暂；BACK 退出。</li>
+ *   <li>画面态（PLAYING）：↑↓←→/频道键 均为切台（←→ 2026-12-03 晚间定稿改为切台，
+ *       换源改为只在浮层源列按 OK，不再占用方向键）；OK 开浮层；媒体键切播/暂；BACK 退出。</li>
  *   <li>浮层态（OVERLAY）：←→ 在四列间横移（不换源）；↑↓ 不切台、交 RecyclerView 焦点导航
  *       （路由返回 NONE）；OK 执行当前列动作；MENU/INFO 在频道列切换收藏、其余列关闭浮层；
  *       BACK 关闭浮层。</li>
@@ -26,7 +26,7 @@ public final class LiveKeyRouter {
     public enum Column { SRC, GROUP, CHANNELS, GUIDE }
 
     public enum Action {
-        NONE, ZAP_PREV, ZAP_NEXT, SOURCE_PREV, SOURCE_NEXT,
+        NONE, ZAP_PREV, ZAP_NEXT,
         OPEN_OVERLAY, CLOSE, MOVE_COLUMN_LEFT, MOVE_COLUMN_RIGHT,
         OK_ACTIVATE, COLLECT_TOGGLE, PLAY_PAUSE, EXIT
     }
@@ -56,8 +56,8 @@ public final class LiveKeyRouter {
             case KeyEvent.KEYCODE_DPAD_DOWN:
             case KeyEvent.KEYCODE_CHANNEL_UP:
             case KeyEvent.KEYCODE_MEDIA_NEXT:    return Action.ZAP_NEXT;
-            case KeyEvent.KEYCODE_DPAD_LEFT:      return Action.SOURCE_PREV;
-            case KeyEvent.KEYCODE_DPAD_RIGHT:     return Action.SOURCE_NEXT;
+            case KeyEvent.KEYCODE_DPAD_LEFT:      return Action.ZAP_PREV;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:     return Action.ZAP_NEXT;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_SPACE:          return Action.OPEN_OVERLAY;

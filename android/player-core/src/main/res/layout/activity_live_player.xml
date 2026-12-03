@@ -27,13 +27,16 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         app:use_controller="false"
-        app:show_buffering="when_playing"
+        app:show_buffering="never"
         app:animation_enabled="false"
         app:resize_mode="fit"
         android:focusable="false"
         android:focusableInTouchMode="false" />
 
-    <!-- 中央缓冲指示(与 activity_player.xml 同款 64dp) -->
+    <!-- 中央缓冲指示(与 activity_player.xml 同款 64dp)
+         2026-12-03: PlayerView 自带的 buffering 圈已关掉(show_buffering="never") —— 直播页
+         本来就有这一颗自有圈，两颗圈叠着转；而且它不受 Java 层控制，切台时会从半透明的
+         大字 OSD 卡片后面透出来。 -->
     <ProgressBar
         android:id="@+id/buffer_spinner"
         android:layout_width="64dp"

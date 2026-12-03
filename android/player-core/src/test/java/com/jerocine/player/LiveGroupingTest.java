@@ -73,12 +73,17 @@ public class LiveGroupingTest {
     }
 
     @Test
-    public void build_emptyFavouritesAndRecent_omitsThoseCategories() {
+    public void build_emptyFavouritesAndRecent_stillPlaceholders() {
+        // 2026-12-03：空也要占两位，否则用户以为什么都没做
         List<LiveGrouping.Category> cs = LiveGrouping.build(
                 2, groups("央视", "卫视"), new HashSet<Integer>(), new ArrayList<Integer>());
-        assertEquals(2, cs.size());
-        assertFalse(cs.get(0).favourites);
-        assertEquals("央视", cs.get(0).name);
+        assertEquals(4, cs.size());
+        assertTrue(cs.get(0).favourites);
+        assertTrue(cs.get(0).channelIndexes.isEmpty());
+        assertTrue(cs.get(1).recent);
+        assertTrue(cs.get(1).channelIndexes.isEmpty());
+        assertEquals("央视", cs.get(2).name);
+        assertEquals("卫视", cs.get(3).name);
     }
 
     @Test
@@ -94,18 +99,21 @@ public class LiveGroupingTest {
     }
 
     @Test
-    public void build_allInvalidFavourites_omitsCategory() {
+    public void build_allInvalidFavourites_keepsEmptyPlaceholder() {
         List<LiveGrouping.Category> cs = LiveGrouping.build(
                 2, groups("a", "b"), new HashSet<>(Arrays.asList(5, 6)), new ArrayList<Integer>());
-        assertEquals(2, cs.size());
-        assertEquals("a", cs.get(0).name);
+        assertEquals(4, cs.size());
+        assertTrue(cs.get(0).favourites);
+        assertTrue(cs.get(0).channelIndexes.isEmpty());
+        assertEquals("a", cs.get(2).name);
     }
 
     @Test
     public void build_recentDedup() {
         List<LiveGrouping.Category> cs = LiveGrouping.build(
                 3, groups("a", "a", "a"), new HashSet<Integer>(), asList(1, 1, 2));
-        assertTrue(cs.get(0).recent);
-        assertEquals(asList(1, 2), cs.get(0).channelIndexes);
+        // [0]=⭐收藏（空占位）, [1]=最近观看
+        assertTrue(cs.get(1).recent);
+        assertEquals(asList(1, 2), cs.get(1).channelIndexes);
     }
 }

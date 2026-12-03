@@ -25,6 +25,7 @@ class HomeDashboardHeaderAdapter(
     private val onPosterClick: (Long) -> Unit,
     private val onHistory: () -> Unit,
     private val onCategory: (Long) -> Unit,
+    private val onLive: () -> Unit,
     private val onSearch: () -> Unit,
     private val onAccount: (Boolean) -> Unit,
     private val onSettings: () -> Unit,
@@ -52,6 +53,7 @@ class HomeDashboardHeaderAdapter(
             onPosterClick,
             onHistory,
             onCategory,
+            onLive,
             onSearch,
             onAccount,
             onSettings,
@@ -76,6 +78,7 @@ class HomeDashboardHeaderAdapter(
         private val onPosterClick: (Long) -> Unit,
         onHistory: () -> Unit,
         private val onCategory: (Long) -> Unit,
+        onLive: () -> Unit,
         onSearch: () -> Unit,
         private val onAccount: (Boolean) -> Unit,
         onSettings: () -> Unit,
@@ -90,6 +93,7 @@ class HomeDashboardHeaderAdapter(
         private val heroMeta = itemView.findViewById<TextView>(R.id.home_hero_meta)
         private val history = itemView.findViewById<View>(R.id.home_quick_history)
         private val category = itemView.findViewById<View>(R.id.home_quick_category)
+        private val live = itemView.findViewById<View>(R.id.home_quick_live)
         private val search = itemView.findViewById<View>(R.id.home_quick_search)
         private val account = itemView.findViewById<View>(R.id.home_quick_account)
         private val accountSubtitle = itemView.findViewById<TextView>(R.id.home_quick_account_subtitle)
@@ -102,13 +106,14 @@ class HomeDashboardHeaderAdapter(
             recentList.layoutManager = LinearLayoutManager(itemView.context, RecyclerView.HORIZONTAL, false)
             recentList.adapter = recentAdapter
             recentList.itemAnimator = null
-            listOf(hero, history, category, search, account, settings, recentAll).forEach { control ->
+            listOf(hero, history, category, live, search, account, settings, recentAll).forEach { control ->
                 control.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
             }
             hero.setOnClickListener { if (heroMid > 0) onPosterClick(heroMid) }
             history.setOnClickListener { onHistory() }
             recentAll.setOnClickListener { onHistory() }
             category.setOnClickListener { if (firstPid > 0) onCategory(firstPid) }
+            live.setOnClickListener { onLive() }
             search.setOnClickListener { onSearch() }
             account.setOnClickListener { onAccount(loggedIn) }
             settings.setOnClickListener { onSettings() }

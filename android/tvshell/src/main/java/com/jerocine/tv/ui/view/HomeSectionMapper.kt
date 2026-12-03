@@ -25,20 +25,27 @@ data class HomeNavItem(
     val title: String,
 )
 
-/** 首页导航里「直播」入口的哨兵 id（不与真实分类 id 冲突） */
-const val LIVE_NAV_ID = -1L
-
 fun mapHomeNavigation(dashboard: HomeDashboard): List<HomeNavItem> {
-    val categories = dashboard.home.rows
+    // 一级分类优先：/home 的 rows[] 可能是空的（线上实测 rows=0，分类全在 categories 里），
+    // 只读 rows[].nav 会让顶栏永远空白（与 Web 顶栏不一致）。
+    val fromCategories = dashboard.home.categories
         .asSequence()
+        .filter { it.pid == 0L }          // 只要一级（二级是子分类，不进顶栏）
         // 000037: show=顶栏导航显示(仅一级有意义; 旧 server 不返回时 show=true 默认 true 兼容)
+        .filter { it.show }
+        .map { HomeNavItem(it.id, it.name.ifBlank { "分类" }) }
+        .distinctBy(HomeNavItem::id)
+        .take(4)
+        .toList()
+    if (fromCategories.isNotEmpty()) return fromCategories
+    // 兼容：极老接口只返回 rows[].nav
+    return dashboard.home.rows
+        .asSequence()
         .filter { it.nav.show }
         .map { HomeNavItem(it.nav.id, it.nav.name.ifBlank { "分类" }) }
         .distinctBy(HomeNavItem::id)
         .take(4)
         .toList()
-    // 直播固定在最前，作为首页一级入口
-    return listOf(HomeNavItem(LIVE_NAV_ID, "直播")) + categories
 }
 
 fun mapHomeSections(dashboard: HomeDashboard): List<HomeSectionPair> {

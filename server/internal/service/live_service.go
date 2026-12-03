@@ -910,6 +910,34 @@ func (s *LiveService) UpdateLiveSource(ctx context.Context, id int64, in LiveSou
 	return nil
 }
 
+// ReorderLiveSources 管理端：按给定 id 顺序重写 sort（0,1,2…）。
+//
+// 重排只碰 sort 列，不动 kind / epg_url / 健康度；公开列表（ListEnabled）本来就是
+// order by sort, id，写完下一次请求即生效，不用失效频道缓存。
+func (s *LiveService) ReorderLiveSources(ctx context.Context, ids []int64) error {
+	if len(ids) == 0 {
+		return fmt.Errorf("排序列表不能为空: %w", domain.ErrInvalidArgument)
+	}
+	seen := make(map[int64]struct{}, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			return fmt.Errorf("非法源 id %d: %w", id, domain.ErrInvalidArgument)
+		}
+		if _, dup := seen[id]; dup {
+			return fmt.Errorf("排序列表存在重复 id %d: %w", id, domain.ErrInvalidArgument)
+		}
+		seen[id] = struct{}{}
+	}
+	// 直播源是个位数条，逐条更新即可（批量 SQL 反而要拼 CASE WHEN，不值当）。
+	// 不包事务：重排是幂等的全量重写，半途失败再点一次就好。
+	for i, id := range ids {
+		if err := s.repo.UpdateSort(ctx, id, i); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // DeleteLiveSource 管理端：删除直播源并清其频道缓存。
 func (s *LiveService) DeleteLiveSource(ctx context.Context, id int64) error {
 	if err := s.repo.Delete(ctx, id); err != nil {
@@ -1410,6 +1438,11 @@ func (in LiveSourceInput) validate() (*entity.LiveSource, error) {
 			return nil, fmt.Errorf("咪咕 vomsID 过长(≤64): %w", domain.ErrInvalidArgument)
 		}
 	} else {
+		// 空地址必须单独报：整体覆盖接口漏传 kind 时（如管理端「启用/停用」只回传
+		// state），咪咕源会落到这条 m3u 分支，报「仅支持 http(s)」会让人以为地址被改坏了。
+		if url == "" {
+			return nil, fmt.Errorf("直播源地址不能为空（咪咕源请把类型设为咪咕）: %w", domain.ErrInvalidArgument)
+		}
 		lu := strings.ToLower(url)
 		if !strings.HasPrefix(lu, "http://") && !strings.HasPrefix(lu, "https://") {
 			return nil, fmt.Errorf("直播源地址仅支持 http(s): %w", domain.ErrInvalidArgument)

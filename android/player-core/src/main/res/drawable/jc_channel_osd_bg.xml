@@ -1,20 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  大字频道号 OSD 底: 半透明玻璃圆角底 + 1dp 描边收边。
-  与 jc_toast_bg 同款玻璃语言, 但用 jc_scrim 全幅遮 + jc_glass 内层, 中央大字更突出。
-  只在切台/换源时由 LivePlayerActivity 显隐, 默认 gone。
+  大字频道号 OSD 底（UI 稿 .osd .box）：单层玻璃 + 24dp 圆角 + 细描边。
+  2026-12-03 重修：旧版是「全幅 scrim + 内缩玻璃」两层，外层黑边只剩 28dp，看起来像
+  双层框又闷又挤；这里去掉全幅遮罩，只留玻璃本体。
 -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <solid android:color="@color/jc_scrim" />
-        </shape>
-    </item>
-    <item android:left="28dp" android:right="28dp" android:top="14dp" android:bottom="14dp">
-        <shape android:shape="rectangle">
-            <solid android:color="@color/jc_glass" />
-            <corners android:radius="20dp" />
-            <stroke android:width="1dp" android:color="@color/jc_stroke" />
-        </shape>
-    </item>
-</layer-list>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#B315151C" />
+    <corners android:radius="24dp" />
+    <stroke android:width="1dp" android:color="#26FFFFFF" />
+</shape>

@@ -7,9 +7,16 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.view.GestureDetector;
+import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -38,6 +45,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.jerocine.player.ui.LiveColumnAdapter;
+import com.jerocine.player.ui.JcUi;
 import com.jerocine.player.data.LiveFavourites;
 import com.jerocine.player.data.LiveLastChannel;
 
@@ -107,6 +115,15 @@ public class LivePlayerActivity extends AppCompatActivity {
     /** BACK 双击确认窗口(沿用 PlayerKeyEventHelper.BACK_CONFIRM_MS = 2s)。 */
     private static final long BACK_CONFIRM_MS = 2000L;
 
+    /** 大字频道号 OSD 停留时长（两处调用共用，避免一个 2s 一个 2000L 漂移）。 */
+    private static final long OSD_DURATION_MS = 2000L;
+
+    /** 浮层无操作自动收起：用户 2026-12-03 要求「显示 5s 后没有操作就关」。 */
+    private static final long OVERLAY_IDLE_TIMEOUT_MS = 5000L;
+
+    /** 上下滑切台的最小竖直位移（dp）：低于此值当误触，不切台。 */
+    private static final int SWIPE_MIN_DP = 24;
+
     // ============================ sources JSON 载体 ============================
 
     /**
@@ -144,9 +161,6 @@ public class LivePlayerActivity extends AppCompatActivity {
             new PlayerLiveErrorPolicy.RecoveryGate(
                     PlayerLiveErrorPolicy.MAX_RECOVERS_PER_WINDOW,
                     PlayerLiveErrorPolicy.RECOVERY_WINDOW_MS);
-
-    /** ←→ 双击换源判定(每个直播会话持一个; 单击提示/双击放行的状态都在里面)。 */
-    private final LiveKeyPolicy keyPolicy = LiveKeyPolicy.create();
 
     /** 最近一次 BACK 按下时刻(双击确认退出用; 收抽屉成功后归零重计)。 */
     private long lastBackAt = 0L;
@@ -211,6 +225,9 @@ public class LivePlayerActivity extends AppCompatActivity {
 
     private final Handler toastHandler = new Handler(Looper.getMainLooper());
     private final Handler iconHandler = new Handler(Looper.getMainLooper());
+    /** 浮层无操作自动收起计时（独立 Handler：showCenterToast 会清空 toastHandler 的全部回调）。 */
+    private final Handler overlayIdleHandler = new Handler(Looper.getMainLooper());
+    private final Runnable overlayIdleClose = this::closeOverlay;
 
     // ============================ 生命周期 ============================
 
@@ -227,6 +244,9 @@ public class LivePlayerActivity extends AppCompatActivity {
         // XML 已设 false, 代码级再设一次防 PlayerView 构造器内 setFocusable。
         playerView.setFocusable(false);
         playerView.setFocusableInTouchMode(false);
+        installTouchGestures(playerView);
+        installOverlayDismiss();
+        installOverlayColumnSwipe();
         bufferSpinner = findViewById(R.id.buffer_spinner);
         resolutionBadge = findViewById(R.id.resolution_badge);
         centerToast = findViewById(R.id.center_toast);
@@ -238,7 +258,6 @@ public class LivePlayerActivity extends AppCompatActivity {
         livePrefs = getSharedPreferences(LiveLastChannel.prefsName(), MODE_PRIVATE);
         overlayController = new LiveOverlayController(this,
                 findViewById(R.id.live_overlay),
-                findViewById(R.id.channel_info_bar),
                 findViewById(R.id.column_src),
                 findViewById(R.id.column_group),
                 findViewById(R.id.column_channels),
@@ -292,7 +311,10 @@ public class LivePlayerActivity extends AppCompatActivity {
         }
         // 源列表交给浮层控制器；随后 loadChannel 起播，syncOverlayHighlight 同步索引/高亮/顶部信息
         List<String> srcNames = new ArrayList<>();
-        for (SourceInfo s : sources) srcNames.add(s.name);
+        for (SourceInfo s : sources) {
+            // 空源（无频道）仍留在源列，但把状态标在名字上：点它没反应时用户能立刻明白原因
+            srcNames.add(s.urls.isEmpty() ? s.name + "（暂无频道）" : s.name);
+        }
         overlayController.setSources(srcNames);
         // 直播指南列：接口根由壳层传入（空则不拉）；复用播放器的 OkHttp 连接池
         overlayController.setEpgSource(
@@ -317,6 +339,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         toastHandler.removeCallbacksAndMessages(null);
         iconHandler.removeCallbacksAndMessages(null);
         reconnectHandler.removeCallbacksAndMessages(null);
+        overlayIdleHandler.removeCallbacksAndMessages(null); // 浮层自动收起计时随本页一起撤销
         if (player != null) {
             player.release();
             player = null;
@@ -376,8 +399,7 @@ public class LivePlayerActivity extends AppCompatActivity {
 
             @Override
             public void onPlaybackStateChanged(int state) {
-                bufferSpinner.setVisibility(
-                        state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
+                syncBufferSpinner();
                 if (state == Player.STATE_READY) {
                     // 播放正常 → FLV 重连额度复位（一次抖动不该吃掉整场会话的额度）
                     flvReconnectGate.reset();
@@ -415,9 +437,12 @@ public class LivePlayerActivity extends AppCompatActivity {
                 } else {
                     resolutionBadge.setText(label);
                     currentResolution = label;
-                    resolutionBadge.setVisibility(View.VISIBLE);
+                    // 浮层开着时不抢右上角（那里是常驻的频道 OSD）
+                    boolean overlayOpen = overlayController != null && overlayController.isOpen();
+                    resolutionBadge.setVisibility(overlayOpen ? View.GONE : View.VISIBLE);
                 }
-                if (overlayController != null) overlayController.setResolution(currentResolution);
+                // 分辨率变了 → 浮层态常驻 OSD 跟着刷新，别让角落卡显示旧分辨率
+                refreshCornerOsd();
             }
 
             /**
@@ -617,6 +642,10 @@ public class LivePlayerActivity extends AppCompatActivity {
             // PLAYLIST_CHANGED 由 Player.Listener 统一发事件；此处只需记 playlist 归属
             loadedSourceIndex = sourceIndex;
         }
+        // 频道反馈统一在本方法出口发 —— 用户 2026-12-03 反馈「遥控切台不出频道名浮窗」：
+        // 之前只有换源/点行两条路补了 OSD，而 ↑↓/←→ 切台走的 SEEK_ONLY 快路径不产生
+        // PLAYLIST_CHANGED、也没有 OSD，等于遥控切台全程无反馈。
+        showChannelOsd(channelIndex + 1, channelName(channelIndex));
     }
 
     /**
@@ -665,7 +694,11 @@ public class LivePlayerActivity extends AppCompatActivity {
         SourceInfo src = currentSource();
         if (src == null) return;
         int target = LiveKeyPolicy.stepChannel(currentChannelIndex, delta, src.urls.size());
-        if (target == currentChannelIndex) return; // 到头停住
+        if (target == currentChannelIndex) {
+            // 到头/到尾要有反馈：否则会觉得按键失灵（2026-12-03 用户要求）
+            showLiveHint(delta > 0 ? "已经是最后一个频道了" : "已经是第一个频道了", 1500);
+            return;
+        }
         loadChannel(currentSourceIndex, target);
         // zap 拍板要求抽屉自动弹出 —— 弹出的就是频道列表, 高亮必须跟着走到新频道
         // (2026-11-08 复审修复: 此前只有 OSD 换了名, 抽屉 ▶ 还停在上一个频道)。
@@ -687,11 +720,15 @@ public class LivePlayerActivity extends AppCompatActivity {
             return; // 越界/原地: 无动作(源不回绕, 与切台到头停住同口径)
         }
         SourceInfo target = sources.get(targetIndex);
-        if (target.urls.isEmpty()) return; // 空源(无频道)不切入, 免得黑屏无反馈
+        if (target.urls.isEmpty()) {
+            // 空源(无频道)不切入, 免得黑屏；但必须有反馈 —— 咪咕源因上游不可用就是空表，
+            // 原先这里静默 return，用户点一下没反应，只能当成功能坏了（2026-12-03 反馈）。
+            showLiveHint(target.name + " 暂无可用频道", 2000);
+            return;
+        }
         currentChannelIndex = LiveKeyPolicy.channelIndexForNewSource(
                 currentChannelIndex, target.urls.size());
-        loadChannel(targetIndex, currentChannelIndex);
-        showChannelOsd(currentChannelIndex + 1, channelName(currentChannelIndex));
+        loadChannel(targetIndex, currentChannelIndex); // 内部出口负责 OSD
         syncOverlayHighlight();
     }
 
@@ -702,8 +739,7 @@ public class LivePlayerActivity extends AppCompatActivity {
                 || channelIndex == currentChannelIndex) {
             return;
         }
-        loadChannel(currentSourceIndex, channelIndex);
-        showChannelOsd(channelIndex + 1, channelName(channelIndex));
+        loadChannel(currentSourceIndex, channelIndex); // 内部出口负责 OSD
         syncOverlayHighlight();
     }
 
@@ -712,6 +748,10 @@ public class LivePlayerActivity extends AppCompatActivity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int code = event.getKeyCode();
+        // 任一按键（含长按 repeat）都是「有操作」：把浮层的无操作自动收起计时往后推。
+        // 放在 repeat 过滤**之前**：按住 ↓ 滚列表只看得到 repeat 事件，
+        // 若只在首按重置，长按超过5s 会被当成「无操作」把浮层关掉。
+        if (event.getAction() == KeyEvent.ACTION_DOWN) touchOverlayIdleTimer();
         // BACK 必须全权处理: DOWN 走逻辑, UP/repeat 一并吞掉(同原口径, 防系统再触发一次,
         // 双击 2s 确认不被击穿)。
         if (code == KeyEvent.KEYCODE_BACK) {
@@ -732,8 +772,8 @@ public class LivePlayerActivity extends AppCompatActivity {
         switch (action) {
             case ZAP_PREV: stepChannelBy(-1); return true;
             case ZAP_NEXT: stepChannelBy(+1); return true;
-            case SOURCE_PREV: handleSourceKey(LiveKeyPolicy.SourceDir.PREV); return true;
-            case SOURCE_NEXT: handleSourceKey(LiveKeyPolicy.SourceDir.NEXT); return true;
+            // 换源已不再占用方向键（2026-12-03 定稿）：画面态 ←→ 与 ↑↓ 同样是切台，
+            // 换源只能进浮层在「源」列按 OK。
             case OPEN_OVERLAY: openOverlay(); return true;
             case MOVE_COLUMN_LEFT: moveColumn(false); return true;
             case MOVE_COLUMN_RIGHT: moveColumn(true); return true;
@@ -800,20 +840,103 @@ public class LivePlayerActivity extends AppCompatActivity {
     }
 
     /**
-     * ← / → 换源判定(2026-11-07 用户拍板: 双击才换源): {@link LiveKeyPolicy#onSourceKey}
-     * HINT → 按方向给对应提示文案; SWITCH → 换源(频道下标钳制保留) + OSD + showDrawer(false)。
-     * 以单调时钟 SystemClock.elapsedRealtime() 喂窗口(与 RecoveryGate 同款惯例)。
+     * 触屏手势（平板/触屏盒子用；遥控器路径完全不变）：
+     *
+     * <ul>
+     *   <li>单击画面：浮层关 → 开；浮层开 → 关（开浮层时右侧画面已被浮层根拦住，
+     *       实际由 {@link #installOverlayDismiss} 负责关）。</li>
+     *   <li>上下滑：切台（上滑下一个、下滑上一个，与 ↑↓ 同口径）；
+     *       左右滑不切源（用户明确要求不做）。</li>
+     * </ul>
+     *
+     * <p>用 GestureDetector 而不是自算阈值：它的 tap / fling 判定互斥，
+     * 不会出现「滑动完又当成一次单击把浮层关了」的误触。
      */
-    private void handleSourceKey(LiveKeyPolicy.SourceDir dir) {
-        LiveKeyPolicy.ZapVerdict verdict = keyPolicy.onSourceKey(dir, SystemClock.elapsedRealtime());
-        if (verdict == LiveKeyPolicy.ZapVerdict.HINT) {
-            showCenterToast(dir == LiveKeyPolicy.SourceDir.NEXT
-                    ? "再按一次 → 切换下一源" : "再按一次 ← 切换上一源", 1800);
-            return;
+    private void installTouchGestures(View target) {
+        final int swipeMinPx = (int) (SWIPE_MIN_DP * getResources().getDisplayMetrics().density);
+        final GestureDetector detector = new GestureDetector(this,
+                new GestureDetector.SimpleOnGestureListener() {
+                    @Override public boolean onDown(@NonNull MotionEvent e) {
+                        return true; // 不接住 DOWN 的话后面收不到 tap/fling
+                    }
+
+                    @Override public boolean onSingleTapUp(@NonNull MotionEvent e) {
+                        if (overlayController != null && overlayController.isOpen()) {
+                            closeOverlay();
+                        } else {
+                            openOverlay();
+                        }
+                        return true;
+                    }
+
+                    @Override public boolean onFling(MotionEvent e1, MotionEvent e2,
+                                                     float velocityX, float velocityY) {
+                        if (e1 == null || e2 == null) return false;
+                        // 浮层开着时不切台：手势留给列表滚动
+                        if (overlayController != null && overlayController.isOpen()) return false;
+                        float dy = e2.getY() - e1.getY();
+                        float dx = e2.getX() - e1.getX();
+                        // 只认竖直方向（左右滑明确不做）
+                        if (Math.abs(dy) <= Math.abs(dx)) return false;
+                        if (Math.abs(dy) < swipeMinPx) return false;
+                        stepChannelBy(dy < 0 ? +1 : -1);
+                        return true;
+                    }
+                });
+        target.setOnTouchListener((v, event) -> detector.onTouchEvent(event));
+    }
+
+    /** 浮层空白处（右侧画面、列间缝）点一下 → 收起浮层。 */
+    private void installOverlayDismiss() {
+        View overlay = findViewById(R.id.live_overlay);
+        if (overlay != null) overlay.setOnClickListener(v -> closeOverlay());
+    }
+
+    /**
+     * 浮层内左右滑 → 切当前列（与遥控 ←→ 同口径）。
+     *
+     * <p>列表是纵向 RecyclerView，它会把整串事件吃在下层，所以手势要挂在两处：
+     * 列头/间隙靠 columns_row 的 OnTouchListener，列表本体靠 addOnItemTouchListener
+     * （只喂给 detector、不拦截，列表照常滚动与点击）。
+     */
+    private void installOverlayColumnSwipe() {
+        final int minPx = (int) (SWIPE_MIN_DP * getResources().getDisplayMetrics().density);
+        final GestureDetector detector = new GestureDetector(this,
+                new GestureDetector.SimpleOnGestureListener() {
+                    @Override public boolean onDown(@NonNull MotionEvent e) {
+                        return true;
+                    }
+
+                    @Override public boolean onFling(MotionEvent e1, MotionEvent e2,
+                                                     float velocityX, float velocityY) {
+                        if (e1 == null || e2 == null) return false;
+                        float dx = e2.getX() - e1.getX();
+                        float dy = e2.getY() - e1.getY();
+                        // 纵向滑动留给列表自己滚
+                        if (Math.abs(dx) <= Math.abs(dy)) return false;
+                        if (Math.abs(dx) < minPx) return false;
+                        moveColumn(dx < 0); // 左滑 = 看右边的列
+                        return true;
+                    }
+                });
+
+        View row = findViewById(R.id.columns_row);
+        if (row != null) row.setOnTouchListener((v, e) -> detector.onTouchEvent(e));
+
+        int[] ids = { R.id.column_src, R.id.column_group, R.id.column_channels, R.id.column_guide };
+        for (int id : ids) {
+            final View column = findViewById(id);
+            if (!(column instanceof androidx.recyclerview.widget.RecyclerView)) continue;
+            ((androidx.recyclerview.widget.RecyclerView) column)
+                    .addOnItemTouchListener(new androidx.recyclerview.widget.RecyclerView.SimpleOnItemTouchListener() {
+                        @Override public boolean onInterceptTouchEvent(
+                                @NonNull androidx.recyclerview.widget.RecyclerView rv,
+                                @NonNull MotionEvent e) {
+                            detector.onTouchEvent(e);
+                            return false; // 不拦：列表滚动/行点击照旧
+                        }
+                    });
         }
-        int target = dir == LiveKeyPolicy.SourceDir.NEXT
-                ? currentSourceIndex + 1 : currentSourceIndex - 1;
-        switchSource(target, false);
     }
 
     /** 播/暂切换。 */
@@ -830,13 +953,66 @@ public class LivePlayerActivity extends AppCompatActivity {
 
     /** 打开浮层（控制器内部：默认落频道列、聚焦当前频道行、刷新四列、顶部信息）。 */
     private void openOverlay() {
+        // 浮层自带右上角 OSD（含分辨率），场上的分辨率角标会让两者重叠，先让位
+        if (resolutionBadge != null) resolutionBadge.setVisibility(View.GONE);
         overlayController.open();
+        // 浮层态右上角常驻频道卡：复用同一个 channel_osd，打开即刷新一次
+        refreshCornerOsd();
+        touchOverlayIdleTimer();
     }
 
     /** 关闭浮层；落一次记忆。 */
     private void closeOverlay() {
+        overlayIdleHandler.removeCallbacksAndMessages(null);
         overlayController.close();
+        // 角落 OSD 是浮层态专属展示，浮层收了就跟着收（回到只显示分辨率角标的画面态）
+        if (channelOsd != null) {
+            toastHandler.removeCallbacksAndMessages(null);
+            channelOsd.setVisibility(View.GONE);
+            syncBufferSpinner();
+        }
+        // 把分辨率角标还给画面层
+        if (resolutionBadge != null && !currentResolution.isEmpty()) {
+            resolutionBadge.setVisibility(View.VISIBLE);
+        }
         saveLastChannel();
+    }
+
+    /**
+     * 浮层无操作自动收起：任何一次按键/触摸都算「有操作」，把 5s 计时往后推一次。
+     *
+     * <p>只在浮层打开时挂计时（关着时什么也不做）：打开后 5s 内没人动就自动关，
+     * 免得上一次开的浮层一直压在画面上。
+     */
+    private void touchOverlayIdleTimer() {
+        overlayIdleHandler.removeCallbacks(overlayIdleClose);
+        if (overlayController != null && overlayController.isOpen()) {
+            overlayIdleHandler.postDelayed(overlayIdleClose, OVERLAY_IDLE_TIMEOUT_MS);
+        }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        // 触屏操作也算「有操作」：滑动列表、点行、点空白都要把自动收起计时推后。
+        // MOVE 也要算：手指按住慢慢拖一个长列表时只有 DOWN 一次，若只看 DOWN，
+        // 拖过 5s 就会被当成「无操作」把浮层抽走（2026-12-03 自查）。
+        int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
+            touchOverlayIdleTimer();
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    /**
+     * 需要用户看见的短提示：浮层开着时落到浮层左下角提示位（中央 toast 会被 720dp 的
+     * 浮层本体遮住），浮层关着时仍用中央 toast。
+     */
+    private void showLiveHint(String msg, long durationMs) {
+        if (overlayController != null && overlayController.isOpen()) {
+            overlayController.flashHint(msg);
+        } else {
+            showCenterToast(msg, durationMs);
+        }
     }
 
     /** ←→ 横移当前列（不回绕，到头停住）。 */
@@ -860,7 +1036,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         if (src != null) {
             overlayController.onChannelChanged(src.id, src.titles, src.groups,
                     src.tvgIds, src.tvgNames, currentSourceIndex,
-                    currentChannelIndex, currentResolution);
+                    currentChannelIndex);
         }
         saveLastChannel();
     }
@@ -1066,29 +1242,120 @@ public class LivePlayerActivity extends AppCompatActivity {
     }
 
     /**
-     * 大字频道号 OSD: 切台/换源时画面中央叠加「大字频道号 + 频道名」, 2s 自动消失;
-     * 与 center_toast / center_icon 互斥(先撤掉它们, 免得画面中央叠两层)。
+     * 大字频道号 OSD：切台/换源时显示「大字频道号 + 频道名」。
+     *
+     * <p>两种形态共用同一个 channel_osd 控件（用户 2026-12-03 拍板「复用同一个 OSD，
+     * 别另造」）：
+     * <ul>
+     *   <li>画面态（浮层关）：居中大字，{@link #OSD_DURATION_MS} 后自动消失；</li>
+     *   <li>浮层态（浮层开）：右上角常驻小卡，带分辨率，不自动消失——这是浮层内
+     *       唯一的频道反馈（原 channel_info_bar 已按用户要求去掉）。</li>
+     * </ul>
+     * 与 center_toast / center_icon 互斥（画面态先撤掉它们，免得中央叠两层）。
      */
     private void showChannelOsd(int channelNumber, String channelName) {
         if (channelOsd == null) return;
-        if (centerIcon != null) centerIcon.setVisibility(View.GONE);
-        iconHandler.removeCallbacksAndMessages(null);
-        if (centerToast != null) centerToast.setVisibility(View.GONE);
-        toastHandler.removeCallbacksAndMessages(null);
+        boolean corner = overlayController != null && overlayController.isOpen();
+        if (!corner) {
+            if (centerIcon != null) centerIcon.setVisibility(View.GONE);
+            iconHandler.removeCallbacksAndMessages(null);
+            if (centerToast != null) centerToast.setVisibility(View.GONE);
+        }
 
+        applyOsdPlacement(corner);
         osdNumber.setText(String.valueOf(channelNumber));
-        osdName.setText(channelName == null || channelName.isEmpty() ? "" : channelName);
+        if (osdName != null) osdName.setText(buildOsdName(channelName, corner));
         channelOsd.setVisibility(View.VISIBLE);
+        syncBufferSpinner(); // OSD 卡片半透明，缓冲圈会透过来 —— 真机 2026-12-03
+
+        // 角落态是「常驻信息」而非一次性提示：不挂隐藏计时器，切台只刷新内容。
         toastHandler.removeCallbacksAndMessages(null);
-        toastHandler.postDelayed(() -> {
-            if (channelOsd != null) channelOsd.setVisibility(View.GONE);
-        }, 2000L);
+        if (!corner) {
+            toastHandler.postDelayed(() -> {
+                if (channelOsd != null) channelOsd.setVisibility(View.GONE);
+                syncBufferSpinner(); // OSD 收了，若还在缓冲就把中央缓冲圈还回去
+            }, OSD_DURATION_MS);
+        }
+    }
+
+    /**
+     * 角落态在频道名后追加「· 分辨率」（青色，与主文案区分）；居中态只给纯名称。
+     * 分辨率还没回调时退化成纯名称，不占位、不写占位符。
+     */
+    private CharSequence buildOsdName(String channelName, boolean withResolution) {
+        String name = channelName == null ? "" : channelName;
+        if (!withResolution || currentResolution.isEmpty()) return name;
+        SpannableString span = new SpannableString(name + " · " + currentResolution);
+        span.setSpan(new ForegroundColorSpan(JcUi.col(this, R.color.jc_accent)),
+                name.length(), span.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return span;
+    }
+
+    /**
+     * OSD 位置/字号：画面态居中大字；浮层态缩到右上角（大字会压到浮层上）。
+     *
+     * <p>两个形态共用同一个 channel_osd 控件，只改 LayoutParams 与字号，
+     * 避免再维护一份「角落版频道提示」。
+     */
+    private void applyOsdPlacement(boolean corner) {
+        if (!(channelOsd.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) channelOsd.getLayoutParams();
+        float d = getResources().getDisplayMetrics().density;
+        if (corner) {
+            lp.gravity = Gravity.TOP | Gravity.END;
+            lp.setMargins(0, (int) (18 * d), (int) (18 * d), 0);
+            lp.width = FrameLayout.LayoutParams.WRAP_CONTENT;
+        } else {
+            lp.gravity = Gravity.CENTER;
+            lp.setMargins(0, 0, 0, 0);
+            lp.width = FrameLayout.LayoutParams.WRAP_CONTENT;
+        }
+        channelOsd.setLayoutParams(lp);
+        // 角落态收紧内边距与字号：它是一块小卡片，不能沿用中央态的 52dp 留白；
+        // 字号仍要比普通角标明显大（用户：“浮层开时 OSD 固定右上角），所以给 34/14。
+        int padH = corner ? 20 : 52;
+        int padV = corner ? 14 : 26;
+        channelOsd.setPadding(dp(padH), dp(padV), dp(padH), dp(padV));
+        if (osdNumber != null) osdNumber.setTextSize(corner ? 34 : 64);
+        if (osdName != null) osdName.setTextSize(corner ? 14 : 21);
+    }
+
+    /** dp → px（OSD 动态内边距用）。 */
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    /** 浮层态刷新右上角常驻 OSD（打开浮层、切台、分辨率变化时调用）。 */
+    private void refreshCornerOsd() {
+        if (overlayController == null || !overlayController.isOpen()) return;
+        SourceInfo src = currentSource();
+        if (src == null || currentChannelIndex < 0) return;
+        showChannelOsd(currentChannelIndex + 1, channelName(currentChannelIndex));
+    }
+
+    /**
+     * 中央缓冲圈与大字 OSD 互斥：OSD 卡片底色是半透明玻璃，缓冲圈会从后面透出来
+     * （2026-12-03 真机：切台瞬态在「4」右侧露出一圈虚线）。只有一个地方算可见性，
+     * 免得「OSD 收起后缓冲圈忘了还回来」。
+     */
+    private void syncBufferSpinner() {
+        if (bufferSpinner == null) return;
+        boolean buffering = player != null && player.getPlaybackState() == Player.STATE_BUFFERING;
+        boolean osdShowing = channelOsd != null && channelOsd.getVisibility() == View.VISIBLE;
+        bufferSpinner.setVisibility(buffering && !osdShowing ? View.VISIBLE : View.GONE);
     }
 
     /** 中央 toast(与中央图标互斥, 同 PlayerActivity 惯例); 由 Handler 定时消失。 */
     private void showCenterToast(String msg, long durationMs) {
         if (centerIcon != null) centerIcon.setVisibility(View.GONE);
         iconHandler.removeCallbacksAndMessages(null);
+        // 与大字 OSD 互斥：两者都居中，叠在一起 toast 会被 OSD 卡片压成暗字
+        // （2026-12-03 真机所见：切到第一个频道时「已经是第一个频道了」被 OSD 盖住）。
+        if (channelOsd != null) {
+            toastHandler.removeCallbacksAndMessages(null);
+            channelOsd.setVisibility(View.GONE);
+            syncBufferSpinner();
+        }
         centerToast.setText(msg);
         centerToast.setVisibility(View.VISIBLE);
         toastHandler.removeCallbacksAndMessages(null);

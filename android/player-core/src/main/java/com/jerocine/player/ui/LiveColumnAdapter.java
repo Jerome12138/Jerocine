@@ -3,6 +3,7 @@ package com.jerocine.player.ui;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -31,6 +32,11 @@ public class LiveColumnAdapter extends RecyclerView.Adapter<LiveColumnAdapter.Ro
         void onRowClick(int position);
     }
 
+    /** 行长按回调（触屏切收藏用；遥控器仍走 MENU 键）。 */
+    public interface OnRowLongClick {
+        void onRowLongClick(int position);
+    }
+
     private final LayoutInflater inflater;
     private final Context context;
     /** 名称 — 构造时深拷贝，之后只经 {@link #setRows} 整体替换 */
@@ -42,11 +48,18 @@ public class LiveColumnAdapter extends RecyclerView.Adapter<LiveColumnAdapter.Ro
     /** 当前**焦点**行下标 — 遥控 OK 作用的行（与选中项可能不同） */
     private int focusedIndex = RecyclerView.NO_POSITION;
     private final OnRowClick listener;
+    /** 长按回调（可空：源列 / 分组列 / 指南列不响应长按） */
+    private OnRowLongClick longListener;
 
     public LiveColumnAdapter(Context context, OnRowClick listener) {
         this.inflater = LayoutInflater.from(context);
         this.context = context;
         this.listener = listener;
+    }
+
+    /** 注入长按回调（只有频道列需要，其余列不设）。 */
+    public void setOnRowLongClick(OnRowLongClick l) {
+        this.longListener = l;
     }
 
     /** 整体替换行数据并整表刷新；null 视为清空。stars 与 names 等长，不足补 false。 */
@@ -77,9 +90,20 @@ public class LiveColumnAdapter extends RecyclerView.Adapter<LiveColumnAdapter.Ro
     @NonNull @Override
     public RowVH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View row = inflater.inflate(R.layout.item_live_row, parent, false);
-        // 焦点缩放照 makeStepperRow: focus 时 scaleX/Y 1.04 / 120ms
+        // 触屏「一次点击即生效」：行是 focusableInTouchMode 的，View.onTouchEvent 遇到
+        // 「可触摸聚焦但当前无焦点」会把首次 ACTION_DOWN 只当作 requestFocus 吞掉
+        // （表现就是要连点两下）。这里在 DOWN 阶段先把焦点拿到手，后续 DOWN→UP
+        // 就能正常走 click；不消费事件（返回 false），RecyclerView 的滚动不受影响。
+        // 遥控器路径完全不变：遥控器不进 touch mode，仍是「方向键聚焦 + OK 执行」。
+        row.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN && !v.isFocused()) {
+                v.requestFocus();
+            }
+            return false;
+        });
+        // 焦点缩放照 UI 稿 .row.focus 的 transform:scale(1.02)（焦点环由 jc_live_row_bg 的 stroke 画）
         row.setOnFocusChangeListener((v, hasFocus) -> {
-            v.animate().scaleX(hasFocus ? 1.04f : 1f).scaleY(hasFocus ? 1.04f : 1f)
+            v.animate().scaleX(hasFocus ? 1.02f : 1f).scaleY(hasFocus ? 1.02f : 1f)
                     .setDuration(120).start();
             if (hasFocus) {
                 RecyclerView rv = (RecyclerView) v.getParent();
@@ -97,15 +121,27 @@ public class LiveColumnAdapter extends RecyclerView.Adapter<LiveColumnAdapter.Ro
     @Override
     public void onBindViewHolder(@NonNull RowVH h, int pos) {
         boolean current = pos == currentIndex;
+        // selected 交给 selector 画「紫青渐变底」，focused 由系统状态驱动 —— 两者可叠加，
+        // 所以必须每次 bind 都显式写（回收复用的行会残留上一行的状态）。
+        h.row.setSelected(current);
         h.number.setText(String.valueOf(pos + 1));
         h.name.setText(current ? "▶ " + names.get(pos) : names.get(pos));
-        h.name.setTextColor(JcUi.col(context, current ? R.color.jc_accent : R.color.jc_text));
+        // UI 稿 .row.current .nm：白色加粗（选中态文字一律白色系，不用品牌青）
+        h.name.setTextColor(JcUi.col(context, R.color.jc_text));
         h.name.setTypeface(null, current ? Typeface.BOLD : Typeface.NORMAL);
         boolean star = pos < stars.size() && stars.get(pos);
         h.star.setVisibility(star ? View.VISIBLE : View.GONE);
         h.row.setOnClickListener(v -> {
             int p = h.getAdapterPosition();
             if (p != RecyclerView.NO_POSITION && listener != null) listener.onRowClick(p);
+        });
+        // 长按 = 切收藏：平板/触屏盒子没有 MENU 键，否则根本无从收藏。
+        // 源/分组/指南列没注入长按回调，这里自然不响应（仍返回 false 不吞事件）。
+        h.row.setOnLongClickListener(v -> {
+            int p = h.getAdapterPosition();
+            if (p == RecyclerView.NO_POSITION || longListener == null) return false;
+            longListener.onRowLongClick(p);
+            return true;
         });
     }
 

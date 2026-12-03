@@ -72,15 +72,19 @@ class LivePlayerTest {
     }
 
     @Test
-    fun dropsSourcesWithoutPlayableChannels() {
+    fun keepsEmptySourceVisibleButStartsOnPlayableOne() {
+        // 2026-12-03 定稿：空源（咪咕上游降级时 0 频道）也保留在源列表里可见，
+        // 但起播必须落在有频道的源上（空源 episodes.lastIndex = -1 会让 coerceIn 抛异常）
         val sources = listOf(LiveSource(1, "A"), LiveSource(2, "B"))
         val map = mapOf(1L to listOf(ch("x", url = "")), 2L to listOf(ch("y")))
 
         val p = buildLivePlayerPayload(sources, map, currentSourceId = 1, startChannelIndex = 0)!!
 
         assertEquals("2", p.currentSourceId)
+        assertEquals(0, p.startIndex)
+        // 空源仍然出现（否则用户会以为这个源根本没配）
+        assertTrue(p.sourcesJson.contains("\"id\":\"1\""))
         assertTrue(p.sourcesJson.contains("\"id\":\"2\""))
-        assertTrue(!p.sourcesJson.contains("\"id\":\"1\""))
     }
 
     @Test

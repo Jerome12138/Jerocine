@@ -25,6 +25,17 @@ export const updateLiveSource = (id: number, data: LiveSourceInput, config?: { s
     invalidateCache('live:')
   })
 
+/**
+ * POST /manage/live-sources/reorder {ids} —— 按给定顺序重写 sort。
+ *
+ * 重排不走 updateLiveSource：那是「整体覆盖」语义，重排时得把 name/url/kind/epgUrl
+ * 一个个攒齐（漏 kind 就把咪咕源写成 m3u），而且 N 行交换要发 2N 个请求。
+ */
+export const reorderLiveSources = (ids: number[], config?: { silent?: boolean }): Promise<void> =>
+  http.post('/manage/live-sources/reorder', { ids }, config).then(() => {
+    invalidateCache('live:')
+  })
+
 /** DELETE /manage/live-sources/:id 删除直播源 */
 export const deleteLiveSource = (id: number, config?: { silent?: boolean }): Promise<void> =>
   http.delete(`/manage/live-sources/${id}`, config).then(() => {
