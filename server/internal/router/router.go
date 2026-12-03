@@ -40,6 +40,7 @@ func Register(r *gin.Engine, h *handler.Handlers, us *service.UserService, cfg *
 	// 直播: 源列表(轻) + 频道解析(服务端拉 m3u + 缓存, 公开无鉴权必须限流)。
 	v1.GET("/live/sources", middleware.RateLimit("live", 60, 30), h.LiveSources)
 	v1.GET("/live/sources/:id/channels", middleware.RateLimit("live", 30, 30), h.LiveChannels)
+	v1.GET("/live/sources/:id/epg", middleware.RateLimit("live", 30, 30), h.LiveEPG)
 	v1.GET("/config/site", h.SiteConfig)
 	v1.GET("/banners", h.HomeBanners)
 	v1.GET("/app/version/latest", h.VersionLatest)

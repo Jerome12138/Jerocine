@@ -60,6 +60,11 @@ func KeyLiveChannels(sourceID int64, urlKey string) string {
 	return fmt.Sprintf("v1:live:ch:%d:%s", sourceID, urlKey)
 }
 
+// KeyLiveEPG 直播源节目单缓存键（DB0）。urlKey = EpKeyOf(epg 地址)，地址变更即自然换键。
+func KeyLiveEPG(sourceID int64, urlKey string) string {
+	return fmt.Sprintf("v1:live:epg:%d:%s", sourceID, urlKey)
+}
+
 // 失效用的 pattern(SCAN, 不用 KEYS)。
 const (
 	PatMovie    = "v1:movie:*"

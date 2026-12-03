@@ -63,6 +63,8 @@ type LiveSourceInput struct {
 	Remark string `json:"remark"`
 	Sort   int    `json:"sort"`
 	State  *int8  `json:"state"` // nil = 默认启用(0)；与站内开关同口径 0 启用 / 1 停用
+	// EPG 节目单地址（XMLTV）；空 = 该源不提供节目单（存量源默认空，行为不变）
+	EPGURL string `json:"epgUrl"`
 }
 
 // LiveService 直播源服务（公开频道解析 + 管理端 CRUD + 频道覆盖层/探源）。
@@ -160,6 +162,96 @@ func (s *LiveService) LiveChannels(ctx context.Context, id int64) (LiveChannelsR
 	// 探源交由浏览器端侧执行——服务器无 IPv6 出口导致 IPv6-only 源全标记不可达，
 	// 但客户端浏览器通常有 IPv6 直连能力，服务端探测反而误伤可用频道。
 	s.applyChannelOverrides(ctx, src.Id, &resp)
+	return resp, nil
+}
+
+// LiveEPGChannel 单个频道的节目单（now/next + 节目列表）。
+type LiveEPGChannel struct {
+	ChannelID string          `json:"channelId"`
+	Programs  []live.EPGProgramme `json:"programs"`
+	Now       *live.EPGProgramme  `json:"now,omitempty"`
+	Next      *live.EPGProgramme  `json:"next,omitempty"`
+}
+
+// LiveEPGResp 直播源节目单响应。
+//
+// TvgID 为**实际匹配到的** EPG 频道 id（多级匹配结果）；为空表示没匹配上 —— 前端据此
+// 判定「无数据不渲染」，而不是渲染一列空节目。
+type LiveEPGResp struct {
+	SourceID int64           `json:"sourceId"`
+	TvgID    string          `json:"tvgId"`
+	Programs []live.EPGProgramme `json:"programs"`
+	Now      *live.EPGProgramme  `json:"now,omitempty"`
+	Next     *live.EPGProgramme  `json:"next,omitempty"`
+}
+
+// liveEPGTTL 节目单缓存 TTL。
+//
+// **必须 ≥ 刷新周期**：节目单按天更新，若 TTL 短于刷新周期（如 8h TTL + 日更），
+// 刷新后的缓存当天就会过期，出现大半天「节目单消失」的空窗。这里取 26h 覆盖一天。
+const liveEPGTTL = 26 * time.Hour
+
+// liveEPGNegTTL 拉取失败负缓存：短于正缓存，允许较快重试，但不至于每请求都打源站。
+const liveEPGNegTTL = 10 * time.Minute
+
+// LiveEPG 公开：取指定直播源某频道的节目单（XMLTV，带缓存）。
+//
+// 匹配策略见 live.EPG.MatchChannelID（tvg-id → tvg-name → 归一化名），全不命中返回空
+// 节目列表（宁缺勿错）。源未配置 epg_url 时返回空，不报错（前端按「无数据不渲染」处理）。
+func (s *LiveService) LiveEPG(ctx context.Context, id int64, tvgID, tvgName, channelName string) (LiveEPGResp, error) {
+	src, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return LiveEPGResp{}, err
+	}
+	if src.State != entity.LiveSourceEnabled {
+		return LiveEPGResp{}, domain.ErrNotFound
+	}
+	if src.DisabledUntil != 0 && src.DisabledUntil > time.Now().UnixMilli() {
+		return LiveEPGResp{}, domain.ErrNotFound
+	}
+	if strings.TrimSpace(src.EPGURL) == "" {
+		// 未配置节目单：不是错误，返回空（前端不渲染）
+		return LiveEPGResp{SourceID: src.Id, Programs: []live.EPGProgramme{}}, nil
+	}
+
+	urlKey := cache.EpKeyOf(src.EPGURL)
+	epgDoc, _, err := cache.GetOrLoadTTL(ctx, cache.KeyLiveEPG(src.Id, urlKey), liveEPGTTL, liveEPGNegTTL,
+		func(ctx context.Context) (*live.EPG, bool, error) {
+			text, ferr := s.client.Fetch(ctx, src.EPGURL)
+			if ferr != nil {
+				log.Printf("[live] epg 源 %d(%s) 拉取失败(负缓存 10min): %v", src.Id, src.Name, ferr)
+				return nil, false, nil
+			}
+			doc, perr := live.ParseXMLTV(strings.NewReader(text))
+			if perr != nil {
+				log.Printf("[live] epg 源 %d(%s) 解析失败(负缓存 10min): %v", src.Id, src.Name, perr)
+				return nil, false, nil
+			}
+			return doc, len(doc.ByChannel) > 0, nil
+		})
+	if err != nil {
+		return LiveEPGResp{}, err
+	}
+
+	resp := LiveEPGResp{SourceID: src.Id, Programs: []live.EPGProgramme{}}
+	if epgDoc == nil {
+		return resp, nil // 负缓存命中
+	}
+	matched := epgDoc.MatchChannelID(tvgID, tvgName, channelName)
+	if matched == "" {
+		return resp, nil // 没匹配上：宁缺勿错，前端不渲染
+	}
+	resp.TvgID = matched
+	if list, ok := epgDoc.ByChannel[matched]; ok {
+		resp.Programs = list
+	}
+	nowMs := time.Now().UnixMilli()
+	if p, ok := epgDoc.Now(matched, nowMs); ok {
+		resp.Now = &p
+	}
+	if p, ok := epgDoc.Next(matched, nowMs); ok {
+		resp.Next = &p
+	}
 	return resp, nil
 }
 
@@ -781,11 +873,23 @@ func (in LiveSourceInput) validate() (*entity.LiveSource, error) {
 		}
 		state = *in.State
 	}
+	// EPG 地址可空（不提供节目单）；填了就必须是 http(s)，与源地址同口径
+	epgURL := strings.TrimSpace(in.EPGURL)
+	if epgURL != "" {
+		le := strings.ToLower(epgURL)
+		if !strings.HasPrefix(le, "http://") && !strings.HasPrefix(le, "https://") {
+			return nil, fmt.Errorf("EPG 地址仅支持 http(s): %w", domain.ErrInvalidArgument)
+		}
+		if len(epgURL) > 512 {
+			return nil, fmt.Errorf("EPG 地址过长(≤512): %w", domain.ErrInvalidArgument)
+		}
+	}
 	return &entity.LiveSource{
 		Name:   name,
 		URL:    url,
 		Remark: remark,
 		Sort:   in.Sort,
 		State:  state,
+		EPGURL: epgURL,
 	}, nil
 }

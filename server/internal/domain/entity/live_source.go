@@ -14,6 +14,8 @@ type LiveSource struct {
 	FailStreak    int   `gorm:"column:fail_streak" json:"failStreak"`
 	DisabledUntil int64 `gorm:"column:disabled_until" json:"disabledUntil"`
 	LastFailAt    int64 `gorm:"column:last_fail_at" json:"lastFailAt"`
+	// EPG 节目单地址（迁移 000079）；空 = 不拉节目单
+	EPGURL    string `gorm:"column:epg_url" json:"epgUrl"`
 	CreatedAt int64  `gorm:"column:created_at;autoCreateTime:milli" json:"createdAt"`
 	UpdatedAt int64  `gorm:"column:updated_at;autoUpdateTime:milli" json:"updatedAt"`
 }
