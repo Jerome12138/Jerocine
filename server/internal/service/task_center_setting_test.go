@@ -296,12 +296,8 @@ func TestBuiltinRegistry_SchedulingContract(t *testing.T) {
 		}
 	}
 
-	quietOnSuccess := []string{"builtin:backdrop", "builtin:health", "builtin:year_verify"}
-	for _, k := range quietOnSuccess {
-		if !got[k].QuietOnSuccess {
-			t.Fatalf("%s 属高频任务，应标记 QuietOnSuccess（成功不记、失败记）", k)
-		}
-	}
+	// 2026-12-03 口径变更：backdrop/health/year_verify 成功也记台账（用户要求"每一项都要有数字"），
+	// 故不再属于 QuietOnSuccess。此块保留为契约说明，避免以后误加回。
 
 	// 欠账补查：默认不启用（只手动），避免一上来就把 2.7 万条历史欠账全刷一遍
 	if got["builtin:douban_backfill"].Enabled {
