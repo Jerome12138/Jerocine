@@ -74,6 +74,8 @@ public final class LiveOverlayController {
 
     /** 接口根（到 /api/v1）；空 = 不拉 EPG（指南列不渲染）。 */
     private String apiBase = "";
+    /** 当前频道的在播节目名（EPG now）；空 = 无节目单，信息条不追加该段。 */
+    private String currentProgramme = "";
     /** EPG 拉取器（宿主注入；null 时指南列不渲染）。 */
     private LiveEpgClient epgClient;
     /** 当前频道的 EPG 匹配线索。 */
@@ -349,6 +351,9 @@ public final class LiveOverlayController {
      * 不出现一列空节目。回调在快速切台时可能后到，用「线索是否仍是当前频道」做守卫。
      */
     private void refreshGuide() {
+        // 先清在播节目：EPG 是异步的，回来前不能挂着上一个频道的节目名
+        currentProgramme = "";
+        updateInfoBar();
         if (epgClient == null || apiBase.isEmpty() || currentSourceId.isEmpty()) {
             clearGuide();
             return;
@@ -380,11 +385,15 @@ public final class LiveOverlayController {
         guideAdapter.setRows(names, null);
         int cur = LiveGuide.currentIndex(rows);
         guideAdapter.setCurrentIndex(cur >= 0 ? cur : 0);
+        currentProgramme = LiveGuide.currentTitle(rows);
+        updateInfoBar();
     }
 
     private void clearGuide() {
         guideAdapter.setRows(new ArrayList<>(), null);
         guideAdapter.setCurrentIndex(0);
+        currentProgramme = "";
+        updateInfoBar();
     }
 
     /** 显示下标 → 源内原始下标（越界返回 -1）。 */
@@ -399,7 +408,10 @@ public final class LiveOverlayController {
         String name = currentChannelIndex >= 0 && currentChannelIndex < currentTitles.size()
                 ? currentTitles.get(currentChannelIndex) : "";
         if (name.isEmpty()) name = "频道 " + (currentChannelIndex + 1);
-        infoBar.setText(name + " · " + currentResolution);
+        StringBuilder sb = new StringBuilder(name);
+        if (!currentProgramme.isEmpty()) sb.append(" · ").append(currentProgramme);
+        if (!currentResolution.isEmpty()) sb.append(" · ").append(currentResolution);
+        infoBar.setText(sb.toString());
         infoBar.setVisibility(View.VISIBLE);
     }
 

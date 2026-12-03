@@ -58,6 +58,10 @@ function source(over: Partial<LiveSourceManage> = {}): LiveSourceManage {
     state: 0,
     createdAt: 0,
     updatedAt: 0,
+    failStreak: 0,
+    disabledUntil: 0,
+    lastFailAt: 0,
+    epgUrl: '',
     ...over
   }
 }

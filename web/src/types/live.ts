@@ -52,6 +52,8 @@ export interface LiveSourceManage {
   failStreak: number
   disabledUntil: number
   lastFailAt: number
+  /** XMLTV 节目单地址（迁移 000079）；空串 = 该源不提供节目单 */
+  epgUrl: string
 }
 
 /** 管理端直播源写入 */
@@ -62,6 +64,8 @@ export interface LiveSourceInput {
   sort: number
   /** 0 启用 / 1 停用；缺省启用 */
   state: number
+  /** XMLTV 节目单地址；空串 = 不提供节目单（指南列不显示） */
+  epgUrl?: string
 }
 
 /** 频道覆盖层写入（解析频道 hidden/displayName; 自定义频道 name/groupName） */

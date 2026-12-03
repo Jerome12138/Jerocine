@@ -24,6 +24,8 @@ export interface LiveSourceFormPayload {
   remark: string
   sort: number
   state: number
+  /** XMLTV 节目单地址；空串 = 不提供节目单 */
+  epgUrl: string
 }
 
 interface Props {
@@ -43,6 +45,8 @@ const form = reactive({
   name: props.initial?.name ?? '',
   url: props.initial?.url ?? '',
   remark: props.initial?.remark ?? '',
+  // XMLTV 节目单（可选）：空 = 该源不提供节目单，指南列不显示
+  epgUrl: props.initial?.epgUrl ?? '',
   // ManageInput number 清空后是 undefined（非数字原样保留），'' 送后端会绑定 422——按 0 兜底
   sort: (props.initial?.sort ?? 0) as number | undefined,
   state: props.initial?.state ?? 0
@@ -64,6 +68,15 @@ function submit(): void {
     toast('warning', '地址需以 http(s):// 开头')
     return
   }
+  // 节目单地址可空（空=不提供 EPG）；非空才校验协议
+  const epgUrl = form.epgUrl.trim()
+  if (epgUrl) {
+    const le = epgUrl.toLowerCase()
+    if (!le.startsWith('http://') && !le.startsWith('https://')) {
+      toast('warning', '节目单地址需以 http(s):// 开头')
+      return
+    }
+  }
   // 小数静默取整（Go 端 Sort 为 int，1.5 同样 422）
   const sortRaw = typeof form.sort === 'number' && Number.isFinite(form.sort) ? Math.trunc(form.sort) : null
   const sort = sortRaw ?? 0
@@ -75,7 +88,8 @@ function submit(): void {
         url: form.url.trim(),
         remark: form.remark,
         sort,
-        state: form.state
+        state: form.state,
+        epgUrl
       }
       if (isEdit) {
         await manageApi.live.updateLiveSource(props.initial!.id, payload, { silent: true })
@@ -91,7 +105,8 @@ function submit(): void {
         url: form.url.trim(),
         remark: form.remark,
         sort,
-        state: form.state
+        state: form.state,
+        epgUrl
       })
   })
 }
@@ -107,6 +122,13 @@ function submit(): void {
     </ManageFormField>
     <ManageFormField label="备注">
       <ManageTextarea v-model="form.remark" placeholder="可选；记录来源/更新方式等" :maxlength="255" />
+    </ManageFormField>
+    <ManageFormField label="节目单地址（EPG）" hint="可选；XMLTV .xml 地址，留空则不显示节目指南">
+      <ManageInput
+        v-model="form.epgUrl"
+        placeholder="http(s):// 开头的 .xml 节目单地址"
+        :maxlength="512"
+      />
     </ManageFormField>
     <ManageFormField label="排序" hint="越小越靠前">
       <ManageInput v-model="form.sort" type="number" />

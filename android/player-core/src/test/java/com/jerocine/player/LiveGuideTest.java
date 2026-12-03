@@ -122,4 +122,21 @@ public class LiveGuideTest {
         assertEquals(-1, LiveGuide.currentIndex(null));
         assertEquals(-1, LiveGuide.currentIndex(new ArrayList<LiveGuide.Row>()));
     }
+
+    /** 顶部信息条取当前节目名：命中返回节目名，无正在播/空表返回空串（不是 null）。 */
+    @Test
+    public void currentTitle_picksNowAndBlankOtherwise() {
+        List<LiveGuide.Row> rows = LiveGuide.buildRows(
+                Arrays.asList(
+                        p("早间新闻", 9 * 3600_000L, 10 * 3600_000L),
+                        p("午间新闻", 10 * 3600_000L, 11 * 3600_000L)),
+                10 * 3600_000L, UTC);
+        assertEquals("午间新闻", LiveGuide.currentTitle(rows));
+
+        List<LiveGuide.Row> none = LiveGuide.buildRows(
+                Arrays.asList(p("早间新闻", 9 * 3600_000L, 10 * 3600_000L)), 10 * 3600_000L, UTC);
+        assertEquals("", LiveGuide.currentTitle(none));
+        assertEquals("", LiveGuide.currentTitle(null));
+        assertEquals("", LiveGuide.currentTitle(new ArrayList<LiveGuide.Row>()));
+    }
 }

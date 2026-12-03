@@ -89,4 +89,10 @@ public final class LiveGuide {
         }
         return -1;
     }
+
+    /** 当前节目名（无正在播出/空表返回空串）—— 顶部信息条用。 */
+    public static String currentTitle(List<Row> rows) {
+        int i = currentIndex(rows);
+        return i >= 0 ? rows.get(i).title : "";
+    }
 }
