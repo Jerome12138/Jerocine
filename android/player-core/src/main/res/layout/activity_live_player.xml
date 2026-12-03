@@ -67,6 +67,10 @@
         android:contentDescription="@null"
         android:visibility="gone" />
 
+    <!-- 大字频道号 OSD: 切台/换源时画面中央叠加「大字频道号 + 频道名」, 2s 自动消失,
+         与 center_toast / center_icon 互斥(由 Java 层 showChannelOsd 负责撤掉它们) -->
+    <include layout="@layout/channel_osd" />
+
     <!-- 右上角分辨率角标 — 玻璃胶囊(同 activity_player.xml 的 resolution_badge).
          外边距照点播 title_bar 的安全区(top 22dp / end 28dp), 契约只定了"右上角". -->
     <TextView

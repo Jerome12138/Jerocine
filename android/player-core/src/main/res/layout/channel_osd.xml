@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  大字频道号 OSD 视图: 切台/换源时画面中央叠加「大字频道号 + 频道名」, 2s 自动消失。
+  与 center_toast / center_icon 互斥(由 Java 层 showChannelOsd 负责撤掉它们)。
+  契约 id: channel_osd / channel_osd_number / channel_osd_name。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/channel_osd"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="center"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:paddingStart="28dp"
+    android:paddingEnd="28dp"
+    android:paddingTop="14dp"
+    android:paddingBottom="14dp"
+    android:background="@drawable/jc_channel_osd_bg"
+    android:visibility="gone">
+
+    <TextView
+        android:id="@+id/channel_osd_number"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="@color/jc_accent"
+        android:textSize="44sp"
+        android:textStyle="bold"
+        android:includeFontPadding="false" />
+
+    <TextView
+        android:id="@+id/channel_osd_name"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:textColor="@color/jc_text"
+        android:textSize="18sp"
+        android:includeFontPadding="false" />
+</LinearLayout>

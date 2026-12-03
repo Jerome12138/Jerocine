@@ -157,6 +157,9 @@ public class LivePlayerActivity extends AppCompatActivity {
     private TextView resolutionBadge;
     private TextView centerToast;
     private ImageView centerIcon;
+    private View channelOsd;
+    private TextView osdNumber;
+    private TextView osdName;
     private View liveDrawer;
     private RecyclerView chipList;
     private RecyclerView channelList;
@@ -191,6 +194,9 @@ public class LivePlayerActivity extends AppCompatActivity {
         resolutionBadge = findViewById(R.id.resolution_badge);
         centerToast = findViewById(R.id.center_toast);
         centerIcon = findViewById(R.id.center_icon);
+        channelOsd = findViewById(R.id.channel_osd);
+        osdNumber = findViewById(R.id.channel_osd_number);
+        osdName = findViewById(R.id.channel_osd_name);
         liveDrawer = findViewById(R.id.live_drawer);
         chipList = findViewById(R.id.source_chip_list);
         channelList = findViewById(R.id.channel_list);
@@ -544,7 +550,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         }
         currentChannelIndex = idx;
         channelAdapter.setCurrentIndex(idx);
-        showOsd();
+        showChannelOsd(idx + 1, channelName(idx));
     }
 
     /**
@@ -561,7 +567,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         // zap 拍板要求抽屉自动弹出 —— 弹出的就是频道列表, 高亮必须跟着走到新频道
         // (2026-11-08 复审修复: 此前只有 OSD 换了名, 抽屉 ▶ 还停在上一个频道)。
         channelAdapter.setCurrentIndex(target);
-        showOsd();
+        showChannelOsd(target + 1, channelName(target));
         showDrawer(false); // 不抢焦点
     }
 
@@ -586,7 +592,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         chipAdapter.setCurrentIndex(currentSourceIndex);
         channelAdapter.setTitles(target.titles);
         channelAdapter.setCurrentIndex(currentChannelIndex);
-        showOsd();
+        showChannelOsd(currentChannelIndex + 1, channelName(currentChannelIndex));
         if (!keepDrawerOpen) showDrawer(false);
     }
 
@@ -599,7 +605,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         }
         loadChannel(currentSourceIndex, channelIndex);
         channelAdapter.setCurrentIndex(channelIndex);
-        showOsd();
+        showChannelOsd(channelIndex + 1, channelName(channelIndex));
     }
 
     // ============================ 抽屉 ============================
@@ -803,6 +809,35 @@ public class LivePlayerActivity extends AppCompatActivity {
                 ? src.titles.get(currentChannelIndex) : "";
         if (channelName.isEmpty()) channelName = "频道 " + (currentChannelIndex + 1);
         showCenterToast(src.name + " · " + channelName, 2000);
+    }
+
+    /** 频道名: 下标越界/空串时以「频道 N」兜底, 免得 OSD 出现悬空名。 */
+    private String channelName(int idx) {
+        SourceInfo src = currentSource();
+        if (src == null || idx < 0 || idx >= src.titles.size())
+            return "频道 " + (idx + 1);
+        String n = src.titles.get(idx);
+        return n == null || n.isEmpty() ? "频道 " + (idx + 1) : n;
+    }
+
+    /**
+     * 大字频道号 OSD: 切台/换源时画面中央叠加「大字频道号 + 频道名」, 2s 自动消失;
+     * 与 center_toast / center_icon 互斥(先撤掉它们, 免得画面中央叠两层)。
+     */
+    private void showChannelOsd(int channelNumber, String channelName) {
+        if (channelOsd == null) return;
+        if (centerIcon != null) centerIcon.setVisibility(View.GONE);
+        iconHandler.removeCallbacksAndMessages(null);
+        if (centerToast != null) centerToast.setVisibility(View.GONE);
+        toastHandler.removeCallbacksAndMessages(null);
+
+        osdNumber.setText(String.valueOf(channelNumber));
+        osdName.setText(channelName == null || channelName.isEmpty() ? "" : channelName);
+        channelOsd.setVisibility(View.VISIBLE);
+        toastHandler.removeCallbacksAndMessages(null);
+        toastHandler.postDelayed(() -> {
+            if (channelOsd != null) channelOsd.setVisibility(View.GONE);
+        }, 2000L);
     }
 
     /** 中央 toast(与中央图标互斥, 同 PlayerActivity 惯例); 由 Handler 定时消失。 */
