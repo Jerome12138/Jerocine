@@ -59,6 +59,21 @@ public final class LiveGuide {
      * @param tz         展示时区（传 null 用系统默认）
      */
     public static List<Row> buildRows(List<Programme> programmes, long nowMs, TimeZone tz) {
+        return buildRows(programmes, nowMs, tz, null);
+    }
+
+    /**
+     * 构造指南行（可选采信服务端算出的 now）。
+     *
+     * <p>为什么优先用 serverNow：机顶盒时钟常常不准（未联网校时、时区错、用户手改），
+     * 而「当前在播哪一档」由服务端按服务器时钟算好下发。端侧再拿本地时间去判，
+     * 时钟一偏就整列高亮错档。传了 serverNow 就按 (title, startMs) 精确匹配那一条，
+     * 匹配不上（节目单已轮换等）再回退本地时钟，不会两个都不高亮。
+     *
+     * @param serverNow 服务端返回的 now（可空 = 旧行为，纯本地时钟判定）
+     */
+    public static List<Row> buildRows(List<Programme> programmes, long nowMs, TimeZone tz,
+                                      Programme serverNow) {
         List<Row> out = new ArrayList<>();
         if (programmes == null || programmes.isEmpty()) return out;
 
@@ -74,8 +89,22 @@ public final class LiveGuide {
         SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
         fmt.setTimeZone(tz != null ? tz : TimeZone.getDefault());
 
-        for (Programme p : sorted) {
-            boolean current = p.startMs <= nowMs && nowMs < p.stopMs;
+        // 先按服务端 now 定位（若给了且能在列表里找到），整体只允许一条 current
+        int serverCurrent = -1;
+        if (serverNow != null) {
+            for (int i = 0; i < sorted.size(); i++) {
+                Programme p = sorted.get(i);
+                if (p.startMs == serverNow.startMs && p.title.trim().equals(serverNow.title.trim())) {
+                    serverCurrent = i;
+                    break;
+                }
+            }
+        }
+        for (int i = 0; i < sorted.size(); i++) {
+            Programme p = sorted.get(i);
+            boolean current = serverCurrent >= 0
+                    ? i == serverCurrent                       // 采信服务端
+                    : (p.startMs <= nowMs && nowMs < p.stopMs); // 回退本地时钟
             out.add(new Row(fmt.format(new Date(p.startMs)), p.title.trim(), current));
         }
         return out;

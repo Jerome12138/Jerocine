@@ -359,20 +359,25 @@ public final class LiveOverlayController {
             return;
         }
         final String srcKey = currentSourceId;
+        final int reqIndex = currentChannelIndex;   // ← 用**下标**做守卫，不用频道名
         final String chName = pick(currentTitles, currentChannelIndex);
         final String tvgId = currentTvgId;
         final String tvgName = currentTvgName;
-        epgClient.fetch(apiBase, srcKey, tvgId, tvgName, chName, programmes -> {
-            // 守卫：结果回来时若频道已经切走，丢弃这次结果（避免旧节目单覆盖新频道）
-            if (!srcKey.equals(currentSourceId) || !chName.equals(pick(currentTitles, currentChannelIndex))) {
+        epgClient.fetch(apiBase, srcKey, tvgId, tvgName, chName, result -> {
+            // 守卫：结果回来时若频道已经切走，丢弃这次结果（避免旧节目单覆盖新频道）。
+            // 用**下标**而不是频道名：同一源里可以有两个同名频道（「测试」「CCTV1」多份），
+            // 按名字判会把 A 频道的节目单错当成 B 频道的（两者名字相同，守卫直接放行）。
+            if (!srcKey.equals(currentSourceId) || reqIndex != currentChannelIndex) {
                 return;
             }
-            applyGuide(programmes);
+            applyGuide(result);
         });
     }
 
-    private void applyGuide(List<LiveGuide.Programme> programmes) {
-        List<LiveGuide.Row> rows = LiveGuide.buildRows(programmes, System.currentTimeMillis(), null);
+    private void applyGuide(LiveEpgClient.Result result) {
+        // 优先采信服务端算出的 now（端侧时钟可能不准），拿不到再回退本地时钟
+        List<LiveGuide.Row> rows = LiveGuide.buildRows(
+                result.programmes, System.currentTimeMillis(), null, result.now);
         if (rows.isEmpty()) {
             clearGuide();
             return;
@@ -385,6 +390,12 @@ public final class LiveOverlayController {
         guideAdapter.setRows(names, null);
         int cur = LiveGuide.currentIndex(rows);
         guideAdapter.setCurrentIndex(cur >= 0 ? cur : 0);
+        // 滚到当前节目：指南列是一整天节目，当前档往往在列表中下方，
+        // 不滚的话打开浮层只能看到早上那几档，高亮在视野外等于没高亮。
+        if (cur > 0 && colGuide != null) {
+            final int target = cur;
+            colGuide.post(() -> colGuide.scrollToPosition(target));
+        }
         currentProgramme = LiveGuide.currentTitle(rows);
         updateInfoBar();
     }

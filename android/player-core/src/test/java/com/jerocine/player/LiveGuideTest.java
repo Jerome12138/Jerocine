@@ -139,4 +139,46 @@ public class LiveGuideTest {
         assertEquals("", LiveGuide.currentTitle(null));
         assertEquals("", LiveGuide.currentTitle(new ArrayList<LiveGuide.Row>()));
     }
+
+    // ===== 采信服务端 now（端侧时钟可能不准）=====
+
+    /**
+     * 端侧时钟落后时，必须按服务端下发的 now 高亮，而不是按本地时间算。
+     * 场景：节目单 11:00 那档在播（服务端算的），但机顶盒时钟还停在 10:30。
+     */
+    @Test
+    public void buildRows_prefersServerNowOverLocalClock() {
+        List<LiveGuide.Programme> ps = Arrays.asList(
+                p("A", 10 * 3600_000L, 11 * 3600_000L),
+                p("B", 11 * 3600_000L, 12 * 3600_000L));
+        // 本地时钟 10:30 → 按本地会高亮 A；服务端说现在在播 B
+        LiveGuide.Programme serverNow = p("B", 11 * 3600_000L, 12 * 3600_000L);
+        List<LiveGuide.Row> rows = LiveGuide.buildRows(ps, 10 * 3600_000L + 1800_000L, UTC, serverNow);
+
+        assertEquals(2, rows.size());
+        assertFalse("本地时钟指向的 A 不该高亮", rows.get(0).current);
+        assertTrue("应采信服务端 now（B）", rows.get(1).current);
+        assertEquals("B", LiveGuide.currentTitle(rows));
+    }
+
+    /** 服务端 now 不在列表里（节目已轮换）→ 回退本地时钟，不能两个都不高亮。 */
+    @Test
+    public void buildRows_fallsBackToLocalWhenServerNowMissing() {
+        List<LiveGuide.Programme> ps = Arrays.asList(
+                p("A", 10 * 3600_000L, 11 * 3600_000L),
+                p("B", 11 * 3600_000L, 12 * 3600_000L));
+        LiveGuide.Programme staleNow = p("已下架", 9 * 3600_000L, 10 * 3600_000L);
+        List<LiveGuide.Row> rows = LiveGuide.buildRows(ps, 10 * 3600_000L + 1800_000L, UTC, staleNow);
+
+        assertTrue("回退本地时钟：A 在播", rows.get(0).current);
+        assertFalse(rows.get(1).current);
+    }
+
+    /** 传 null = 旧行为（纯本地时钟），保证既有调用方语义不变。 */
+    @Test
+    public void buildRows_nullServerNowUsesLocalClock() {
+        List<LiveGuide.Programme> ps = Arrays.asList(p("A", 10 * 3600_000L, 11 * 3600_000L));
+        List<LiveGuide.Row> rows = LiveGuide.buildRows(ps, 10 * 3600_000L + 1000, UTC, null);
+        assertTrue(rows.get(0).current);
+    }
 }

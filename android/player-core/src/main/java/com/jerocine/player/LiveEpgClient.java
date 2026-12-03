@@ -32,9 +32,33 @@ import okhttp3.ResponseBody;
  */
 final class LiveEpgClient {
 
+    /**
+     * 一次 EPG 拉取的结果。
+     *
+     * <p>**为什么要带 now**：服务端返回体里本来就有 `now`（按**服务器时钟**算出的在播节目），
+     * 而端侧旧实现只取 programs、自己拿 `System.currentTimeMillis()` 判当前。
+     * 机顶盒时钟常常不准（未联网校时、时区错），一旦偏了就会高亮错档。
+     * 服务端时钟比端侧可信，这里把 now 一并带回来，由 LiveGuide 优先采信它。
+     *
+     * <p>`now` 为空表示服务端也没算出在播节目（无节目单/正在空档），此时回退到本地时钟判定。
+     */
+    static final class Result {
+        final List<LiveGuide.Programme> programmes;
+        final LiveGuide.Programme now;
+
+        Result(List<LiveGuide.Programme> programmes, LiveGuide.Programme now) {
+            this.programmes = programmes != null ? programmes : new ArrayList<>();
+            this.now = now;
+        }
+
+        static Result empty() {
+            return new Result(new ArrayList<>(), null);
+        }
+    }
+
     /** 结果回调（主线程）。programmes 为空表示无节目单，调用方应清空指南列。 */
     interface ResultCallback {
-        void onResult(List<LiveGuide.Programme> programmes);
+        void onResult(Result result);
     }
 
     private final OkHttpClient http;
@@ -59,7 +83,7 @@ final class LiveEpgClient {
         cancel();
         String base = apiBase == null ? "" : apiBase.trim();
         if (base.isEmpty() || sourceId == null || sourceId.isEmpty()) {
-            cb.onResult(new ArrayList<>());
+            cb.onResult(Result.empty());
             return;
         }
         String url = buildUrl(base, sourceId, tvgId, tvgName, name);
@@ -69,12 +93,12 @@ final class LiveEpgClient {
             @Override
             public void onFailure(Call call, IOException e) {
                 if (call.isCanceled()) return;
-                main.post(() -> cb.onResult(new ArrayList<>()));
+                main.post(() -> cb.onResult(Result.empty()));
             }
 
             @Override
             public void onResponse(Call call, Response response) {
-                List<LiveGuide.Programme> out = new ArrayList<>();
+                Result out = Result.empty();
                 try (ResponseBody body = response.body()) {
                     if (response.isSuccessful() && body != null) {
                         out = parse(body.string());
@@ -82,7 +106,7 @@ final class LiveEpgClient {
                 } catch (Exception ignore) {
                     // 解析失败按无数据处理：指南列不渲染，不影响播放
                 }
-                List<LiveGuide.Programme> result = out;
+                Result result = out;
                 main.post(() -> cb.onResult(result));
             }
         });
@@ -121,25 +145,33 @@ final class LiveEpgClient {
         }
     }
 
-    /** 解析接口响应：只取 programs（now/next 由客户端按当前时间自行判定，避免时钟漂移）。 */
-    static List<LiveGuide.Programme> parse(String json) {
+    /** 解析接口响应：programs 列表 + 服务端算出的 now（可空）。 */
+    static Result parse(String json) {
         List<LiveGuide.Programme> out = new ArrayList<>();
+        LiveGuide.Programme now = null;
         try {
             JSONObject root = new JSONObject(json);
             JSONArray arr = root.optJSONArray("programs");
-            if (arr == null) return out;
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.optJSONObject(i);
-                if (o == null) continue;
-                String title = o.optString("title", "");
-                long start = o.optLong("startMs", 0L);
-                long stop = o.optLong("stopMs", 0L);
-                if (title.isEmpty() || stop <= start) continue;
-                out.add(new LiveGuide.Programme(title, start, stop));
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    LiveGuide.Programme p = programmeOf(arr.optJSONObject(i));
+                    if (p != null) out.add(p);
+                }
             }
+            now = programmeOf(root.optJSONObject("now"));
         } catch (Exception ignore) {
             // 坏 JSON 当作无节目单
         }
-        return out;
+        return new Result(out, now);
+    }
+
+    /** 从一条 JSON 取节目；字段不全/区间非法返回 null（宁缺勿错）。 */
+    private static LiveGuide.Programme programmeOf(JSONObject o) {
+        if (o == null) return null;
+        String title = o.optString("title", "");
+        long start = o.optLong("startMs", 0L);
+        long stop = o.optLong("stopMs", 0L);
+        if (title.isEmpty() || stop <= start) return null;
+        return new LiveGuide.Programme(title, start, stop);
     }
 }
