@@ -24,6 +24,10 @@ const (
 	miguRefreshAfter = 30 * time.Minute
 	// miguTreeTTL 缓存保留时长：远大于刷新阈值 —— 刷新失败时旧值仍可兜底。
 	miguTreeTTL = 7 * 24 * time.Hour
+	// miguFailCooldown 刷新失败后的负缓存时长：这期间的请求不再回源。
+	// 一次刷新是 9 次上游调用，抖动时不能每个请求都跑一遍。
+	// 取 60s（而非分钟级）：够挡住抖动风暴，又不至于恢复后长时间看不到新频道。
+	miguFailCooldown = 60 * time.Second
 	// 分类拉取改为「顺序 + 间隔」（见 fetchMiguTree）：
 	// 并发 8 次/秒对同一 host 极易被判爬虫，间隔由任务配置注入。
 )
@@ -45,9 +49,28 @@ func (s *LiveService) miguChannels(ctx context.Context, src *entity.LiveSource) 
 		return miguViews(tree.Channels), nil
 	}
 
+	// 失败负缓存期内：不再回源，直接按「有旧值用旧值 / 没旧值给空」回落。
+	// 放在刷新之前，才真正省掉那 9 次上游调用。
+	//
+	// ⚠ 但**仍要上报异常**：上报的是「用户此刻看不到频道」这个事实，与「要不要回源」
+	// 是两件事。若这里一并短路，异常计数永远到不了阈值 —— 自愈再也不会触发，
+	// 异常监控就成了摆设（这正是加负缓存时最容易踩的坑）。
+	failKey := cache.KeyLiveMiguFail(voms)
+	if _, cooling := cache.Get[int64](ctx, failKey); cooling {
+		s.noteAnomaly(src.Id, live.AnomalyMiguTree)
+		if ok && len(tree.Channels) > 0 {
+			return miguViews(tree.Channels), nil
+		}
+		return nil, nil
+	}
+
 	fresh, err := s.refreshMiguTree(ctx, voms, key)
 	if err != nil {
 		s.noteAnomaly(src.Id, live.AnomalyMiguTree) // 频道树拉不到/退化（可能已回落旧值）
+		// 写失败标记：60s 内的请求直接回落，不再各自跑一遍「根 + 8 分类」。
+		if serr := cache.Set(ctx, failKey, miguFailCooldown, nowMs); serr != nil {
+			log.Printf("[live] migu 失败标记写入失败(不影响本次回落): %v", serr)
+		}
 		if ok && len(tree.Channels) > 0 {
 			ageMin := (nowMs - tree.FetchedAt) / 60_000
 			log.Printf("[live] migu 频道树刷新失败，回落 %d 分钟前的缓存: %v", ageMin, err)

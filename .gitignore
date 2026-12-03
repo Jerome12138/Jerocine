@@ -95,3 +95,7 @@ deploy/runtime/
 # 安卓工程已上移到顶层 android/(2026-10-15); web/android 只是本地 junction(Capacitor 硬约定平台目录), 不入库
 /web/android/
 deploy/pkg/
+
+# 本机 Go 构建缓存(GOCACHE 未定义时用仓库内目录, 属验证产物非源码; server/ 下已单独忽略)
+/.gocache/
+/.gotmp/

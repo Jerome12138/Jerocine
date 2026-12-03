@@ -227,7 +227,7 @@ func (s *LiveService) LiveChannels(ctx context.Context, id int64) (LiveChannelsR
 	}
 
 	urlKey := cache.EpKeyOf(src.URL)
-	resp, _, err := cache.GetOrLoadTTL(ctx, cache.KeyLiveChannels(src.Id, urlKey), liveChannelsTTL, liveChannelsNegTTL,
+	resp, found, err := cache.GetOrLoadTTL(ctx, cache.KeyLiveChannels(src.Id, urlKey), liveChannelsTTL, liveChannelsNegTTL,
 		func(ctx context.Context) (LiveChannelsResp, bool, error) {
 			text, err := s.client.Fetch(ctx, src.URL)
 			if err != nil {
@@ -259,9 +259,13 @@ func (s *LiveService) LiveChannels(ctx context.Context, id int64) (LiveChannelsR
 	// 探源交由浏览器端侧执行——服务器无 IPv6 出口导致 IPv6-only 源全标记不可达，
 	// 但客户端浏览器通常有 IPv6 直连能力，服务端探测反而误伤可用频道。
 	s.applyChannelOverrides(ctx, src.Id, &resp)
-	// 取到空列表 = 用户此刻看不到任何频道（上游挂了 / 解析出 0 条 / 负缓存命中）。
-	// 记一次异常；短时多次会触发一次自愈刷新（带冷却，见 AnomalyTracker）。
-	if len(resp.Channels) == 0 {
+	// 异常判定用 **found**（解析层是否拿到有效频道），不用 len(resp.Channels)。
+	//
+	// 为什么：覆盖层是**人工意图**（管理员把频道全隐藏），不是上游故障。若拿覆盖层之后
+	// 的空列表判异常，会走进一条永久循环 —— 自愈走 warmOneChannelList（不经覆盖层）
+	// 总能"成功"，而 Done(success=true) 会清零冷却，于是「每 3 次请求换 1 次完整上游拉取」
+	// 永远停不下来，而用户的隐藏设置也永远不会被尊重。
+	if !found {
 		s.noteAnomaly(src.Id, live.AnomalyChannels)
 	}
 	return resp, nil
@@ -592,6 +596,19 @@ func (s *LiveService) noteAnomaly(sourceID int64, kind live.AnomalyKind) {
 func (s *LiveService) selfHeal(sourceID int64, kind live.AnomalyKind) {
 	ctx, cancel := context.WithTimeout(context.Background(), liveAnomalyHealTimeout)
 	defer cancel()
+
+	// 必须有 recover：这是一条裸 goroutine，Go 里任意 goroutine 未恢复的 panic 会终止
+	// **整个进程**。而触发源是匿名公开请求的计数，等于把「服务器是否重启」交给外部输入决定。
+	// 同仓 task_center_scheduler.go 的 safeRunTask 就是给后台任务兜 panic 的同款做法。
+	//
+	// 兜住之后**必须回报 Done(false)**：否则 inflight 永远为 true，
+	// 该 (源, 数据面) 以后再也不会自愈（而且用户完全看不出来）。
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("[live] 自愈 panic 已拦截（源 %d, %s）: %v", sourceID, kind, r)
+			s.anomalies.Done(sourceID, kind, false, time.Now().UnixMilli())
+		}
+	}()
 
 	ok := s.healOnce(ctx, sourceID, kind)
 	s.anomalies.Done(sourceID, kind, ok, time.Now().UnixMilli())

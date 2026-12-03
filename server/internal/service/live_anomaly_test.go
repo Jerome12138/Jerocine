@@ -167,3 +167,53 @@ func TestAnomaly_selfHealsMiguTree(t *testing.T) {
 		t.Fatalf("恢复后自愈应把频道树写好: ok=%v n=%d", ok, len(v.Channels))
 	}
 }
+
+// 咪咕频道树失败后写 60s 负缓存：期间请求不再各跑一遍「根 + 8 分类」，
+// 但**异常仍要上报**（否则计数到不了阈值，自愈永远不触发，监控变成摆设）。
+//
+// 这是「加负缓存」最容易踩的坑，单独钉住。
+func TestMigu_failNegativeCache(t *testing.T) {
+	setupLiveCache(t)
+
+	var treeHits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/live/v2/tv-data/v-root2" {
+			_, _ = w.Write([]byte(`{"code":200,"body":{"liveList":[{"name":"央视","vomsID":"v-cctv2"}]}}`))
+			return
+		}
+		atomic.AddInt32(&treeHits, 1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	repo := &fakeLiveSourceRepo{byID: map[int64]*entity.LiveSource{
+		11: {Id: 11, Name: "咪咕", URL: "v-root2", State: entity.LiveSourceEnabled,
+			Kind: entity.LiveSourceKindMigu},
+	}}
+	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
+	svc.miguBase = srv.URL + "/live/v2/tv-data/"
+	ctx := context.Background()
+
+	// 第一次：真回源（根 + 1 分类 = 2 次）
+	for i := 0; i < 2; i++ {
+		_, _ = svc.LiveChannels(ctx, 11)
+		if i == 0 {
+			// treeHits 只统计**分类**请求（根请求走上面的 liveList 分支不计数）
+			if got := atomic.LoadInt32(&treeHits); got != 1 {
+				t.Fatalf("首次应回源 1 次分类, got %d", got)
+			}
+		}
+	}
+	// 负缓存已写入
+	if _, ok := cache.Get[int64](ctx, cache.KeyLiveMiguFail("v-root2")); !ok {
+		t.Fatal("失败后应写 60s 负缓存标记")
+	}
+
+	before := atomic.LoadInt32(&treeHits)
+	for i := 0; i < 5; i++ {
+		_, _ = svc.LiveChannels(ctx, 11)
+	}
+	if after := atomic.LoadInt32(&treeHits); after != before {
+		t.Fatalf("负缓存期内不得再回源: before=%d after=%d", before, after)
+	}
+}

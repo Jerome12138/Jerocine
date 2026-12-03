@@ -201,20 +201,39 @@ func (e *EPG) MatchChannelID(tvgID, tvgName, channelName string) string {
 		name = strings.TrimSpace(channelName)
 	}
 	if name != "" {
-		for id, dn := range e.DisplayNames {
-			if strings.EqualFold(strings.TrimSpace(dn), name) {
-				return id
-			}
+		if id := e.firstMatchingDisplayName(func(dn string) bool {
+			return strings.EqualFold(strings.TrimSpace(dn), name)
+		}); id != "" {
+			return id
 		}
 	}
 	if n := normName(name); n != "" {
-		for id, dn := range e.DisplayNames {
-			if normName(dn) == n {
-				return id
-			}
+		if id := e.firstMatchingDisplayName(func(dn string) bool {
+			return normName(dn) == n
+		}); id != "" {
+			return id
 		}
 	}
 	return ""
+}
+
+// firstMatchingDisplayName 返回所有命中 display-name 的频道里 **id 字典序最小** 的那个。
+//
+// 为什么不能直接 `for id := range map { return id }`：Go 的 map 遍历顺序是随机的。
+// 同名台在多份 EPG 里可能是不同 id（"CCTV1" 与 "CCTV-1" 归一化后相同），不固定就会
+// 出现「同一频道在两次请求间命中不同 EPG 频道」——节目单来回跳，用户看到的是乱序。
+// 取最小 id 是确定性的，代价仍是 O(n)，与原来一样。
+func (e *EPG) firstMatchingDisplayName(match func(string) bool) string {
+	best := ""
+	for id, dn := range e.DisplayNames {
+		if !match(dn) {
+			continue
+		}
+		if best == "" || id < best {
+			best = id
+		}
+	}
+	return best
 }
 
 // Now 当前节目：StartMs <= now < StopMs（overlap 语义，跨天节目也能正确命中）。
@@ -225,11 +244,24 @@ func (e *EPG) Now(channelID string, nowMs int64) (EPGProgramme, bool) {
 	if len(list) == 0 {
 		return EPGProgramme{}, false
 	}
-	// 找到第一个 start > now 的位置，再往前走
+	// 找第一个 start > now 的位置，它前一条就是**候选**当前节目。
 	idx := sort.Search(len(list), func(i int) bool { return list[i].StartMs > nowMs })
-	for i := idx - 1; i >= 0 && i >= idx-8; i-- {
-		if list[i].StartMs <= nowMs && nowMs < list[i].StopMs {
-			return list[i], true
+	if idx == 0 {
+		return EPGProgramme{}, false // now 早于全部节目
+	}
+	// 先看紧邻的前一条 —— 正常（节目不重叠）情况下就是答案，O(log n)。
+	if p := list[idx-1]; nowMs < p.StopMs {
+		return p, true
+	}
+	// 没命中说明数据存在重叠（同一频道两条节目时间交叠，上游脏数据常见）。
+	// 往前扫一个**有上限**的窗口：
+	//   旧实现固定回看 8 条 —— 一档 3 小时长节目后接一堆 5 分钟短节目时，
+	//   那档长节目会落在 8 条窗口外，被误判成「当前无节目」（整晚节目单空白）。
+	// 上限取 64：足够跨过长节目后的短节目群，又不会为畸形数据退化成 O(n)。
+	const maxLookback = 64
+	for i := idx - 2; i >= 0 && i >= idx-1-maxLookback; i-- {
+		if p := list[i]; p.StartMs <= nowMs && nowMs < p.StopMs {
+			return p, true
 		}
 	}
 	return EPGProgramme{}, false

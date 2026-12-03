@@ -224,3 +224,70 @@ func TestProgrammesFrom_edge(t *testing.T) {
 		t.Fatal("limit<=0 应返回 nil")
 	}
 }
+
+// 同名台命中必须**确定**：Go 的 map 遍历顺序随机，不排序的话同一频道
+// 在两次请求间可能命中不同 EPG 频道，节目单来回跳。
+func TestMatchChannelID_deterministic(t *testing.T) {
+	// 两个不同 id 的频道，display-name 归一化后相同（都指向 CCTV1）
+	xml := `<?xml version="1.0" encoding="UTF-8"?>
+<tv>
+  <channel id="zzz"><display-name>CCTV-1</display-name></channel>
+  <channel id="aaa"><display-name>CCTV1</display-name></channel>
+  <programme start="20261203180000 +0800" stop="20261203190000 +0800" channel="zzz"><title>A</title></programme>
+</tv>`
+	e, err := ParseXMLTV(strings.NewReader(xml))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	first := e.MatchChannelID("", "", "cctv1")
+	if first == "" {
+		t.Fatal("应命中某个同名频道")
+	}
+	// 重复 50 次必须完全一致（map 顺序随机，不固定的话这里会飘）
+	for i := 0; i < 50; i++ {
+		if got := e.MatchChannelID("", "", "cctv1"); got != first {
+			t.Fatalf("同名台命中不稳定: 第 %d 次 %q != %q", i, got, first)
+		}
+	}
+	// 取字典序最小 id，保证可预期
+	if first != "aaa" {
+		t.Fatalf("应取 id 字典序最小者 aaa, got %q", first)
+	}
+}
+
+// 重叠脏数据：一档长节目覆盖全时段，其内又叠了若干已结束的短节目。
+//
+// 注意：**不重叠**数据下旧实现也是对的（idx-1 就是唯一候选，不需要回看）——
+// 这点我核过 sort.Search 语义后更正在前（报告原判断偏严）。真正的风险只在
+// 上游给了交叠的节目表时：最后一个 start<=now 的节目已结束，真正包含 now 的
+// 长节目落在更早的位置，固定回看 8 条够不着（整晚节目单会显示"当前无节目"）。
+func TestNow_overlappingDataFindsCoveringProgramme(t *testing.T) {
+	const longStop = int64(10_800_000) // 3 小时
+	list := []EPGProgramme{
+		{ChannelID: "c", StartMs: 0, StopMs: longStop, Title: "长节目"},
+	}
+	// 10 条 10 秒的短节目，都夹在长节目内部且**早已结束**
+	for i := 0; i < 10; i++ {
+		st := int64(1_000_000 + 100_000*i)
+		list = append(list, EPGProgramme{
+			ChannelID: "c", StartMs: st, StopMs: st + 10_000, Title: "短节目",
+		})
+	}
+	e := &EPG{ByChannel: map[string][]EPGProgramme{"c": list}}
+
+	// now 在所有短节目之后、长节目结束之前
+	got, ok := e.Now("c", 2_000_000)
+	if !ok || got.Title != "长节目" {
+		t.Fatalf("应命中覆盖全时段的长节目, got ok=%v title=%q", ok, got.Title)
+	}
+}
+
+// now 早于全部节目 → 无当前节目（不是命中第一条）。
+func TestNow_beforeAllProgrammes(t *testing.T) {
+	e := &EPG{ByChannel: map[string][]EPGProgramme{"c": {
+		{ChannelID: "c", StartMs: 1000, StopMs: 2000, Title: "A"},
+	}}}
+	if _, ok := e.Now("c", 500); ok {
+		t.Fatal("now 早于全部节目时不该命中")
+	}
+}

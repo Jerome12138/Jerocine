@@ -262,3 +262,57 @@ func TestAnomaly_nilSafe(t *testing.T) {
 		t.Fatal("nil tracker 不该报冷却")
 	}
 }
+
+// 冷却 / 退避期内**不累加** hits：否则持续失败的源（正是请求量最大的那类）
+// 会把 hits 涨到「窗口内请求数」规模，而每次请求都要 O(n) 遍历一遍。
+//
+// 行为上可区分：旧实现会记住冷却期内的异常，冷却一过**第 1 次**就触发；
+// 正确实现则要重新攒满阈值。这条用例专门钉住这个差别。
+func TestAnomaly_cooldownDoesNotAccumulate(t *testing.T) {
+	tr := testTracker(AnomalyConfig{Cooldown: 60 * time.Second})
+	now := int64(0)
+	for i := 0; i < 3; i++ {
+		tr.Observe(1, AnomalyChannels, now)
+		now += tSec
+	}
+	tr.Done(1, AnomalyChannels, false, now)
+
+	// 冷却期内大量上报（旧实现会把这些全存进 hits）。
+	// 注意循环次数必须**落在冷却窗口内**：触发点在 now=2s、冷却到 62s，
+	// 这里只走到 53s，否则会越过冷却反而开始正常累加，用例就失去意义。
+	for i := 0; i < 50; i++ {
+		tr.Observe(1, AnomalyChannels, now)
+		now += tSec
+	}
+
+	now += 61 * tSec // 过冷却
+	if tr.Observe(1, AnomalyChannels, now) {
+		t.Fatal("冷却期内的异常不应被累加（冷却一过立刻触发 = hits 没短路，请求路径会 O(n) 放大）")
+	}
+	now += tSec
+	tr.Observe(1, AnomalyChannels, now)
+	now += tSec
+	if !tr.Observe(1, AnomalyChannels, now) {
+		t.Fatal("重新攒够阈值应能触发")
+	}
+}
+
+// inflight 期间同样不累加（自愈还没结束就攒一堆，结束后立刻再触发，等于没冷却）。
+func TestAnomaly_inflightDoesNotAccumulate(t *testing.T) {
+	tr := testTracker(AnomalyConfig{Cooldown: time.Second})
+	now := int64(0)
+	for i := 0; i < 3; i++ {
+		tr.Observe(1, AnomalyChannels, now)
+		now += tSec
+	}
+	// 不调 Done：inflight 保持
+	for i := 0; i < 100; i++ {
+		tr.Observe(1, AnomalyChannels, now)
+		now += tSec
+	}
+	tr.Done(1, AnomalyChannels, true, now) // 自愈成功，冷却清零
+	now += tSec
+	if tr.Observe(1, AnomalyChannels, now) {
+		t.Fatal("inflight 期间的异常不应被累加")
+	}
+}

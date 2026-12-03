@@ -30,6 +30,15 @@ type AnomalyConfig struct {
 	// Threshold 窗口内累计多少次异常算「短时多次异常」。
 	Threshold int
 	// Cooldown 触发自愈后的冷却：这段时间内同一个 (源, 面) 不再触发。
+	//
+	// ⚠ 语义精确说是「**自愈失败时**保留的硬冷却」：自愈一旦成功，冷却会被清零
+	// （见 Done 的 success 分支）。这是有意的 —— 成功意味着上游已恢复，该回到
+	// 正常节奏；否则恢复后 5 分钟内再出真故障反而不救了。
+	//
+	// 这条语义只在「异常信号确实来自上游」时成立。若异常信号由**本地配置**制造
+	// （典型：管理员把某源频道全隐藏 → 用户永远看不到频道），「成功即清冷却」
+	// 就会变成无限循环 —— 那个场景已在调用侧用「只认解析层结果」堵掉，
+	// 不要靠这里兜。
 	Cooldown time.Duration
 	// MaxFailedHeals 连续多少次自愈都失败后进入长退避。
 	MaxFailedHeals int
@@ -43,7 +52,8 @@ type AnomalyConfig struct {
 //   - 窗口 2 分钟 / 阈值 3：直播缓存本身有 5~10 分钟负缓存，太短的窗口里
 //     同一次故障根本凑不满 3 次请求，监控等于不存在；2 分钟能让「多个用户
 //     连着点进来」触发一次，又不至于把偶发的一次超时当故障。
-//   - 冷却 5 分钟：与负缓存同量级，一次自愈失败后至少等一个负缓存周期。
+//   - 冷却 5 分钟：与负缓存同量级，**自愈失败时**至少等一个负缓存周期
+//     （成功即清零，见 Cooldown 字段注释）。
 //   - 连续 3 次自愈失败 → 退避 1 小时：源真死了就别再刷了。
 func DefaultAnomalyConfig() AnomalyConfig {
 	return AnomalyConfig{
@@ -129,6 +139,16 @@ func (t *AnomalyTracker) Observe(sourceID int64, kind AnomalyKind, nowMs int64) 
 	}
 	st.lastSeen = nowMs
 
+	// 冷却 / 长退避 / 自愈进行中 → 这段时间内不可能触发，只更新 lastSeen 就返回。
+	//
+	// 必须放在裁剪与 append **之前**：一个**持续失败**的源（正是请求量最大的那类）
+	// 在 5 分钟冷却 / 1 小时退避期间，hits 会滑向「窗口内请求数」规模，而每次请求
+	// 都要 O(n) 遍历一遍。这两个接口只挂 per-IP 限流且 Redis 失败时 fail-open，
+	// 单 IP 就能把它放大成 O(n²)。短路后成本回到 O(1)，语义不变（反正触发不了）。
+	if st.inflight || nowMs < st.nextAllowedAt {
+		return false
+	}
+
 	// 只保留窗口内的异常时刻
 	cut := nowMs - t.cfg.Window.Milliseconds()
 	if len(st.hits) > 0 {
@@ -144,12 +164,6 @@ func (t *AnomalyTracker) Observe(sourceID int64, kind AnomalyKind, nowMs int64) 
 
 	if len(st.hits) < t.cfg.Threshold {
 		return false
-	}
-	if st.inflight {
-		return false
-	}
-	if nowMs < st.nextAllowedAt {
-		return false // 冷却 / 长退避中：异常照数，但不再触发
 	}
 
 	st.inflight = true
