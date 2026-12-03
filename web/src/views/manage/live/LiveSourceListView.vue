@@ -76,6 +76,9 @@ function countText(s: LiveSourceManage): string {
  * 0 次失败 → 正常；停用中 → 冷却中·剩余 Xs；长期停用 → 已停用。
  */
 function healthText(s: LiveSourceManage): string {
+  // 咪咕内置源**不参与**服务端探源与健康阶梯（migu:// 探不通，探了就必挂），
+  // 所以这里不能说「正常/冷却中」——那是 m3u 源的口径。
+  if (s.kind === 1) return '频道树·不探源'
   if (s.failStreak <= 0) return '正常'
   // 长期停用哨兵 MaxInt64 必须先判，否则会被算成"冷却中·巨大秒数"
   if (s.disabledUntil >= Number.MAX_SAFE_INTEGER) return '已停用'
@@ -100,13 +103,33 @@ async function resetHealth(row: LiveSourceRow): Promise<void> {
 interface LiveSourceRow extends LiveSourceManage {
   channelCountText: string
   healthText: string
+  kindText: string
+  urlText: string
 }
 const rows = computed<LiveSourceRow[]>(() =>
-  sources.value.map((s) => ({ ...s, channelCountText: countText(s), healthText: healthText(s) }))
+  sources.value.map((s) => ({
+    ...s,
+    channelCountText: countText(s),
+    healthText: healthText(s),
+    kindText: kindText(s),
+    urlText: urlText(s)
+  }))
 )
+
+/** 源类型文案。 */
+function kindText(s: LiveSourceManage): string {
+  return s.kind === 1 ? '咪咕' : 'm3u'
+}
+
+/** 地址列文案：咪咕存的是 vomsID，直接显示会让人以为地址丢了。 */
+function urlText(s: LiveSourceManage): string {
+  if (s.kind === 1) return s.url ? `频道树（vomsID: ${s.url}）` : '频道树（默认根）'
+  return s.url
+}
 
 const columns: Column<LiveSourceRow>[] = [
   { key: 'name', label: '名称' },
+  { key: 'kindText', label: '类型', width: '90px' },
   { key: 'url', label: '地址' },
   { key: 'remark', label: '备注', width: '160px' },
   { key: 'channelCountText', label: '频道数', width: '120px' },
@@ -545,11 +568,12 @@ onMounted(async () => {
             {{ row.state === 0 ? '启用中' : '已停用' }}
           </span>
         </div>
+        <span v-else-if="col.key === 'kindText'" class="text-secondary text-xs">{{ row.kindText }}</span>
         <span
           v-else-if="col.key === 'url'"
           class="text-secondary text-xs truncate block max-w-[340px]"
-          :title="row.url"
-        >{{ row.url }}</span>
+          :title="row.urlText"
+        >{{ row.urlText }}</span>
         <span
           v-else-if="col.key === 'remark'"
           class="text-secondary text-xs truncate block max-w-[160px]"

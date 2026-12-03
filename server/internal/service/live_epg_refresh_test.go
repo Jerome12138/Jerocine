@@ -28,7 +28,7 @@ func TestRefreshEPGAll_onlyEligibleSources(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&hits, 1)
 		w.Header().Set("Content-Type", "text/xml")
-		_, _ = w.Write([]byte(testEPGXML))
+		_, _ = w.Write([]byte(testEPGXML(t)))
 	}))
 	defer srv.Close()
 
@@ -67,7 +67,7 @@ func TestRefreshEPGAll_failureKeepsOldCache(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/xml")
-		_, _ = w.Write([]byte(testEPGXML))
+		_, _ = w.Write([]byte(testEPGXML(t)))
 	}))
 	defer srv.Close()
 

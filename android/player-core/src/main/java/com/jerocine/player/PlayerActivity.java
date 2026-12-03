@@ -212,6 +212,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
 
     /** 媒体源分派工厂（FLV 阶段 0）：保留引用用于「解析失败 → 一次性降级」。 */
     private JcMediaSourceFactory jcFactory;
+    /** 咪咕设备侧签名取流（阶段 2）。 */
+    private MiguResolver miguResolver;
     /** FLV 断流重连闸门（3 次 / 60s，间隔 1s→2s→4s）。 */
     private final FlvReconnectPolicy.Gate flvReconnectGate = new FlvReconnectPolicy.Gate();
     private final Handler flvReconnectHandler = new Handler(Looper.getMainLooper());
@@ -466,7 +468,16 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
         hlsFactory.setAllowChunklessPreparation(true);
         // FLV 阶段 0：容器直连（.flv/.ts/mp4/mkv/m4a）走 Progressive，数据源用**不带 cache** 的
         // manifestFactory（纯 OkHttp + DefaultDataSource，兼容 file:// 本地集）；m3u8/无后缀仍走 HLS。
-        jcFactory = new JcMediaSourceFactory(hlsFactory, manifestFactory);
+        // 咪咕：migu:// 现签成真实地址（服务端所在区域调 playurl 会 403，只能端上签）。
+        miguResolver = new MiguResolver(this::fetchMiguPlayurl);
+        DataSource.Factory resolvedManifest = JcMediaSourceFactory.wrapMigu(manifestFactory, miguResolver);
+        // 咪咕 HLS 回落用**无广告过滤**的 HLS 工厂：migu 清单形态与常规 IPTV 不同，
+        // 走过滤链路有误删分片风险（方案 §4.3）。它同样不入 SimpleCache。
+        HlsMediaSource.Factory hlsNoFilter = new HlsMediaSource.Factory(
+                new HlsManifestSplitDataSourceFactory(resolvedManifest, resolvedManifest));
+        hlsNoFilter.setAllowChunklessPreparation(true);
+        jcFactory = new JcMediaSourceFactory(hlsFactory, resolvedManifest)
+                .withMiguHlsFactory(hlsNoFilter);
         MediaSource.Factory msFactory = jcFactory;
         // 解码: 硬解吃不消时回退软解; 异步队列送解码(全机型强制开)
         DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this)
@@ -797,6 +808,22 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                 .followRedirects(true)
                 .followSslRedirects(true)
                 .build();
+    }
+
+    /** 取咪咕 playurl 原始响应（loader 线程同步执行）。 */
+    private String fetchMiguPlayurl(String url) throws java.io.IOException {
+        okhttp3.Request req = new okhttp3.Request.Builder()
+                .url(url)
+                .header("User-Agent", MEDIA_UA)
+                .header("AppVersion", "26000370")
+                .header("TerminalId", "android")
+                .header("X-UP-CLIENT-CHANNEL-ID", "26000370")
+                .header("appCode", "migu")
+                .build();
+        try (okhttp3.Response resp = buildMediaHttp().newCall(req).execute()) {
+            okhttp3.ResponseBody body = resp.body();
+            return body == null ? "" : body.string();
+        }
     }
 
     /**

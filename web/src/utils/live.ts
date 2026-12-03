@@ -80,6 +80,8 @@ export function groupChannels(channels: readonly LiveChannel[]): LiveChannelGrou
 
 /** 端侧探源结果：alive = 本浏览器可达；cors = 带 ACAO（hls.js 可直接拉流）。 */
 export interface LiveProbeResult {
+  /** 咪咕虚拟地址：Web 端不可播（需 App 内播放），不是「离线」 */
+  migu?: boolean
   url: string
   alive: boolean
   cors: boolean
@@ -98,6 +100,11 @@ export async function probeLiveChannel(
   timeoutMs: number,
   fetchImpl: typeof fetch = fetch,
 ): Promise<LiveProbeResult> {
+  // 咪咕虚拟地址不是合法 URL，fetch 必然 TypeError —— 探了只会把频道误标「不可达」。
+  // 直接判为「不探、不可用」并带 migu 标记，让 UI 走「需在 App 内播放」而不是「离线」。
+  if (isMiguUrl(url)) {
+    return { url, alive: false, cors: false, migu: true }
+  }
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {

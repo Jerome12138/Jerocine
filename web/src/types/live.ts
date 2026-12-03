@@ -52,8 +52,10 @@ export interface LiveSourceManage {
   failStreak: number
   disabledUntil: number
   lastFailAt: number
-  /** XMLTV 节目单地址（迁移 000079）；空串 = 该源不提供节目单 */
+  /** XMLTV 节目单地址（迁移 000080）；空串 = 该源不提供节目单 */
   epgUrl: string
+  /** 源类型（迁移 000079）：0 = m3u 播放列表；1 = 咪咕内置（url 存 vomsID） */
+  kind: number
 }
 
 /** 管理端直播源写入 */
@@ -66,6 +68,8 @@ export interface LiveSourceInput {
   state: number
   /** XMLTV 节目单地址；空串 = 不提供节目单（指南列不显示） */
   epgUrl?: string
+  /** 源类型：0/缺省 = m3u；1 = 咪咕内置（url 存 vomsID，可空） */
+  kind?: number
 }
 
 /** 频道覆盖层写入（解析频道 hidden/displayName; 自定义频道 name/groupName） */

@@ -5,6 +5,8 @@ import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.DataSpec;
+import androidx.media3.datasource.ResolvingDataSource;
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
@@ -38,6 +40,12 @@ public final class JcMediaSourceFactory implements MediaSource.Factory {
     private final MediaSource.Factory hlsFactory;
     private final MediaSource.Factory progressiveFactory;
     /**
+     * 咪咕 HLS 专用（无广告过滤）工厂。migu 清单形态与常规 IPTV 不同，
+     * 走过滤链路有误删分片的风险；为 null 时退回 {@link #hlsFactory}。
+     */
+    @Nullable
+    private MediaSource.Factory hlsNoFilterFactory;
+    /**
      * 一次性降级名单：解析失败（如「无后缀其实是 FLV」）后由宿主把该地址记进来，
      * 重载时强制走 Progressive。**按地址匹配**（不改写 URL —— 签名地址加参数会失效）。
      */
@@ -52,10 +60,17 @@ public final class JcMediaSourceFactory implements MediaSource.Factory {
                 progressiveDataSourceFactory, new DefaultExtractorsFactory());
     }
 
+    /** 设置咪咕专用 HLS 工厂（可选）。 */
+    public JcMediaSourceFactory withMiguHlsFactory(@Nullable MediaSource.Factory factory) {
+        this.hlsNoFilterFactory = factory;
+        return this;
+    }
+
     @Override
     public MediaSource.Factory setDrmSessionManagerProvider(DrmSessionManagerProvider provider) {
         hlsFactory.setDrmSessionManagerProvider(provider);
         progressiveFactory.setDrmSessionManagerProvider(provider);
+        if (hlsNoFilterFactory != null) hlsNoFilterFactory.setDrmSessionManagerProvider(provider);
         return this;
     }
 
@@ -63,6 +78,7 @@ public final class JcMediaSourceFactory implements MediaSource.Factory {
     public MediaSource.Factory setLoadErrorHandlingPolicy(LoadErrorHandlingPolicy policy) {
         hlsFactory.setLoadErrorHandlingPolicy(policy);
         progressiveFactory.setLoadErrorHandlingPolicy(policy);
+        if (hlsNoFilterFactory != null) hlsNoFilterFactory.setLoadErrorHandlingPolicy(policy);
         return this;
     }
 
@@ -74,7 +90,13 @@ public final class JcMediaSourceFactory implements MediaSource.Factory {
 
     @Override
     public MediaSource createMediaSource(MediaItem mediaItem) {
-        return factoryFor(uriOf(mediaItem)).createMediaSource(mediaItem);
+        String uri = uriOf(mediaItem);
+        // 咪咕 HLS 回落：换用无广告过滤的 HLS 工厂（清单形态不同，过滤有误删风险）
+        if (MiguResolver.isMiguUri(uri) && hlsNoFilterFactory != null
+                && JcSourceKind.decide(uri) == JcSourceKind.Kind.HLS) {
+            return hlsNoFilterFactory.createMediaSource(mediaItem);
+        }
+        return factoryFor(uri).createMediaSource(mediaItem);
     }
 
     /** 取媒体项地址；缺 localConfiguration（如纯占位项）按 HLS 处理，保持改造前行为。 */
@@ -111,6 +133,24 @@ public final class JcMediaSourceFactory implements MediaSource.Factory {
         if (isForcedProgressive(uri)) return progressiveFactory;
         return JcSourceKind.decide(uri) == JcSourceKind.Kind.PROGRESSIVE
                 ? progressiveFactory : hlsFactory;
+    }
+
+    /**
+     * 把数据源包成「咪咕虚拟地址 → 真实地址」的惰性解析层。
+     *
+     * <p>选 ResolvingDataSource 而不是「切台前先解析」（方案 §5.2）：解析发生在 loader 线程，
+     * 切台/重试/换源全部自动覆盖，UI 与 PlayerSession 零改动；代价是错误表现为 IO 错误
+     * （首期接受，见方案 §9 R4）。
+     *
+     * <p>非 migu 地址原样放行（HLS 的分片地址已是真实地址，不会重复进这里）。
+     */
+    public static DataSource.Factory wrapMigu(DataSource.Factory base, @Nullable MiguResolver resolver) {
+        if (resolver == null) return base;
+        return new ResolvingDataSource.Factory(base, (DataSpec spec) -> {
+            String u = spec.uri.toString();
+            if (!MiguResolver.isMiguUri(u)) return spec;
+            return spec.withUri(android.net.Uri.parse(resolver.resolve(u)));
+        });
     }
 
     /** 测试用：取被判为 Progressive 的子工厂类型名（避免测试依赖具体实现类）。 */

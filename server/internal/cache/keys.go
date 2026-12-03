@@ -147,3 +147,9 @@ func LiveHealthSet(ctx context.Context, srcKey, urlKey, value string, ttl time.D
 	}
 	return cacheRdb.Set(ctx, KeyLiveHealth(srcKey, urlKey), value, ttl).Err()
 }
+
+// KeyLiveMiguTree 咪咕频道树缓存键（DB0）。
+// vomsId 是上游给的非用户可控串，但仍按约定哈希后再拼键（与 EpKeyOf 同口径）。
+func KeyLiveMiguTree(vomsID string) string {
+	return fmt.Sprintf("v1:live:migu:tree:%s", EpKeyOf(vomsID))
+}

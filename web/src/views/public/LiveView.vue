@@ -8,11 +8,12 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, nextTick } from 'vue'
 import { liveApi } from '@/api'
 import type { LiveChannel, LiveSource } from '@/types/live'
-import { groupChannels, isFlvUrl, probeLiveChannelsLimited, readLiveLast, writeLiveLast, type LiveProbeResult } from '@/utils/live'
+import { groupChannels, isFlvUrl, isMiguUrl, probeLiveChannelsLimited, readLiveLast, writeLiveLast, type LiveProbeResult } from '@/utils/live'
 import { usePlayer } from '@/composables/usePlayer'
 import { useViewMode } from '@/composables/useViewMode'
 import { isNative } from '@/utils/jerocineNative'
 import { dispatchNativeLive } from '@/utils/nativeLive'
+import { toast } from '@/api/http'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
@@ -43,11 +44,14 @@ const groups = computed(() => groupChannels(channels.value))
  *  仅 cors===false 是硬约束(浏览器跨域必拒)。
  *  alive 等端侧探测结果后才有意义，不单独作为禁用条件。 */
 function channelUnavailable(ch: LiveChannel): boolean {
+  // 咪咕虚拟地址只能在原生壳里播：Web 端一律置灰（不是「离线」，文案另说）
+  if (!isNativeShell && isMiguUrl(ch.url)) return true
   if (ch.cors === false) return true
   return false
 }
 /** 角标文案: 端侧探源标记 */
 function channelBadgeText(ch: LiveChannel): string {
+  if (!isNativeShell && isMiguUrl(ch.url)) return '需 App 播放'
   if (ch.cors === false) return '跨域受限'
   if (ch.alive === false) return '不可达'
   return ''
@@ -169,6 +173,12 @@ function selectChannel(ch: LiveChannel): void {
       rememberLast(ch)
       return
     }
+  }
+  // 咪咕频道在浏览器里无法播放（migu:// 不是可请求地址，真实地址要端侧签名）：
+  // 明确提示「需在 App 内播放」，不要静默失败或去试 hls.js。
+  if (isMiguUrl(ch.url)) {
+    toast('info', '该频道需在 App 内播放')
+    return
   }
   activeUrl.value = ch.url
   pendingPlay = true

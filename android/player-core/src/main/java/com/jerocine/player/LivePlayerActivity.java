@@ -162,6 +162,8 @@ public class LivePlayerActivity extends AppCompatActivity {
 
     /** 媒体源分派工厂（FLV 阶段 0）：保留引用是为了「解析失败 → 一次性降级」时标记地址。 */
     private JcMediaSourceFactory jcFactory;
+    /** 咪咕设备侧签名取流（阶段 2）：migu:// 在 loader 线程现签成真实地址。 */
+    private MiguResolver miguResolver;
     /** FLV 断流重连闸门：3 次 / 60s 窗口，间隔 1s→2s→4s。 */
     private final FlvReconnectPolicy.Gate flvReconnectGate = new FlvReconnectPolicy.Gate();
     private final Handler reconnectHandler = new Handler(Looper.getMainLooper());
@@ -335,12 +337,16 @@ public class LivePlayerActivity extends AppCompatActivity {
         DataSource.Factory okHttp = new OkHttpDataSource.Factory(http)
                 .setUserAgent(PlayerActivity.MEDIA_UA);
         DataSource.Factory dataSourceFactory = new DefaultDataSource.Factory(this, okHttp);
+        // 咪咕：migu:// 虚拟地址在 loader 线程现签（端侧签名，服务端所在区域调 playurl 会 403）。
+        // 非 migu 地址原样放行，对现有源零影响。
+        miguResolver = new MiguResolver(this::fetchMiguPlayurl);
+        DataSource.Factory resolvedDs = JcMediaSourceFactory.wrapMigu(dataSourceFactory, miguResolver);
         HlsMediaSource.Factory hlsFactory = new HlsMediaSource.Factory(
-                new HlsManifestSplitDataSourceFactory(dataSourceFactory, dataSourceFactory));
+                new HlsManifestSplitDataSourceFactory(resolvedDs, resolvedDs));
         hlsFactory.setAllowChunklessPreparation(true);
         // FLV 阶段 0：按地址后缀分派 —— .flv/.ts/mp4 等容器直连走 Progressive（纯 OkHttp，
         // **不入缓存**：直播是无限流，写盘会无限增长）；m3u8/无后缀仍走 HLS（现状不变）。
-        jcFactory = new JcMediaSourceFactory(hlsFactory, dataSourceFactory);
+        jcFactory = new JcMediaSourceFactory(hlsFactory, resolvedDs);
         MediaSource.Factory msFactory = jcFactory;
         // 解码: 硬解吃不消时回退软解; 异步队列送解码(全机型强制开, 同点播)
         DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this)
@@ -440,6 +446,8 @@ public class LivePlayerActivity extends AppCompatActivity {
                 if (maybeReconnectFlv(error)) return;
                 // HLS 解析失败但其实是 FLV（无后缀源）: 一次性降级为 Progressive
                 if (maybeDowngradeToProgressive(error)) return;
+                // 咪咕版权/地域受限：频道级事实，提示即可（不重试、不记源失败）
+                if (maybeReportMiguFailure(error)) return;
                 // 其余报错: center toast 即可, **不自动退出** —— 用户可切台自救。
                 String currentUrl = "";
                 try {
@@ -901,6 +909,43 @@ public class LivePlayerActivity extends AppCompatActivity {
     }
 
     // ============================ OSD / 中央反馈 ============================
+
+    /**
+     * 取咪咕 playurl 原始响应（在 loader 线程同步执行）。
+     * <p>{@code AppVersion/TerminalId/X-UP-CLIENT-CHANNEL-ID/appCode} 是上游校验项，
+     * 缺了会直接 661/空地址。
+     */
+    private String fetchMiguPlayurl(String url) throws java.io.IOException {
+        okhttp3.Request req = new okhttp3.Request.Builder()
+                .url(url)
+                .header("User-Agent", PlayerActivity.MEDIA_UA)
+                .header("AppVersion", "26000370")
+                .header("TerminalId", "android")
+                .header("X-UP-CLIENT-CHANNEL-ID", "26000370")
+                .header("appCode", "migu")
+                .build();
+        try (okhttp3.Response resp = buildMediaHttp().newCall(req).execute()) {
+            okhttp3.ResponseBody body = resp.body();
+            return body == null ? "" : body.string();
+        }
+    }
+
+    /**
+     * 咪咕解析失败分类：版权/地域受限是**频道级**事实，重试无意义，
+     * 也不该记成源失败（否则一个受限频道会把整源拖进阶梯停用）。
+     */
+    private boolean maybeReportMiguFailure(PlaybackException error) {
+        for (Throwable t = error.getCause(); t != null; t = t.getCause()) {
+            if (t instanceof MiguResolver.ResolveException) {
+                MiguResolver.FailureKind kind = ((MiguResolver.ResolveException) t).kind;
+                if (kind == MiguResolver.FailureKind.RESTRICTED) {
+                    showCenterToast("该频道暂不可用（版权限制）", 4000);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
     /** 当前媒体项地址（无则空串）。 */
     private String currentMediaUri() {

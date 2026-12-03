@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
@@ -192,16 +193,23 @@ func TestRefreshSourceChannelsCacheSafety(t *testing.T) {
 
 // ---- EPG（节目单）服务层 ----
 
-const testEPGXML = `<?xml version="1.0" encoding="UTF-8"?>
+// testEPGXML **相对当前时间**生成：接口按「当前时刻」裁剪节目（只给正在播 + 接下来），
+// 用固定日期会让用例在特定时段变红（2026-12-03 19:19 就踩过：18:00 那档过期后只剩 1 条）。
+// 这里造两档：now-30m → now+30m（正在播）、now+30m → now+90m（接下来）。
+func testEPGXML(t *testing.T) string {
+	t.Helper()
+	fmtTime := func(ms int64) string {
+		return time.UnixMilli(ms).In(time.FixedZone("CST", 8*3600)).Format("20060102150405") + " +0800"
+	}
+	now := time.Now().UnixMilli()
+	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <tv>
   <channel id="cctv1"><display-name>CCTV-1 综合</display-name></channel>
-  <programme start="20261203180000 +0800" stop="20261203190000 +0800" channel="cctv1">
-    <title>新闻联播</title>
-  </programme>
-  <programme start="20261203190000 +0800" stop="20261203200000 +0800" channel="cctv1">
-    <title>焦点访谈</title>
-  </programme>
-</tv>`
+  <programme start="%s" stop="%s" channel="cctv1"><title>新闻联播</title></programme>
+  <programme start="%s" stop="%s" channel="cctv1"><title>焦点访谈</title></programme>
+</tv>`, fmtTime(now-30*60*1000), fmtTime(now+30*60*1000),
+		fmtTime(now+30*60*1000), fmtTime(now+90*60*1000))
+}
 
 // 未配置 epg_url：必须返回空节目单且不报错（前端「无数据不渲染」，不是失败）。
 func TestLiveEPG_noEPGURL(t *testing.T) {
@@ -224,7 +232,7 @@ func TestLiveEPG_noEPGURL(t *testing.T) {
 func TestLiveEPG_matched(t *testing.T) {
 	setupLiveCache(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(testEPGXML))
+		_, _ = w.Write([]byte(testEPGXML(t)))
 	}))
 	defer srv.Close()
 
@@ -258,7 +266,7 @@ func TestLiveEPG_matched(t *testing.T) {
 func TestLiveEPG_unmatched(t *testing.T) {
 	setupLiveCache(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(testEPGXML))
+		_, _ = w.Write([]byte(testEPGXML(t)))
 	}))
 	defer srv.Close()
 

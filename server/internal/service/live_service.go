@@ -56,6 +56,9 @@ type LiveChannelsResp struct {
 	ID       int64             `json:"id"`
 	Name     string            `json:"name"`
 	Channels []LiveChannelView `json:"channels"`
+	// NativeOnly 该源的频道只能在原生播放器里播（咪咕 migu:// 需端侧签名取流）。
+	// Web 端据此置灰并提示「需在 App 内播放」，不去尝试 hls.js/mpegts。
+	NativeOnly bool `json:"nativeOnly,omitempty"`
 }
 
 // LiveSourceInput 管理端直播源写入（Create 全字段 / Update 整体覆盖）。
@@ -67,6 +70,8 @@ type LiveSourceInput struct {
 	State  *int8  `json:"state"` // nil = 默认启用(0)；与站内开关同口径 0 启用 / 1 停用
 	// EPG 节目单地址（XMLTV）；空 = 该源不提供节目单（存量源默认空，行为不变）
 	EPGURL string `json:"epgUrl"`
+	// 源类型（迁移 000079）：0/缺省 = m3u 播放列表；1 = 咪咕内置（此时 URL 存 vomsID，可空）
+	Kind int8 `json:"kind"`
 }
 
 // LiveService 直播源服务（公开频道解析 + 管理端 CRUD + 频道覆盖层/探源）。
@@ -75,15 +80,19 @@ type LiveService struct {
 	state   repository.LiveChannelStateRepository
 	client  *live.Client
 	probeHC *http.Client // 探源基 client(transport 复用连接池; 每次探源套独立超时)
+	// miguBase 咪咕频道树基地址（末尾带 /）。默认走官方域名；
+	// 单独成字段是为了测试能指向 httptest（否则整条链路无法离线验证）。
+	miguBase string
 }
 
 // NewLiveService 构造直播源服务。
 func NewLiveService(repo repository.LiveSourceRepository, state repository.LiveChannelStateRepository, client *live.Client) *LiveService {
 	return &LiveService{
-		repo:    repo,
-		state:   state,
-		client:  client,
-		probeHC: &http.Client{Timeout: liveProbeTimeout},
+		repo:     repo,
+		state:    state,
+		client:   client,
+		probeHC:  &http.Client{Timeout: liveProbeTimeout},
+		miguBase: miguTreeBaseDefault,
 	}
 }
 
@@ -123,6 +132,20 @@ func (s *LiveService) LiveChannels(ctx context.Context, id int64) (LiveChannelsR
 	if src.DisabledUntil != 0 && src.DisabledUntil > time.Now().UnixMilli() {
 		return LiveChannelsResp{}, domain.ErrNotFound
 	}
+	// 咪咕内置源：频道来自频道树（migu://虚拟地址），不走 m3u 解析链路
+	if src.Kind == entity.LiveSourceKindMigu {
+		views, merr := s.miguChannels(ctx, src)
+		if merr != nil {
+			return LiveChannelsResp{}, merr
+		}
+		if views == nil {
+			views = []LiveChannelView{}
+		}
+		resp := LiveChannelsResp{ID: src.Id, Name: src.Name, Channels: views, NativeOnly: true}
+		s.applyChannelOverrides(ctx, src.Id, &resp)
+		return resp, nil
+	}
+
 	urlKey := cache.EpKeyOf(src.URL)
 	resp, _, err := cache.GetOrLoadTTL(ctx, cache.KeyLiveChannels(src.Id, urlKey), liveChannelsTTL, liveChannelsNegTTL,
 		func(ctx context.Context) (LiveChannelsResp, bool, error) {
@@ -745,6 +768,10 @@ func (s *LiveService) RefreshSourceChannels(ctx context.Context, sourceID int64)
 	if err != nil {
 		return RefreshChannelsResult{}, err
 	}
+	// 咪咕内置源：刷新 = 重拉频道树（不走 m3u 解析）
+	if src.Kind == entity.LiveSourceKindMigu {
+		return s.refreshMiguChannels(ctx, src)
+	}
 	fresh := s.parseChannels(ctx, src)
 	res := RefreshChannelsResult{Total: len(fresh)}
 	if res.Total == 0 {
@@ -837,6 +864,9 @@ func (s *LiveService) ReprobeFailedSources(ctx context.Context, limit int) (int,
 		if ctx.Err() != nil {
 			break
 		}
+		if src.Kind == entity.LiveSourceKindMigu {
+			continue // 咪咕源不参与探源健康阶梯
+		}
 		if _, err := s.ProbeChannels(ctx, src.Id, ""); err != nil {
 			log.Printf("[live] source %d 复探失败: %v", src.Id, err)
 			continue
@@ -854,8 +884,14 @@ func (s *LiveService) ReprobeFailedSources(ctx context.Context, limit int) (int,
 }
 
 func (s *LiveService) ProbeChannels(ctx context.Context, sourceID int64, origin string) ([]ProbeResultView, error) {
-	if _, err := s.repo.Get(ctx, sourceID); err != nil {
+	src, err := s.repo.Get(ctx, sourceID)
+	if err != nil {
 		return nil, err
+	}
+	// 咪咕源必须跳过探源：migu:// 不是可请求地址，探了必然全挂 →
+	// 一上线就被「阶梯停用」，把它当死源。健康度另用「频道树最近一次拉取」表达。
+	if src.Kind == entity.LiveSourceKindMigu {
+		return []ProbeResultView{}, nil
 	}
 	pub, err := s.LiveChannels(ctx, sourceID)
 	if err != nil {
@@ -929,12 +965,24 @@ func (in LiveSourceInput) validate() (*entity.LiveSource, error) {
 	if len(name) > 64 {
 		return nil, fmt.Errorf("直播源名称过长: %w", domain.ErrInvalidArgument)
 	}
-	lu := strings.ToLower(url)
-	if !strings.HasPrefix(lu, "http://") && !strings.HasPrefix(lu, "https://") {
-		return nil, fmt.Errorf("直播源地址仅支持 http(s): %w", domain.ErrInvalidArgument)
+	kind := in.Kind
+	if kind != entity.LiveSourceKindM3U && kind != entity.LiveSourceKindMigu {
+		return nil, fmt.Errorf("非法源类型 %d: %w", kind, domain.ErrInvalidArgument)
 	}
-	if len(url) > 1024 {
-		return nil, fmt.Errorf("直播源地址过长: %w", domain.ErrInvalidArgument)
+	if kind == entity.LiveSourceKindMigu {
+		// 咪咕内置：URL 存 vomsID（可空 = 用默认根），**不能**做 http(s) 校验 ——
+		// 否则选「咪咕」一保存就报错。
+		if len(url) > 64 {
+			return nil, fmt.Errorf("咪咕 vomsID 过长(≤64): %w", domain.ErrInvalidArgument)
+		}
+	} else {
+		lu := strings.ToLower(url)
+		if !strings.HasPrefix(lu, "http://") && !strings.HasPrefix(lu, "https://") {
+			return nil, fmt.Errorf("直播源地址仅支持 http(s): %w", domain.ErrInvalidArgument)
+		}
+		if len(url) > 1024 {
+			return nil, fmt.Errorf("直播源地址过长: %w", domain.ErrInvalidArgument)
+		}
 	}
 	remark := strings.TrimSpace(in.Remark)
 	if len([]rune(remark)) > 255 {
@@ -964,6 +1012,7 @@ func (in LiveSourceInput) validate() (*entity.LiveSource, error) {
 		Remark: remark,
 		Sort:   in.Sort,
 		State:  state,
+		Kind:   kind,
 		EPGURL: epgURL,
 	}, nil
 }

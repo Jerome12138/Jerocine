@@ -109,6 +109,40 @@ func GetOrLoadTTL[T any](ctx context.Context, key string, ttl, negTTL time.Durat
 	return v, true, nil
 }
 
+// Get 读缓存并反序列化。found=false 表示未命中或负缓存的哨兵值。
+//
+// 为什么需要它：GetOrLoadTTL 只在**未命中**时回源，而咪咕频道树是
+// 「缓存长期保留、按 fetchedAt 判断是否刷新」（stale-while-revalidate）——
+// 必须先把旧值读出来，刷新失败时才能继续用它，不能靠过期来驱动刷新。
+func Get[T any](ctx context.Context, key string) (T, bool) {
+	var zero T
+	if cacheRdb == nil {
+		return zero, false
+	}
+	s, err := cacheRdb.Get(ctx, key).Result()
+	if err != nil {
+		return zero, false
+	}
+	if s == negSentinel {
+		return zero, false
+	}
+	var v T
+	if json.Unmarshal([]byte(s), &v) != nil {
+		return zero, false
+	}
+	return v, true
+}
+
+// Flight 进程内 singleflight：同 key 并发只执行一次 fn，其余等待并共享结果。
+// 用于「缓存过期后只让一个请求去刷新上游」的场景（咪咕频道树）。
+func Flight(key string, fn func() (string, bool, error)) (string, bool, error) {
+	res, err := sf.Do(key, func() (flightResult, error) {
+		data, found, ferr := fn()
+		return flightResult{data: data, found: found}, ferr
+	})
+	return res.data, res.found, err
+}
+
 // Set 主动写缓存(TTL 叠抖动)。供采集后预热等场景。
 func Set[T any](ctx context.Context, key string, ttl time.Duration, v T) error {
 	if cacheRdb == nil {
