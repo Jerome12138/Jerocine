@@ -36,10 +36,14 @@ func (s *LiveService) TaskDefs() []taskcenter.Def {
 			// 频道列表预热（m3u）：GET 路是 cache-aside（30min TTL），过期后第一个访问者要
 			// 承担一次完整抓取；坏源还会吃满 8s 超时。20min 一轮 < 30min TTL，
 			// 保证用户基本不会撞上冷缓存（间隔若 ≥ TTL，这个任务就失去意义）。
+			//
+			// **默认停用**（2026-12-03 用户确认）：预热会持续对源站发起请求，属于
+			// 「上线即产生外网流量」的口径反转，交给运维显式开启；关着只是回到
+			// 「首个访问者承担抓取延迟」，功能不受影响。
 			Key: "builtin:live_channels_refresh", Kind: taskcenter.KindBuiltin, Type: "live_channels_refresh",
 			Name: "直播频道列表预热", Target: "启用中的 m3u 直播源",
 			Detail:          "定时拉取各直播源的 m3u 清单并刷新缓存（1 次请求/源，源之间按「接口间隔」让路）；咪咕源不走这里。失败/空表不动缓存。",
-			DefaultSchedule: "every:20m", Enabled: true,
+			DefaultSchedule: "every:20m", Enabled: false,
 			DefaultIntervalMs: 500, MinIntervalMs: 100, IntervalLabel: "500ms/源",
 			Editable: editAllFields, Caps: capsRun,
 			Status: idleWithMessage("每 20 分钟预热"),
@@ -62,7 +66,7 @@ func (s *LiveService) TaskDefs() []taskcenter.Def {
 			Key: "builtin:migu_refresh", Kind: taskcenter.KindBuiltin, Type: "migu_refresh",
 			Name: "咪咕频道树预热", Target: "启用中的咪咕直播源",
 			Detail:          "定时拉取咪咕频道树（根 + 各分类，分类之间按「接口间隔」让路，避免被判爬虫）；上游退化/失败时保留旧缓存。",
-			DefaultSchedule: "every:20m", Enabled: true,
+			DefaultSchedule: "every:20m", Enabled: false,
 			DefaultIntervalMs: 300, MinIntervalMs: 50, IntervalLabel: "300ms/分类",
 			Editable: editAllFields, Caps: capsRun,
 			Status: idleWithMessage("每 20 分钟预热"),
@@ -87,7 +91,7 @@ func (s *LiveService) TaskDefs() []taskcenter.Def {
 			Key: "builtin:epg_refresh", Kind: taskcenter.KindBuiltin, Type: "epg_refresh",
 			Name: "EPG 节目单刷新", Target: "已配置节目单地址的直播源",
 			Detail:          "预热节目单缓存：只处理启用且配了 epg_url 的源；源之间按「接口间隔」让路；单源失败不影响其它源，且保留旧缓存（不写不删）。",
-			DefaultSchedule: "daily:06:00", Enabled: true,
+			DefaultSchedule: "daily:06:00", Enabled: false,
 			DefaultIntervalMs: 1000, MinIntervalMs: 200, IntervalLabel: "1s/源",
 			Editable: editAllFields, Caps: capsRun,
 			Status: idleWithMessage("每天 06:00 刷新"),

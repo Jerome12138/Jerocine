@@ -337,8 +337,10 @@ func TestLiveRefreshTaskDefs(t *testing.T) {
 		if d.Type != c.typeName {
 			t.Fatalf("%s Type = %q, want %q", c.key, d.Type, c.typeName)
 		}
-		if !d.Enabled {
-			t.Fatalf("%s 应默认启用（定时预热是这套配置的目的）", c.key)
+		// 预热任务**默认停用**（2026-12-03 用户确认）：会给源站带来持续流量，
+		// 属上线口径反转，交运维显式开启；关着只是回到「首个访问者付延迟」。
+		if d.Enabled {
+			t.Fatalf("%s 应默认停用（预热不应上线即打外网）", c.key)
 		}
 		if d.DefaultSchedule == "" {
 			t.Fatalf("%s 必须有默认调度", c.key)

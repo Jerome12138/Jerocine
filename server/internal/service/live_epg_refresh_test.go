@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -18,6 +19,18 @@ func (f *fakeLiveSourceRepo) ListAll(_ context.Context) ([]entity.LiveSource, er
 		out = append(out, *s)
 	}
 	return out, nil
+}
+
+// epgKeys 只数**正缓存**键：`:prev` 是退化守卫的基准键，不是「给用户看的节目单」，
+// 断言「只写成功那个源」时不该把它算进来（否则一源两键，用例会误报）。
+func epgKeys(mr interface{ Keys() []string }) []string {
+	out := make([]string, 0, len(mr.Keys()))
+	for _, k := range mr.Keys() {
+		if !strings.HasSuffix(k, ":prev") {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // 只刷「启用 + 配了 epg_url + 未被阶梯停用」的源；其余一律不参与（也不打上游）。
@@ -51,8 +64,8 @@ func TestRefreshEPGAll_onlyEligibleSources(t *testing.T) {
 	if got := atomic.LoadInt32(&hits); got != 1 {
 		t.Fatalf("上游请求次数 = %d，want 1（不该多打）", got)
 	}
-	if len(mr.Keys()) != 1 {
-		t.Fatalf("缓存键数 = %d，want 1（只写成功那个源）: %v", len(mr.Keys()), mr.Keys())
+	if got := epgKeys(mr); len(got) != 1 {
+		t.Fatalf("正缓存键数 = %d，want 1（只写成功那个源）: %v", len(got), got)
 	}
 }
 
@@ -80,9 +93,9 @@ func TestRefreshEPGAll_failureKeepsOldCache(t *testing.T) {
 	if res, err := svc.RefreshEPGAll(context.Background()); err != nil || res.OK != 1 {
 		t.Fatalf("首次刷新应成功: %+v %v", res, err)
 	}
-	keysBefore := mr.Keys()
+	keysBefore := epgKeys(mr)
 	if len(keysBefore) != 1 {
-		t.Fatalf("首次刷新后应有 1 个缓存键, got %v", keysBefore)
+		t.Fatalf("首次刷新后应有 1 个正缓存键, got %v", keysBefore)
 	}
 
 	// 再失败一次
@@ -94,7 +107,7 @@ func TestRefreshEPGAll_failureKeepsOldCache(t *testing.T) {
 	if res.Total != 1 || res.OK != 0 || res.Failed != 1 {
 		t.Fatalf("失败结果不符: %+v", res)
 	}
-	if got := mr.Keys(); len(got) != len(keysBefore) {
+	if got := epgKeys(mr); len(got) != len(keysBefore) {
 		t.Fatalf("失败不得改动缓存: before=%v after=%v", keysBefore, got)
 	}
 }
@@ -133,12 +146,11 @@ func TestLiveTaskDefs_epgRefreshMeta(t *testing.T) {
 		if d.Type != "epg_refresh" {
 			t.Fatalf("Type = %q, want epg_refresh", d.Type)
 		}
-		// 2026-12-03 用户要求「频道列表与节目单都做任务中心定时拉取」：
-		// 因此 epg_refresh 改为**默认启用**（此前默认停用，理由是不主动打外网）。
-		// 不想让服务器访问外部 EPG 时，在任务中心关掉即可 —— 关掉只是回到
-		// 「首个访问者承担抓取延迟」，功能不受影响。
-		if !d.Enabled {
-			t.Fatal("epg_refresh 应默认启用（定时预热是本次改动的目的）")
+		// 2026-12-03 用户最终确认：三个预热任务**都默认停用**。
+		// 理由：预热会持续打外网（EPG 一份全量 CN 明文 7.85MB / 12~14s），
+		// 属于「上线即产生定时请求」的口径反转，交运维显式开启更稳妥。
+		if d.Enabled {
+			t.Fatal("epg_refresh 应默认停用（交运维显式开启）")
 		}
 		if d.DefaultSchedule != "daily:06:00" {
 			t.Fatalf("调度 = %q, want daily:06:00", d.DefaultSchedule)

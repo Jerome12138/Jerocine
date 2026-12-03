@@ -275,9 +275,10 @@ func (s *LiveService) LiveChannels(ctx context.Context, id int64) (LiveChannelsR
 // 单频道接口与批量接口共用这一处，避免两条路的缓存口径漂移。
 func (s *LiveService) loadEPGDoc(ctx context.Context, src *entity.LiveSource) (*live.EPG, error) {
 	urlKey := cache.EpKeyOf(src.EPGURL)
-	doc, _, err := cache.GetOrLoadTTL(ctx, cache.KeyLiveEPG(src.Id, urlKey), liveEPGTTL, liveEPGNegTTL,
+	key := cache.KeyLiveEPG(src.Id, urlKey)
+	doc, _, err := cache.GetOrLoadTTL(ctx, key, liveEPGTTL, liveEPGNegTTL,
 		func(ctx context.Context) (*live.EPG, bool, error) {
-			d, ok := s.fetchEPG(ctx, src.EPGURL)
+			d, ok := s.fetchEPG(ctx, src.EPGURL, key+":prev")
 			return d, ok, nil // ok=false → 写负缓存 10min，避免源站抖动时每请求都回源
 		})
 	return doc, err
@@ -386,6 +387,29 @@ const liveEPGTTL = 26 * time.Hour
 // liveEPGNegTTL 拉取失败负缓存：短于正缓存，允许较快重试，但不至于每请求都打源站。
 const liveEPGNegTTL = 10 * time.Minute
 
+// liveEPGPrevTTL 上一版节目单的保留时长，**只用于退化比较**。
+//
+// 必须显著长于 liveEPGTTL：正缓存过期时会连同它一起消失，而退化守卫需要
+// 「上一版有多少个频道」这个基准；基准没了守卫就形同虚设。
+const liveEPGPrevTTL = 7 * 24 * time.Hour
+
+// epgDegraded 判断新解析出的节目单是否「显著小于」上一版。
+//
+// 为什么需要：上游偶发返回残缺 EPG（只剩几个台），若直接覆盖，26h TTL 会让
+// 节目单空掉一整天 —— 用户以为 EPG 坏了，实际只是那一次拉取残缺。
+//
+// 阈值用**相对**而非绝对：EPG 源大小差异极大（有的 700 个台、有的只有几个地方台），
+// 绝对值必然误伤小源。新 < 旧的一半视为退化。
+//
+// 代价：源真实缩水一半时会被拒绝一次，但正缓存 26h 后自然过期，下次无基准可比即接受，
+// 所以最多延迟一天，不会永久卡住。
+func epgDegraded(prevChannels, newChannels int) bool {
+	if prevChannels <= 0 || newChannels <= 0 {
+		return false // 无基准 / 新值为空（空值由调用方按失败处理）
+	}
+	return newChannels*2 < prevChannels
+}
+
 // epgUpcomingLimit 单次返回的节目条数上限（正在播 + 接下来）。
 // 缓存里存的仍是「今天+明天」的完整节目集；这里只是按当前时刻裁剪响应体，
 // 避免每次切频道都把整段节目集（几十上百条）发给端上。
@@ -445,7 +469,7 @@ func (s *LiveService) LiveEPG(ctx context.Context, id int64, tvgID, tvgName, cha
 //
 // ok=false 的统一含义：拉不到 / 解析失败 / 解析出 0 个频道 —— 三种都按「这份 EPG 当前
 // 不可用」处理（调用方据此写负缓存或保留旧值），不细分错误种类以免上层分支膨胀。
-func (s *LiveService) fetchEPG(ctx context.Context, epgURL string) (*live.EPG, bool) {
+func (s *LiveService) fetchEPG(ctx context.Context, epgURL, prevKey string) (*live.EPG, bool) {
 	// FetchBig：节目单体积大（明文数 MB / 十几秒），不能用 m3u 的 8s client
 	text, err := s.client.FetchBig(ctx, epgURL)
 	if err != nil {
@@ -459,6 +483,20 @@ func (s *LiveService) fetchEPG(ctx context.Context, epgURL string) (*live.EPG, b
 	}
 	if len(doc.ByChannel) == 0 {
 		return nil, false
+	}
+	// 退化守卫：与上一版比频道数，明显缩水就保留旧值（写 prev 也一并跳过，
+	// 否则残缺数据会把基准也污染掉，第二天就没得比了）。
+	if prevKey != "" {
+		if prev, hasPrev := cache.Get[live.EPG](ctx, prevKey); hasPrev {
+			if epgDegraded(len(prev.ByChannel), len(doc.ByChannel)) {
+				log.Printf("[live] EPG 疑似退化（上一版 %d 频道 → 本次 %d），保留旧值 %s",
+					len(prev.ByChannel), len(doc.ByChannel), epgURL)
+				return nil, false
+			}
+		}
+		if err := cache.Set(ctx, prevKey, liveEPGPrevTTL, doc); err != nil {
+			log.Printf("[live] EPG 基准写入失败(不影响本次): %v", err)
+		}
 	}
 	return doc, true
 }
@@ -515,11 +553,11 @@ func (s *LiveService) refreshEPGOne(ctx context.Context, src *entity.LiveSource)
 	if src == nil || strings.TrimSpace(src.EPGURL) == "" {
 		return false
 	}
-	doc, ok := s.fetchEPG(ctx, src.EPGURL)
+	key := cache.KeyLiveEPG(src.Id, cache.EpKeyOf(src.EPGURL))
+	doc, ok := s.fetchEPG(ctx, src.EPGURL, key+":prev")
 	if !ok {
 		return false
 	}
-	key := cache.KeyLiveEPG(src.Id, cache.EpKeyOf(src.EPGURL))
 	if err := cache.Set(ctx, key, liveEPGTTL, doc); err != nil {
 		log.Printf("[live] epg 源 %d(%s) 写缓存失败: %v", src.Id, src.Name, err)
 		return false
