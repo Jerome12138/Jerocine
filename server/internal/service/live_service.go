@@ -103,6 +103,11 @@ type LiveService struct {
 	// 单独成字段是为了测试能指向 httptest（否则整条链路无法离线验证）。
 	miguBase string
 
+	// miguEntries 咪咕频道树入口候选（空 = 用 live.MiguBootstrapVomsIDs）。
+	// 入口是会腐烂的：2026-12-03 就发生过「原央视节点被冻结成占位」，所以要轮询。
+	// 单独成字段是为了测试能把入口钉死在自己的 fixture 根上。
+	miguEntries []string
+
 	// pauseMu/pauses 预热任务的「接口间隔」：按任务类型分开存 ——
 	// 同一个 LiveService 被三个预热任务共用，各自间隔不同（EPG 单请求大、
 	// 频道列表请求小而多），共用一个值会串味。由任务中心在执行前按生效配置注入。

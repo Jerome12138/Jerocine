@@ -54,7 +54,8 @@ func liveUpstream(t *testing.T) (srv *httptest.Server, m3uHits, treeHits *int32)
 		case strings.Contains(r.URL.Path, "/live/v2/tv-data/"):
 			atomic.AddInt32(&tree, 1)
 			if r.URL.Path == "/live/v2/tv-data/v-root" {
-				_, _ = w.Write([]byte(`{"code":200,"body":{"liveList":[{"name":"央视","vomsID":"v-cctv"}]}}`))
+				// 根节点给 2 个分类：健康形态是 12 个，1 个会被「入口退化」判掉
+				_, _ = w.Write([]byte(`{"code":200,"body":{"liveList":[{"name":"央视","vomsID":"v-cctv"},{"name":"卫视","vomsID":"v-sat"}]}}`))
 				return
 			}
 			_, _ = w.Write([]byte(miguDataListJSON(16)))
@@ -177,6 +178,7 @@ func TestRefreshMiguTreeAll_warmsCache(t *testing.T) {
 	}}
 	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
 	svc.miguBase = srv.URL + "/live/v2/tv-data/"
+	svc.miguEntries = []string{"v-root"} // fixture 只认这一个入口
 	svc.SetRefreshPause("migu_refresh", 0)
 
 	res, err := svc.RefreshMiguTreeAll(context.Background())
@@ -209,7 +211,8 @@ func TestRefreshMiguTreeAll_degenerateKeepsCache(t *testing.T) {
 	var degenerate int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/live/v2/tv-data/v-root" {
-			_, _ = w.Write([]byte(`{"code":200,"body":{"liveList":[{"name":"央视","vomsID":"v-cctv"}]}}`))
+			// 根节点给 2 个分类：健康形态是 12 个，只有 1 个会被「入口退化」判掉
+			_, _ = w.Write([]byte(`{"code":200,"body":{"liveList":[{"name":"央视","vomsID":"v-cctv"},{"name":"卫视","vomsID":"v-sat"}]}}`))
 			return
 		}
 		if atomic.LoadInt32(&degenerate) == 1 {
@@ -226,6 +229,7 @@ func TestRefreshMiguTreeAll_degenerateKeepsCache(t *testing.T) {
 	}}
 	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
 	svc.miguBase = srv.URL + "/live/v2/tv-data/"
+	svc.miguEntries = []string{"v-root"} // fixture 只认这一个入口
 	svc.SetRefreshPause("migu_refresh", 0)
 
 	if res, err := svc.RefreshMiguTreeAll(context.Background()); err != nil || res.OK != 1 {

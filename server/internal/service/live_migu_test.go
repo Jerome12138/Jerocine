@@ -56,6 +56,7 @@ func miguSvcFor(t *testing.T, srv *httptest.Server, src *entity.LiveSource) *Liv
 	repo := &fakeLiveSourceRepo{byID: map[int64]*entity.LiveSource{src.Id: src}}
 	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
 	svc.miguBase = srv.URL + "/live/v2/tv-data/"
+	svc.miguEntries = []string{"v-root"} // fixture 只认这一个入口
 	return svc
 }
 
@@ -158,6 +159,7 @@ func TestProbeChannels_skipsMigu(t *testing.T) {
 	repo := &fakeLiveSourceRepo{byID: map[int64]*entity.LiveSource{4: src}}
 	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
 	svc.miguBase = srv.URL + "/live/v2/tv-data/"
+	svc.miguEntries = []string{"v-root"} // fixture 只认这一个入口
 
 	res, err := svc.ProbeChannels(context.Background(), 4, "")
 	if err != nil {
@@ -231,5 +233,60 @@ func TestMiguChannels_concurrentColdStartAllNonEmpty(t *testing.T) {
 	// 单飞生效：分类请求数应远小于 n*2（2 个分类 × 6 个并发）
 	if got := atomic.LoadInt32(&hits); got >= int32(n*2) {
 		t.Fatalf("上游被打 %d 次，单飞没生效（应 < %d）", got, n*2)
+	}
+}
+
+// 入口腐烂自愈：配置的入口被冻结成「1 分类 1 频道」占位时，必须换候选入口重试。
+//
+// 2026-12-03 真实故障：老入口 a5f78af9…（原央视节点）被咪咕冻结，只回 1 个分类，
+// 于是只拉了那 1 个分类 → 1 个假频道 → 退化守卫拦下 → 端侧看到「咪咕源空表」。
+func TestMiguTree_deadEntryFallsBackToNext(t *testing.T) {
+	setupLiveCache(t)
+
+	var deadHits, liveHits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		voms := strings.TrimPrefix(r.URL.Path, "/live/v2/tv-data/")
+		switch voms {
+		case "v-dead":
+			atomic.AddInt32(&deadHits, 1)
+			// 冻结占位的真实形态：1 个分类 + 1 个占位频道，dataVersion 停在过去
+			_, _ = w.Write([]byte(`{"code":200,"dataVersion":"20251110172251","body":{
+				"liveList":[{"name":"央视","vomsID":"v-dead"}],
+				"dataList":[{"name":"CCTV3综艺","pID":"111111"}]}}`))
+		case "v-live":
+			atomic.AddInt32(&liveHits, 1)
+			_, _ = w.Write([]byte(`{"code":200,"body":{"liveList":[
+				{"name":"央视","vomsID":"v-cctv"},{"name":"卫视","vomsID":"v-sat"}]}}`))
+		default:
+			// 每个分类 12 条（跨分类 pID 相同会被去重，总量要过 MiguMinChannels=10）
+			_, _ = w.Write([]byte(miguDataListJSON(12)))
+		}
+	}))
+	defer srv.Close()
+
+	repo := &fakeLiveSourceRepo{byID: map[int64]*entity.LiveSource{
+		9: {Id: 9, Name: "咪咕", URL: "v-dead", State: entity.LiveSourceEnabled,
+			Kind: entity.LiveSourceKindMigu},
+	}}
+	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
+	svc.miguBase = srv.URL + "/live/v2/tv-data/"
+	svc.miguEntries = []string{"v-dead", "v-live"}
+	svc.SetRefreshPause("migu_refresh", 0)
+
+	chs, err := svc.miguChannels(context.Background(), repo.byID[9])
+	if err != nil {
+		t.Fatalf("miguChannels err = %v", err)
+	}
+	if len(chs) == 0 {
+		t.Fatal("入口腐烂时应换候选入口拿到频道，而不是空表")
+	}
+	if atomic.LoadInt32(&deadHits) != 1 || atomic.LoadInt32(&liveHits) != 1 {
+		t.Fatalf("应各打一次入口: dead=%d live=%d", deadHits, liveHits)
+	}
+	// 树里不能混进占位频道
+	for _, c := range chs {
+		if c.URL != "" && strings.Contains(c.URL, "111111") {
+			t.Fatalf("占位频道不得进频道树: %+v", c)
+		}
 	}
 }

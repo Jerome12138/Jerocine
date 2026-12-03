@@ -128,7 +128,7 @@ func TestAnomaly_selfHealsMiguTree(t *testing.T) {
 	var degenerate int32 = 1 // 先坏
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/live/v2/tv-data/v-root" {
-			_, _ = w.Write([]byte(`{"code":200,"body":{"liveList":[{"name":"央视","vomsID":"v-cctv"}]}}`))
+			_, _ = w.Write([]byte(`{"code":200,"body":{"liveList":[{"name":"央视","vomsID":"v-cctv"},{"name":"卫视","vomsID":"v-sat"}]}}`))
 			return
 		}
 		atomic.AddInt32(&treeHits, 1)
@@ -146,6 +146,7 @@ func TestAnomaly_selfHealsMiguTree(t *testing.T) {
 	}}
 	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
 	svc.miguBase = srv.URL + "/live/v2/tv-data/"
+	svc.miguEntries = []string{"v-root"} // fixture 只认这一个入口
 	ctx := context.Background()
 
 	for i := 0; i < 3; i++ {
@@ -192,6 +193,7 @@ func TestMigu_failNegativeCache(t *testing.T) {
 	}}
 	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
 	svc.miguBase = srv.URL + "/live/v2/tv-data/"
+	svc.miguEntries = []string{"v-root"} // fixture 只认这一个入口
 	ctx := context.Background()
 
 	// 第一次：真回源（根 + 1 分类 = 2 次）

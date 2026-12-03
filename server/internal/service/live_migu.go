@@ -117,19 +117,66 @@ func (s *LiveService) refreshMiguTree(ctx context.Context, voms, key string) (li
 	return out, nil
 }
 
+// fetchMiguCategories 取分类清单：先试配置/传入的入口，退化就按 MiguBootstrapVomsIDs 轮询。
+//
+// 为什么不能只认一个入口：2026-12-03 实测老入口（原「央视」节点）被咪咕冻结成占位，
+// 它只回 1 个分类，于是「只拉那 1 个分类」自然只剩 1 个假频道。退化判定放在**分类数**上
+// （健康响应 12 个分类、占位响应 1 个），比等最后看频道总数更早、更省请求。
+func (s *LiveService) fetchMiguCategories(ctx context.Context, voms string) ([]live.MiguCategory, error) {
+	entries := s.miguEntries
+	if len(entries) == 0 {
+		entries = live.MiguBootstrapVomsIDs
+	}
+	tried := make(map[string]struct{}, len(entries)+1)
+	cands := make([]string, 0, len(entries)+1)
+	for _, v := range append([]string{voms}, entries...) {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		if _, dup := tried[v]; dup {
+			continue
+		}
+		tried[v] = struct{}{}
+		cands = append(cands, v)
+	}
+	if len(cands) == 0 {
+		return nil, fmt.Errorf("频道树无可用入口")
+	}
+
+	var lastErr error
+	for i, v := range cands {
+		if i > 0 && !s.pauseBetween(ctx, "migu_refresh") {
+			break // ctx 已取消
+		}
+		body, err := s.client.Fetch(ctx, s.miguTreeURL(v))
+		if err != nil {
+			lastErr = fmt.Errorf("入口 %s 拉取失败: %w", v, err)
+			continue
+		}
+		cats, perr := live.ParseMiguCategories([]byte(body))
+		if perr != nil {
+			lastErr = fmt.Errorf("入口 %s 解析失败: %w", v, perr)
+			continue
+		}
+		if len(cats) < live.MiguMinRootCategories {
+			// 入口被冻结：回的是占位分类表（通常只有 1 个分类），换下一个候选
+			lastErr = fmt.Errorf("入口 %s 分类退化(%d 个分类)", v, len(cats))
+			continue
+		}
+		return cats, nil
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("频道树无分类")
+	}
+	return nil, lastErr
+}
+
 // fetchMiguTree 拉全量频道树：根节点取分类 → 逐分类取频道 → 归并去重。
 func (s *LiveService) fetchMiguTree(ctx context.Context, voms string) (live.MiguTree, error) {
-	rootURL := s.miguTreeURL(voms)
-	body, err := s.client.Fetch(ctx, rootURL)
+	cats, err := s.fetchMiguCategories(ctx, voms)
 	if err != nil {
 		return live.MiguTree{}, fmt.Errorf("根节点拉取失败: %w", err)
-	}
-	cats, err := live.ParseMiguCategories([]byte(body))
-	if err != nil {
-		return live.MiguTree{}, err
-	}
-	if len(cats) == 0 {
-		return live.MiguTree{}, fmt.Errorf("频道树无分类")
 	}
 
 	byVoms := make(map[string][]live.MiguRaw, len(cats))

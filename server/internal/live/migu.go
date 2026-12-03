@@ -20,14 +20,36 @@ import (
 //
 // 根 vomsID 只回「分类清单 + 当前分类频道」，要拿全量必须按 liveList 逐个 vomsID 再拉一次。
 const (
-	// MiguDefaultVomsID 根节点（央视分类的 vomsID，等价「入口」）。源 url 为空时用它。
-	MiguDefaultVomsID = "a5f78af9d160418eb679a6dd0429c920"
+	// MiguDefaultVomsID 频道树入口（稳定分类节点「卫视」）。源 url 为空时用它。
+	//
+	// ⚠️ 2026-12-03 实测纠正：老入口 `a5f78af9…`（原「央视」节点）已被咪咕**冻结成占位**，
+	// 只回 `liveList=[央视]` + `dataList=[CCTV3综艺 pID=111111]`、`dataVersion` 停在 2025-11
+	// ——把它当入口只会拿到 1 个假频道，被退化守卫拦下后表现为「咪咕源空表」。
+	// 现「央视」节点是 `1ff892f2…`；而分类级 id（卫视/地方/体育/新闻/热门…）自 2024-03
+	// 起未变，且**任何分类节点都会回完整 12 分类的 liveList**，因此入口可以互为备份。
+	MiguDefaultVomsID = "0847b3f6c08a4ca28f85ba5701268424"
+
+	// MiguMinRootCategories 根节点退化阈值：分类数低于它就换下一个入口重试。
+	// 健康响应是 12 个分类，被冻结的占位响应只有 1 个。
+	MiguMinRootCategories = 2
 
 	// MiguMinChannels 退化守卫阈值：低于这个数就当「上游异常」。
-	// 2026-12-03 实测该接口已降级为「1 分类 1 频道」（dataVersion 20251110），
+	// 2026-12-03 实测占位响应是「1 分类 1 频道」（dataVersion 20251110），
 	// 不加这道闸门的话，一次退化响应会把用户已经拉到的整份频道列表洗成 1 个。
 	MiguMinChannels = 10
 )
+
+// MiguBootstrapVomsIDs 入口候选（顺序尝试，首个「分类数够 MiguMinRootCategories」的胜出）。
+//
+// 都是分类级节点：id 自 2024-03 的公开脚本至今未变，且各自都能返回完整分类表。
+// 留多个是为了某个节点将来再被冻结时能自愈 —— 入口腐烂是**已经发生过一次**的故障模式。
+var MiguBootstrapVomsIDs = []string{
+	MiguDefaultVomsID,                  // 卫视
+	"855e9adc91b04ea18ef3f2dbd43f495b", // 地方
+	"7538163cdac044398cb292ecf75db4e0", // 体育
+	"c584f67ad63f4bc983c31de3a9be977c", // 新闻
+	"e7716fea6aa1483c80cfc10b7795fcb8", // 热门
+}
 
 // MiguGroupPriority 分类优先级：同一个 pid 出现在多个分类时归到最靠前的那个。
 // 未列出的分类排在后面（保持上游出现顺序）。
