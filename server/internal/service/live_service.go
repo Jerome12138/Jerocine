@@ -108,12 +108,20 @@ type LiveService struct {
 	// 频道列表请求小而多），共用一个值会串味。由任务中心在执行前按生效配置注入。
 	pauseMu sync.Mutex
 	pauses  map[string]int // taskType -> 毫秒
+
+	// anomalies 异常突发监控：同一 (源, 数据面) 短时多次失败 → 触发一次自愈刷新。
+	// 纯内存 + 冷却 + 连续失败退避，避免「坏源 → 无限刷新」。
+	anomalies *live.AnomalyTracker
 }
 
 // liveRefreshPauseDefault 未注入配置时的默认调用间隔。
 // 直播源普遍对高频拉取敏感（部分源站会直接封 IP），预热宁可慢一点：
 // 300ms 对「9 次分类请求」和「几十个源」都是可接受的量级。
 const liveRefreshPauseDefault = 300 * time.Millisecond
+
+// liveAnomalyHealTimeout 单次自愈刷新的超时上限。
+// EPG 全量有 45s 级（FetchBig），给 2 分钟足够，又不至于让 goroutine 挂太久。
+const liveAnomalyHealTimeout = 2 * time.Minute
 
 // SetRefreshPause 注入某类预热任务的接口间隔（毫秒）。0 = 不等待；负数按 0 处理。
 func (s *LiveService) SetRefreshPause(taskType string, ms int) {
@@ -162,8 +170,9 @@ func NewLiveService(repo repository.LiveSourceRepository, state repository.LiveC
 		repo:     repo,
 		state:    state,
 		client:   client,
-		probeHC:  &http.Client{Timeout: liveProbeTimeout},
-		miguBase: miguTreeBaseDefault,
+		probeHC:   &http.Client{Timeout: liveProbeTimeout},
+		miguBase:  miguTreeBaseDefault,
+		anomalies: live.NewAnomalyTracker(live.DefaultAnomalyConfig()),
 	}
 }
 
@@ -250,6 +259,11 @@ func (s *LiveService) LiveChannels(ctx context.Context, id int64) (LiveChannelsR
 	// 探源交由浏览器端侧执行——服务器无 IPv6 出口导致 IPv6-only 源全标记不可达，
 	// 但客户端浏览器通常有 IPv6 直连能力，服务端探测反而误伤可用频道。
 	s.applyChannelOverrides(ctx, src.Id, &resp)
+	// 取到空列表 = 用户此刻看不到任何频道（上游挂了 / 解析出 0 条 / 负缓存命中）。
+	// 记一次异常；短时多次会触发一次自愈刷新（带冷却，见 AnomalyTracker）。
+	if len(resp.Channels) == 0 {
+		s.noteAnomaly(src.Id, live.AnomalyChannels)
+	}
 	return resp, nil
 }
 
@@ -306,7 +320,8 @@ func (s *LiveService) LiveEPGNow(ctx context.Context, id int64) (LiveEPGNowResp,
 		return LiveEPGNowResp{}, err
 	}
 	if doc == nil {
-		return empty, nil // 负缓存命中
+		s.noteAnomaly(src.Id, live.AnomalyEPG) // 拉不到/解析失败（含负缓存命中）
+		return empty, nil
 	}
 
 	chs, err := s.LiveChannels(ctx, id)
@@ -399,7 +414,8 @@ func (s *LiveService) LiveEPG(ctx context.Context, id int64, tvgID, tvgName, cha
 
 	resp := LiveEPGResp{SourceID: src.Id, Programs: []live.EPGProgramme{}}
 	if epgDoc == nil {
-		return resp, nil // 负缓存命中
+		s.noteAnomaly(src.Id, live.AnomalyEPG) // 拉不到/解析失败（含负缓存命中）
+		return resp, nil
 	}
 	matched := epgDoc.MatchChannelID(tvgID, tvgName, channelName)
 	if matched == "" {
@@ -477,27 +493,34 @@ func (s *LiveService) RefreshEPGAll(ctx context.Context) (EPGRefreshResult, erro
 			continue // 未配置节目单：不参与（与 GET 路口径一致）
 		}
 		res.Total++
-		doc, ok := s.fetchEPG(ctx, src.EPGURL)
-		if !ok {
+		if s.refreshEPGOne(ctx, &src) {
+			res.OK++
+		} else {
 			res.Failed++
-			// 失败也照常等间隔：负缓存只有 10min，快速失败连打仍然是压力
-			if !s.pauseBetween(ctx, "epg_refresh") {
-				break
-			}
-			continue // 失败保留旧缓存
 		}
-		key := cache.KeyLiveEPG(src.Id, cache.EpKeyOf(src.EPGURL))
-		if err := cache.Set(ctx, key, liveEPGTTL, doc); err != nil {
-			log.Printf("[live] epg 源 %d(%s) 写缓存失败: %v", src.Id, src.Name, err)
-			res.Failed++
-			continue
-		}
-		res.OK++
+		// 失败也照常等间隔：负缓存只有 10min，快速失败连打仍然是压力
 		if !s.pauseBetween(ctx, "epg_refresh") {
 			break
 		}
 	}
 	return res, nil
+}
+
+// refreshEPGOne 刷新单个源的节目单缓存。失败/解析为空一律不写（旧值继续服务）。
+func (s *LiveService) refreshEPGOne(ctx context.Context, src *entity.LiveSource) bool {
+	if src == nil || strings.TrimSpace(src.EPGURL) == "" {
+		return false
+	}
+	doc, ok := s.fetchEPG(ctx, src.EPGURL)
+	if !ok {
+		return false
+	}
+	key := cache.KeyLiveEPG(src.Id, cache.EpKeyOf(src.EPGURL))
+	if err := cache.Set(ctx, key, liveEPGTTL, doc); err != nil {
+		log.Printf("[live] epg 源 %d(%s) 写缓存失败: %v", src.Id, src.Name, err)
+		return false
+	}
+	return true
 }
 
 // LiveRefreshResult 一次频道列表预热的结果（源级计数）。
@@ -546,6 +569,54 @@ func (s *LiveService) RefreshChannelListsAll(ctx context.Context) (LiveRefreshRe
 		}
 	}
 	return res, nil
+}
+
+// noteAnomaly 上报一次「该源该数据面又出问题了」，必要时触发一次自愈刷新。
+//
+// 必须**不阻塞请求**：判定是 O(1) 内存操作，真正的刷新在后台 goroutine 里做。
+func (s *LiveService) noteAnomaly(sourceID int64, kind live.AnomalyKind) {
+	if s == nil {
+		return
+	}
+	if !s.anomalies.Observe(sourceID, kind, time.Now().UnixMilli()) {
+		return
+	}
+	log.Printf("[live] 源 %d 的 %s 短时多次异常，触发一次自愈刷新", sourceID, kind)
+	go s.selfHeal(sourceID, kind)
+}
+
+// selfHeal 后台自愈：按数据面刷新一次该源的数据，并把结果回报给监控器。
+//
+// 刷新失败不改缓存（各刷新方法内部已保证），最坏只是白跑一次请求；
+// 连续失败会由 AnomalyTracker 升级为长退避，不会无限重试。
+func (s *LiveService) selfHeal(sourceID int64, kind live.AnomalyKind) {
+	ctx, cancel := context.WithTimeout(context.Background(), liveAnomalyHealTimeout)
+	defer cancel()
+
+	ok := s.healOnce(ctx, sourceID, kind)
+	s.anomalies.Done(sourceID, kind, ok, time.Now().UnixMilli())
+	if ok {
+		log.Printf("[live] 源 %d 的 %s 自愈刷新成功", sourceID, kind)
+		return
+	}
+	log.Printf("[live] 源 %d 的 %s 自愈刷新失败（保留旧缓存）", sourceID, kind)
+}
+
+// healOnce 按数据面做一次刷新，返回是否成功。
+func (s *LiveService) healOnce(ctx context.Context, sourceID int64, kind live.AnomalyKind) bool {
+	src, err := s.repo.Get(ctx, sourceID)
+	if err != nil || src == nil || src.State != entity.LiveSourceEnabled {
+		return false
+	}
+	switch kind {
+	case live.AnomalyChannels:
+		return s.warmOneChannelList(ctx, src)
+	case live.AnomalyEPG:
+		return s.refreshEPGOne(ctx, src)
+	case live.AnomalyMiguTree:
+		return s.refreshMiguTreeOne(ctx, src)
+	}
+	return false
 }
 
 // warmOneChannelList 预热单个 m3u 源的频道缓存：**先拉取、成功才写**。

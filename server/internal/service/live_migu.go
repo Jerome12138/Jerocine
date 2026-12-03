@@ -47,6 +47,7 @@ func (s *LiveService) miguChannels(ctx context.Context, src *entity.LiveSource) 
 
 	fresh, err := s.refreshMiguTree(ctx, voms, key)
 	if err != nil {
+		s.noteAnomaly(src.Id, live.AnomalyMiguTree) // 频道树拉不到/退化（可能已回落旧值）
 		if ok && len(tree.Channels) > 0 {
 			ageMin := (nowMs - tree.FetchedAt) / 60_000
 			log.Printf("[live] migu 频道树刷新失败，回落 %d 分钟前的缓存: %v", ageMin, err)
@@ -234,4 +235,22 @@ func (s *LiveService) syncMiguOverrides(ctx context.Context, sourceID int64, chs
 		}
 	}
 	return nil
+}
+
+// refreshMiguTreeOne 刷新单个咪咕源的频道树缓存（自愈用）。
+// 失败/退化一律不写，旧缓存继续服务。
+func (s *LiveService) refreshMiguTreeOne(ctx context.Context, src *entity.LiveSource) bool {
+	voms := strings.TrimSpace(src.URL)
+	if voms == "" {
+		voms = live.MiguDefaultVomsID
+	}
+	tree, err := s.fetchMiguTree(ctx, voms)
+	if err != nil {
+		return false
+	}
+	if serr := cache.Set(ctx, cache.KeyLiveMiguTree(voms), miguTreeTTL, tree); serr != nil {
+		log.Printf("[live] 咪咕频道树写缓存失败: %v", serr)
+		return false
+	}
+	return true
 }
