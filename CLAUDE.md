@@ -21,6 +21,11 @@
 
 **不要放进来**：个人笔记、工作日志、服务器运维档案/快照、内网地址或端口拓扑、账号与环境细节、任务跟踪——这些属于维护者的**私有开发仓库**（Harness），与本仓分离维护。若发现本仓出现此类内容，提醒维护者移走。拿不准一个文件是否可公开时：默认不放本仓。
 
+**`docs/specs/` 的收口规则**（2026-12-04 整理）：只放**当前仍在遵守的活约定**——
+`manage-ui-spec.md`（管理端组件 API/行为）、`manage-controls-spec.md`（控件度量与 §9 速查）。
+**一次性批次执行期的 plan/spec**（迁移 A~D、组件化二期、buffer-perf、player-fix 等）随批次结束
+归档到 Harness，不留在本仓：它们写的是「当时那条分支上怎么执行」，对 clone 下来的人没有约束力。
+
 ---
 
 ## 开发约定
@@ -166,7 +171,7 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
   - **应急 —— 服务器自行构建（不建议使用；编译会抢占线上内存/CPU，小内存机器可能 OOM 误伤 MySQL）**：
     树上没有第二套构建配方了，应急就是"让服务器当自己的 CI"——用容器跑同一份构建脚本产出同格式包，再走常规发布：
     ```bash
-    cd /home/ubuntu/jerocine && git pull
+    cd <部署目录> && git pull   # 换成你自己的部署目录
     docker run --rm -v "$PWD:/src" -w /src -e GOPROXY=https://goproxy.cn,direct \
       golang:1.27-alpine bash scripts/build-server.sh          # 前端同理: node:20-alpine 跑 scripts/build-web.sh
     cd deploy && ./deploy.sh server-deploy deploy/pkg/jerocine-server-*.tar.gz
