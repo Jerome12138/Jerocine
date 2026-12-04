@@ -100,7 +100,7 @@ func (h *Handlers) ClearTMDBKey(c *gin.Context) {
 
 // ---- 直播源管理（/manage/live-sources） ----
 
-// ListLiveSources GET /manage/live-sources — 全量直播源（含停用）。
+// ListLiveSources GET /manage/live-sources — 全量直播源（含停用），带节目单来源三态。
 func (h *Handlers) ListLiveSources(c *gin.Context) {
 	list, err := h.Live.ListLiveSources(c.Request.Context())
 	if err != nil {
@@ -108,7 +108,7 @@ func (h *Handlers) ListLiveSources(c *gin.Context) {
 		return
 	}
 	if list == nil {
-		list = []entity.LiveSource{}
+		list = []service.LiveSourceManageView{}
 	}
 	c.JSON(http.StatusOK, gin.H{"sources": list})
 }

@@ -935,9 +935,45 @@ func (s *LiveService) attachHealth(ctx context.Context, sourceID int64, chs []Li
 	}
 }
 
+// LiveSourceManageView 管理端直播源视图 = 实体字段 + 派生的节目单来源三态。
+//
+// 为什么由后端判定：「跟随全局默认」取决于服务端环境变量 LIVE_EPG_DEFAULT_URL，
+// 前端拿不到它是否开启，只能看到源的 epg_url 空 —— 那样「跟随全局」与「已关闭回落」
+// 在界面上无法区分，会把「有节目单」的源误报成「未配置」。
+//
+// 嵌入 entity.LiveSource（匿名导出字段）→ JSON 内联展开，前端拿到的仍是扁平结构。
+type LiveSourceManageView struct {
+	entity.LiveSource
+	// EPGSource 节目单来源：own=源自配地址 / global=跟随全局默认 / off=已关闭回落
+	EPGSource string `json:"epgSource"`
+}
+
 // ListLiveSources 管理端：全量直播源（含停用）。
-func (s *LiveService) ListLiveSources(ctx context.Context) ([]entity.LiveSource, error) {
-	return s.repo.ListAll(ctx)
+func (s *LiveService) ListLiveSources(ctx context.Context) ([]LiveSourceManageView, error) {
+	list, err := s.repo.ListAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]LiveSourceManageView, 0, len(list))
+	for i := range list {
+		out = append(out, LiveSourceManageView{
+			LiveSource: list[i],
+			EPGSource:  s.epgSourceOf(&list[i]),
+		})
+	}
+	return out, nil
+}
+
+// epgSourceOf 节目单来源三态。与 epgURLFor 同源判定，避免两处口径漂移：
+// 凡是 epgURLFor 能给出地址的，这里必定不是 off。
+func (s *LiveService) epgSourceOf(src *entity.LiveSource) string {
+	if src != nil && strings.TrimSpace(src.EPGURL) != "" {
+		return "own"
+	}
+	if s != nil && strings.TrimSpace(s.epgDefaultURL) != "" {
+		return "global"
+	}
+	return "off"
 }
 
 // CreateLiveSource 管理端：新增直播源。
@@ -1347,6 +1383,11 @@ func (s *LiveService) SetChannelsHidden(ctx context.Context, in LiveChannelBatch
 type RefreshChannelsResult struct {
 	Total    int `json:"total"`    // 本次解析到的频道数
 	Restored int `json:"restored"` // 因「内容有更新」而恢复显示的隐藏频道数
+	// FetchFailed 本次回源失败（超时/不可达）。
+	//
+	// 为什需要它：失败与「源真的没有频道」以前都是 total=0 且 err=nil，
+	// 前端只能提示「共 0 个频道」—— 用户以为是源空了，实际是拉取挂了。
+	FetchFailed bool `json:"fetchFailed"`
 }
 
 // RefreshSourceChannels 按源重新拉取频道：重新抓取解析 m3u → 成功才清缓存 → 同步覆盖层。
@@ -1369,6 +1410,7 @@ func (s *LiveService) RefreshSourceChannels(ctx context.Context, sourceID int64)
 	if ferr != nil {
 		// 手动刷新必须回源；失败一律不动缓存（含管理端 raw 键），保留上一版继续服务。
 		log.Printf("[live] source %d(%s) 重新拉取失败(保留现有缓存): %v", src.Id, src.Name, ferr)
+		res.FetchFailed = true
 		return res, nil
 	}
 	res.Total = len(fresh)

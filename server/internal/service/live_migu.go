@@ -255,9 +255,10 @@ func (s *LiveService) refreshMiguChannels(ctx context.Context, src *entity.LiveS
 		// 失败不动缓存（与 m3u 刷新同口径：空/失败都不覆盖现有列表）
 		log.Printf("[live] migu 源 %d 刷新失败(保留旧缓存): %v", src.Id, err)
 		if old, ok := cache.Get[live.MiguTree](ctx, key); ok {
-			return RefreshChannelsResult{Total: len(old.Channels)}, nil
+			// 带上旧值的 Total 供前端展示当前可用数，同时标记失败让文案不说「共 N 个」
+			return RefreshChannelsResult{Total: len(old.Channels), FetchFailed: true}, nil
 		}
-		return RefreshChannelsResult{}, nil
+		return RefreshChannelsResult{FetchFailed: true}, nil
 	}
 	if serr := cache.Set(ctx, key, miguTreeTTL, tree); serr != nil {
 		return RefreshChannelsResult{}, serr
