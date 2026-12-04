@@ -2,7 +2,7 @@
 
 > 分支 `manage-ui-rework`，web 根 = `.worktrees/manage-ui/web`（下文以 `web/` 相对路径书写）。
 > 本文档 = 第 1 步方案脑暴（§1 决策记录）+ 第 2 步组件规格（§2~§3）。
-> 对应 TDD 实施计划见 `docs/specs/manage-ui-plan.md`。
+> 对应 TDD 实施计划已随批次结束归档至私有仓 Harness（原 `docs/specs/manage-ui-plan.md`）。
 
 ## 强制约定（先读）：公共组件与设计令牌优先
 

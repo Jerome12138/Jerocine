@@ -1,7 +1,7 @@
 # Web 样式架构：两段式层叠与硬约定
 
 > 建立于 2026-11-06 —— 一天之内连炸三次「同特异性覆盖」事故后固化。
-> 配套：`CLAUDE.md`「Web CSS 层叠约定」（速查版）、`web/docs/manage-ui-conventions.md`（管理端细则）、
+> 配套：`CLAUDE.md`「Web CSS 层叠约定」（速查版）、`docs/specs/manage-controls-spec.md` §9 速查（管理端细则）、
 > `web/src/assets/styles/style-guards.spec.ts`（防呆断言）。
 
 ---
@@ -108,6 +108,6 @@ compat.css        （老内核回退，必须最后）
 ## 7. 相关文档
 
 - `CLAUDE.md`「Web CSS 层叠约定」—— 给 agent 的速查版
-- `web/docs/manage-ui-conventions.md` —— 管理端组件与滚动条细则
+- `docs/specs/manage-controls-spec.md` §9 速查 —— 管理端组件与滚动条细则
 - `docs/design/design-tokens.md` —— 令牌分级
 - `docs/specs/manage-controls-spec.md` —— 控件尺寸三档
