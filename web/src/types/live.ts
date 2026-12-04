@@ -114,6 +114,13 @@ export interface LiveChannelManage {
    * 回传生效名会把内置表默认值写成覆盖值，之后改表对该频道不再生效。
    */
   displayNameOverride?: string
+  /**
+   * 该频道是否已有非上游原名的显示名（服务端派生）。
+   * false = 直播页上这个频道显示的是**英文原名**（尚未映射）。
+   */
+  mapped?: boolean
+  /** 上游 tvg-id（含 @画质 后缀）；未映射时供运维直接复制进映射表 */
+  tvgId?: string
   alive?: boolean | null
   cors?: boolean | null
 }

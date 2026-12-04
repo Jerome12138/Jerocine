@@ -356,12 +356,13 @@ const chShowStale = ref(false)
 const chShowFailBlock = computed(() => chFetchFailed.value && !chShowStale.value)
 const chSearch = ref('')
 /** 状态筛选: all=全部 / up=可用(alive≠false) / down=不可用(alive=false) / unprobed=未探测 */
-const chFilterStatus = ref<'all' | 'up' | 'down' | 'unprobed'>('all')
+const chFilterStatus = ref<'all' | 'up' | 'down' | 'unprobed' | 'unmapped'>('all')
 const CH_STATUS_OPTIONS = [
   { value: 'all', label: '全部状态' },
   { value: 'up', label: '可用' },
   { value: 'down', label: '不可用' },
-  { value: 'unprobed', label: '未探测' }
+  { value: 'unprobed', label: '未探测' },
+  { value: 'unmapped', label: '未译名' }
 ]
 /** 分组单选（用户拍板 #2: chips 单选, 不做分组栏/多选）; 计数取全集, 不随状态筛选变（AC5） */
 const CH_GROUP_ALL = '__all__'
@@ -381,10 +382,15 @@ const chFiltered = computed(() => {
     if (status === 'up' && c.alive === false) return false
     if (status === 'down' && c.alive !== false) return false
     if (status === 'unprobed' && c.alive !== undefined) return false
+    // 「未译名」：直播页会显示英文原名的那些频道（服务端 mapped=false）
+    if (status === 'unmapped' && c.mapped !== false) return false
     if (!kw) return true
     return c.name.toLowerCase().includes(kw) || c.group.toLowerCase().includes(kw) || c.url.toLowerCase().includes(kw)
   })
 })
+
+/** 未译名条数（工具栏提示用，取全集不随筛选变） */
+const chUnmappedCount = computed(() => chList.value.filter((c) => c.mapped === false).length)
 
 /** 分组是 chips 上的第二层过滤（在 chFiltered 之上再收一层, 不改原搜索/状态口径） */
 const chVisible = computed(() => {
@@ -999,6 +1005,15 @@ onMounted(async () => {
               <ManageSelect v-model="chFilterStatus" :options="CH_STATUS_OPTIONS" aria-label="状态筛选" />
             </div>
             <div class="jc-chmgr__spacer" />
+            <!-- 未译名提示：点一下即切到该筛选。没有它就得靠人扫列表发现英文名 -->
+            <button
+              v-if="chUnmappedCount > 0"
+              type="button"
+              class="jc-chmgr__unmapped"
+              :class="{ 'is-active': chFilterStatus === 'unmapped' }"
+              :title="'这些频道没有中文名，直播页显示英文原名。点此只看它们'"
+              @click="chFilterStatus = chFilterStatus === 'unmapped' ? 'all' : 'unmapped'"
+            >未译名 {{ chUnmappedCount }}</button>
             <ManageButton variant="outline" @click="openCustom">
               <BaseIcon name="plus" size="14px" />
               添加自定义频道
@@ -1094,7 +1109,22 @@ onMounted(async () => {
               </span>
               <div v-else-if="colIs(col, 'name')" class="min-w-0">
                 <span class="jc-chmgr__nm" :class="{ 'is-hidden': row.hidden }">{{ row.displayName || row.name }}</span>
+                <!--
+                  未译名：直播页会显示英文原名。标记 + tvg-id 并列，让运维一眼知道
+                  「这条没中文名」且能直接选中 tvg-id 粘进 channel_cn_names.go。
+                  以前没有这个标记，英文名混在列表里分不清是上游新增还是表漏了。
+                -->
+                <span
+                  v-if="row.mapped === false"
+                  class="jc-chmgr__en"
+                  :title="`尚未映射中文名，直播页显示英文原名。tvg-id: ${row.tvgId || '（上游未给）'}`"
+                >EN</span>
                 <span v-if="row.displayName && row.displayName !== row.name" class="jc-chmgr__raw">原名：{{ row.name }}</span>
+                <span
+                  v-else-if="row.mapped === false && row.tvgId"
+                  class="jc-chmgr__raw jc-chmgr__tvgid"
+                  title="复制这段 tvg-id，加进 server/internal/live/channel_cn_names.go"
+                >{{ row.tvgId }}</span>
               </div>
               <span v-else-if="colIs(col, 'group')" class="text-secondary text-xs">{{ row.group || '未分组' }}</span>
               <span
@@ -1637,5 +1667,47 @@ onMounted(async () => {
 .jc-chmgr__pill.is-purple {
   color: #c084fc;
   background-color: rgba(155, 73, 231, 0.16);
+}
+
+/* 「未译名」标记：名字旁的 EN 小徽标 */
+.jc-chmgr__en {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  color: #fbbf24;
+  vertical-align: 1px;
+  cursor: help;
+}
+
+/* 未译名行的 tvg-id：可选中复制，字体用等宽避免 0/O 看错 */
+.jc-chmgr__tvgid {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-all;
+}
+
+/* 工具栏「未译名 N」：一个开关，点了只看未译名 */
+.jc-chmgr__unmapped {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 999px;
+  background-color: rgba(251, 191, 36, 0.1);
+  font-size: 12px;
+  color: #fbbf24;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--jc-dur-fast, 0.14s);
+}
+.jc-chmgr__unmapped:hover {
+  background-color: rgba(251, 191, 36, 0.18);
+}
+.jc-chmgr__unmapped.is-active {
+  border-color: rgba(251, 191, 36, 0.7);
+  background-color: rgba(251, 191, 36, 0.24);
 }
 </style>

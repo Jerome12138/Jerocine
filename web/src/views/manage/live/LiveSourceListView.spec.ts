@@ -987,4 +987,71 @@ describe('LiveSourceListView 直播源管理', () => {
     expect(h.toast).toHaveBeenCalledWith('info', expect.stringContaining('0 个频道'))
     expect(h.toast).not.toHaveBeenCalledWith('error', expect.stringContaining('重新拉取失败'))
   })
+
+  // ---- 未译名发现（mapped=false）----
+  //
+  // 没有这个提示，上游新增频道后只能靠人扫列表发现英文名，
+  // 而「上游新增」与「表漏了」无法区分（2026-12-04 积了 66 条）。
+
+  it('未译名: 工具栏显示计数, 点了只看 mapped=false 的频道', async () => {
+    h.listLiveChannels.mockResolvedValue({
+      id: 1,
+      name: '主源',
+      channels: [
+        channel({ url: 'http://a/1.m3u8', name: 'CCTV-1', displayName: 'CCTV-1 综合', mapped: true }),
+        channel({
+          url: 'http://a/2.m3u8',
+          name: 'Some Unknown Channel',
+          displayName: '',
+          mapped: false,
+          tvgId: 'SomeUnknownChannel.cn@SD'
+        }),
+        channel({ url: 'http://a/3.m3u8', name: 'Another One', displayName: '', mapped: false, tvgId: 'Another.cn@SD' })
+      ]
+    })
+    const w = await mountView()
+    await enterChannels(w)
+
+    const tip = w.findAll('button').find((b) => b.text().includes('未译名'))
+    expect(tip, '未译名计数必须可见').toBeTruthy()
+    expect(tip!.text()).toContain('未译名 2')
+
+    await tip!.trigger('click')
+    await flushPromises()
+    // 只剩两条未译名频道
+    expect(w.text()).toContain('Some Unknown Channel')
+    expect(w.text()).not.toContain('CCTV-1 综合')
+  })
+
+  it('未译名行: 显示 EN 徽标 + tvg-id 原文（供直接复制进映射表）', async () => {
+    h.listLiveChannels.mockResolvedValue({
+      id: 1,
+      name: '主源',
+      channels: [
+        channel({
+          name: 'Some Unknown Channel',
+          displayName: '',
+          mapped: false,
+          tvgId: 'SomeUnknownChannel.cn@SD'
+        })
+      ]
+    })
+    const w = await mountView()
+    await enterChannels(w)
+    const en = w.find('.jc-chmgr__en')
+    expect(en.exists(), '未映射行必须有 EN 标记').toBe(true)
+    expect(w.find('.jc-chmgr__tvgid').text()).toBe('SomeUnknownChannel.cn@SD')
+  })
+
+  it('已译名行: 不出现 EN 徽标', async () => {
+    h.listLiveChannels.mockResolvedValue({
+      id: 1,
+      name: '主源',
+      channels: [channel({ name: 'CCTV-1', displayName: 'CCTV-1 综合', mapped: true, tvgId: 'CCTV1.cn@SD' })]
+    })
+    const w = await mountView()
+    await enterChannels(w)
+    expect(w.find('.jc-chmgr__en').exists()).toBe(false)
+    expect(w.findAll('button').find((b) => b.text().includes('未译名'))).toBeFalsy()
+  })
 })
