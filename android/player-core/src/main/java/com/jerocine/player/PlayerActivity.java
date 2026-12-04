@@ -551,9 +551,23 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                 }
             }
 
+            /**
+             * 诊断：首帧是否真的渲染出来了。
+             *
+             * <p>用来区分「有声音没画面」的两种成因：有这条日志 = 渲染器正常出帧，
+             * 问题在显示层/遮挡；完全没有 = 视频渲染器没起来（解码器或输出表面）。
+             * 2026-12-04 加（用户反馈「直播完去点播黑屏有声音」，当轮没能复现取证）。
+             */
+            @Override
+            public void onRenderedFirstFrame() {
+                android.util.Log.i("PlayerActivity", "首帧已渲染（视频渲染器正常出帧）");
+            }
+
             /** 分辨率实时更新: 码率切换/切集后都会回调; 未就绪宽高为 0 → 隐藏. */
             @Override
             public void onVideoSizeChanged(@NonNull VideoSize videoSize) {
+                android.util.Log.i("PlayerActivity",
+                        "videoSize " + videoSize.width + "x" + videoSize.height);
                 if (resolutionBadge == null) return;
                 String label = PlayerQuality.resolutionLabel(videoSize.width, videoSize.height);
                 if (label == null) {

@@ -67,6 +67,11 @@ public final class LiveKeyRouter {
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_SPACE:          return Action.OPEN_OVERLAY;
+            // MENU/INFO 在画面态也打开浮层（2026-12-04 用户反馈「按菜单键没反应」）：
+            // 遥控器上 MENU 是仅次于 OK 的「想操作一下」直觉键位，此前只有 OK 生效。
+            // 浮层态下 MENU 另有含义（短按收藏 / 长按只看收藏），由宿主自己按按压时长判定。
+            case KeyEvent.KEYCODE_MENU:
+            case KeyEvent.KEYCODE_INFO:           return Action.OPEN_OVERLAY;
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: return Action.PLAY_PAUSE;
             case KeyEvent.KEYCODE_BACK:           return Action.EXIT;
             default: return Action.NONE;

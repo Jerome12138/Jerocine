@@ -141,4 +141,14 @@ public class LiveKeyRouterTest {
         assertEquals(LiveKeyRouter.Column.CHANNELS,
                 LiveKeyRouter.moveColumn(LiveKeyRouter.Column.GUIDE, false));
     }
+
+    @Test public void playing_menuAndInfo_openOverlay() {
+        // 2026-12-04 用户反馈「直播时按菜单键没反应」：MENU/INFO 在画面态也必须打开浮层。
+        assertEquals(LiveKeyRouter.Action.OPEN_OVERLAY,
+                LiveKeyRouter.route(LiveKeyRouter.State.PLAYING, col("CHANNELS"),
+                        KeyEvent.KEYCODE_MENU));
+        assertEquals(LiveKeyRouter.Action.OPEN_OVERLAY,
+                LiveKeyRouter.route(LiveKeyRouter.State.PLAYING, col("CHANNELS"),
+                        KeyEvent.KEYCODE_INFO));
+    }
 }

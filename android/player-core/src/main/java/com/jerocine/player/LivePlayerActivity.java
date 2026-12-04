@@ -76,7 +76,7 @@ import okhttp3.OkHttpClient;
  *   <li><b>无进度概念</b>: 无进度行/倍速/跳片头/预取/进度轮询; 无 filmId → 天然不写影视历史;
  *       不发 playerProgress / playerClosed 等任何点播事件。</li>
  *   <li><b>←→ 双击才换源</b>: 单击只提示防误触, 判定收在 {@link LiveKeyPolicy}(窗口内同向
- *       再按一次才真换); ↑↓ 与频道键切台不回绕(到头停住)。</li>
+ *       再按一次才真换); ↑↓ 与频道键单步不回绕, 但**撞边界后同向再按一次即环到另一端**。</li>
  *   <li><b>三列浮层</b>: 源(窄条⇄展开)/频道/指南, 左右两侧互补收放、中间列宽固定; 状态、适配器、焦点、
  *       选中态与 ⭐收藏均由 {@link LiveOverlayController} 持有, 本类只做按键路由与播放动作。</li>
  * </ul>
@@ -262,6 +262,13 @@ public class LivePlayerActivity extends AppCompatActivity {
 
     /** MENU/INFO 长按阈值：与系统长按一致（各厂商可能调过，取运行时值）。 */
     private static final long MENU_LONG_PRESS_MS = ViewConfiguration.getLongPressTimeout();
+    /**
+     * 「到头/到尾两连按成环」闸门（2026-12-04 用户要求）。
+     *
+     * <p>第一下只提示、同向第二下才环到另一端；正常切台成功即清空，
+     * 免得残留按键把下次撞边界当成「第一下」。
+     */
+    private final LiveKeyPolicy.BoundaryWrap boundaryWrap = new LiveKeyPolicy.BoundaryWrap();
     /** 长按 MENU 的独立计时器（不共用 overlayIdleHandler：后者的清空点是「浮层收起」）。 */
     private final Handler menuKeyHandler = new Handler(Looper.getMainLooper());
     /** 本次 MENU 按压是否已经触发过长按动作（是则 UP 不再当短按）。 */
@@ -585,6 +592,28 @@ public class LivePlayerActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        // 回到前台：上次 onStop 把播放器 stop 到了 IDLE（解码器/输出表面已释放），
+        // 这里按原 playlist 续上；直播是「跟当前时刻」的语义，重连到直播沿即可。
+        if (player != null && player.getPlaybackState() == Player.STATE_IDLE
+                && player.getMediaItemCount() > 0) {
+            player.prepare();
+            player.setPlayWhenReady(true);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // 页面不可见即停播并释放解码器/输出表面（2026-12-04：直播之后去播点播会出现
+        // 「有声音没画面」——两个 Activity 先后抢同一组硬件解码实例，前一个不释放时，
+        // 后一个的**视频**渲染器初始化会失败，而音频走另一路所以照常有声）。
+        // 保留 playlist（不清 mediaItems），回来在 onStart 里 prepare 续播。
+        if (player != null) player.stop();
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
         stopWatchAndRecord(); // 退出兜底结算(loadChannel 已结算时 watchSourceId 为空, 此处无副作用)
@@ -846,7 +875,7 @@ public class LivePlayerActivity extends AppCompatActivity {
      *
      * <p>换源: 调用方先更新 currentSourceIndex 并用
      * {@link LiveKeyPolicy#channelIndexForNewSource} 钳制频道下标;
-     * 换频道: 调用方用 {@link LiveKeyPolicy#stepChannel} 步进(不回绕)。本方法只同步
+     * 换频道: 调用方用 {@link LiveKeyPolicy#stepChannel} 步进(单步不回绕, 成环由边界闸门负责)。本方法只同步
      * 状态字段并驱动播放器(setMediaItems/prepare/setPlayWhenReady(true))。
      *
      * <p>liveChannelChange 全部由 onMediaItemTransition(PLAYLIST_CHANGED) 发, 本方法不补发。
@@ -944,19 +973,34 @@ public class LivePlayerActivity extends AppCompatActivity {
     }
 
     /**
-     * 切台步进(↑↓ / 频道键 / 媒体键): {@link LiveKeyPolicy#stepChannel} 步进不回绕,
-     * 到头停住(同下标 = 没切动, 不重装不 OSD, 免得原地重启直播流)。
+     * 切台步进(↑↓ / 频道键 / 媒体键): {@link LiveKeyPolicy#stepChannel} 单步不回绕;
+     * 撞边界时第一下只提示, 同方向 2.5s 内再按一下才环到另一端（{@link LiveKeyPolicy.BoundaryWrap}）。
      * 每次切台: loadChannel + OSD(「源名 · 频道名」2s) + showDrawer(false)(不抢焦点)。
      */
     private void stepChannelBy(int delta) {
         SourceInfo src = currentSource();
         if (src == null) return;
-        int target = LiveKeyPolicy.stepChannel(currentChannelIndex, delta, src.urls.size());
+        int size = src.urls.size();
+        int target = LiveKeyPolicy.stepChannel(currentChannelIndex, delta, size);
         if (target == currentChannelIndex) {
-            // 到头/到尾要有反馈：否则会觉得按键失灵（2026-12-03 用户要求）
-            showLiveHint(delta > 0 ? "已经是最后一个频道了" : "已经是第一个频道了", 1500);
+            // 到头/到尾：第一下只提示（否则像按键失灵），同方向紧接再按一下才环到另一端。
+            // 2026-12-04 用户要求「形成环」，同时要求提示写清楚「再按一次」的后果，
+            // 否则用户不知道第二下会跳走（旧文案只说「已经是最后一个」）。
+            boolean wrap = size > 1
+                    && boundaryWrap.wrapOnSecondPress(delta, SystemClock.elapsedRealtime());
+            if (wrap) {
+                int wrapped = delta > 0 ? 0 : size - 1;
+                loadChannel(currentSourceIndex, wrapped);
+                syncOverlayHighlight();
+                showLiveHint(delta > 0 ? "已回到第一个频道" : "已回到最后一个频道", 1500);
+            } else {
+                showLiveHint(delta > 0
+                        ? "已经是最后一个频道了 · 再按一次回到第一个"
+                        : "已经是第一个频道了 · 再按一次回到最后一个", 2000);
+            }
             return;
         }
+        boundaryWrap.clear();
         loadChannel(currentSourceIndex, target);
         // zap 拍板要求抽屉自动弹出 —— 弹出的就是频道列表, 高亮必须跟着走到新频道
         // (2026-11-08 复审修复: 此前只有 OSD 换了名, 抽屉 ▶ 还停在上一个频道)。
