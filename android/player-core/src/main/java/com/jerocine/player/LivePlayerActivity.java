@@ -33,6 +33,7 @@ import androidx.media3.common.VideoSize;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.datasource.okhttp.OkHttpDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
@@ -743,10 +744,20 @@ public class LivePlayerActivity extends AppCompatActivity {
                     }
                 } catch (Exception ignore) {
                 }
+                // 用户话术优先（403/404/429/5xx 的处置完全不同），第二行保留错误码与地址：
+                // 排障仍要它，但别让用户第一眼只看到「播放出错 2004」。
+                int httpStatus = httpStatusOf(error);
+                String friendly = LivePlaybackErrorHint.hintFor(error.errorCode, httpStatus);
                 // URL 必须经 ErrorDiag.safeUrl 脱敏再上屏(签名不印在屏幕上, 同点播口径)。
-                showCenterToast("播放出错 " + error.errorCode + " ("
-                        + error.getErrorCodeName() + ")\n"
-                        + ErrorDiag.safeUrl(currentUrl), 8000);
+                String detail = ErrorDiag.safeUrl(currentUrl);
+                if (friendly != null) {
+                    Log.w(TAG, "直播播放失败 code=" + error.errorCode + " http=" + httpStatus
+                            + " url=" + detail);
+                    showCenterToast(friendly + "\n" + detail, 6000);
+                } else {
+                    showCenterToast("播放出错 " + error.errorCode + " ("
+                            + error.getErrorCodeName() + ")\n" + detail, 8000);
+                }
             }
         });
     }
@@ -1430,6 +1441,21 @@ public class LivePlayerActivity extends AppCompatActivity {
         showCenterToast("正在刷新播放地址…", 1500);
         loadChannel(currentSourceIndex, currentChannelIndex);
         return true;
+    }
+
+    /**
+     * 从异常链里捞 HTTP 状态码（没拿到返回 0）。
+     *
+     * <p>必须判子类：父类 {@code HttpDataSourceException} 只有 dataSpec/type，
+     * 状态码在 {@code InvalidResponseCodeException.responseCode} 上（已核对 media3 1.4.1）。
+     */
+    private static int httpStatusOf(Throwable error) {
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            if (t instanceof HttpDataSource.InvalidResponseCodeException) {
+                return ((HttpDataSource.InvalidResponseCodeException) t).responseCode;
+            }
+        }
+        return 0;
     }
 
     /**
