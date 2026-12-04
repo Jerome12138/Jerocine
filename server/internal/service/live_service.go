@@ -1068,16 +1068,29 @@ func (s *LiveService) DeleteLiveSource(ctx context.Context, id int64) error {
 
 // ---- 频道覆盖层（管理端） ----
 
-// LiveChannelManageView 后台频道视图（解析频道 + 覆盖层合并, 含隐藏项）。
+// LiveChannelManageView 后台频道视图。
+//
+// 名字必须拆成三个字段，否则「内置映射表」会被 UI 逐个固化进数据库：
+//
+//	DefaultName          内置表给出的默认中文名（空 = 无映射）
+//	DisplayName          当前**生效**名 = DisplayNameOverride 非空 ? 覆盖值 : 默认名
+//	DisplayNameOverride  **仅**人工写库的覆盖值（空 = 未覆盖）
+//
+// 为什么不能只给 DisplayName：前端隐藏开关是「整行回传」语义，若它回传生效名，
+// 隐藏一次就把默认名写成了覆盖值 —— 此后改表对该频道不生效，且库里的快照只会
+// 越积越多（线上 source 1 曾因此积到 90 条，见审查报告 2026-12-04）。
+// 拆开后隐藏开关回传 DisplayNameOverride（未覆盖时为空串），整行覆盖不会产生固化。
 type LiveChannelManageView struct {
-	Name        string `json:"name"`
-	Group       string `json:"group"`
-	URL         string `json:"url"`
-	Hidden      bool   `json:"hidden"`
-	IsCustom    bool   `json:"isCustom"`
-	DisplayName string `json:"displayName"`
-	Alive       *bool  `json:"alive,omitempty"`
-	CORS        *bool  `json:"cors,omitempty"`
+	Name                string `json:"name"`
+	Group               string `json:"group"`
+	URL                 string `json:"url"`
+	Hidden              bool   `json:"hidden"`
+	IsCustom            bool   `json:"isCustom"`
+	DefaultName         string `json:"defaultName,omitempty"`
+	DisplayName         string `json:"displayName"`
+	DisplayNameOverride string `json:"displayNameOverride"`
+	Alive               *bool  `json:"alive,omitempty"`
+	CORS                *bool  `json:"cors,omitempty"`
 }
 
 // LiveChannelsManageResp 后台频道列表。
@@ -1146,16 +1159,15 @@ func (s *LiveService) ListChannelsManage(ctx context.Context, id int64) (LiveCha
 	for _, ch := range raw {
 		st, has := states[ch.URL]
 		v := LiveChannelManageView{Name: ch.Name, Group: ch.Group, URL: ch.URL}
-		// displayName 的默认值取内置中文名：后台于是直接看到「当前生效」的名字，
-		// 改名对话框也预填它 —— 不动就是默认值，改了才落库成为逐条覆盖。
-		if cn := live.CNNameFor(ch.TvgID, ch.Name); cn != "" {
-			v.DisplayName = cn
-		}
+		// 默认名（内置表）与人工覆盖分开下发，参见 DTO 注释。
+		v.DefaultName = live.CNNameFor(ch.TvgID, ch.Name)
+		v.DisplayName = v.DefaultName
 		if has {
 			v.Hidden = st.Hidden == entity.LiveChannelHidden
 			v.IsCustom = st.IsCustom == entity.LiveChannelCustom
+			v.DisplayNameOverride = st.DisplayName // 只填覆盖值，空 = 未覆盖
 			if st.DisplayName != "" {
-				v.DisplayName = st.DisplayName // DB 覆盖层优先级最高
+				v.DisplayName = st.DisplayName // 人工覆盖优先于内置表
 			}
 			if st.Name != "" {
 				v.Name = st.Name
