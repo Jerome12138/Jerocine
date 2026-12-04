@@ -27,7 +27,14 @@ describe('buildLivePlaylistCfg：直播 → playPlaylist 映射', () => {
     expect(cfg.startIndex).toBe(1)
     // 非数字 filmId：不写影视历史
     expect(cfg.filmId).toBe('')
-    expect(cfg.sources[0]!.episodes[0]).toEqual({ url: 'http://s/a1', title: 'a1' })
+    // group/tvgId/tvgName 必须一起透传：分组列与指南列原生侧全靠这三项
+    expect(cfg.sources[0]!.episodes[0]).toEqual({
+      url: 'http://s/a1',
+      title: 'a1',
+      group: '',
+      tvgId: '',
+      tvgName: 'a1'
+    })
   })
 
   it('未命中当前源 → 回落第一个可用源; 越界下标钳制', () => {
@@ -41,6 +48,25 @@ describe('buildLivePlaylistCfg：直播 → playPlaylist 映射', () => {
     expect(buildLivePlaylistCfg([], new Map(), 0, 0)).toBeNull()
     const cfg = buildLivePlaylistCfg([src(1, 'A'), src(2, 'B')], new Map([[2, [ch('b1')]]]), 1, 0)!
     expect(cfg.sources.map((s) => s.id)).toEqual(['2'])
+  })
+
+  it('分组 / EPG 键透传（否则原生分组列只剩「全部频道」、指南列永远空）', () => {
+    const withGroup: LiveChannel = {
+      name: 'CCTV1',
+      group: '央视',
+      logo: '',
+      url: 'migu://1?f=flv',
+      tvgId: 'cctv1',
+      tvgName: 'CCTV1综合'
+    }
+    const cfg = buildLivePlaylistCfg([src(1, 'A')], new Map([[1, [withGroup]]]), 1, 0)!
+    expect(cfg.sources[0]!.episodes[0]).toEqual({
+      url: 'migu://1?f=flv',
+      title: 'CCTV1',
+      group: '央视',
+      tvgId: 'cctv1',
+      tvgName: 'CCTV1综合'
+    })
   })
 
   it('频道名为空 → 兜底「频道」', () => {

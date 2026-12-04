@@ -47,6 +47,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.jerocine.player.ui.LiveColumnAdapter;
 import com.jerocine.player.ui.JcUi;
 import com.jerocine.player.data.LiveFavourites;
+import com.jerocine.player.data.LiveResume;
 import com.jerocine.player.data.LiveLastChannel;
 
 import org.json.JSONArray;
@@ -224,6 +225,13 @@ public class LivePlayerActivity extends AppCompatActivity {
 
     /** 最近观看连续时长计时：进入频道开始，切走/退出时结算。 */
     private long watchStartMs;
+    /**
+     * 本次进入直播页的**累计**观看时长（跨频道累加）。
+     *
+     * <p>与「最近观看」的单频道 30 分钟不同：它回答的是「用户这次是不是在看直播」，
+     * 用来决定退出应用后要不要在下次冷启动直接续播（{@code LiveResume}）。
+     */
+    private long liveSessionWatchMs;
     private String watchSourceId;
     private int watchChannelIndex;
 
@@ -231,6 +239,15 @@ public class LivePlayerActivity extends AppCompatActivity {
 
     private final Handler toastHandler = new Handler(Looper.getMainLooper());
     private final Handler iconHandler = new Handler(Looper.getMainLooper());
+    /**
+     * 角落/中央 OSD 的隐藏计时。
+     *
+     * <p>**必须与 toastHandler 分开**：showChannelOsd / closeOverlay 以前直接
+     * {@code toastHandler.removeCallbacksAndMessages(null)}「清掉 OSD 计时」，顺手把
+     * 中央 toast 的隐藏回调也清了 —— 于是「播放出错…」这类 8s 提示在浮层开着时切台
+     * 会**永久停在屏幕上**（真机 2026-12-04 反馈）。两者生命周期不同，不能共用一个队列。
+     */
+    private final Handler osdHandler = new Handler(Looper.getMainLooper());
     /** 浮层无操作自动收起计时（独立 Handler：showCenterToast 会清空 toastHandler 的全部回调）。 */
     private final Handler overlayIdleHandler = new Handler(Looper.getMainLooper());
     private final Runnable overlayIdleClose = this::closeOverlay;
@@ -342,6 +359,11 @@ public class LivePlayerActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         stopWatchAndRecord(); // 退出兜底结算(loadChannel 已结算时 watchSourceId 为空, 此处无副作用)
+        // 退出直播页：看满 30 分钟就置「下次冷启动直接续播」，否则顺手清掉 ——
+        // 否则「上次看满 30 分钟」的旧标记会被下次短暂点开直播继承（用户 2026-12-04 要求语义是
+        // 「上一次播放是直播且看够久」）。VOD 侧 PlayerActivity 启动时会清这个标记。
+        LiveResume.mark(this, liveSessionWatchMs >= LiveFavourites.WATCH_THRESHOLD_MS,
+                System.currentTimeMillis());
         toastHandler.removeCallbacksAndMessages(null);
         iconHandler.removeCallbacksAndMessages(null);
         reconnectHandler.removeCallbacksAndMessages(null);
@@ -410,6 +432,9 @@ public class LivePlayerActivity extends AppCompatActivity {
                 if (state == Player.STATE_READY) {
                     // 播放正常 → FLV 重连额度复位（一次抖动不该吃掉整场会话的额度）
                     flvReconnectGate.reset();
+                    // 收掉上一个频道的失败提示：切到能播的台后还挂着「播放出错…」
+                    // 会让人以为当前台也坏了（真机 2026-12-04 回报）。
+                    dismissCenterToast();
                     // M2 埋点：切台「按键 → 首帧」耗时（优化效果靠它验证，不占日志量）
                     if (switching && switchTraceStartMs > 0L) {
                         long cost = SystemClock.elapsedRealtime() - switchTraceStartMs;
@@ -439,17 +464,15 @@ public class LivePlayerActivity extends AppCompatActivity {
                 if (resolutionBadge == null) return;
                 String label = PlayerQuality.resolutionLabel(videoSize.width, videoSize.height);
                 if (label == null) {
-                    resolutionBadge.setVisibility(View.GONE);
                     currentResolution = "";
                 } else {
                     resolutionBadge.setText(label);
                     currentResolution = label;
-                    // 浮层开着时不抢右上角（那里是常驻的频道 OSD）
-                    boolean overlayOpen = overlayController != null && overlayController.isOpen();
-                    resolutionBadge.setVisibility(overlayOpen ? View.GONE : View.VISIBLE);
                 }
-                // 分辨率变了 → 浮层态常驻 OSD 跟着刷新，别让角落卡显示旧分辨率
-                refreshCornerOsd();
+                // 角标与 OSD 抢同一个位置，只由 syncResolutionBadge 统一裁决
+                syncResolutionBadge();
+                // 分辨率变了 → 正在显示的角落 OSD 跟着刷新，别让卡上挂着旧分辨率
+                refreshOsd();
             }
 
             /**
@@ -961,11 +984,10 @@ public class LivePlayerActivity extends AppCompatActivity {
 
     /** 打开浮层（控制器内部：默认落频道列、聚焦当前频道行、刷新四列、顶部信息）。 */
     private void openOverlay() {
-        // 浮层自带右上角 OSD（含分辨率），场上的分辨率角标会让两者重叠，先让位
-        if (resolutionBadge != null) resolutionBadge.setVisibility(View.GONE);
         overlayController.open();
         // 浮层态右上角常驻频道卡：复用同一个 channel_osd，打开即刷新一次
-        refreshCornerOsd();
+        // （它和分辨率角标同位置，刷新后 syncResolutionBadge 会把角标让开）
+        refreshOsd();
         touchOverlayIdleTimer();
     }
 
@@ -973,16 +995,13 @@ public class LivePlayerActivity extends AppCompatActivity {
     private void closeOverlay() {
         overlayIdleHandler.removeCallbacksAndMessages(null);
         overlayController.close();
-        // 角落 OSD 是浮层态专属展示，浮层收了就跟着收（回到只显示分辨率角标的画面态）
+        // 浮层收了 → 角落 OSD 跟着收（回到只显示分辨率角标的画面态）
         if (channelOsd != null) {
-            toastHandler.removeCallbacksAndMessages(null);
+            osdHandler.removeCallbacksAndMessages(null);
             channelOsd.setVisibility(View.GONE);
             syncBufferSpinner();
         }
-        // 把分辨率角标还给画面层
-        if (resolutionBadge != null && !currentResolution.isEmpty()) {
-            resolutionBadge.setVisibility(View.VISIBLE);
-        }
+        syncResolutionBadge(); // 把分辨率角标还回来
         saveLastChannel();
     }
 
@@ -1060,6 +1079,7 @@ public class LivePlayerActivity extends AppCompatActivity {
     private void stopWatchAndRecord() {
         if (watchSourceId == null) return;
         long dur = System.currentTimeMillis() - watchStartMs;
+        liveSessionWatchMs += Math.max(0L, dur); // 跨频道累加：续播只看「这次看了多久」
         if (dur >= LiveFavourites.WATCH_THRESHOLD_MS) {
             overlayController.recordWatch(watchSourceId, watchChannelIndex, dur);
         }
@@ -1113,10 +1133,12 @@ public class LivePlayerActivity extends AppCompatActivity {
         okhttp3.Request req = new okhttp3.Request.Builder()
                 .url(url)
                 .header("User-Agent", PlayerActivity.MEDIA_UA)
-                .header("AppVersion", "2600037000")
+                .header("AppVersion", MiguSigner.APP_VERSION)
                 .header("TerminalId", "android")
-                .header("X-UP-CLIENT-CHANNEL-ID", "2600037000-99000-200300220100002")
+                .header("X-UP-CLIENT-CHANNEL-ID", MiguSigner.CHANNEL_ID)
+                // 少 ClientId 上游只给 540P；AppVersion 必须与签名同源，否则 401
                 .header("appCode", "miguvideo_default_android")
+                .header("ClientId", MiguSigner.clientId())
                 .build();
         OkHttpClient client = mediaHttp != null ? mediaHttp : buildMediaHttp();
         try (okhttp3.Response resp = client.newCall(req).execute()) {
@@ -1281,82 +1303,116 @@ public class LivePlayerActivity extends AppCompatActivity {
     }
 
     /**
-     * 大字频道号 OSD：切台/换源时显示「大字频道号 + 频道名」。
+     * 频道 OSD：切台/换源时在**右上角**显示「频道名（主）+ 第 N 频道 · 分辨率（次）」。
      *
-     * <p>两种形态共用同一个 channel_osd 控件（用户 2026-12-03 拍板「复用同一个 OSD，
-     * 别另造」）：
+     * <p>2026-12-04 用户拍板两次：
      * <ul>
-     *   <li>画面态（浮层关）：居中大字，{@link #OSD_DURATION_MS} 后自动消失；</li>
-     *   <li>浮层态（浮层开）：右上角常驻小卡，带分辨率，不自动消失——这是浮层内
-     *       唯一的频道反馈（原 channel_info_bar 已按用户要求去掉）。</li>
+     *   <li>名称放主位、序号弱化（不再是画面中央一个巨大数字）；</li>
+     *   <li>**无浮层时也落在右上角**，不再居中 —— 播放器画面中央永远留给内容，
+     *       角落卡小、信息密度高，比中央大字更不打断观看。</li>
      * </ul>
-     * 与 center_toast / center_icon 互斥（画面态先撤掉它们，免得中央叠两层）。
+     *
+     * <p>两种形态共用同一个 {@code channel_osd} 控件，只有「活多久」不同：
+     * 画面态 {@link #OSD_DURATION_MS} 后自动消失；浮层态常驻（浮层里没有别处显示频道名，
+     * 原 channel_info_bar 已按用户要求去掉）。
+     *
+     * <p>它与分辨率角标占同一个角落，谁显示由 {@link #syncResolutionBadge()} 统一裁决。
      */
     private void showChannelOsd(int channelNumber, String channelName) {
         if (channelOsd == null) return;
-        boolean corner = overlayController != null && overlayController.isOpen();
-        if (!corner) {
+        boolean overlayOpen = overlayController != null && overlayController.isOpen();
+        if (!overlayOpen) {
+            // 画面态是「一次性提示」，中央的图标/toast 先让位，免得同时压两层。
+            // toast 用 dismissCenterToast（连隐藏回调一起收），否则它的延时回调还会
+            // 在后面触发一次“暂停图标停留”之类的副作用。
             if (centerIcon != null) centerIcon.setVisibility(View.GONE);
             iconHandler.removeCallbacksAndMessages(null);
-            if (centerToast != null) centerToast.setVisibility(View.GONE);
+            dismissCenterToast();
         }
 
-        applyOsdPlacement(corner);
-        osdNumber.setText(String.valueOf(channelNumber));
-        if (osdName != null) osdName.setText(buildOsdName(channelName, corner));
+        applyOsdPlacement();
+        if (osdName != null) osdName.setText(buildOsdName(channelName));
+        osdNumber.setText(buildOsdSecondary(channelNumber));
         channelOsd.setVisibility(View.VISIBLE);
         syncBufferSpinner(); // OSD 卡片半透明，缓冲圈会透过来 —— 真机 2026-12-03
+        syncResolutionBadge(); // 角标与 OSD 同位置，OSD 上就让角标下
 
-        // 角落态是「常驻信息」而非一次性提示：不挂隐藏计时器，切台只刷新内容。
-        toastHandler.removeCallbacksAndMessages(null);
-        if (!corner) {
-            toastHandler.postDelayed(() -> {
+        // 浮层态是「常驻信息」而非一次性提示：不挂隐藏计时器，切台只刷新内容。
+        // 用 osdHandler 而非 toastHandler —— 见字段注释（共用会误清中央 toast 的隐藏回调）。
+        osdHandler.removeCallbacksAndMessages(null);
+        if (!overlayOpen) {
+            osdHandler.postDelayed(() -> {
                 if (channelOsd != null) channelOsd.setVisibility(View.GONE);
                 syncBufferSpinner(); // OSD 收了，若还在缓冲就把中央缓冲圈还回去
+                syncResolutionBadge(); // 角标补位
             }, OSD_DURATION_MS);
         }
     }
 
     /**
-     * 角落态在频道名后追加「· 分辨率」（青色，与主文案区分）；居中态只给纯名称。
-     * 分辨率还没回调时退化成纯名称，不占位、不写占位符。
+     * OSD 主标题：频道名（2026-12-04 起名称是主位，分辨率挪到次要行）。
+     *
+     * <p>以前名称上挂「· 720P」是因为主位是数字、名称只能当副标；现在反过来，
+     * 分辨率放进 {@link #buildOsdSecondary}，名称保持纯文本、可被 ellipsize 安心截断。
      */
-    private CharSequence buildOsdName(String channelName, boolean withResolution) {
-        String name = channelName == null ? "" : channelName;
-        if (!withResolution || currentResolution.isEmpty()) return name;
-        SpannableString span = new SpannableString(name + " · " + currentResolution);
+    private CharSequence buildOsdName(String channelName) {
+        return channelName == null ? "" : channelName;
+    }
+
+    /**
+     * OSD 次要行：「第 N 频道」，角落态再拼上分辨率。
+     *
+     * <p>序号弱化成一句说明而不是一个巨大数字：用户切台想知道「这是哪个台」，
+     * 而不是「这是第几号」；序号只在想报给别人的场景才用得上，所以留成小字。
+     *
+     * @param corner 浮层态（右上角小卡）—— 只有这种形态带分辨率，避免和已隐藏的
+     *               分辨率角标重复
+     */
+    private CharSequence buildOsdSecondary(int channelNumber) {
+        String base = "第 " + channelNumber + " 频道";
+        if (currentResolution.isEmpty()) return base;
+        SpannableString span = new SpannableString(base + " · " + currentResolution);
         span.setSpan(new ForegroundColorSpan(JcUi.col(this, R.color.jc_accent)),
-                name.length(), span.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                base.length(), span.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return span;
     }
 
     /**
-     * OSD 位置/字号：画面态居中大字；浮层态缩到右上角（大字会压到浮层上）。
+     * 频道 OSD 固定落在右上角（2026-12-04 用户要求「无浮层时也在右上角，不要中央」）。
      *
-     * <p>两个形态共用同一个 channel_osd 控件，只改 LayoutParams 与字号，
-     * 避免再维护一份「角落版频道提示」。
+     * <p>以前分「中央大字 / 角落小卡」两套，中央那套会把正在看的画面压掉一块；
+     * 现在只保留角落形态，画面中央永久留给内容。
      */
-    private void applyOsdPlacement(boolean corner) {
+    private void applyOsdPlacement() {
         if (!(channelOsd.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) channelOsd.getLayoutParams();
         float d = getResources().getDisplayMetrics().density;
-        if (corner) {
-            lp.gravity = Gravity.TOP | Gravity.END;
-            lp.setMargins(0, (int) (18 * d), (int) (18 * d), 0);
-            lp.width = FrameLayout.LayoutParams.WRAP_CONTENT;
-        } else {
-            lp.gravity = Gravity.CENTER;
-            lp.setMargins(0, 0, 0, 0);
-            lp.width = FrameLayout.LayoutParams.WRAP_CONTENT;
-        }
+        lp.gravity = Gravity.TOP | Gravity.END;
+        lp.setMargins(0, (int) (18 * d), (int) (18 * d), 0);
+        lp.width = FrameLayout.LayoutParams.WRAP_CONTENT;
         channelOsd.setLayoutParams(lp);
-        // 角落态收紧内边距与字号：它是一块小卡片，不能沿用中央态的 52dp 留白；
-        // 字号仍要比普通角标明显大（用户：“浮层开时 OSD 固定右上角），所以给 34/14。
-        int padH = corner ? 20 : 52;
-        int padV = corner ? 14 : 26;
+        // 小卡片：留白不能沿用旧中央态的 52dp；名称主位 18sp、次要行 11.5sp
+        int padH = 20;
+        int padV = 14;
         channelOsd.setPadding(dp(padH), dp(padV), dp(padH), dp(padV));
-        if (osdNumber != null) osdNumber.setTextSize(corner ? 34 : 64);
-        if (osdName != null) osdName.setTextSize(corner ? 14 : 21);
+        if (osdName != null) osdName.setTextSize(18);
+        if (osdNumber != null) osdNumber.setTextSize(11.5f);
+    }
+
+    /**
+     * 分辨率角标与 OSD 的**唯一**可见性裁决点。
+     *
+     * <p>两者占同一个右上角：OSD 在（画面态 2s / 浮层态常驻）就让角标上；
+     * 浮层开着但 OSD 已收（不可能，浮层态常驻）—— 总之规则只有一条：
+     * 「OSD 可见 或 浮层开着 或 没有分辨率 → 角标隐藏」。
+     */
+    private void syncResolutionBadge() {
+        if (resolutionBadge == null) return;
+        boolean osdShowing = channelOsd != null && channelOsd.getVisibility() == View.VISIBLE;
+        boolean overlayOpen = overlayController != null && overlayController.isOpen();
+        boolean hasResolution = !currentResolution.isEmpty();
+        resolutionBadge.setVisibility(
+                (!osdShowing && !overlayOpen && hasResolution) ? View.VISIBLE : View.GONE);
     }
 
     /** dp → px（OSD 动态内边距用）。 */
@@ -1364,9 +1420,25 @@ public class LivePlayerActivity extends AppCompatActivity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    /**
+     * 收掉中央 toast（含它尚未触发的隐藏回调）。
+     *
+     * <p>必须「清计时器 + 置 GONE」成对出现：只 removeCallbacks 不隐藏，待隐的提示会永久留在屏幕上。
+     */
+    private void dismissCenterToast() {
+        toastHandler.removeCallbacksAndMessages(null);
+        if (centerToast != null) centerToast.setVisibility(View.GONE);
+    }
+
     /** 浮层态刷新右上角常驻 OSD（打开浮层、切台、分辨率变化时调用）。 */
-    private void refreshCornerOsd() {
-        if (overlayController == null || !overlayController.isOpen()) return;
+    /**
+     * 正在显示时刷新右上角 OSD 内容（切台、分辨率变化）。
+     *
+     * <p>不再要求「浮层开着」：画面态的 2s 提示同样要跟着分辨率更新，
+     * 否则会出现「卡上写着 480P，实际已经是 720P」。
+     */
+    private void refreshOsd() {
+        if (channelOsd == null || channelOsd.getVisibility() != View.VISIBLE) return;
         SourceInfo src = currentSource();
         if (src == null || currentChannelIndex < 0) return;
         showChannelOsd(currentChannelIndex + 1, channelName(currentChannelIndex));

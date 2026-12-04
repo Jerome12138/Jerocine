@@ -231,6 +231,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
         hideSystemUi();
 
         session = new PlayerSession(this);
+        // 上一次播放已经不是直播了 → 清掉「冷启动续播直播」标记（用户 2026-12-04 要求）。
+        // 放在这里而不是 onDestroy：进点播即事实成立，不用等退出。
+        com.jerocine.player.data.LiveResume.mark(this, false, System.currentTimeMillis());
 
         // 本地文件打开(文件管理器「打开方式」ACTION_VIEW): 立即标记本地模式,
         // 后续跳过 HLS 广告过滤链路, 用 DefaultMediaSourceFactory 自动识别 mp4/ts/m3u8.
@@ -822,10 +825,12 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
         okhttp3.Request req = new okhttp3.Request.Builder()
                 .url(url)
                 .header("User-Agent", MEDIA_UA)
-                .header("AppVersion", "2600037000")
+                .header("AppVersion", MiguSigner.APP_VERSION)
                 .header("TerminalId", "android")
-                .header("X-UP-CLIENT-CHANNEL-ID", "2600037000-99000-200300220100002")
+                .header("X-UP-CLIENT-CHANNEL-ID", MiguSigner.CHANNEL_ID)
+                // 少 ClientId 上游只给 540P；AppVersion 必须与签名同源，否则 401
                 .header("appCode", "miguvideo_default_android")
+                .header("ClientId", MiguSigner.clientId())
                 .build();
         OkHttpClient client = mediaHttp != null ? mediaHttp : buildMediaHttp();
         try (okhttp3.Response resp = client.newCall(req).execute()) {

@@ -31,6 +31,15 @@ public final class MiguSigner {
 
     /** 旧版客户端版本号（8 位参与内层哈希，10 位整体作为 AppVersion 头）。 */
     static final String APP_VERSION = "2600034600";
+
+    /**
+     * 与 {@link #APP_VERSION} 配套的客户端渠道 id（请求头 {@code X-UP-CLIENT-CHANNEL-ID}）。
+     *
+     * <p>**必须与 APP_VERSION 同源**：上游会用请求头里的 AppVersion 去重算签名，
+     * 两者不一致就回 {@code 401 CHECK_ENCRY_NOT_MATCH}（"节目异常"）。
+     * 2026-12-04 真机故障就是这么来的：签名写 4600、请求头写 7000，所有咪咕频道全挂。
+     */
+    static final String CHANNEL_ID = APP_VERSION + "-99000-201600010010028";
     /** 旧版外层哈希的固定前缀（后面拼 salt 前 4 位）。 */
     static final String KEY_PREFIX = "2cac4f2c6c3346a5b34e085725ef7e33migu";
     /** salt 固定后两位。 */
@@ -57,6 +66,18 @@ public final class MiguSigner {
      * @param pid         频道 pID
      * @param salt        本次请求的 salt（见 {@link #newSalt()}），必须与 URL 里的一致
      */
+    /**
+     * 请求头 {@code ClientId} 的取值：{@code md5(unix 秒)}。
+     *
+     * <p>2026-12-04 实测：**少了这个头上游只给「标清 540P」**，带上同样的签名/参数才回
+     * 「高清 720P」（codeRate 150，路径 /1200/）。它不参与签名计算 —— 是纯请求头校验，
+     * 所以以前「能播但只有 540P」一直没被发现成 bug。
+     * 取值随秒变化，所以每次取流现算，不能缓存成常量。
+     */
+    public static String clientId() {
+        return md5(String.valueOf(System.currentTimeMillis() / 1000L));
+    }
+
     public static String sign(long timestampMs, String pid, String salt) {
         String inner = md5(timestampMs + (pid == null ? "" : pid) + APP_VERSION.substring(0, 8));
         String suffix = KEY_PREFIX + (salt == null || salt.length() < 4 ? "" : salt.substring(0, 4));

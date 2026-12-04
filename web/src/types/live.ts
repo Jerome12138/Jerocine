@@ -19,6 +19,10 @@ export interface LiveChannel {
   group: string
   logo: string
   url: string
+  /** EPG 匹配首选键（m3u tvg-id）；服务端 omitempty，未配置就不下发 */
+  tvgId?: string
+  /** EPG 匹配兜底键（m3u tvg-name）；服务端 omitempty */
+  tvgName?: string
   /** 探源: 流可达（null = 未探测） */
   alive?: boolean | null
   /** 探源: 响应带 Access-Control-Allow-Origin（false = 浏览器跨域拉不到, 前台置灰） */

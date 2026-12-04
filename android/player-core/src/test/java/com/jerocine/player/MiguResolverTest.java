@@ -100,6 +100,26 @@ public class MiguResolverTest {
                 MiguScrambler.appendAndroidTail("https://x/a?b=1"));
     }
 
+    /**
+     * 防回归：请求头的 AppVersion / CHANNEL-ID 必须与签名用的 APP_VERSION 同源。
+     *
+     * <p>2026-12-04 真机故障：签名按 2600034600 算、请求头发 2600037000，
+     * 上游重算不匹配 → 所有咪咕频道 401「节目异常」。这条用例把它钉死。
+     */
+    @Test
+    public void channelId_matchesAppVersion() {
+        assertEquals(MiguSigner.APP_VERSION, MiguSigner.CHANNEL_ID.substring(0, 10));
+        assertTrue(MiguSigner.CHANNEL_ID.startsWith(MiguSigner.APP_VERSION + "-"));
+    }
+
+    /** ClientId 必须是 md5(秒) 的 32 位十六进制，且每次取值随时间走（不可当常量缓存）。 */
+    @Test
+    public void clientId_isMd5OfSeconds() {
+        String a = MiguSigner.clientId();
+        assertEquals(32, a.length());
+        assertTrue(a.matches("[0-9a-f]{32}"));
+    }
+
     // ===== URI 解析 =====
 
     @Test

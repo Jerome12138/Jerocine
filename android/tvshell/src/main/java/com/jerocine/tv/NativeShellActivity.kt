@@ -71,6 +71,24 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
                 .replace(R.id.page_container, HomeFragment.newInstance())
                 .commit()
         }
+        maybeResumeLive(savedInstanceState)
+    }
+
+    /**
+     * 冷启动续播直播（用户 2026-12-04 要求）：上一次播放**是直播且看满 30 分钟**，
+     * 退出应用后再次启动直接进直播页，源/频道沿用 LiveLastViewed 的记忆。
+     *
+     * <p>标记由 LivePlayerActivity 退出时置位、点播播放器启动时清除；
+     * 这里 consume 一次即失效 —— 只续播一次，不会每次开 App 都被拽进直播。
+     * {@code savedInstanceState != null} 时不续播：那是配置变更/进程重建，
+     * 系统本来就会恢复用户原来的页面。
+     */
+    private fun maybeResumeLive(savedInstanceState: android.os.Bundle?) {
+        if (savedInstanceState != null) return
+        val now = System.currentTimeMillis()
+        if (!com.jerocine.player.data.LiveResume.consume(this, now)) return
+        // 等首帧挂载完再起播：立刻拉数据会跟首页加载抢主线程，也看不到任何进入反馈
+        window.decorView.post { openLive() }
     }
 
     fun openDetail(mid: Long) {

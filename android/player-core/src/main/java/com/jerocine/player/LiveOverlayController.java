@@ -190,6 +190,9 @@ public final class LiveOverlayController {
         resetHint(); // 上一次的临时提示不留到这次
         overlay.setVisibility(View.VISIBLE);
         refreshAll();
+        // 默认落点：当前频道所在的**真实分组**（用户 2026-12-04：每次打开都停在空的
+        // 「⭐ 我的收藏」，看不到正在播的频道）。刷新完分类后立刻改落点并重建频道列。
+        selectCategoryForCurrentChannel();
         // 指南列在 refreshAll 里被清空，开关浮层不会触发 onChannelChanged，
         // 所以这里必须自己拉一次 —— 否则不切台直接开浮层，指南列永远是空的。
         refreshGuide();
@@ -286,7 +289,6 @@ public final class LiveOverlayController {
         this.currentSourceId = sourceId == null ? "" : sourceId;
         this.currentTitles = titles != null ? new ArrayList<>(titles) : new ArrayList<>();
         this.currentGroups = groups != null ? new ArrayList<>(groups) : new ArrayList<>();
-        if (sourceChanged) currentCategoryPos = 0; // 换源后分类回到 ⭐收藏/首项
         this.currentSourceIndex = sourceIndex;
         this.currentChannelIndex = channelIndex;
         this.currentTvgId = pick(tvgIds, channelIndex);
@@ -295,8 +297,13 @@ public final class LiveOverlayController {
         // 换源必须重建分类列：currentGroups 已经是新源的，但 categories/groupAdapter 还是旧源的，
         // 不重建会出现「组名是上个源的、频道是下个源的」，且 refreshChannel 按 currentCategoryPos
         // 拿旧分类的频道下标去投影新 titles，取到的是完全错位的频道（真机 2026-12-03 实测）。
-        if (sourceChanged) refreshGroup();
+        if (sourceChanged) {
+            // 换源后分类列要重建（见下），且落点同样按新源的当前频道走：
+            // 停在「⭐ 我的收藏」会让正在播的频道在频道列里都找不到。
+            refreshGroup();
+        }
         refreshChannel();
+        if (sourceChanged) selectCategoryForCurrentChannel();
         if (isOpen()) applyColumnWindow();
         refreshGuide();
     }
@@ -326,6 +333,25 @@ public final class LiveOverlayController {
      * <p>收藏/最近观看只取**当前源**的条目并丢弃越界下标（源换过之后旧行号可能失效，
      * 宁缺勿错）。三者都为空时退化为「全部频道」，不出现空分类。
      */
+    /**
+     * 把分类列落点改到「当前频道所在的真实分组」，并重建频道列。
+     *
+     * <p>用户 2026-12-04 反馈：每次打开直播都停在「⭐ 我的收藏」，而那里是空的，
+     * 正在播的频道在频道列里根本看不见。落点规则见
+     * {@link LiveGrouping#defaultCategoryFor}（三级回退，不会停在空分类上）。
+     *
+     * <p>必须在 {@link #refreshGroup()} 之后调：它要用刚建好的 categories。
+     */
+    private void selectCategoryForCurrentChannel() {
+        // 不要「pos 相同就早退」：换源时 currentCategoryPos 可能数值没变，但 categories /
+        // 频道投影已经整表换过了 —— 早退会把**上一个源**的频道留在频道列里（错位）。
+        int pos = LiveGrouping.defaultCategoryFor(categories, currentChannelIndex);
+        currentCategoryPos = pos;
+        groupAdapter.setCurrentIndex(pos);
+        if (groupSub != null) groupSub.setText(String.valueOf(categories.size()));
+        refreshChannel();
+    }
+
     private void refreshGroup() {
         int n = currentTitles.size();
 

@@ -115,6 +115,34 @@ public final class LiveGrouping {
     }
 
     /**
+     * 默认分类落点：**当前频道所属的真实分组**（2026-12-04 用户反馈）。
+     *
+     * <p>此前分类列选中项恒为 0，而 0 是「⭐ 我的收藏」—— 没有收藏时打开浮层就是
+     * 「暂无收藏 · 长按频道即可收藏」一整列空，用户以为功能坏了，也看不见正在播的频道。
+     * 现在打开浮层/换源后直接落到该频道所在的分组上，收藏/最近观看仍可手动切过去。
+     *
+     * <p>三级回退：① 含当前频道的真实分组 → ② 第一个真实分组（收藏/最近观看都空时
+     * 不停在空分类上）→ ③ 0（理论上不会走到：真实分组覆盖全部频道）。
+     *
+     * @param categories       {@link #build} 的产物（可为 null/空）
+     * @param currentChannelIndex 当前频道的**源内原始下标**
+     * @return 分类下标（保证落在 [0, size) 内；列表为空时返回 0）
+     */
+    public static int defaultCategoryFor(List<Category> categories, int currentChannelIndex) {
+        if (categories == null || categories.isEmpty()) return 0;
+        for (int i = 0; i < categories.size(); i++) {
+            Category c = categories.get(i);
+            if (c.favourites || c.recent) continue;
+            if (c.channelIndexes.contains(currentChannelIndex)) return i;
+        }
+        for (int i = 0; i < categories.size(); i++) {
+            Category c = categories.get(i);
+            if (!c.favourites && !c.recent) return i;
+        }
+        return 0;
+    }
+
+    /**
      * 过滤越界下标并去重。
      *
      * @param keepGivenOrder true = 保持传入顺序（最近观看按时间倒序）；false = 按下标升序

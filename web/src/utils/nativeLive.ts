@@ -12,7 +12,13 @@ import { isNative, jerocine } from '@/utils/jerocineNative'
 import { readLiveLast, writeLiveLast } from '@/utils/live'
 
 export interface LivePlaylistCfg {
-  sources: Array<{ id: string; name: string; episodes: Array<{ url: string; title: string }> }>
+  // 每个 episode 必须带 group：原生播放器的「频道分组」列就是按它归集的，
+  // 丢了 group 会在浮层里退化成唯一一个「全部频道」（真机 2026-12-04 反馈）。
+  sources: Array<{
+    id: string
+    name: string
+    episodes: Array<{ url: string; title: string; group?: string; tvgId?: string; tvgName?: string }>
+  }>
   currentSourceId: string
   startIndex: number
   filmId: string
@@ -39,7 +45,16 @@ export function buildLivePlaylistCfg(
       name: s.name,
       episodes: (channelsBySource.get(s.id) ?? [])
         .filter((c) => !!c.url)
-        .map((c) => ({ url: c.url, title: c.name || '频道' }))
+        .map((c) => ({
+          url: c.url,
+          title: c.name || '频道',
+          // 三件元数据必须一起带上：group 决定频道分组列，tvgId/tvgName 决定节目单匹配。
+          // 只传 url/title 时原生侧 ts 契约里这几项是可选默认值（空串），
+          // 于是分组列只剩「全部频道」、指南列永远「暂无该频道的节目单」。
+          group: c.group || '',
+          tvgId: c.tvgId || '',
+          tvgName: c.tvgName || c.name || ''
+        }))
     }))
     .filter((s) => s.episodes.length > 0)
   if (mapped.length === 0) return null
