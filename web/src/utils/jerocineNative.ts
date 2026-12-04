@@ -213,6 +213,11 @@ export const jerocine = {
     adFilter?: boolean
     /** Q③ 直播标志: 原生据此隐藏进度行/禁seek/短路预取; 影片不传=false */
     isLive?: boolean
+    /**
+     * 目录自取（2026-12-04）: true 时 sources 可省略，直播播放器自己拉源/频道
+     * （先起播放器显示 loading → 拉上次看的源起播 → 其余源后台补）。
+     */
+    catalog?: boolean
   }): void {
     this.call('playPlaylist', cfg as unknown as Record<string, unknown>)
   },

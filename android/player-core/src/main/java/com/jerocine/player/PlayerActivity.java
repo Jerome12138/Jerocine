@@ -94,6 +94,12 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
     /** 接口根（到 /api/v1，无尾斜杠）：直播指南列按需拉 EPG 用；影片不读。 */
     public static final String EXTRA_API_BASE = "extra_api_base";
     public static final String EXTRA_CURRENT_SOURCE_ID = "current_source_id";
+    /**
+     * 直播「自取目录」标志（2026-12-04 用户拍板）：置 true 且未带 sources 时，
+     * LivePlayerActivity 先显示加载态、自己拉源/频道（先前台拉上次看的源立即起播，
+     * 其余源后台补），不再要求壳层先凑齐数据 —— 点「直播」即刻有反应，两端逻辑一致。
+     */
+    public static final String EXTRA_CATALOG = "catalog_mode";
     /** 直播标志(Q③): TV buildLivePlayerPayload / web nativeLive.ts / JerocineBridge 三入口都要带上;
      *  旧载荷不传 = false(向后兼容, 一律按 VOD 处理)。 */
     public static final String EXTRA_IS_LIVE = "is_live";

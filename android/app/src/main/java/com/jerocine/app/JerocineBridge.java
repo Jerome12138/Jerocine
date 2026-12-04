@@ -288,7 +288,19 @@ runOnUi(() -> activity.startActivity(it));
         // false/缺省 → PlayerActivity, 旧载荷向后兼容。extras 对两壳统一照传, 取值口径不变。
         Intent it = new Intent(activity, cfg.optBoolean("isLive", false)
                 ? LivePlayerActivity.class : PlayerActivity.class);
-        if (sources != null && sources.length() > 0) {
+        // catalog 模式（2026-12-04）：直播页自取目录 —— 载荷只带一个标志，
+        // 播放器先显示加载态、自己拉上次看的源起播、其余源后台补。
+        // 接口根在这里补齐（web 侧不需要知道 API 域），与原生壳同一口径。
+        boolean catalog = cfg.optBoolean("catalog", false);
+        // 直播的接口根一律在这里补齐（web 侧不需要知道 API 域）：
+        // 少了它指南列只会显示「节目单接口未就绪」（2026-12-04 真机反馈的来源之一）。
+        if (cfg.optBoolean("isLive", false)) {
+            it.putExtra(PlayerActivity.EXTRA_API_BASE,
+                    com.jerocine.tv.data.ServiceLocator.INSTANCE.getEffectiveApiBase());
+        }
+        if (catalog) {
+            it.putExtra(PlayerActivity.EXTRA_CATALOG, true);
+        } else if (sources != null && sources.length() > 0) {
             // sanity: 至少一源有 episodes
             boolean any = false;
             for (int i = 0; i < sources.length(); i++) {

@@ -120,6 +120,92 @@ public class MiguResolverTest {
         assertTrue(a.matches("[0-9a-f]{32}"));
     }
 
+    // ===== token 预刷新（到期前后台重签，避免前台干等） =====
+
+    @Test
+    public void prefetch_refreshesTokenBeforeExpiryAndNotifies() throws Exception {
+        List<Long> tasks = new ArrayList<>();
+        int[] calls = {0};
+        MiguResolver r = new MiguResolver(
+                url -> {
+                    calls[0]++;
+                    return "{}";
+                },
+                json -> "https://real/x.m3u8?puData=abc&ProgramID=608807420");
+        r.setRefresher((task, delayMs) -> tasks.add(delayMs));
+        List<String> notified = new ArrayList<>();
+        r.setTokenListener(notified::add);
+
+        r.resolve("migu://608807420?f=flv");
+        assertEquals(1, calls[0]);
+        assertEquals(1, tasks.size());
+        // 触发点在 TTL 之内，且不早于一半（留足重试余量）
+        long delay = tasks.get(0);
+        assertTrue(delay > MiguResolver.TOKEN_TTL_MS / 2);
+        assertTrue(delay < MiguResolver.TOKEN_TTL_MS);
+    }
+
+    @Test
+    public void prefetch_runsRefreshAndFillsCache() throws Exception {
+        List<Runnable> queued = new ArrayList<>();
+        int[] calls = {0};
+        MiguResolver r = new MiguResolver(
+                url -> {
+                    calls[0]++;
+                    return "{}";
+                },
+                json -> "https://real/x.m3u8?puData=abc&ProgramID=608807420");
+        r.setRefresher((task, delayMs) -> queued.add(task));
+
+        r.resolve("migu://608807420?f=flv"); // 第一次：现签
+        assertEquals(1, calls[0]);
+        queued.get(0).run(); // 模拟到期前的后台预刷新
+        assertEquals(2, calls[0]);
+
+        // 预刷新后缓存是新鲜的：紧接着再解析不再打上游
+        r.resolve("migu://608807420?f=flv");
+        assertEquals(2, calls[0]);
+    }
+
+    @Test
+    public void prefetch_notifiesListenerWithPid() throws Exception {
+        List<Runnable> queued = new ArrayList<>();
+        MiguResolver r = new MiguResolver(
+                url -> "{}",
+                json -> "https://real/x.m3u8?puData=abc&ProgramID=608807420");
+        r.setRefresher((task, delayMs) -> queued.add(task));
+        List<String> notified = new ArrayList<>();
+        r.setTokenListener(notified::add);
+
+        r.resolve("migu://608807420?f=flv");
+        queued.get(0).run();
+        assertEquals(1, notified.size());
+        assertEquals("608807420", notified.get(0));
+    }
+
+    @Test
+    public void prefetch_chainSurvivesCacheHit() throws Exception {
+        // 预刷新后宿主静默换址 → 再次 resolve 命中缓存：必须把「下一次预刷新」接上，
+        // 否则续期链只跑一轮就断（TTL 到期仍会在前台失败）。
+        List<Long> delays = new ArrayList<>();
+        List<Runnable> tasks = new ArrayList<>();
+        MiguResolver r = new MiguResolver(
+                url -> "{}",
+                json -> "https://real/x.m3u8?puData=abc&ProgramID=608807420");
+        r.setRefresher((task, delayMs) -> {
+            delays.add(delayMs);
+            tasks.add(task);
+        });
+
+        r.resolve("migu://608807420?f=flv");   // 现签 + 排一次预刷新
+        assertEquals(1, delays.size());
+        tasks.get(0).run();                     // 预刷新成功（缓存变新，pid 出队）
+        r.resolve("migu://608807420?f=flv");   // 命中新缓存 → 续排下一轮
+        assertEquals(2, delays.size());
+        assertTrue("续排间隔不得小于最小值", delays.get(1) >= MiguResolver.MIN_PREFETCH_DELAY_MS);
+        assertTrue("续排间隔应在 TTL 之内", delays.get(1) <= MiguResolver.TOKEN_TTL_MS);
+    }
+
     // ===== URI 解析 =====
 
     @Test

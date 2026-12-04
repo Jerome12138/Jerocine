@@ -95,6 +95,34 @@
         android:textSize="13sp"
         android:visibility="gone" />
 
+    <!--
+      自取目录时的加载态（catalog 模式）：播放器先起来、立刻可见，再自己去拉源/频道。
+      以前是壳层拉齐数据才启动播放器，点「直播」后有几秒毫无反馈。
+     -->
+    <LinearLayout
+        android:id="@+id/live_loading"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#F2000000"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <ProgressBar
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:indeterminateTint="@color/jc_accent" />
+
+        <TextView
+            android:id="@+id/live_loading_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="正在进入直播…"
+            android:textColor="@color/jc_text_secondary"
+            android:textSize="16sp" />
+    </LinearLayout>
+
     <!-- 四列浮层(源/频道分组/频道/指南, 滑动窗口): 默认 gone, OK 键打开; 渲染在抽屉之上 -->
     <include layout="@layout/activity_live_overlay" />
 </FrameLayout>

@@ -115,6 +115,21 @@ public final class LiveGrouping {
     }
 
     /**
+     * 显示下标 → 源内下标（分类列是投影，必须换算）。
+     *
+     * <p>频道列永远显示**当前分类的投影**（⭐收藏 / 最近观看 / 某个分组），
+     * 「第 N 行」不等于「第 N 个频道」。点击 / 触屏 / 遥控 OK 三条路径都必须经这里换算，
+     * 否则会播成别的频道 —— 2026-12-04 真机反馈「点收藏里的频道，节目对不上」就是漏了这一步。
+     *
+     * @return 源内下标；越界或投影为空返回 -1（调用方应忽略这次操作）
+     */
+    public static int sourceIndexOf(List<Integer> visible, int displayPos) {
+        if (visible == null || displayPos < 0 || displayPos >= visible.size()) return -1;
+        Integer idx = visible.get(displayPos);
+        return idx == null ? -1 : idx;
+    }
+
+    /**
      * 默认分类落点：**当前频道所属的真实分组**（2026-12-04 用户反馈）。
      *
      * <p>此前分类列选中项恒为 0，而 0 是「⭐ 我的收藏」—— 没有收藏时打开浮层就是

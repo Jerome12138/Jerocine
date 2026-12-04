@@ -179,6 +179,12 @@ public class LivePlayerActivity extends AppCompatActivity {
     private JcMediaSourceFactory jcFactory;
     /** 咪咕设备侧签名取流（阶段 2）：migu:// 在 loader 线程现签成真实地址。 */
     private MiguResolver miguResolver;
+    private LiveCatalogClient catalogClient;
+    private java.util.concurrent.ExecutorService catalogExecutor;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    /** 自取目录时的加载态（覆盖层）。 */
+    private android.widget.LinearLayout liveLoading;
+    private android.widget.TextView liveLoadingText;
     /**
      * 咪咕 token 过期重签闸门：pid → 上次重签时刻（elapsedRealtime）。
      *
@@ -271,6 +277,8 @@ public class LivePlayerActivity extends AppCompatActivity {
         installOverlayDismiss();
         installOverlayColumnSwipe();
         bufferSpinner = findViewById(R.id.buffer_spinner);
+        liveLoading = findViewById(R.id.live_loading);
+        liveLoadingText = findViewById(R.id.live_loading_text);
         resolutionBadge = findViewById(R.id.resolution_badge);
         centerToast = findViewById(R.id.center_toast);
         centerIcon = findViewById(R.id.center_icon);
@@ -317,13 +325,19 @@ public class LivePlayerActivity extends AppCompatActivity {
         parseSourcesFromIntent(intent);
         filmName = intent.getStringExtra(PlayerActivity.EXTRA_FILM_NAME);
 
+        String apiBase = intent.getStringExtra(PlayerActivity.EXTRA_API_BASE);
+        // 直播指南列：接口根由调用方传入（空则不拉）；复用播放器的 OkHttp 连接池
+        overlayController.setEpgSource(apiBase, new LiveEpgClient(buildMediaHttp()));
+
+        // catalog 模式：载荷为空 → 先显示加载态，自己拉目录（见 beginCatalogLoad 注释）
+        if (sources.isEmpty() && intent.getBooleanExtra(PlayerActivity.EXTRA_CATALOG, false)) {
+            beginCatalogLoad(apiBase);
+            return;
+        }
+
         SourceInfo current = currentSource();
         if (current == null || current.urls.isEmpty()) {
-            // 无可用频道: toast 后 finish(延时到与 toast 同长, 让提示真正可见再退)。
-            showCenterToast("没有可播放的频道", 2000);
-            toastHandler.postDelayed(() -> {
-                if (!isFinishing()) finish();
-            }, 2000);
+            failAndFinish("没有可播放的频道");
             return;
         }
         // 起始频道下标钳进当前源频道表(载荷越界不炸, 与点播钳制思路一致)
@@ -332,18 +346,209 @@ public class LivePlayerActivity extends AppCompatActivity {
         if (LiveLastChannel.sourceId(livePrefs).isEmpty()) {
             currentChannelIndex = Math.max(0, Math.min(startIndex, current.urls.size() - 1));
         }
-        // 源列表交给浮层控制器；随后 loadChannel 起播，syncOverlayHighlight 同步索引/高亮/顶部信息
+        startFromParsedSources();
+    }
+
+    // ============================ 自取目录（catalog 模式） ============================
+
+    /**
+     * 先显示加载态、再去拉「源列表 + 上次看的那个源的频道」，拿到就起播，其余源后台补。
+     *
+     * <p>为什么这么做（2026-12-04 用户要求 + 实测 3.5s 冷启动）：
+     * <ul>
+     *   <li>点「直播」要立刻有反应 —— 播放器先起来，加载态自己盖在上面；</li>
+     *   <li>起播只依赖一个源，不必等全部源 × 全部频道拉齐；</li>
+     *   <li>两个壳都只负责「启动播放器」，取数逻辑集中在这里，行为天然一致。</li>
+     * </ul>
+     *
+     * <p>失败语义：一个源都拿不到频道 → 提示后退出（不留在黑屏上）。
+     */
+    private void beginCatalogLoad(final String apiBase) {
+        showLoading("正在进入直播…");
+        if (apiBase == null || apiBase.trim().isEmpty()) {
+            failAndFinish("直播接口未配置");
+            return;
+        }
+        if (catalogClient == null) {
+            catalogClient = new LiveCatalogClient(apiBase, this::fetchCatalogJson);
+        }
+        if (catalogExecutor == null) {
+            catalogExecutor = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "live-catalog");
+                t.setDaemon(true);
+                return t;
+            });
+        }
+        final String lastSourceId = LiveLastChannel.sourceId(livePrefs);
+        final int lastChannel = LiveLastChannel.channelIndex(livePrefs);
+        catalogExecutor.execute(() -> {
+            List<LiveCatalogClient.Source> list;
+            try {
+                list = catalogClient.fetchSources();
+            } catch (Exception e) {
+                Log.w(TAG, "直播目录拉取失败: " + e.getMessage());
+                postCatalogFailure("直播加载失败，请稍后重试");
+                return;
+            }
+            if (list.isEmpty()) {
+                postCatalogFailure("暂无直播源");
+                return;
+            }
+            // 上次看过的源优先试；拿不到频道就顺着往下找第一个有频道的源。
+            List<LiveCatalogClient.Source> order = new ArrayList<>(list);
+            for (int i = 0; i < order.size(); i++) {
+                if (String.valueOf(order.get(i).id).equals(lastSourceId)) {
+                    order.add(0, order.remove(i));
+                    break;
+                }
+            }
+            LiveCatalogClient.Source picked = null;
+            List<LiveCatalogClient.Channel> pickedChannels = null;
+            for (LiveCatalogClient.Source src : order) {
+                try {
+                    List<LiveCatalogClient.Channel> chs = catalogClient.fetchChannels(src.id);
+                    if (!chs.isEmpty()) {
+                        picked = src;
+                        pickedChannels = chs;
+                        break;
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "源 " + src.id + " 频道拉取失败: " + e.getMessage());
+                }
+            }
+            if (picked == null) {
+                postCatalogFailure("暂无可播放的直播频道");
+                return;
+            }
+            final LiveCatalogClient.Source fp = picked;
+            final List<LiveCatalogClient.Channel> fch = pickedChannels;
+            runOnUiThreadSafe(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                sources.clear();
+                int sel = 0;
+                for (LiveCatalogClient.Source src : list) {
+                    SourceInfo info = new SourceInfo(String.valueOf(src.id), src.name);
+                    if (src.id == fp.id) {
+                        fillSource(info, fch);
+                        sel = sources.size();
+                    }
+                    sources.add(info);
+                }
+                currentSourceIndex = sel;
+                currentChannelIndex = LiveLastChannel.clampChannel(lastChannel, sources.get(sel).urls.size());
+                startFromParsedSources();
+                loadRemainingSources(list, fp.id);
+            });
+        });
+    }
+
+    /** 起播后把其余源的频道按顺序补进来（串行，避免一次打满服务端）。 */
+    private void loadRemainingSources(final List<LiveCatalogClient.Source> all, final long pickedId) {
+        if (catalogExecutor == null) return;
+        catalogExecutor.execute(() -> {
+            for (LiveCatalogClient.Source src : all) {
+                if (src.id == pickedId) continue;
+                final List<LiveCatalogClient.Channel> chs;
+                try {
+                    chs = catalogClient.fetchChannels(src.id);
+                } catch (Exception e) {
+                    Log.w(TAG, "源 " + src.id + " 频道拉取失败: " + e.getMessage());
+                    continue;
+                }
+                final long sid = src.id;
+                runOnUiThreadSafe(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    for (SourceInfo info : sources) {
+                        if (info.id.equals(String.valueOf(sid))) {
+                            if (info.urls.isEmpty() && !chs.isEmpty()) {
+                                fillSource(info, chs);
+                                refreshOverlaySourceNames();
+                            }
+                            break;
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    /** 把目录频道灌进源（urls/titles/groups/tvg* 五表等长）。 */
+    private static void fillSource(SourceInfo info, List<LiveCatalogClient.Channel> chs) {
+        info.urls.clear();
+        info.titles.clear();
+        info.groups.clear();
+        info.tvgIds.clear();
+        info.tvgNames.clear();
+        for (LiveCatalogClient.Channel c : chs) {
+            info.urls.add(c.url);
+            info.titles.add(c.name);
+            info.groups.add(c.group);
+            info.tvgIds.add(c.tvgId);
+            info.tvgNames.add(c.tvgName);
+        }
+    }
+
+    /** 源列文案（空源标「（暂无频道）」，让点不动的行自我解释）。 */
+    private void refreshOverlaySourceNames() {
         List<String> srcNames = new ArrayList<>();
         for (SourceInfo s : sources) {
-            // 空源（无频道）仍留在源列，但把状态标在名字上：点它没反应时用户能立刻明白原因
             srcNames.add(s.urls.isEmpty() ? s.name + "（暂无频道）" : s.name);
         }
         overlayController.setSources(srcNames);
-        // 直播指南列：接口根由壳层传入（空则不拉）；复用播放器的 OkHttp 连接池
-        overlayController.setEpgSource(
-                intent.getStringExtra(PlayerActivity.EXTRA_API_BASE), new LiveEpgClient(buildMediaHttp()));
+    }
+
+    /** 载荷就绪后的统一起播入口（两条路径共用）。 */
+    private void startFromParsedSources() {
+        SourceInfo current = currentSource();
+        if (current == null || current.urls.isEmpty()) {
+            failAndFinish("没有可播放的频道");
+            return;
+        }
+        refreshOverlaySourceNames();
+        hideLoading();
         loadChannel(currentSourceIndex, currentChannelIndex);
         syncOverlayHighlight();
+    }
+
+    private void postCatalogFailure(final String msg) {
+        runOnUiThreadSafe(() -> failAndFinish(msg));
+    }
+
+    /** 统一「提示 + 延时退出」：黑屏上什么都没有比退回上一页更糟。 */
+    private void failAndFinish(String msg) {
+        hideLoading();
+        showCenterToast(msg, 2000);
+        toastHandler.postDelayed(() -> {
+            if (!isFinishing()) finish();
+        }, 2000);
+    }
+
+    private void showLoading(String text) {
+        if (liveLoadingText != null) liveLoadingText.setText(text);
+        if (liveLoading != null) liveLoading.setVisibility(View.VISIBLE);
+        if (bufferSpinner != null) bufferSpinner.setVisibility(View.GONE);
+    }
+
+    private void hideLoading() {
+        if (liveLoading != null) liveLoading.setVisibility(View.GONE);
+    }
+
+    private void runOnUiThreadSafe(Runnable r) {
+        if (Looper.myLooper() == Looper.getMainLooper()) r.run();
+        else mainHandler.post(r);
+    }
+
+    /** 目录接口取文本（OkHttp，普通 UA；不带咪咕那几个头）。 */
+    private String fetchCatalogJson(String url) throws java.io.IOException {
+        okhttp3.Request req = new okhttp3.Request.Builder()
+                .url(url)
+                .header("User-Agent", PlayerActivity.MEDIA_UA)
+                .build();
+        OkHttpClient client = mediaHttp != null ? mediaHttp : buildMediaHttp();
+        try (okhttp3.Response resp = client.newCall(req).execute()) {
+            okhttp3.ResponseBody body = resp.body();
+            return body == null ? "" : body.string();
+        }
     }
 
     @Override
@@ -368,6 +573,10 @@ public class LivePlayerActivity extends AppCompatActivity {
         iconHandler.removeCallbacksAndMessages(null);
         reconnectHandler.removeCallbacksAndMessages(null);
         overlayIdleHandler.removeCallbacksAndMessages(null); // 浮层自动收起计时随本页一起撤销
+        if (catalogExecutor != null) {
+            catalogExecutor.shutdownNow(); // 在途的目录请求随页销毁作废（回调里有 isFinishing 守卫）
+            catalogExecutor = null;
+        }
         if (player != null) {
             player.release();
             player = null;
@@ -398,6 +607,17 @@ public class LivePlayerActivity extends AppCompatActivity {
         // 非 migu 地址原样放行，对现有源零影响。
         miguResolver = new MiguResolver(this::fetchMiguPlayurl, new MiguResolver.OrgJsonParser(),
                 this::followMiguPlaylist);
+        // token 预刷新（2026-12-04）：后台重签成功后，若正好是当前频道就静默换址 ——
+        // 用户看不到失败提示，也不用等重签（token 失效后再签会有一次可见卡顿）。
+        miguResolver.setTokenListener(pid -> runOnUiThreadSafe(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            SourceInfo cur = currentSource();
+            if (cur == null || currentChannelIndex < 0 || currentChannelIndex >= cur.urls.size()) return;
+            String uri = cur.urls.get(currentChannelIndex);
+            if (!MiguResolver.isMiguUri(uri) || !pid.equals(MiguResolver.pidOf(uri))) return;
+            Log.i(TAG, "咪咕 token 已预刷新，静默换址: pid=" + pid);
+            loadChannel(currentSourceIndex, currentChannelIndex, true);
+        }));
         DataSource.Factory resolvedDs = JcMediaSourceFactory.wrapMigu(dataSourceFactory, miguResolver);
         HlsMediaSource.Factory hlsFactory = new HlsMediaSource.Factory(
                 new HlsManifestSplitDataSourceFactory(resolvedDs, resolvedDs));
@@ -640,10 +860,18 @@ public class LivePlayerActivity extends AppCompatActivity {
      * 首装派发时本方法已先写好 currentSourceIndex/currentChannelIndex, 事件载荷正确。
      */
     private void loadChannel(int sourceIndex, int channelIndex) {
+        loadChannel(sourceIndex, channelIndex, false);
+    }
+
+    /**
+     * @param silent true = 静默重载（token 预刷新换址）：不结算/重启观看计时、不弹频道 OSD、
+     *               不打断「连续观看 ≥30 分钟」的累计。语义上仍是同一个频道在播。
+     */
+    private void loadChannel(int sourceIndex, int channelIndex, boolean silent) {
         if (player == null || sourceIndex < 0 || sourceIndex >= sources.size()) return;
         SourceInfo src = sources.get(sourceIndex);
         if (channelIndex < 0 || channelIndex >= src.urls.size()) return;
-        stopWatchAndRecord(); // 结算离开频道的连续观看时长(≥30min 才计入最近观看)
+        if (!silent) stopWatchAndRecord(); // 结算离开频道的连续观看时长(≥30min 才计入最近观看)
         List<MediaItem> items = cachedPlaylist(sourceIndex);
         if (items.isEmpty()) return;
 
@@ -655,7 +883,9 @@ public class LivePlayerActivity extends AppCompatActivity {
 
         currentSourceIndex = sourceIndex;
         currentChannelIndex = channelIndex;
-        startWatch(); // 进入新频道, 开始连续观看计时
+        // 静默重载（token 预刷新换址）不算「进入新频道」：不重启计时，否则「连续观看 ≥30 分钟」
+        // 会被每 20 多分钟一次的换址清零，最近观看永远记不上。
+        if (!silent) startWatch();
         switching = true;
         switchTraceStartMs = SystemClock.elapsedRealtime();
 
@@ -676,7 +906,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         // 频道反馈统一在本方法出口发 —— 用户 2026-12-03 反馈「遥控切台不出频道名浮窗」：
         // 之前只有换源/点行两条路补了 OSD，而 ↑↓/←→ 切台走的 SEEK_ONLY 快路径不产生
         // PLAYLIST_CHANGED、也没有 OSD，等于遥控切台全程无反馈。
-        showChannelOsd(channelIndex + 1, channelName(channelIndex));
+        if (!silent) showChannelOsd(channelIndex + 1, channelName(channelIndex));
     }
 
     /**

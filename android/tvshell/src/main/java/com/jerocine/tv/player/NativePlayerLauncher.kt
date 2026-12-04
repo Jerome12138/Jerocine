@@ -121,3 +121,20 @@ fun launchNativePlayer(context: Context, payload: NativePlayerPayload) {
     }
     context.startActivity(intent)
 }
+
+/**
+ * 直播「自取目录」启动（2026-12-04 用户拍板）。
+ *
+ * 壳层不再预拉「全部源 × 全部频道」：直接起 LivePlayerActivity，由播放器自己
+ * 先显示加载态、再拉上次看的那个源起播、其余源后台补 —— 点「直播」立刻有反应，
+ * 且 Web 壳走的是同一个 Activity + 同一个模式，两端行为一致。
+ */
+fun launchLiveCatalog(context: Context, apiBase: String) {
+    val intent = Intent(context, LivePlayerActivity::class.java).apply {
+        putExtra(PlayerActivity.EXTRA_CATALOG, true)
+        putExtra(PlayerActivity.EXTRA_IS_LIVE, true)
+        putExtra(PlayerActivity.EXTRA_FILM_NAME, "直播")
+        putExtra(PlayerActivity.EXTRA_API_BASE, apiBase)
+    }
+    context.startActivity(intent)
+}

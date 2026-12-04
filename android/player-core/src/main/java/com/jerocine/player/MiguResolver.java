@@ -36,6 +36,44 @@ public final class MiguResolver {
     /** 解析结果缓存时长：短于常见签名有效期，又足以覆盖一次播放会话的重复取流。 */
     static final long CACHE_TTL_MS = 60_000L;
 
+    /**
+     * 咪咕 token（播放地址）有效期。2026-12-04 实测：签出来约 2 小时仍可拉清单与分片
+     * （实测见 Harness `方案-咪咕取流开源方案对比-2026-12-04.md`），保守取 30 分钟作为
+     * 预刷新周期的基准 —— 提前在后台重签，前台真正失效时直接命中新地址，不用干等。
+     */
+    static final long TOKEN_TTL_MS = 30 * 60_000L;
+
+    /** 预刷新触发点：TTL 的 70%（留出重试与网络抖动余量）。 */
+    static final double PREFETCH_RATIO = 0.7;
+
+    /** 预刷新最小间隔：防止「刚刷过又排一次」把上游打成脉冲。 */
+    static final long MIN_PREFETCH_DELAY_MS = 60_000L;
+
+    /** 到期前预刷新用的调度器（可注入，测试用假实现）。 */
+    interface Refresher {
+        void schedule(Runnable task, long delayMs);
+    }
+
+    /** 预刷新成功后的回调（宿主据此决定要不要换到新地址继续播）。 */
+    public interface TokenListener {
+        void onTokenRefreshed(String pid);
+    }
+
+    private static final Refresher DEFAULT_REFRESHER = (task, delayMs) -> {
+        java.util.concurrent.ScheduledExecutorService svc =
+                java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                    Thread t = new Thread(r, "migu-token-refresh");
+                    t.setDaemon(true);
+                    return t;
+                });
+        svc.schedule(task, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+    };
+
+    private Refresher refresher = DEFAULT_REFRESHER;
+    private TokenListener tokenListener;
+    /** 已排期待刷新的 pid（避免重复解析时堆出一串定时任务）。 */
+    private final java.util.Set<String> prefetchScheduled = ConcurrentHashMap.newKeySet();
+
     /** 取流失败分类。 */
     public enum FailureKind {
         /** 频道级版权/地域限制：重试无意义，应显示「该频道暂不可用」 */
@@ -153,17 +191,22 @@ public final class MiguResolver {
         long now = System.currentTimeMillis();
         Entry cached = cache.get(p.cacheKey());
         if (cached != null && now - cached.atMs < CACHE_TTL_MS) {
+            // 命中缓存也要补排预刷新：预刷新 → 宿主静默换址 → 再次 resolve 命中缓存，
+            // 靠这里把「下一次预刷新」接上，形成只在真正被使用的频道上延续的续期链。
+            schedulePrefetch(p, now - cached.atMs);
             return cached.url;
         }
         try {
             String url = doResolve(p, now);
             cache.put(p.cacheKey(), new Entry(url, now));
+            schedulePrefetch(p, 0L);
             return url;
         } catch (ResolveException e) {
             if (e.kind != FailureKind.SIGN_INVALID) throw e;
             // 661/空地址多因时钟偏差或上游算法微调：用新时间戳重签一次
             String url = doResolve(p, System.currentTimeMillis());
             cache.put(p.cacheKey(), new Entry(url, System.currentTimeMillis()));
+            schedulePrefetch(p, 0L);
             return url;
         }
     }
@@ -178,9 +221,47 @@ public final class MiguResolver {
         }
     }
 
+    /** 注入预刷新调度器（测试用；生产用默认单线程守护调度）。 */
+    void setRefresher(@Nullable Refresher r) {
+        this.refresher = r != null ? r : DEFAULT_REFRESHER;
+    }
+
+    /** 注册预刷新回调（LivePlayerActivity 用它做「不打断」的静默换址）。 */
+    public void setTokenListener(@Nullable TokenListener l) {
+        this.tokenListener = l;
+    }
+
     /** 清缓存（切源/退出时可选调用）。 */
     public void clear() {
         cache.clear();
+    }
+
+    /**
+     * 到期前在后台重签一次，把新地址塞回缓存并通知宿主。
+     *
+     * <p>为什么要预刷新（2026-12-04 用户要求）：token 有有效期，等它失效再重签会让用户
+     * 先看到一次失败/黑屏再恢复。提前重签后，前台那次失效直接命中新地址 —— 失败路径仍在
+     * （兜底），但正常情况下走不到。
+     *
+     * <p>失败静默：预刷新失败不影响当前播放，下一次真正需要时会走 {@link #resolve} 的
+     * 惰性重签（含 661 的一次性重试）。
+     */
+    private void schedulePrefetch(Parsed p, long ageMs) {
+        if (refresher == null || !prefetchScheduled.add(p.cacheKey())) return;
+        long delay = (long) (TOKEN_TTL_MS * PREFETCH_RATIO) - Math.max(0L, ageMs);
+        if (delay < MIN_PREFETCH_DELAY_MS) delay = MIN_PREFETCH_DELAY_MS;
+        refresher.schedule(() -> {
+            prefetchScheduled.remove(p.cacheKey());
+            try {
+                long now = System.currentTimeMillis();
+                String url = doResolve(p, now);
+                cache.put(p.cacheKey(), new Entry(url, now));
+                TokenListener l = tokenListener;
+                if (l != null) l.onTokenRefreshed(p.pid);
+            } catch (IOException ignore) {
+                // 预刷新失败：留给惰性路径，别打扰正在播的画面
+            }
+        }, delay);
     }
 
     private String doResolve(Parsed p, long timestampMs) throws IOException {

@@ -25,7 +25,7 @@ import com.jerocine.tv.ui.view.LoginFragment
 import com.jerocine.tv.ui.view.HistoryFragment
 import com.jerocine.tv.ui.view.FavoritesFragment
 import com.jerocine.tv.data.LiveLastViewed
-import com.jerocine.tv.player.buildLivePlayerPayload
+import com.jerocine.tv.player.launchLiveCatalog
 import com.jerocine.tv.player.launchNativePlayer
 import com.jerocine.player.ui.JcSettingsDrawer
 import kotlinx.coroutines.Dispatchers
@@ -141,63 +141,20 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
     }
 
     /**
-     * 直播：不进频道列表页，直接拉「全部源 + 频道」→ 起原生播放器。
-     * 换源 = 播放器「源」面板，切频道 = 播放器「选集」面板（与影片换源/切集同一套 UI）。
-     * 起点优先恢复上次观看的源/频道（LiveLastViewed），否则第一个源的第一个频道。
+     * 直播：不进频道列表页，**直接起播放器**（目录由播放器自取，见 catalog 模式）。
+     * 换源 = 播放器「源」面板，切频道 = 播放器「频道列」（与影片换源/切集同一套 UI）。
+     * 起点优先恢复上次观看的源/频道，否则第一个有频道的源。
      */
     fun openLive() {
         if (liveLaunching) return
         liveLaunching = true
-        lifecycleScope.launch {
-            try {
-                // Q⑦: 拉频道前给进入反馈 —— 冷缓存时服务端替抓上游可能要数秒, 零反馈像卡死
-                GlassToast.show(this@NativeShellActivity, "正在进入直播…")
-                val (sources, channelsBySource) = ServiceLocator.liveRepository.loadAll()
-                if (sources.isEmpty()) {
-                    GlassToast.show(this@NativeShellActivity, "暂无直播源")
-                    return@launch
-                }
-                val last = LiveLastViewed.read(this@NativeShellActivity)
-                    ?.takeIf { sel -> sources.any { it.id == sel.sourceId } }
-                val payload = buildLivePlayerPayload(
-                    sources = sources,
-                    channelsBySource = channelsBySource,
-                    currentSourceId = last?.sourceId ?: sources.first().id,
-                    startChannelIndex = last?.index ?: 0,
-                    // 指南列按需拉 EPG：接口根由构建注入/站点地址决定，不在播放器里猜
-                    apiBase = com.jerocine.tv.data.ServiceLocator.effectiveApiBase,
-                )
-                if (payload == null) {
-                    GlassToast.show(this@NativeShellActivity, "暂无可播放的直播频道")
-                    return@launch
-                }
-                // 记「上次观看」（源 + 频道，带名字）——供下次起播定位 + 历史页「直播」条目展示
-                val startSourceId = payload.currentSourceId.toLongOrNull() ?: sources.first().id
-                val startSource = sources.firstOrNull { it.id == startSourceId } ?: sources.first()
-                // payload.startIndex 是**过滤空 url 后**频道表的下标（buildLivePlayerPayload
-                // 先 filter { it.url.isNotBlank() } 再生成 episodes），这里必须用同一份过滤表
-                // 按下标取频道名，否则目标频道之前有空 url 频道时取到错位频道名写进
-                // LiveLastViewed（2026-11-07 用户拍板评审修复；恢复定位不受影响：
-                // index 两处口径一致，仅此处的名字展示曾错位）。
-                val startChannel = (channelsBySource[startSource.id] ?: emptyList())
-                    .filter { it.url.isNotBlank() }
-                    .getOrNull(payload.startIndex)
-                LiveLastViewed.write(
-                    this@NativeShellActivity,
-                    LiveLastViewed.Selection(
-                        sourceId = startSource.id,
-                        index = payload.startIndex,
-                        sourceName = startSource.name,
-                        channelName = startChannel?.name.orEmpty(),
-                        ts = System.currentTimeMillis(),
-                    ),
-                )
-                launchNativePlayer(this@NativeShellActivity, payload)
-            } catch (e: Exception) {
-                GlassToast.show(this@NativeShellActivity, "直播加载失败，请稍后重试")
-            } finally {
-                liveLaunching = false
-            }
+        try {
+            // 2026-12-04: 起播放器就走，不再在这里预拉「全部源 × 全部频道」
+            // （冷启动实测要 3.5s，点卡片后像没反应）。取数逻辑已下沉到 player-core 的
+            // catalog 模式：先显示加载态 → 拉上次看的源起播 → 其余源后台补。
+            launchLiveCatalog(this, ServiceLocator.effectiveApiBase)
+        } finally {
+            liveLaunching = false
         }
     }
 

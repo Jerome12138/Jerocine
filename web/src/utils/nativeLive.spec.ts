@@ -113,85 +113,32 @@ describe('dispatchNativeLive：桥在场才派发', () => {
   })
 })
 
-/* ---------------- 路由守卫用：拉数据 + 派发 ---------------- */
+/* ---------------- 路由守卫用：目录自取派发 ---------------- */
 
-const api = vi.hoisted(() => ({
-  getLiveSources: vi.fn(),
-  getLiveChannels: vi.fn()
-}))
-
-vi.mock('@/api', () => ({ liveApi: api }))
-
-describe('dispatchNativeLiveForRoute：/live 守卫派发', () => {
+describe('dispatchNativeLiveForRoute：/live 守卫派发（目录自取）', () => {
   beforeEach(() => {
     localStorage.clear()
-    api.getLiveSources.mockReset()
-    api.getLiveChannels.mockReset()
-    api.getLiveSources.mockResolvedValue({ sources: [src(1, 'A'), src(2, 'B')] })
-    api.getLiveChannels.mockImplementation((id: number) =>
-      Promise.resolve({ id, name: '', channels: id === 1 ? [ch('a1'), ch('a2')] : [ch('b0'), ch('b1')] })
-    )
   })
 
   afterEach(() => {
     delete (window as unknown as Record<string, unknown>)[BRIDGE_KEY]
   })
 
-  it('无原生桥 → false 且不拉数据', async () => {
-    expect(await dispatchNativeLiveForRoute()).toBe(false)
-    expect(api.getLiveSources).not.toHaveBeenCalled()
-  })
-
-  it('有桥 → 拉全源频道并派发, 起点为第一个源的第一个频道, 且回写记忆', async () => {
-    const invoke = vi.fn(() => '{"ok":true}')
-    installBridge(invoke)
-
-    expect(await dispatchNativeLiveForRoute()).toBe(true)
-
-    expect(api.getLiveChannels).toHaveBeenCalledTimes(2)
-    const cfg = JSON.parse(invoke.mock.calls[0]![1] as string) as {
-      currentSourceId: string
-      startIndex: number
-    }
-    expect(cfg.currentSourceId).toBe('1')
-    expect(cfg.startIndex).toBe(0)
-    const last = JSON.parse(localStorage.getItem('jc-live-last-channel') ?? '{}') as Record<string, unknown>
-    expect(last.sourceId).toBe(1)
-    expect(last.url).toBe('http://s/a1')
-    expect(last.sourceName).toBe('A')
-    expect(last.channelName).toBe('a1')
-    expect(typeof last.ts).toBe('number')
-  })
-
-  it('按上次观看(源 + 频道地址)定位起始频道', async () => {
-    localStorage.setItem('jc-live-last-channel', JSON.stringify({ sourceId: 2, url: 'http://s/b1' }))
-    const invoke = vi.fn(() => '{"ok":true}')
-    installBridge(invoke)
-
-    expect(await dispatchNativeLiveForRoute()).toBe(true)
-    const cfg = JSON.parse(invoke.mock.calls[0]![1] as string) as {
-      currentSourceId: string
-      startIndex: number
-    }
-    expect(cfg.currentSourceId).toBe('2')
-    expect(cfg.startIndex).toBe(1) // 记忆里的 b1 在源 2 的频道列表里是第 2 条(索引 1)
-  })
-
-  it('无直播源 → false(放行 web /live 兜底)', async () => {
-    installBridge(vi.fn(() => '{"ok":true}'))
-    api.getLiveSources.mockResolvedValue({ sources: [] })
+  it('无原生桥 → false', async () => {
     expect(await dispatchNativeLiveForRoute()).toBe(false)
   })
 
-  it('单源频道拉取失败 → 该源剔除, 其余仍可派发', async () => {
+  it('有桥 → 立刻派发, 载荷只带 catalog 标志, 不预拉任何数据', async () => {
     const invoke = vi.fn(() => '{"ok":true}')
     installBridge(invoke)
-    api.getLiveChannels.mockImplementation((id: number) =>
-      id === 1 ? Promise.reject(new Error('boom')) : Promise.resolve({ id, name: '', channels: [ch('b0')] })
-    )
 
     expect(await dispatchNativeLiveForRoute()).toBe(true)
-    const cfg = JSON.parse(invoke.mock.calls[0]![1] as string) as { sources: Array<{ id: string }> }
-    expect(cfg.sources.map((s) => s.id)).toEqual(['2'])
+
+    expect(invoke).toHaveBeenCalledTimes(1)
+    const cfg = JSON.parse(invoke.mock.calls[0]![1] as string) as Record<string, unknown>
+    // 壳层零等待：没有任何源/频道数据，播放器自己拉（先拉上次看的源）
+    expect(cfg.sources).toEqual([])
+    expect(cfg.catalog).toBe(true)
+    expect(cfg.isLive).toBe(true)
   })
 })

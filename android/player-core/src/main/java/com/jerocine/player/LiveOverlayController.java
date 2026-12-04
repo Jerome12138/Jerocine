@@ -131,8 +131,13 @@ public final class LiveOverlayController {
             if (host != null) host.switchSource(pos);
         });
         this.groupAdapter = new LiveColumnAdapter(context, pos -> switchGroup(pos));
+        // 点击/触屏走这里 —— 必须先把**显示下标**换算成**源内下标**：
+        // 分类（⭐收藏 / 最近观看 / 任一分组）是频道表的投影，显示第 N 行不等于第 N 个频道。
+        // 2026-12-04 真机反馈「点收藏里的频道，播出来的节目对不上」就是漏了这一步
+        // （遥控器 OK 走 activate() 有换算，触屏/点击没有）。
         this.channelAdapter = new LiveColumnAdapter(context, pos -> {
-            if (host != null) host.switchChannel(pos);
+            int orig = originalIndexOf(pos);
+            if (orig >= 0 && host != null) host.switchChannel(orig);
         });
         this.guideAdapter = new LiveColumnAdapter(context, pos -> { /* M3 指南列 */ });
         // 频道列长按 = 切收藏（平板/触屏盒子没有 MENU 键，不给长按就根本收藏不了）
@@ -473,7 +478,8 @@ public final class LiveOverlayController {
         // 先给「加载中」占位：空着一整列看起来像坏了（2026-12-03 用户要求）
         setGuidePlaceholder("节目单加载中…");
         if (epgClient == null || apiBase.isEmpty() || currentSourceId.isEmpty()) {
-            setGuidePlaceholder("该源未配置节目单");
+            // 这是**端侧**没拿到接口根（不是源没配节目单）：说明清楚，别让用户以为是源的问题
+            setGuidePlaceholder("节目单接口未就绪");
             return;
         }
         final String srcKey = currentSourceId;
@@ -524,8 +530,9 @@ public final class LiveOverlayController {
     }
 
     private void clearGuide() {
-        // 无数据也要告诉用户「是没节目单」而不是一片空白
-        setGuidePlaceholder("暂无该频道的节目单");
+        // 无数据也要告诉用户「是没节目单」而不是一片空白。
+        // 两种来源在这里合流：源没配 epg_url（服务端直接回空）、该频道在节目单里匹配不上。
+        setGuidePlaceholder("暂无节目单");
     }
 
     /** 指南列占位行（不可点：rows 与 currentIndex 分离，点下去 originalIndexOf 拿到的是 -1）。 */
@@ -539,8 +546,7 @@ public final class LiveOverlayController {
 
     /** 显示下标 → 源内原始下标（越界返回 -1）。 */
     private int originalIndexOf(int displayPos) {
-        if (displayPos < 0 || displayPos >= visibleChannels.size()) return -1;
-        return visibleChannels.get(displayPos);
+        return LiveGrouping.sourceIndexOf(visibleChannels, displayPos);
     }
 
     private void applyColumnWindow() {

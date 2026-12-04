@@ -116,4 +116,32 @@ public class LiveGroupingTest {
         assertTrue(cs.get(1).recent);
         assertEquals(asList(1, 2), cs.get(1).channelIndexes);
     }
+
+    // ============================ 显示下标 → 源内下标 ============================
+
+    @Test
+    public void sourceIndexOf_mapsProjectionToSourceIndex() {
+        // ⭐收藏 里的第 0 行可能是源内第 7 个频道 —— 点它必须播第 7 个
+        assertEquals(7, LiveGrouping.sourceIndexOf(asList(7, 2, 9), 0));
+        assertEquals(2, LiveGrouping.sourceIndexOf(asList(7, 2, 9), 1));
+        assertEquals(9, LiveGrouping.sourceIndexOf(asList(7, 2, 9), 2));
+    }
+
+    @Test
+    public void sourceIndexOf_outOfRangeIsMinusOne() {
+        // 越界/空投影一律 -1：调用方据此忽略这次操作，别去播第 0 个频道
+        assertEquals(-1, LiveGrouping.sourceIndexOf(asList(7, 2), 2));
+        assertEquals(-1, LiveGrouping.sourceIndexOf(asList(7, 2), -1));
+        assertEquals(-1, LiveGrouping.sourceIndexOf(new ArrayList<Integer>(), 0));
+        assertEquals(-1, LiveGrouping.sourceIndexOf(null, 0));
+    }
+
+    @Test
+    public void sourceIndexOf_nullElementIsMinusOne() {
+        List<Integer> visible = new ArrayList<>();
+        visible.add(5);
+        visible.add(null);
+        assertEquals(5, LiveGrouping.sourceIndexOf(visible, 0));
+        assertEquals(-1, LiveGrouping.sourceIndexOf(visible, 1));
+    }
 }

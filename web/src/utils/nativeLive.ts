@@ -7,9 +7,7 @@
  * 与影片派发的差异：直播**不建观看历史 record**、无续播、无跳片头片尾（符合直播语义）。
  */
 import type { LiveChannel, LiveSource } from '@/types/live'
-import { liveApi } from '@/api'
 import { isNative, jerocine } from '@/utils/jerocineNative'
-import { readLiveLast, writeLiveLast } from '@/utils/live'
 
 export interface LivePlaylistCfg {
   // 每个 episode 必须带 group：原生播放器的「频道分组」列就是按它归集的，
@@ -26,6 +24,11 @@ export interface LivePlaylistCfg {
   /** Q③ 直播标志: JerocineBridge 读它写 EXTRA_IS_LIVE → PlayerSession.isLive
    *  （原生播放器据此隐藏进度行/屏蔽 ±10s seek/短路预取）。旧载荷无此键 = false 向后兼容。 */
   isLive: boolean
+  /**
+   * 目录自取（2026-12-04）：true 时 `sources` 可为空，播放器自己拉源/频道。
+   * 与原生 `PlayerActivity.EXTRA_CATALOG` 一一对应。
+   */
+  catalog?: boolean
 }
 
 /**
@@ -90,42 +93,34 @@ export function dispatchNativeLive(
 }
 
 /**
- * 原生壳 **路由守卫** 用：拉「全部源 + 频道」→ 派发原生播放（跳过 web /live 列表页）。
+ * 「目录自取」派发（2026-12-04 用户拍板）。
+ *
+ * 认证：载荷只带标志，不带任何源/频道数据 —— 原生播放器一启动就显示加载态，
+ * 自己拉上次看的那个源起播、其余源后台补。壳层因此**零等待**（此前要等
+ * 「全部源 × 全部频道」拉齐，冷启动实测 3.5s 才拉起播放器，点卡片像没反应）。
+ * 接口根由原生侧补齐（web 不需要知道 API 域）。
+ */
+export function dispatchLiveCatalog(filmName = '直播'): boolean {
+  if (!isNative()) return false
+  jerocine.playPlaylist({
+    sources: [],
+    currentSourceId: '',
+    startIndex: 0,
+    filmId: '',
+    filmName,
+    isLive: true,
+    catalog: true
+  })
+  return true
+}
+
+/**
+ * 原生壳 **路由守卫** 用：直接派发「目录自取」的原生直播播放器（跳过 web /live 列表页）。
  * 返回是否已派发（false → 调用方放行 web /live 兜底）。
- * 起点优先按上次观看恢复（源 + 频道地址），否则第一个源的第一个频道；起播后回写记忆。
+ *
+ * <p>起播定位（上次观看的源/频道）由播放器自己读记忆决定 —— 以前这里要先把全部
+ * 源和频道拉完才能算出起点，是「点直播半天没反应」的主因。
  */
 export async function dispatchNativeLiveForRoute(): Promise<boolean> {
-  if (!isNative()) return false
-  const resp = await liveApi.getLiveSources()
-  const sources = resp?.sources ?? []
-  if (sources.length === 0) return false
-
-  const channelsBySource = new Map<number, LiveChannel[]>()
-  await Promise.all(
-    sources.map(async (s) => {
-      try {
-        channelsBySource.set(s.id, (await liveApi.getLiveChannels(s.id)).channels)
-      } catch {
-        channelsBySource.set(s.id, [])
-      }
-    })
-  )
-
-  const last = readLiveLast()
-  const startSourceId =
-    last?.sourceId && sources.some((s) => s.id === last.sourceId) ? last.sourceId : sources[0]!.id
-  const list = channelsBySource.get(startSourceId) ?? []
-  const index = last?.url ? Math.max(list.findIndex((c) => c.url === last.url), 0) : 0
-
-  const dispatched = dispatchNativeLive(sources, channelsBySource, startSourceId, index)
-  if (dispatched) {
-    writeLiveLast({
-      sourceId: startSourceId,
-      url: list[index]?.url ?? '',
-      sourceName: sources.find((s) => s.id === startSourceId)?.name ?? '',
-      channelName: list[index]?.name ?? '',
-      ts: Date.now()
-    })
-  }
-  return dispatched
+  return dispatchLiveCatalog()
 }
