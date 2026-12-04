@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -47,8 +48,8 @@ type LiveChannelView struct {
 	URL     string `json:"url"`
 	TvgID   string `json:"tvgId,omitempty"`   // EPG 匹配首选键（m3u tvg-id）
 	TvgName string `json:"tvgName,omitempty"` // EPG 匹配兜底键（m3u tvg-name）
-	Alive *bool  `json:"alive,omitempty"`
-	CORS  *bool  `json:"cors,omitempty"`
+	Alive   *bool  `json:"alive,omitempty"`
+	CORS    *bool  `json:"cors,omitempty"`
 }
 
 // LiveChannelsResp 直播源频道列表（解析自 m3u，带缓存）。
@@ -102,6 +103,10 @@ type LiveService struct {
 	// miguBase 咪咕频道树基地址（末尾带 /）。默认走官方域名；
 	// 单独成字段是为了测试能指向 httptest（否则整条链路无法离线验证）。
 	miguBase string
+
+	// epgDefaultURL 源没配 epg_url 时回落的节目单地址（见 epgURLFor）。
+	// 空 = 不回落；单独成字段同样是为了测试能指向 httptest。
+	epgDefaultURL string
 
 	// miguEntries 咪咕频道树入口候选（空 = 用 live.MiguBootstrapVomsIDs）。
 	// 入口是会腐烂的：2026-12-03 就发生过「原央视节点被冻结成占位」，所以要轮询。
@@ -172,12 +177,14 @@ func (s *LiveService) pauseBetween(ctx context.Context, taskType string) bool {
 // NewLiveService 构造直播源服务。
 func NewLiveService(repo repository.LiveSourceRepository, state repository.LiveChannelStateRepository, client *live.Client) *LiveService {
 	return &LiveService{
-		repo:     repo,
-		state:    state,
-		client:   client,
+		repo:      repo,
+		state:     state,
+		client:    client,
 		probeHC:   &http.Client{Timeout: liveProbeTimeout},
 		miguBase:  miguTreeBaseDefault,
 		anomalies: live.NewAnomalyTracker(live.DefaultAnomalyConfig()),
+		// epgDefaultURL 不在这里读环境变量：单元测试要求离线可跑。装配层（cmd/server）
+		// 调 ApplyEPGDefaultURLFromEnv() 注入，测试按需自己设。
 	}
 }
 
@@ -279,13 +286,14 @@ func (s *LiveService) LiveChannels(ctx context.Context, id int64) (LiveChannelsR
 // loadEPGDoc 取该源的节目单文档（26h 缓存 / 10min 负缓存）。
 // 单频道接口与批量接口共用这一处，避免两条路的缓存口径漂移。
 func (s *LiveService) loadEPGDoc(ctx context.Context, src *entity.LiveSource) (*live.EPG, error) {
-	urlKey := cache.EpKeyOf(src.EPGURL)
+	epgURL := s.epgURLFor(src)
+	urlKey := cache.EpKeyOf(epgURL)
 	key := cache.KeyLiveEPG(src.Id, urlKey)
 	prevKey := key + ":prev"
 
 	doc, _, err := cache.GetOrLoadTTL(ctx, key, liveEPGTTL, liveEPGNegTTL,
 		func(ctx context.Context) (*live.EPG, bool, error) {
-			d, ok := s.fetchEPG(ctx, src.EPGURL, prevKey)
+			d, ok := s.fetchEPG(ctx, epgURL, prevKey)
 			return d, ok, nil // ok=false → 写负缓存 10min，避免源站抖动时每请求都回源
 		})
 	if err != nil || doc != nil {
@@ -343,8 +351,10 @@ func (s *LiveService) LiveEPGNow(ctx context.Context, id int64) (LiveEPGNowResp,
 		return LiveEPGNowResp{}, domain.ErrNotFound
 	}
 	empty := LiveEPGNowResp{SourceID: src.Id, Channels: []LiveEPGNowItem{}}
-	// 咪咕源的频道是虚拟地址、也没有 epg_url —— 不参与 EPG
-	if src.Kind == entity.LiveSourceKindMigu || strings.TrimSpace(src.EPGURL) == "" {
+	// 没有可用节目单地址（自身没配且已关闭默认回落）→ 空数组，前端不渲染。
+	// 注：咪咕源以前被排除在外（频道是虚拟地址、没 epg_url），2026-12-04 起同样参与 ——
+	// 它的频道名（CCTV1综合 / 东方卫视 …）能和 CN EPG 的 display-name 对上。
+	if s.epgURLFor(src) == "" {
 		return empty, nil
 	}
 	doc, err := s.loadEPGDoc(ctx, src)
@@ -387,7 +397,7 @@ func (s *LiveService) LiveEPGNow(ctx context.Context, id int64) (LiveEPGNowResp,
 
 // LiveEPGChannel 单个频道的节目单（now/next + 节目列表）。
 type LiveEPGChannel struct {
-	ChannelID string          `json:"channelId"`
+	ChannelID string              `json:"channelId"`
 	Programs  []live.EPGProgramme `json:"programs"`
 	Now       *live.EPGProgramme  `json:"now,omitempty"`
 	Next      *live.EPGProgramme  `json:"next,omitempty"`
@@ -398,8 +408,8 @@ type LiveEPGChannel struct {
 // TvgID 为**实际匹配到的** EPG 频道 id（多级匹配结果）；为空表示没匹配上 —— 前端据此
 // 判定「无数据不渲染」，而不是渲染一列空节目。
 type LiveEPGResp struct {
-	SourceID int64           `json:"sourceId"`
-	TvgID    string          `json:"tvgId"`
+	SourceID int64               `json:"sourceId"`
+	TvgID    string              `json:"tvgId"`
 	Programs []live.EPGProgramme `json:"programs"`
 	Now      *live.EPGProgramme  `json:"now,omitempty"`
 	Next     *live.EPGProgramme  `json:"next,omitempty"`
@@ -456,6 +466,45 @@ func epgDegraded(prevChannels, newChannels int) bool {
 // 避免每次切频道都把整段节目集（几十上百条）发给端上。
 const epgUpcomingLimit = 24
 
+// liveEPGDefaultURLEnv 环境变量名：覆盖默认节目单地址（空字符串 = 关闭回落）。
+const liveEPGDefaultURLEnv = "LIVE_EPG_DEFAULT_URL"
+
+// liveEPGDefaultURLValue 默认节目单地址（CN 明文 XMLTV）。
+const liveEPGDefaultURLValue = "https://epg.pw/xmltv/epg_CN.xml"
+
+// ApplyEPGDefaultURLFromEnv 由装配层调用：按环境变量注入默认节目单地址。
+//
+// 单独一个方法（而不是放进 NewLiveService）是为了让单测保持离线 —— 否则每个构造
+// LiveService 的用例都会带上一份真实上游地址。
+func (s *LiveService) ApplyEPGDefaultURLFromEnv() {
+	s.epgDefaultURL = epgDefaultURLFromEnv()
+}
+
+// epgDefaultURLFromEnv 读取默认节目单地址（未设置用内置值；显式设为空串则关闭回落）。
+func epgDefaultURLFromEnv() string {
+	if v, ok := os.LookupEnv(liveEPGDefaultURLEnv); ok {
+		return strings.TrimSpace(v)
+	}
+	return liveEPGDefaultURLValue
+}
+
+// liveEPGDefaultURL 缺省节目单源（2026-12-04 用户要求「都补节目单」）。
+//
+// 源自己配了 epg_url 就用它；没配则回落到这里 —— 否则每新增一个源都要人去补，
+// 用户看到的就是「暂无节目单」。实测同一份 CN 明文 EPG 的频道命中率：
+// fanmingming e.xml 26%（112 频道）/ epg.pw CN 66%（557 频道），故默认取后者。
+//
+// 可用环境变量 LIVE_EPG_DEFAULT_URL 覆盖（空字符串 = 关闭回落）。
+func (s *LiveService) epgURLFor(src *entity.LiveSource) string {
+	if src == nil {
+		return ""
+	}
+	if u := strings.TrimSpace(src.EPGURL); u != "" {
+		return u
+	}
+	return strings.TrimSpace(s.epgDefaultURL)
+}
+
 // LiveEPG 公开：取指定直播源某频道的节目单（XMLTV，带缓存）。
 //
 // 匹配策略见 live.EPG.MatchChannelID（tvg-id → tvg-name → 归一化名），全不命中返回空
@@ -471,8 +520,8 @@ func (s *LiveService) LiveEPG(ctx context.Context, id int64, tvgID, tvgName, cha
 	if src.DisabledUntil != 0 && src.DisabledUntil > time.Now().UnixMilli() {
 		return LiveEPGResp{}, domain.ErrNotFound
 	}
-	if strings.TrimSpace(src.EPGURL) == "" {
-		// 未配置节目单：不是错误，返回空（前端不渲染）
+	if s.epgURLFor(src) == "" {
+		// 没有可用节目单地址：不是错误，返回空（前端不渲染）
 		return LiveEPGResp{SourceID: src.Id, Programs: []live.EPGProgramme{}}, nil
 	}
 
@@ -572,8 +621,8 @@ func (s *LiveService) RefreshEPGAll(ctx context.Context) (EPGRefreshResult, erro
 		if src.DisabledUntil != 0 && src.DisabledUntil > now {
 			continue // 阶梯停用期内的源不刷，免得白打上游
 		}
-		if strings.TrimSpace(src.EPGURL) == "" {
-			continue // 未配置节目单：不参与（与 GET 路口径一致）
+		if s.epgURLFor(&src) == "" {
+			continue // 没有任何节目单地址（自身没配 + 默认回落已关闭）：不参与
 		}
 		res.Total++
 		if s.refreshEPGOne(ctx, &src) {
@@ -591,11 +640,12 @@ func (s *LiveService) RefreshEPGAll(ctx context.Context) (EPGRefreshResult, erro
 
 // refreshEPGOne 刷新单个源的节目单缓存。失败/解析为空一律不写（旧值继续服务）。
 func (s *LiveService) refreshEPGOne(ctx context.Context, src *entity.LiveSource) bool {
-	if src == nil || strings.TrimSpace(src.EPGURL) == "" {
+	epgURL := s.epgURLFor(src)
+	if epgURL == "" {
 		return false
 	}
-	key := cache.KeyLiveEPG(src.Id, cache.EpKeyOf(src.EPGURL))
-	doc, ok := s.fetchEPG(ctx, src.EPGURL, key+":prev")
+	key := cache.KeyLiveEPG(src.Id, cache.EpKeyOf(epgURL))
+	doc, ok := s.fetchEPG(ctx, epgURL, key+":prev")
 	if !ok {
 		return false
 	}

@@ -160,3 +160,68 @@ func TestLiveTaskDefs_epgRefreshMeta(t *testing.T) {
 		t.Fatal("未注册 builtin:epg_refresh")
 	}
 }
+
+// ============================ 默认节目单回落（2026-12-04「都补节目单」） ============================
+
+func TestEpgURLFor_fallsBackToDefault(t *testing.T) {
+	svc := &LiveService{}
+	// 没设默认 + 源没配 → 空（= 不回落，前端不渲染）
+	if got := svc.epgURLFor(&entity.LiveSource{Id: 1}); got != "" {
+		t.Fatalf("no default: want empty, got %q", got)
+	}
+	// 设了默认 + 源没配 → 用默认
+	svc.epgDefaultURL = "https://epg.example/e.xml"
+	if got := svc.epgURLFor(&entity.LiveSource{Id: 1}); got != "https://epg.example/e.xml" {
+		t.Fatalf("default: got %q", got)
+	}
+	// 源自己配了 → 自己的优先（不被默认覆盖）
+	if got := svc.epgURLFor(&entity.LiveSource{Id: 1, EPGURL: " https://own.example/e.xml "}); got != "https://own.example/e.xml" {
+		t.Fatalf("own wins: got %q", got)
+	}
+	// nil 源 → 空，不 panic
+	if got := svc.epgURLFor(nil); got != "" {
+		t.Fatalf("nil: got %q", got)
+	}
+}
+
+func TestEPGDefaultURLFromEnv(t *testing.T) {
+	t.Setenv(liveEPGDefaultURLEnv, "https://x.example/e.xml")
+	if got := epgDefaultURLFromEnv(); got != "https://x.example/e.xml" {
+		t.Fatalf("env override: got %q", got)
+	}
+	// 显式空串 = 关闭回落（不是「回落到内置值」）
+	t.Setenv(liveEPGDefaultURLEnv, "")
+	if got := epgDefaultURLFromEnv(); got != "" {
+		t.Fatalf("empty env should disable fallback, got %q", got)
+	}
+}
+
+// 源没配 epg_url 也要参与预热（否则首个访问者要自己等整份 XMLTV 抓取+解析）。
+func TestRefreshEPGAll_defaultURLMakesSourceEligible(t *testing.T) {
+	mr := setupLiveCache(t)
+
+	var hits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		w.Header().Set("Content-Type", "text/xml")
+		_, _ = w.Write([]byte(testEPGXML(t)))
+	}))
+	defer srv.Close()
+
+	repo := &fakeLiveSourceRepo{byID: map[int64]*entity.LiveSource{
+		1: {Id: 1, Name: "没配EPG", URL: "http://x/1.m3u", State: entity.LiveSourceEnabled},
+	}}
+	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
+	svc.epgDefaultURL = srv.URL + "/epg.xml"
+
+	res, err := svc.RefreshEPGAll(context.Background())
+	if err != nil {
+		t.Fatalf("RefreshEPGAll: %v", err)
+	}
+	if res.Total != 1 || res.OK != 1 {
+		t.Fatalf("默认节目单应让没配 epg_url 的源也参与: %+v", res)
+	}
+	if got := epgKeys(mr); len(got) != 1 {
+		t.Fatalf("正缓存键数 = %d, want 1: %v", len(got), got)
+	}
+}

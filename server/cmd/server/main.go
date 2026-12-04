@@ -306,6 +306,8 @@ func buildApp(cfg *config.Config) (*App, error) {
 	// siteRepo 注入后台配置: danmu_enabled 总开关, 直读库现值)。
 	danmuSvc := service.NewDanmuService(movieRepo, danmu.NewDandan(cfg.Danmu.APIURL, cfg.Danmu.APIToken), siteRepo)
 	liveSvc := service.NewLiveService(repomysql.NewLiveSourceRepository(gdb), repomysql.NewLiveChannelStateRepository(gdb), live.NewClient())
+	// 源没配 epg_url 时回落到系统默认节目单（可用 LIVE_EPG_DEFAULT_URL 覆盖/关闭）
+	liveSvc.ApplyEPGDefaultURLFromEnv()
 
 	// 统一任务中心（只读目录）：内置任务注册表 + cron 动态展开
 	taskSettingRepo := repomysql.NewTaskSettingRepo(gdb)
