@@ -17,9 +17,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 四列浮层通用行适配器（纯 UI 层）。行 = 序号 + 名称（+ 可选 ⭐）。
+ * 直播浮层通用行适配器（纯 UI 层）。行 = 序号 + 名称（+ 可选 ⭐），**不显示分组名**。
  *
- * <p>四列（源 / 频道分组 / 频道 / 指南）共用本适配器，仅数据不同。当前项「▶ + 品牌色 + 加粗」
+ * <p>三列（源 / 频道 / 指南）共用本适配器，仅数据不同。当前项「▶ + 品牌色 + 加粗」
  * 高亮，已收藏行显示 ⭐；点击经回调给 Activity。
  *
  * <p>实现约束：player-core 未直接声明 recyclerview 依赖，androidx.recyclerview 由 material

@@ -1,13 +1,11 @@
 package com.jerocine.player;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.animation.ValueAnimator;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Log;
 import android.view.View;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
@@ -23,14 +21,17 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 四列浮层控制器（M1 拆分，2026-12-03）。
+ * 直播浮层控制器（三列定稿，2026-12-04）。
  *
- * <p>自持浮层的全部状态与操作：四列适配器、滑动窗口可见性、当前列、选中态、焦点、
- * ⭐收藏/最近观看、顶部频道信息条。播放器侧的切台/换源动作经 {@link Host} 回调交回宿主，
- * 避免控制器与播放器循环依赖。
+ * <p>浮层只有三列：**源 / 频道 / 指南**（分组列已删除，频道列直接显示全部频道）。
+ * 列宽按当前焦点列决定（总宽恒定 680dp = 720 浮层 − 24 padding − 16 列间距）：
+ * <pre>
+ *   焦点在源       [源 180dp]      [频道 240dp] [指南 260dp]
+ *   焦点在频道/指南 [源 40dp 窄条] [频道 285dp] [指南 355dp]
+ * </pre>
+ * 源列展开时**频道与指南一起收窄**；指南只是变窄，不再收成窄条（2026-12-04 用户定稿）。
  *
- * <p>宿主（LivePlayerActivity）职责：创建本控制器、在按键路由里转发浮层动作、
- * 切台/换源后调用 {@link #onChannelChanged} 同步数据与高亮。
+ * <p>播放器侧的切台/换源动作经 {@link Host} 回调交回宿主，避免循环依赖。
  */
 public final class LiveOverlayController {
 
@@ -47,45 +48,56 @@ public final class LiveOverlayController {
     /** 焦点重试间隔：跨一帧，等 RecyclerView 把新可见列的子 View 布局出来。 */
     private static final long FOCUS_RETRY_DELAY_MS = 16L;
 
-    /** 选中列 / 未选中列的权重（三列可见时当前列约占 48%）。 */
-    private static final float COL_WEIGHT_CURRENT = 1.5f;
-    private static final float COL_WEIGHT_OTHER = 0.8f;
-    /** 列宽过渡时长：与行聚焦缩放同节奏，避免布局跳跃。 */
-    private static final long COL_WIDTH_ANIM_MS = 180L;
+    // ---- 列宽（dp）。总宽恒定 680 = 720 浮层 - 24(padding) - 16(两个 8dp 列间距) ----
+    // 常态 [源 40] [频道 285] [指南 355]
+    // 唤出 [源 180] [频道 240] [指南 260]
+    // 2026-12-04 用户定稿：频道列比上一版窄 25%；源展开也窄 25%；源展开时**频道与指南一起收窄**，
+    // 指南只是变窄而不是收成窄条（窄条只保留在源列一侧）。
+    private static final int W_SRC_NARROW_DP = 40;
+    private static final int W_SRC_WIDE_DP = 180;
+    private static final int W_CHANNELS_DP = 285;
+    private static final int W_CHANNELS_WIDE_SRC_DP = 240;
+    private static final int W_GUIDE_DP = 355;
+    private static final int W_GUIDE_WIDE_SRC_DP = 260;
+    /** 列宽过渡时长：与 UI 稿 `.layer{transition:width .3s}` 一致。 */
+    private static final long COL_WIDTH_ANIM_MS = 300L;
+
     /** 浮层内临时提示的停留时长（与中央 toast 的短提示同量级）。 */
     private static final long HINT_FLASH_MS = 2000L;
 
     private final Context context;
     private final View overlay;
     private final RecyclerView colSrc;
-    private final RecyclerView colGroup;
     private final RecyclerView colChannels;
     private final RecyclerView colGuide;
+
+    /** 列容器（宽度的落点）：源列是 FrameLayout（窄条与卡片叠放），频道/指南是普通纵向容器。 */
+    private final View srcWrap;
+    private final View channelsWrap;
+    private final View guideWrap;
+    /** 源列双形态内容（卡片 ⇄ 窄条）。指南列只有一种形态，只是宽度变化（2026-12-04）。 */
+    private final View srcCard;
+    private final View srcNarrow;
 
     private final LiveUiState uiState = new LiveUiState();
     private final LiveFavourites favourites;
     private final LiveColumnAdapter srcAdapter;
-    private final LiveColumnAdapter groupAdapter;
     private final LiveColumnAdapter channelAdapter;
     private final LiveColumnAdapter guideAdapter;
 
     private Host host;
 
-    // 当前源数据（由宿主 push，用于刷新各列与选中态）
+    // 当前源数据（由宿主 push）
     private List<String> sourceNames = new ArrayList<>();
     private String currentSourceId = "";
     private List<String> currentTitles = new ArrayList<>();
-    /** 与 currentTitles 等长的分组名（源内频道顺序），空串表示未分组。 */
-    private List<String> currentGroups = new ArrayList<>();
     private int currentSourceIndex;
     private int currentChannelIndex;
 
-    /** 分类列（⭐收藏 / 最近观看 / 真实分组），由 {@link LiveGrouping} 归集。 */
-    private List<LiveGrouping.Category> categories = new ArrayList<>();
-    /** 频道列当前投影：显示下标 → 源内原始下标。空表示显示全部。 */
+    /** 「只看收藏」视图（长按 MENU / 触屏长按频道列头切换）。 */
+    private boolean favouritesOnly;
+    /** 频道列当前视图：显示下标 → 源内原始下标（全部 = 恒等，收藏 = 子集）。 */
     private List<Integer> visibleChannels = new ArrayList<>();
-    /** 当前选中的分类下标（分组列）。 */
-    private int currentCategoryPos;
 
     /** 接口根（到 /api/v1）；空 = 不拉 EPG（指南列不渲染）。 */
     private String apiBase = "";
@@ -93,11 +105,13 @@ public final class LiveOverlayController {
     private final TextView hintView;
     private final Handler hintHandler = new Handler(Looper.getMainLooper());
 
-    /** 四列列头副标（UI 稿 .lhead .sub）：源数 / 分类数 / 当前分组名 / 当前频道名。 */
+    /** 列头副标（UI 稿 .lhead .sub）：源数 / 频道数 / 当前频道名。 */
     private final TextView srcSub;
-    private final TextView groupSub;
     private final TextView channelsSub;
     private final TextView guideSub;
+    /** 源列窄条宽度是否处于展开态（宿主按键路由不需要它，内部动画用）。 */
+    private boolean srcExpanded;
+
     /** EPG 拉取器（宿主注入；null 时指南列不渲染）。 */
     private LiveEpgClient epgClient;
     /** 当前频道的 EPG 匹配线索。 */
@@ -105,16 +119,19 @@ public final class LiveOverlayController {
     private String currentTvgName = "";
 
     public LiveOverlayController(Context context, View overlay,
-                                 RecyclerView colSrc, RecyclerView colGroup,
-                                 RecyclerView colChannels, RecyclerView colGuide) {
+                                 RecyclerView colSrc, RecyclerView colChannels,
+                                 RecyclerView colGuide) {
         this.context = context;
         this.overlay = overlay;
         this.colSrc = colSrc;
-        this.colGroup = colGroup;
         this.colChannels = colChannels;
         this.colGuide = colGuide;
+        this.srcWrap = overlay.findViewById(R.id.column_src_wrap);
+        this.channelsWrap = overlay.findViewById(R.id.column_channels_wrap);
+        this.guideWrap = overlay.findViewById(R.id.column_guide_wrap);
+        this.srcCard = overlay.findViewById(R.id.src_card);
+        this.srcNarrow = overlay.findViewById(R.id.src_narrow);
         this.srcSub = overlay.findViewById(R.id.column_src_sub);
-        this.groupSub = overlay.findViewById(R.id.column_group_sub);
         this.channelsSub = overlay.findViewById(R.id.column_channels_sub);
         this.guideSub = overlay.findViewById(R.id.column_guide_sub);
         this.hintView = overlay.findViewById(R.id.overlay_hint);
@@ -122,32 +139,35 @@ public final class LiveOverlayController {
         SharedPreferences prefs = context.getSharedPreferences(FAV_PREFS, Context.MODE_PRIVATE);
         this.favourites = loadFavourites(prefs);
 
-        // 四个 RecyclerView 必须各用**独立**的 LayoutManager 实例：
+        // 三个 RecyclerView 必须各用**独立**的 LayoutManager 实例：
         // 同一个 LM 挂到多个 RecyclerView 会抛 IllegalStateException(LM 已 attached)。
         colSrc.setLayoutManager(new LinearLayoutManager(context, RecyclerView.VERTICAL, false));
-        colGroup.setLayoutManager(new LinearLayoutManager(context, RecyclerView.VERTICAL, false));
         colChannels.setLayoutManager(new LinearLayoutManager(context, RecyclerView.VERTICAL, false));
         colGuide.setLayoutManager(new LinearLayoutManager(context, RecyclerView.VERTICAL, false));
 
         this.srcAdapter = new LiveColumnAdapter(context, pos -> {
             if (host != null) host.switchSource(pos);
         });
-        this.groupAdapter = new LiveColumnAdapter(context, pos -> switchGroup(pos));
-        // 点击/触屏走这里 —— 必须先把**显示下标**换算成**源内下标**：
-        // 分类（⭐收藏 / 最近观看 / 任一分组）是频道表的投影，显示第 N 行不等于第 N 个频道。
-        // 2026-12-04 真机反馈「点收藏里的频道，播出来的节目对不上」就是漏了这一步
-        // （遥控器 OK 走 activate() 有换算，触屏/点击没有）。
+        // 点击/触屏走这里 —— 「只看收藏」是子集，显示第 N 行不等于第 N 个频道，必须换算。
         this.channelAdapter = new LiveColumnAdapter(context, pos -> {
             int orig = originalIndexOf(pos);
             if (orig >= 0 && host != null) host.switchChannel(orig);
         });
-        this.guideAdapter = new LiveColumnAdapter(context, pos -> { /* M3 指南列 */ });
-        // 频道列长按 = 切收藏（平板/触屏盒子没有 MENU 键，不给长按就根本收藏不了）
+        this.guideAdapter = new LiveColumnAdapter(context, pos -> { /* 指南列只读 */ });
+        // 频道列长按 = 切收藏（平板/触屏盒子没有 MENU 键）
         channelAdapter.setOnRowLongClick(this::toggleCollectAt);
         colSrc.setAdapter(srcAdapter);
-        colGroup.setAdapter(groupAdapter);
         colChannels.setAdapter(channelAdapter);
         colGuide.setAdapter(guideAdapter);
+
+        // 触屏：长按频道列头 = 切「只看收藏」（Pad 没有 MENU 键，2026-12-04 用户指定）
+        View head = overlay.findViewById(R.id.channels_head);
+        if (head != null) {
+            head.setOnLongClickListener(v -> {
+                toggleFavouritesOnly();
+                return true;
+            });
+        }
     }
 
     public void attach(Host h) { this.host = h; }
@@ -167,7 +187,7 @@ public final class LiveOverlayController {
     }
 
     /**
-     * 浮层内临时提示（如「该源暂无可用频道」「已到最后一个频道」）。
+     * 浮层内临时提示（如「该源暂无可用频道」「暂无收藏 · 长按频道可收藏」）。
      *
      * <p>浮层开着时中央 toast 会被 720dp 的浮层本体盖住，所以这类反馈借用左下角
      * 提示位显示，{@link #HINT_FLASH_MS} 后自动恢复默认操作说明。
@@ -180,31 +200,33 @@ public final class LiveOverlayController {
         hintHandler.postDelayed(this::resetHint, HINT_FLASH_MS);
     }
 
-    /** 提示位恢复默认文案（开浮层、临时提示到期时调用）。 */
+    /** 提示位恢复默认文案（按源列是否展开选一条）。 */
     private void resetHint() {
         if (hintView == null) return;
         hintHandler.removeCallbacksAndMessages(null);
-        hintView.setText(R.string.live_overlay_hint);
+        hintView.setText(srcExpanded
+                ? R.string.live_overlay_hint_src : R.string.live_overlay_hint);
         hintView.setTextColor(ContextCompat.getColor(context, R.color.jc_text_tertiary));
     }
 
     // ============================ 开/关/切列 ============================
 
-    /** 打开浮层：默认落频道列、聚焦当前频道行、刷新四列、顶部频道信息。 */
+    /**
+     * 打开浮层：**恒为常态**（焦点在频道列、源列窄条），不记忆上次所在列
+     * （2026-12-04 用户要求）。刷新三列数据 + 拉一次指南。
+     */
     public void open() {
-        uiState.openOverlay();
-        applyColumnWindow();
-        resetHint(); // 上一次的临时提示不留到这次
+        uiState.openOverlay(); // 内部已把 currentColumn 置为 CHANNELS
+        favouritesOnly = false;
+        srcExpanded = false;
+        resetHint();
         overlay.setVisibility(View.VISIBLE);
         refreshAll();
-        // 默认落点：当前频道所在的**真实分组**（用户 2026-12-04：每次打开都停在空的
-        // 「⭐ 我的收藏」，看不到正在播的频道）。刷新完分类后立刻改落点并重建频道列。
-        selectCategoryForCurrentChannel();
+        applyColumnLayout(false); // 打开时不播动画，直接就位
         // 指南列在 refreshAll 里被清空，开关浮层不会触发 onChannelChanged，
         // 所以这里必须自己拉一次 —— 否则不切台直接开浮层，指南列永远是空的。
         refreshGuide();
-        int proj = visibleChannels.indexOf(currentChannelIndex);
-        focusChannelRow(proj >= 0 ? proj : 0);
+        focusChannelRow(currentRowOfCurrentChannel());
     }
 
     /** 关闭浮层：清焦点 + GONE。 */
@@ -216,13 +238,13 @@ public final class LiveOverlayController {
         overlay.setVisibility(View.GONE);
     }
 
-    /** ←→ 横移当前列（不回绕，到头停住）。 */
+    /** ←→ 横移当前列（不回绕，到头停住）。焦点列变化即驱动窄条形态切换。 */
     public void moveColumn(boolean right) {
         LiveKeyRouter.Column cur = toRouterColumn(uiState.currentColumn());
         LiveKeyRouter.Column next = LiveKeyRouter.moveColumn(cur, right);
         if (next == cur) return;
         uiState.setCurrentColumn(toLiveColumn(next));
-        applyColumnWindow();
+        applyColumnLayout(true);
         focusCurrentColumn();
     }
 
@@ -230,26 +252,56 @@ public final class LiveOverlayController {
     public void activate() {
         switch (uiState.currentColumn()) {
             case SRC: if (host != null) host.switchSource(rowOf(srcAdapter)); break;
-            case GROUP: switchGroup(rowOf(groupAdapter)); break;
             case CHANNELS: {
                 int orig = originalIndexOf(rowOf(channelAdapter));
                 if (orig >= 0 && host != null) host.switchChannel(orig);
                 break;
             }
-            case GUIDE: break; // M3 指南列：查看/切节目
+            case GUIDE: break; // 指南列只读
         }
     }
 
-    /** 频道列聚焦行切换收藏（MENU/INFO）：先取焦点行，刷新后把焦点还给同一行。 */
+    /** 频道列聚焦行切换收藏（MENU 短按）：先取焦点行，刷新后把焦点还给同一行。 */
     public void toggleCollect() {
         if (uiState.currentColumn() != LiveUiState.Column.CHANNELS) return;
         toggleCollectAt(rowOf(channelAdapter));
     }
 
     /**
-     * 按**显示下标**切换收藏（触屏长按直接给行号，不依赖焦点）。
+     * 切换「只看收藏」（长按 MENU / 触屏长按频道列头）。
      *
-     * <p>遥控器路径进 {@link #toggleCollect()}（拿焦点行），触屏路径进这里。
+     * <p>无收藏时**只提示、不切换**（2026-12-04 用户定稿）：切到一个空列表只会让人以为坏了。
+     */
+    public void toggleFavouritesOnly() {
+        if (!favouritesOnly) {
+            if (countFavourites() == 0) {
+                flashHint(context.getString(R.string.live_fav_only_empty));
+                return;
+            }
+            favouritesOnly = true;
+        } else {
+            favouritesOnly = false;
+        }
+        refreshChannel();
+        // 只在焦点本来就在频道列时才重新定位；从源列长按触发时不要把焦点抢过来
+        if (uiState.currentColumn() == LiveUiState.Column.CHANNELS) {
+            focusChannelRow(currentRowOfCurrentChannel());
+        }
+    }
+
+    /** 当前是否处于「只看收藏」视图（宿主用于提示/测试）。 */
+    public boolean isFavouritesOnly() { return favouritesOnly; }
+
+    private int countFavourites() {
+        int n = 0;
+        for (int i = 0; i < currentTitles.size(); i++) {
+            if (favourites.isCollected(currentSourceId, i)) n++;
+        }
+        return n;
+    }
+
+    /**
+     * 按**显示下标**切换收藏（触屏长按直接给行号，不依赖焦点）。
      */
     private void toggleCollectAt(int displayPos) {
         int orig = originalIndexOf(displayPos);
@@ -257,8 +309,7 @@ public final class LiveOverlayController {
         favourites.toggleCollect(currentSourceId, orig);
         persistFavourites();
         refreshChannel();
-        refreshGroup();
-        // 刷新会丢焦点：按**原始下标**在新投影里找回位置再补焦点
+        // 刷新会丢焦点：按**原始下标**在新视图里找回位置再补焦点
         int newPos = visibleChannels.indexOf(orig);
         focusChannelRow(newPos >= 0 ? newPos : 0);
     }
@@ -277,11 +328,13 @@ public final class LiveOverlayController {
         srcAdapter.setRows(this.sourceNames, null);
         srcAdapter.setCurrentIndex(currentSourceIndex);
         if (srcSub != null) srcSub.setText(String.valueOf(this.sourceNames.size()));
-        refreshGroup();
     }
 
     /**
-     * 切台/换源/切源后由宿主调用：同步当前源数据、刷新频道列与选中态、更新顶部信息。
+     * 切台/换源/切源后由宿主调用：同步当前源数据、刷新频道列与选中态。
+     *
+     * <p>{@code groups} 参数保留只为兼容宿主调用点，**不再参与任何渲染**
+     * （分组列已删除，频道行也不显示分组名）。
      */
     public void onChannelChanged(String sourceId, List<String> titles, List<String> groups,
                                  int sourceIndex, int channelIndex) {
@@ -295,23 +348,14 @@ public final class LiveOverlayController {
         boolean sourceChanged = !this.currentSourceId.equals(sourceId == null ? "" : sourceId);
         this.currentSourceId = sourceId == null ? "" : sourceId;
         this.currentTitles = titles != null ? new ArrayList<>(titles) : new ArrayList<>();
-        this.currentGroups = groups != null ? new ArrayList<>(groups) : new ArrayList<>();
         this.currentSourceIndex = sourceIndex;
         this.currentChannelIndex = channelIndex;
         this.currentTvgId = pick(tvgIds, channelIndex);
         this.currentTvgName = pick(tvgNames, channelIndex);
         srcAdapter.setCurrentIndex(sourceIndex);
-        // 换源必须重建分类列：currentGroups 已经是新源的，但 categories/groupAdapter 还是旧源的，
-        // 不重建会出现「组名是上个源的、频道是下个源的」，且 refreshChannel 按 currentCategoryPos
-        // 拿旧分类的频道下标去投影新 titles，取到的是完全错位的频道（真机 2026-12-03 实测）。
-        if (sourceChanged) {
-            // 换源后分类列要重建（见下），且落点同样按新源的当前频道走：
-            // 停在「⭐ 我的收藏」会让正在播的频道在频道列里都找不到。
-            refreshGroup();
-        }
+        // 换源后收藏视图里的行号全部失效：退出收藏视图回到全部，避免空/错位列表。
+        if (sourceChanged && favouritesOnly) favouritesOnly = false;
         refreshChannel();
-        if (sourceChanged) selectCategoryForCurrentChannel();
-        if (isOpen()) applyColumnWindow();
         refreshGuide();
     }
 
@@ -320,7 +364,6 @@ public final class LiveOverlayController {
         if (sourceId == null || sourceId.isEmpty()) return;
         favourites.recordWatch(sourceId, channelIndex, watchMs);
         persistFavourites();
-        if (isOpen()) refreshGroup();
     }
 
     // ============================ 内部：刷新/焦点 ============================
@@ -328,150 +371,69 @@ public final class LiveOverlayController {
     private void refreshAll() {
         srcAdapter.setRows(sourceNames, null);
         srcAdapter.setCurrentIndex(currentSourceIndex);
-        refreshGroup();
         refreshChannel();
         guideAdapter.setRows(new ArrayList<>(), null);
         guideAdapter.setCurrentIndex(0);
     }
 
-    /**
-     * 归集分类列：⭐收藏 → 最近观看 → 真实分组（M4）。
-     *
-     * <p>收藏/最近观看只取**当前源**的条目并丢弃越界下标（源换过之后旧行号可能失效，
-     * 宁缺勿错）。三者都为空时退化为「全部频道」，不出现空分类。
-     */
-    /**
-     * 把分类列落点改到「当前频道所在的真实分组」，并重建频道列。
-     *
-     * <p>用户 2026-12-04 反馈：每次打开直播都停在「⭐ 我的收藏」，而那里是空的，
-     * 正在播的频道在频道列里根本看不见。落点规则见
-     * {@link LiveGrouping#defaultCategoryFor}（三级回退，不会停在空分类上）。
-     *
-     * <p>必须在 {@link #refreshGroup()} 之后调：它要用刚建好的 categories。
-     */
-    private void selectCategoryForCurrentChannel() {
-        // 不要「pos 相同就早退」：换源时 currentCategoryPos 可能数值没变，但 categories /
-        // 频道投影已经整表换过了 —— 早退会把**上一个源**的频道留在频道列里（错位）。
-        int pos = LiveGrouping.defaultCategoryFor(categories, currentChannelIndex);
-        currentCategoryPos = pos;
-        groupAdapter.setCurrentIndex(pos);
-        if (groupSub != null) groupSub.setText(String.valueOf(categories.size()));
-        refreshChannel();
-    }
-
-    private void refreshGroup() {
-        int n = currentTitles.size();
-
-        Set<Integer> favs = new LinkedHashSet<>();
-        for (int i = 0; i < n; i++) {
-            if (favourites.isCollected(currentSourceId, i)) favs.add(i);
-        }
-        List<Integer> recents = new ArrayList<>();
-        for (LiveFavourites.Recent r : favourites.recentList()) {
-            if (currentSourceId.equals(r.sourceId)) recents.add(r.channelIndex);
-        }
-
-        categories = LiveGrouping.build(n, currentGroups, favs, recents);
-        // 频道有数据但分组全空 → 分组列只剩「全部频道」。这条日志把「是不是数据没带 group」
-        // 从猜测变成事实（2026-12-04 真机反馈「分组没显示」时的一线证据）。
-        if (n > 0 && currentGroups.size() == n) {
-            boolean anyGroup = false;
-            for (String g : currentGroups) {
-                if (g != null && !g.trim().isEmpty()) { anyGroup = true; break; }
-            }
-            if (!anyGroup) {
-                Log.w(TAG, "频道 " + n + " 条但分组全空（服务端未给 group）: "
-                        + currentTitles.get(0));
-            }
-        }
-
-        List<String> names = new ArrayList<>();
-        List<Boolean> stars = new ArrayList<>();
-        for (LiveGrouping.Category c : categories) {
-            names.add(c.name);
-            stars.add(false);
-        }
-        groupAdapter.setRows(names, stars);
-
-        // 分类数变化（收藏被清空/新增）后钳制选中项，避免指向不存在的行
-        if (currentCategoryPos < 0 || currentCategoryPos >= categories.size()) currentCategoryPos = 0;
-        groupAdapter.setCurrentIndex(currentCategoryPos);
-        if (groupSub != null) groupSub.setText(String.valueOf(categories.size()));
-    }
-
-    /** 刷新频道列：按当前分类投影（不是整个源频道表）。 */
+    /** 刷新频道列：全部频道 或 只看收藏（无分组投影）。 */
     private void refreshChannel() {
         List<String> titles = new ArrayList<>();
         List<Boolean> stars = new ArrayList<>();
-        visibleChannels = new ArrayList<>();
 
         // 整表 notifyDataSetChanged 会重建所有行、把焦点弄丢。若刷新前这一列本来持有焦点
-        // （触屏点行切台 / 遥控在频道列按 OK），刷新后要还给新的当前行 —— 否则会出现
-        // 「播放的是 13 行，焦点环还停在 12 行」（真机 2026-12-03）。
+        // （触屏点行切台 / 遥控在频道列按 OK），刷新后要还给新的当前行。
         boolean hadFocus = colChannels.findFocus() != null;
 
-        List<Integer> projection = projectionOf(currentCategoryPos);
-        for (int orig : projection) {
-            if (orig < 0 || orig >= currentTitles.size()) continue;
-            visibleChannels.add(orig);
-            titles.add(currentTitles.get(orig));
-            stars.add(favourites.isCollected(currentSourceId, orig));
-        }
-        channelAdapter.setRows(titles, stars);
+        Set<Integer> favs = collectSet();
+        visibleChannels = favouritesOnly
+                ? LiveGrouping.favouriteIndexes(currentTitles.size(), favs)
+                : LiveGrouping.allIndexes(currentTitles.size());
 
-        // 空分类（⭐收藏 / 最近观看 刚清空或还没数据）也给一行说明，否则是一整列空白，
-        // 看起来像坏了。这一行不可点（visibleChannels 为空 → originalIndexOf 返 -1）。
-        if (visibleChannels.isEmpty()) {
-            titles.add(hintForEmptyCategory());
-            stars.add(false);
+        for (int orig : visibleChannels) {
+            if (orig < 0 || orig >= currentTitles.size()) continue;
+            titles.add(currentTitles.get(orig));
+            stars.add(!favouritesOnly && favs.contains(orig));
+        }
+
+        // 收藏视图为空：给一行说明（不可点），否则是一整列空白，看起来像坏了。
+        // 全部视图为空说明该源真没有频道，不该冒出一句「暂无收藏」——留空即可。
+        if (titles.isEmpty()) {
+            if (favouritesOnly) {
+                titles.add(context.getString(R.string.live_fav_only_empty));
+                stars.add(false);
+            }
             channelAdapter.setRows(titles, stars);
             channelAdapter.setCurrentIndex(-1);
-            if (channelsSub != null) channelsSub.setText(currentCategoryName());
+            if (channelsSub != null) channelsSub.setText(channelSubText(0));
             return;
         }
 
-        // 当前频道若在本分类内则高亮它，否则高亮首行（不谎报「正在播」）
+        channelAdapter.setRows(titles, stars);
+        int row = currentRowOfCurrentChannel();
+        channelAdapter.setCurrentIndex(row);
+        if (hadFocus && isOpen()) focusRowWhenReady(colChannels, row);
+        if (channelsSub != null) channelsSub.setText(channelSubText(visibleChannels.size()));
+    }
+
+    /** 列头副标：「全部 94」/「收藏 3」。 */
+    private String channelSubText(int n) {
+        return favouritesOnly ? ("收藏 " + n) : ("全部 " + n);
+    }
+
+    /** 当前频道在当前视图里的行号；不在视图内则 0（不谎报「正在播」）。 */
+    private int currentRowOfCurrentChannel() {
         int proj = visibleChannels.indexOf(currentChannelIndex);
-        int currentRow = proj >= 0 ? proj : 0;
-        channelAdapter.setCurrentIndex(currentRow);
-        if (hadFocus && isOpen()) focusRowWhenReady(colChannels, currentRow);
-        if (channelsSub != null) channelsSub.setText(currentCategoryName());
+        return proj >= 0 ? proj : 0;
     }
 
-    /** 空分类的引导文案（频道列只有这一行）。 */
-    private String hintForEmptyCategory() {
-        if (currentCategoryPos >= 0 && currentCategoryPos < categories.size()
-                && categories.get(currentCategoryPos).favourites) {
-            return "暂无收藏 · 长按频道即可收藏";
+    private Set<Integer> collectSet() {
+        Set<Integer> favs = new LinkedHashSet<>();
+        if (currentSourceId.isEmpty()) return favs;
+        for (int i = 0; i < currentTitles.size(); i++) {
+            if (favourites.isCollected(currentSourceId, i)) favs.add(i);
         }
-        return "暂无最近观看 · 连续看满 30 分钟自动记录";
-    }
-
-    /** 当前分类名（列头副标用）；越界或名为空时返回空串，列头就留白。 */
-    private String currentCategoryName() {
-        if (currentCategoryPos >= 0 && currentCategoryPos < categories.size()) {
-            String name = categories.get(currentCategoryPos).name;
-            if (name != null && !name.isEmpty()) return name;
-        }
-        return "";
-    }
-
-    /** 取某分类的源内下标列表；分类越界退化为全部频道。 */
-    private List<Integer> projectionOf(int categoryPos) {
-        if (categoryPos >= 0 && categoryPos < categories.size()) {
-            return categories.get(categoryPos).channelIndexes;
-        }
-        List<Integer> all = new ArrayList<>();
-        for (int i = 0; i < currentTitles.size(); i++) all.add(i);
-        return all;
-    }
-
-    /** 切分类：更新选中项并把频道列重投影到该分类（M4 起分类真正过滤频道列）。 */
-    private void switchGroup(int groupPos) {
-        if (groupPos < 0 || groupPos >= categories.size()) return;
-        currentCategoryPos = groupPos;
-        groupAdapter.setCurrentIndex(groupPos);
-        refreshChannel();
+        return favs;
     }
 
     /** 取某下标对应的字符串（列表空/越界返回空串）。 */
@@ -489,7 +451,6 @@ public final class LiveOverlayController {
      */
     private void refreshGuide() {
         if (guideSub != null) guideSub.setText(pick(currentTitles, currentChannelIndex));
-        // 先给「加载中」占位：空着一整列看起来像坏了（2026-12-03 用户要求）
         setGuidePlaceholder("节目单加载中…");
         if (epgClient == null || apiBase.isEmpty() || currentSourceId.isEmpty()) {
             // 这是**端侧**没拿到接口根（不是源没配节目单）：说明清楚，别让用户以为是源的问题
@@ -503,8 +464,6 @@ public final class LiveOverlayController {
         final String tvgName = currentTvgName;
         epgClient.fetch(apiBase, srcKey, tvgId, tvgName, chName, result -> {
             // 守卫：结果回来时若频道已经切走，丢弃这次结果（避免旧节目单覆盖新频道）。
-            // 用**下标**而不是频道名：同一源里可以有两个同名频道（「测试」「CCTV1」多份），
-            // 按名字判会把 A 频道的节目单错当成 B 频道的（两者名字相同，守卫直接放行）。
             if (!srcKey.equals(currentSourceId) || reqIndex != currentChannelIndex) {
                 return;
             }
@@ -528,15 +487,7 @@ public final class LiveOverlayController {
         guideAdapter.setRows(names, null);
         int cur = LiveGuide.currentIndex(rows);
         guideAdapter.setCurrentIndex(cur >= 0 ? cur : 0);
-        // 滚到当前节目（**异常路径兜底，正常情况不会触发**）。
-        //
-        // 服务端返回的 programs 已按「正在播 + 接下来 N 条」在请求时裁剪过，
-        // 所以服务端 now 匹配得上时，当前档必然在首条（cur == 0，无需滚动）。
-        // 但若服务器 now 匹配不上（节目已轮换、EPG 数据过期），buildRows 会回退
-        // 本地时钟，这时首条可能已播完、当前档落在下方 —— 不滚就等于高亮在视野外。
-        //
-        // 早前这里的注释写成「指南列是一整天节目、当前档常在下方」，那个前提在
-        // 「请求时裁剪」落地后就不成立了，已按实际口径更正。
+        // 滚到当前节目（异常路径兜底）：服务端已按「正在播 + 接下来 N 条」裁剪，正常 cur == 0。
         if (cur > 0 && colGuide != null) {
             final int target = cur;
             colGuide.post(() -> colGuide.scrollToPosition(target));
@@ -545,11 +496,10 @@ public final class LiveOverlayController {
 
     private void clearGuide() {
         // 无数据也要告诉用户「是没节目单」而不是一片空白。
-        // 两种来源在这里合流：源没配 epg_url（服务端直接回空）、该频道在节目单里匹配不上。
         setGuidePlaceholder("暂无节目单");
     }
 
-    /** 指南列占位行（不可点：rows 与 currentIndex 分离，点下去 originalIndexOf 拿到的是 -1）。 */
+    /** 指南列占位行（不可点：rows 与 currentIndex 分离）。 */
     private void setGuidePlaceholder(String text) {
         if (guideAdapter == null) return;
         List<String> rows = new ArrayList<>();
@@ -563,100 +513,93 @@ public final class LiveOverlayController {
         return LiveGrouping.sourceIndexOf(visibleChannels, displayPos);
     }
 
-    private void applyColumnWindow() {
-        List<LiveKeyRouter.Column> vis =
-                LiveColumns.visible(toRouterColumn(uiState.currentColumn()));
-        setColumnVisible(colSrc, vis.contains(LiveKeyRouter.Column.SRC));
-        setColumnVisible(colGroup, vis.contains(LiveKeyRouter.Column.GROUP));
-        setColumnVisible(colChannels, vis.contains(LiveKeyRouter.Column.CHANNELS));
-        setColumnVisible(colGuide, vis.contains(LiveKeyRouter.Column.GUIDE));
-        applyColumnBackground();
-    }
+    // ============================ 布局：三列宽度与窄条形态 ============================
 
     /**
-     * 列可见性落在**列容器**（wrap）上而不是 RecyclerView 上：
-     * 列头 + 列表是一整块卡片（jc_live_column_bg），只隐藏列表会留下一块空壳。
-     */
-    private void setColumnVisible(RecyclerView v, boolean on) {
-        if (v == null) return;
-        View wrap = columnWrapOf(v);
-        if (wrap == null) {
-            v.setVisibility(on ? View.VISIBLE : View.GONE);
-            return;
-        }
-        if ((wrap.getVisibility() == View.VISIBLE) == on) return;
-        wrap.setVisibility(on ? View.VISIBLE : View.GONE);
-        // GONE→VISIBLE 的同一帧里 RecyclerView 还没有子 View，显式请求一次布局，
-        // 配合 focusRowWhenReady 的逐帧重试，焦点才能落到正确的行上。
-        if (on) wrap.requestLayout();
-    }
-
-    /** 当前列的列底加深一层（UI 稿 .layer.current）+ 选中列加宽、其余收窄。 */
-    private void applyColumnBackground() {
-        LiveKeyRouter.Column cur = toRouterColumn(uiState.currentColumn());
-        setColumnCurrent(colSrc, cur == LiveKeyRouter.Column.SRC);
-        setColumnCurrent(colGroup, cur == LiveKeyRouter.Column.GROUP);
-        setColumnCurrent(colChannels, cur == LiveKeyRouter.Column.CHANNELS);
-        setColumnCurrent(colGuide, cur == LiveKeyRouter.Column.GUIDE);
-        animateColumnWidths(cur);
-    }
-
-    private void setColumnCurrent(RecyclerView v, boolean current) {
-        View wrap = columnWrapOf(v);
-        if (wrap == null) return;
-        wrap.setBackgroundResource(current
-                ? R.drawable.jc_live_column_bg_current : R.drawable.jc_live_column_bg);
-    }
-
-    /**
-     * 选中列加宽 / 未选中收窄（UI 稿漏掉的一条，2026-12-03 用户补要求）。
+     * 按当前焦点列布置三列：源列 卡片 ⇄ 窄条；频道与指南跟随调宽（指南恒卡片）。
      *
-     * <p>用一个 ValueAnimator 同时驱动四列权重，避免四个动画各跑各的、中途列宽总和不一致。
-     * GONE 的列不参与布局，权重同步改成目标值即可（下次滑回窗口时直接就是对的宽度）。
+     * @param animate true = 播 300ms 宽度过渡（切列时）；false = 直接到位（开浮层时）
      */
-    private void animateColumnWidths(LiveKeyRouter.Column cur) {
-        final RecyclerView[] views = { colSrc, colGroup, colChannels, colGuide };
-        final LiveKeyRouter.Column[] order = {
-                LiveKeyRouter.Column.SRC, LiveKeyRouter.Column.GROUP,
-                LiveKeyRouter.Column.CHANNELS, LiveKeyRouter.Column.GUIDE };
-        final float[] from = new float[views.length];
-        final float[] to = new float[views.length];
-        boolean changed = false;
-        for (int i = 0; i < views.length; i++) {
-            View wrap = columnWrapOf(views[i]);
-            if (wrap == null || !(wrap.getLayoutParams() instanceof LinearLayout.LayoutParams)) {
-                from[i] = to[i] = 1f;
-                continue;
-            }
-            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) wrap.getLayoutParams();
-            from[i] = lp.weight;
-            to[i] = order[i] == cur ? COL_WEIGHT_CURRENT : COL_WEIGHT_OTHER;
-            if (Math.abs(from[i] - to[i]) > 0.001f) changed = true;
-        }
-        if (!changed) return;
+    private void applyColumnLayout(boolean animate) {
+        LiveKeyRouter.Column cur = toRouterColumn(uiState.currentColumn());
+        boolean wide = cur == LiveKeyRouter.Column.SRC;
+        srcExpanded = wide;
 
+        // 形态切换：只有源列是「卡片 ⇄ 窄条」；指南恒卡片，只改宽度（2026-12-04）
+        setShown(srcCard, wide);
+        setShown(srcNarrow, !wide);
+
+        int srcTarget = dp(wide ? W_SRC_WIDE_DP : W_SRC_NARROW_DP);
+        int chTarget = dp(wide ? W_CHANNELS_WIDE_SRC_DP : W_CHANNELS_DP);
+        int guideTarget = dp(wide ? W_GUIDE_WIDE_SRC_DP : W_GUIDE_DP);
+        if (animate) {
+            animateWidths(srcTarget, chTarget, guideTarget);
+        } else {
+            setWidth(srcWrap, srcTarget);
+            setWidth(channelsWrap, chTarget);
+            setWidth(guideWrap, guideTarget);
+        }
+
+        // 卡片底：源列只有展开态才有底（窄条刻意不带圆角背景）；频道/指南恒有，当前列加深
+        if (wide) {
+            setColumnCurrent(srcWrap, cur == LiveKeyRouter.Column.SRC);
+        } else {
+            srcWrap.setBackground(null);
+        }
+        setColumnCurrent(channelsWrap, cur == LiveKeyRouter.Column.CHANNELS);
+        setColumnCurrent(guideWrap, cur == LiveKeyRouter.Column.GUIDE);
+
+        // 提示文案跟着形态走（「← 切源」⇄「→ 收起源」）。切列时顺手清掉临时提示：
+        // 用户已经换了操作方向，旧的「暂无收藏」之类留着只会误导。
+        resetHint();
+    }
+
+    /**
+     * 一个动画同时驱动三列宽度：三列的 from/to 都算好后用同一个插值推进，
+     * 中途总宽恒定（各列各自跑会有一帧总数超出 680、把某列挤出浮层）。
+     */
+    private void animateWidths(int srcTarget, int chTarget, int guideTarget) {
+        final int srcFrom = widthOf(srcWrap);
+        final int chFrom = widthOf(channelsWrap);
+        final int guideFrom = widthOf(guideWrap);
+        if (srcFrom == srcTarget && chFrom == chTarget && guideFrom == guideTarget) return;
         ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
         anim.setDuration(COL_WIDTH_ANIM_MS);
         anim.addUpdateListener(a -> {
             float t = (float) a.getAnimatedValue();
-            for (int i = 0; i < views.length; i++) {
-                View wrap = columnWrapOf(views[i]);
-                if (wrap == null) continue;
-                if (!(wrap.getLayoutParams() instanceof LinearLayout.LayoutParams)) continue;
-                LinearLayout.LayoutParams lp =
-                        (LinearLayout.LayoutParams) wrap.getLayoutParams();
-                lp.weight = from[i] + (to[i] - from[i]) * t;
-                wrap.setLayoutParams(lp);
-            }
+            setWidth(srcWrap, Math.round(srcFrom + (srcTarget - srcFrom) * t));
+            setWidth(channelsWrap, Math.round(chFrom + (chTarget - chFrom) * t));
+            setWidth(guideWrap, Math.round(guideFrom + (guideTarget - guideFrom) * t));
         });
         anim.start();
     }
 
-    /** RecyclerView 的父容器即列卡片（activity_live_overlay.xml 的 column_*_wrap）。 */
-    private static View columnWrapOf(RecyclerView v) {
-        if (v == null) return null;
-        android.view.ViewParent p = v.getParent();
-        return p instanceof View ? (View) p : null;
+    private static void setShown(View v, boolean shown) {
+        if (v == null) return;
+        int want = shown ? View.VISIBLE : View.GONE;
+        if (v.getVisibility() != want) v.setVisibility(want);
+    }
+
+    private static int widthOf(View v) {
+        if (v == null || v.getLayoutParams() == null) return 0;
+        return v.getLayoutParams().width;
+    }
+
+    private static void setWidth(View v, int px) {
+        if (v == null || v.getLayoutParams() == null) return;
+        if (v.getLayoutParams().width == px) return;
+        v.getLayoutParams().width = px;
+        v.setLayoutParams(v.getLayoutParams());
+    }
+
+    private int dp(int v) {
+        return Math.round(v * context.getResources().getDisplayMetrics().density);
+    }
+
+    private void setColumnCurrent(View wrap, boolean current) {
+        if (wrap == null) return;
+        wrap.setBackgroundResource(current
+                ? R.drawable.jc_live_column_bg_current : R.drawable.jc_live_column_bg);
     }
 
     private void focusChannelRow(int idx) {
@@ -665,20 +608,15 @@ public final class LiveOverlayController {
         focusRowWhenReady(colChannels, idx);
     }
 
-    /** 聚焦当前列：频道列落当前频道行、源列落当前源行、分组列落已选行。 */
+    /** 聚焦当前列：频道列落当前频道行、源列落当前源行、指南列落正在播。 */
     private void focusCurrentColumn() {
         RecyclerView v = currentColumnView();
         if (v == null) return;
         int target;
         switch (uiState.currentColumn()) {
-            case CHANNELS: {
-                int proj = visibleChannels.indexOf(currentChannelIndex);
-                target = proj >= 0 ? proj : 0;
-                break;
-            }
+            case CHANNELS: target = currentRowOfCurrentChannel(); break;
             case SRC: target = currentSourceIndex; break;
-            case GROUP: target = Math.max(0, groupAdapter.currentIndex()); break;
-            default: target = 0;
+            default: target = Math.max(0, guideAdapter.currentIndex());
         }
         if (target < 0) target = 0;
         v.scrollToPosition(target);
@@ -690,7 +628,7 @@ public final class LiveOverlayController {
      *
      * <p>列从 GONE 转 VISIBLE 的第一帧还没有子 View：此时 {@code findViewHolderForAdapterPosition}
      * 返回 null，单次 post 会静默丢焦点 —— 没有 View 持焦后 ↑↓ 全部无人消费，浮层卡死在
-     * 「看得见但选不动」（2026-12-03 真机实测：←→ 横移列后源列/分组列无描边、上下键无效）。
+     * 「看得见但选不动」（2026-12-03 真机实测）。
      *
      * <p>逐帧重试最多 3 次（每帧 16ms，约 48ms，用户无感）；仍拿不到就 {@code requestFocus}
      * 兜底让 RecyclerView 自己选一个可聚焦子 View，至少 ↑↓ 还能走。
@@ -717,8 +655,6 @@ public final class LiveOverlayController {
     private RecyclerView currentColumnView() {
         switch (uiState.currentColumn()) {
             case SRC: return colSrc;
-            case GROUP: return colGroup;
-            case CHANNELS: return colChannels;
             case GUIDE: return colGuide;
             default: return colChannels;
         }
@@ -727,8 +663,6 @@ public final class LiveOverlayController {
     private static LiveKeyRouter.Column toRouterColumn(LiveUiState.Column c) {
         switch (c) {
             case SRC: return LiveKeyRouter.Column.SRC;
-            case GROUP: return LiveKeyRouter.Column.GROUP;
-            case CHANNELS: return LiveKeyRouter.Column.CHANNELS;
             case GUIDE: return LiveKeyRouter.Column.GUIDE;
             default: return LiveKeyRouter.Column.CHANNELS;
         }
@@ -737,8 +671,6 @@ public final class LiveOverlayController {
     private static LiveUiState.Column toLiveColumn(LiveKeyRouter.Column c) {
         switch (c) {
             case SRC: return LiveUiState.Column.SRC;
-            case GROUP: return LiveUiState.Column.GROUP;
-            case CHANNELS: return LiveUiState.Column.CHANNELS;
             case GUIDE: return LiveUiState.Column.GUIDE;
             default: return LiveUiState.Column.CHANNELS;
         }

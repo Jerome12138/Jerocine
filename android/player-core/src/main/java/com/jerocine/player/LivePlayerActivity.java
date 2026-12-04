@@ -15,6 +15,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -76,7 +77,7 @@ import okhttp3.OkHttpClient;
  *       不发 playerProgress / playerClosed 等任何点播事件。</li>
  *   <li><b>←→ 双击才换源</b>: 单击只提示防误触, 判定收在 {@link LiveKeyPolicy}(窗口内同向
  *       再按一次才真换); ↑↓ 与频道键切台不回绕(到头停住)。</li>
- *   <li><b>四列浮层</b>: 源/频道分组/频道/指南, 滑动窗口恒 3 列; 状态、适配器、焦点、
+ *   <li><b>三列浮层</b>: 源(窄条⇄展开)/频道/指南, 左右两侧互补收放、中间列宽固定; 状态、适配器、焦点、
  *       选中态与 ⭐收藏均由 {@link LiveOverlayController} 持有, 本类只做按键路由与播放动作。</li>
  * </ul>
  *
@@ -225,7 +226,7 @@ public class LivePlayerActivity extends AppCompatActivity {
     private TextView osdNumber;
     private TextView osdName;
 
-    // ============================ 四列浮层（控制器持有状态与适配器） ============================
+    // ============================ 三列浮层（控制器持有状态与适配器） ============================
 
     private LiveOverlayController overlayController;
     private SharedPreferences livePrefs;
@@ -259,6 +260,25 @@ public class LivePlayerActivity extends AppCompatActivity {
     private final Handler overlayIdleHandler = new Handler(Looper.getMainLooper());
     private final Runnable overlayIdleClose = this::closeOverlay;
 
+    /** MENU/INFO 长按阈值：与系统长按一致（各厂商可能调过，取运行时值）。 */
+    private static final long MENU_LONG_PRESS_MS = ViewConfiguration.getLongPressTimeout();
+    /** 长按 MENU 的独立计时器（不共用 overlayIdleHandler：后者的清空点是「浮层收起」）。 */
+    private final Handler menuKeyHandler = new Handler(Looper.getMainLooper());
+    /** 本次 MENU 按压是否已经触发过长按动作（是则 UP 不再当短按）。 */
+    private boolean menuLongFired;
+    /**
+     * 长按 MENU = 「只看收藏」（2026-12-04 用户定稿）。
+     *
+     * <p>自己计时而不用 {@code event.isLongPress()}：后者依赖 View 的按键分发，而这里按键在
+     * {@code dispatchKeyEvent} 就被路由接管了，拿不到系统判定。无收藏时控制器只提示不切换。
+     */
+    private final Runnable menuLongPress = () -> {
+        menuLongFired = true;
+        if (overlayController != null && overlayController.isOpen()) {
+            overlayController.toggleFavouritesOnly();
+        }
+    };
+
     // ============================ 生命周期 ============================
 
     @Override
@@ -286,12 +306,11 @@ public class LivePlayerActivity extends AppCompatActivity {
         channelOsd = findViewById(R.id.channel_osd);
         osdNumber = findViewById(R.id.channel_osd_number);
         osdName = findViewById(R.id.channel_osd_name);
-        // 四列浮层：视图与适配器全部交由控制器（Activity 只转发动作）+ 宿主回调
+        // 三列浮层：视图与适配器全部交由控制器（Activity 只转发动作）+ 宿主回调
         livePrefs = getSharedPreferences(LiveLastChannel.prefsName(), MODE_PRIVATE);
         overlayController = new LiveOverlayController(this,
                 findViewById(R.id.live_overlay),
                 findViewById(R.id.column_src),
-                findViewById(R.id.column_group),
                 findViewById(R.id.column_channels),
                 findViewById(R.id.column_guide));
         overlayController.attach(new LiveOverlayController.Host() {
@@ -578,6 +597,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         iconHandler.removeCallbacksAndMessages(null);
         reconnectHandler.removeCallbacksAndMessages(null);
         overlayIdleHandler.removeCallbacksAndMessages(null); // 浮层自动收起计时随本页一起撤销
+        menuKeyHandler.removeCallbacksAndMessages(null);     // MENU 长按计时
         osdHandler.removeCallbacksAndMessages(null);         // 角落 OSD 的自动隐藏计时
         if (catalogExecutor != null) {
             catalogExecutor.shutdownNow(); // 在途的目录请求随页销毁作废（回调里有 isFinishing 守卫）
@@ -998,6 +1018,13 @@ public class LivePlayerActivity extends AppCompatActivity {
             }
             return true;
         }
+        // MENU/INFO 在浮层态自己处理按压时长：短按切收藏、长按「只看收藏」。
+        // 理由同 BACK —— 必须在 repeat 过滤之前接管，否则长按的 repeat 会被放行。
+        if ((code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_INFO)
+                && overlayController != null
+                && overlayController.uiState().state() == LiveUiState.State.OVERLAY) {
+            return handleOverlayMenuKey(event);
+        }
         // 全量键控只认首按 ACTION_DOWN(getRepeatCount()==0); repeat 放行 super
         // (长按 ←/→ 的 repeat 会击穿 700ms 双击窗口, 长按 ↑/↓ 每个 repeat 都整流重载)。
         if (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() > 0) {
@@ -1024,12 +1051,41 @@ public class LivePlayerActivity extends AppCompatActivity {
         }
     }
 
+    /**
+     * 浮层态 MENU/INFO：DOWN 起计时，UP 决定短按还是长按。
+     *
+     * <p>短按必须等到 UP 才知道「按得够不够久」，所以切收藏比遥控器其它键晚约 100ms ——
+     * 这是同时支持短按/长按的必然代价（与系统长按的观感一致）。
+     */
+    private boolean handleOverlayMenuKey(KeyEvent event) {
+        switch (event.getAction()) {
+            case KeyEvent.ACTION_DOWN:
+                if (event.getRepeatCount() == 0) {
+                    menuLongFired = false;
+                    menuKeyHandler.removeCallbacks(menuLongPress);
+                    menuKeyHandler.postDelayed(menuLongPress, MENU_LONG_PRESS_MS);
+                }
+                return true; // repeat 一并吞掉：长按期间不重复触发
+            case KeyEvent.ACTION_UP:
+                menuKeyHandler.removeCallbacks(menuLongPress);
+                if (!menuLongFired) {
+                    // 短按：仅频道列切收藏（与 LiveKeyRouter 的口径一致）
+                    if (overlayController.uiState().currentColumn()
+                            == LiveUiState.Column.CHANNELS) {
+                        toggleCollectCurrent();
+                    }
+                }
+                menuLongFired = false;
+                return true;
+            default:
+                return true;
+        }
+    }
+
     /** LiveUiState.Column → LiveKeyRouter.Column 映射(两枚举同构)。 */
     private static LiveKeyRouter.Column toRouterColumn(LiveUiState.Column c) {
         switch (c) {
             case SRC: return LiveKeyRouter.Column.SRC;
-            case GROUP: return LiveKeyRouter.Column.GROUP;
-            case CHANNELS: return LiveKeyRouter.Column.CHANNELS;
             case GUIDE: return LiveKeyRouter.Column.GUIDE;
             default: return LiveKeyRouter.Column.CHANNELS;
         }
@@ -1161,7 +1217,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         View row = findViewById(R.id.columns_row);
         if (row != null) row.setOnTouchListener((v, e) -> detector.onTouchEvent(e));
 
-        int[] ids = { R.id.column_src, R.id.column_group, R.id.column_channels, R.id.column_guide };
+        int[] ids = { R.id.column_src, R.id.column_channels, R.id.column_guide };
         for (int id : ids) {
             final View column = findViewById(id);
             if (!(column instanceof androidx.recyclerview.widget.RecyclerView)) continue;
@@ -1187,9 +1243,9 @@ public class LivePlayerActivity extends AppCompatActivity {
         }
     }
 
-    // ============================ 四列浮层（委托控制器） ============================
+    // ============================ 三列浮层（委托控制器） ============================
 
-    /** 打开浮层（控制器内部：默认落频道列、聚焦当前频道行、刷新四列、顶部信息）。 */
+    /** 打开浮层（控制器内部：恒为常态——焦点在频道列、源列窄条，不记忆上次所在列）。 */
     private void openOverlay() {
         overlayController.open();
         // 浮层态右上角常驻频道卡：复用同一个 channel_osd，打开即刷新一次
@@ -1297,18 +1353,14 @@ public class LivePlayerActivity extends AppCompatActivity {
 
     private void saveLastChannel() {
         if (livePrefs == null) return;
-        int col = overlayController.isOpen()
-                ? overlayController.uiState().currentColumn().ordinal() : 2;
         SourceInfo src = currentSource();
-        LiveLastChannel.save(livePrefs, src != null ? src.id : "", currentChannelIndex, col, currentChannelIndex);
+        LiveLastChannel.save(livePrefs, src != null ? src.id : "", currentChannelIndex);
     }
 
     /** LiveKeyRouter.Column → LiveUiState.Column 映射（两枚举同构）。 */
     private static LiveUiState.Column toLiveColumn(LiveKeyRouter.Column c) {
         switch (c) {
             case SRC: return LiveUiState.Column.SRC;
-            case GROUP: return LiveUiState.Column.GROUP;
-            case CHANNELS: return LiveUiState.Column.CHANNELS;
             case GUIDE: return LiveUiState.Column.GUIDE;
             default: return LiveUiState.Column.CHANNELS;
         }

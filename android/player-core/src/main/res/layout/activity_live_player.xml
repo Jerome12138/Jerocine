@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   直播播放器页面布局(纯 UI 层, 与点播 activity_player.xml 同一套玻璃设计语言).
-  结构: 全屏画面 + 四列浮层(源/频道分组/频道/指南, 滑动窗口) + 大字频道号 OSD + 中央反馈件 + 右上角分辨率标.
-  2026-12-03 M1 重构: 旧「左侧抽屉(源 chips + 频道列表)」已整体移除(功能由四列浮层接管),
+  结构: 全屏画面 + 三列浮层(源窄条⇄展开 / 频道 / 指南) + 角落频道 OSD + 中央反馈件 + 右上角分辨率标.
+  2026-12-03 M1 重构: 旧「左侧抽屉(源 chips + 频道列表)」已整体移除(功能由浮层接管);
+  2026-12-04: 分组列删除、频道列直接显示全部频道，源列改为可收放的窄条。
   浮层打开/关闭、列横移、焦点与选中态全部由 LiveOverlayController 管理.
   本布局刻意**不放**的东西:
     - 无去广告相关 UI(直播不走去广告链路);
@@ -11,7 +12,7 @@
   契约 id(一字不差, LivePlayerActivity 绑定依据):
     live_root / player_view / buffer_spinner / center_toast / center_icon /
     resolution_badge / channel_osd / live_overlay.
-  注: 四列 RecyclerView 的 layoutManager 不在 XML 设 —— 由 LiveOverlayController 统一设纵向,
+  注: 三列 RecyclerView 的 layoutManager 不在 XML 设 —— 由 LiveOverlayController 统一设纵向,
   别顺手补 app:layoutManager.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -123,6 +124,6 @@
             android:textSize="16sp" />
     </LinearLayout>
 
-    <!-- 四列浮层(源/频道分组/频道/指南, 滑动窗口): 默认 gone, OK 键打开; 渲染在抽屉之上 -->
+    <!-- 三列浮层(源窄条⇄展开 / 频道 / 指南): 默认 gone, OK 键打开 -->
     <include layout="@layout/activity_live_overlay" />
 </FrameLayout>

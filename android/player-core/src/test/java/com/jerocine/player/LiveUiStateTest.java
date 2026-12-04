@@ -23,8 +23,10 @@ public class LiveUiStateTest {
     @Test public void moveColumn_updates() {
         LiveUiState s = new LiveUiState();
         s.openOverlay();
-        s.setCurrentColumn(LiveUiState.Column.GROUP);
-        assertEquals(LiveUiState.Column.GROUP, s.currentColumn());
+        s.setCurrentColumn(LiveUiState.Column.SRC);
+        assertEquals(LiveUiState.Column.SRC, s.currentColumn());
+        s.setCurrentColumn(LiveUiState.Column.GUIDE);
+        assertEquals(LiveUiState.Column.GUIDE, s.currentColumn());
         s.closeOverlay();
         assertEquals(LiveUiState.State.PLAYING, s.state());
     }

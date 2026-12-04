@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  四列浮层通用行（UI 稿 .row）：序号 + 名称（+ 可选 ⭐）。
+  直播浮层通用行（UI 稿 .row）：序号 + 名称（+ 可选 ⭐），不显示分组名。
   行底用 jc_live_row_bg 的四态 selector（普通玻璃渐变 / 选中紫青 / 焦点青环），
   不画实色胶囊 —— 之前复用 jc_badge_bg 的 #99000000 黑胶囊与稿子差很远。
   layout_marginBottom 即 UI 稿 .lbody 的 gap:7px 行间距（LinearLayoutManager 支持 margin）。

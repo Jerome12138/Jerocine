@@ -1,19 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  直播页四列浮层（按 UI 稿 TV直播页UI稿/层级浮层UI稿.html 重做，2026-12-03 第二次对齐）。
+  直播页浮层（2026-12-04 两列 + 侧边窄条，第四稿定稿）。
 
-  结构对照 UI 稿：
-    .overlay   → 左侧 720dp 贴边、透视渐变玻璃底（jc_live_overlay_bg），右侧留给播放器画面
-    .cols      → columns_row，四列横排、列间 8dp 间距
-    .layer     → 每列一层：列头（.lhead：标题 + 副标）+ 列表，底 jc_live_column_bg（当前列用 _current）
-    .info-bar  → 已移除；浮层态右上角信息由复用的 channel_osd 常驻承载（带分辨率）
-    .hint      → 左下角 overlay_hint
+  结构对照 UI 稿 TV直播页UI稿/层级浮层UI稿.html：
+    .overlay  → live_overlay_panel（左侧 720dp 贴边、透视渐变玻璃底）
+    .cols     → columns_row（列间 8dp）
+    .layer    → 每列的卡片底 jc_live_column_bg（当前列用 _current）
+    .lhead    → 列头（标题 + 副标）
+    .row      → item_live_row
+    .hint     → overlay_hint（左下角）
 
-  浮层只占左侧 720dp，右侧不遮画面（此前的全屏 jc_scrim 已去掉：用户要求"点空白处画面更通透"）。
-  契约 id: live_overlay / columns_row / column_src(_wrap) / column_group(_wrap) /
-           column_channels(_wrap) / column_guide(_wrap) / overlay_hint。
-  注意: RecyclerView 与 columns_row 设 clipChildren=false + clipToPadding=false，行聚焦环用辉光外显，
-        不被容器裁掉。layoutManager 不在 XML 设，由 Activity 代码设。
+  三列，宽度全部由控制器驱动（总宽恒定 680 = 720 - 24 - 16）：
+    常态（焦点在频道/指南）：[源 40 窄条] [频道 285] [指南 355]
+    源唤出（焦点在源）    ：[源 180]     [频道 240] [指南 260]
+    源列展开时频道与指南一起收窄；指南只是变窄，**不再收成窄条**（2026-12-04 用户定稿）。
+
+  窄条形态：上箭头 / 竖排一列「切源」/ 下箭头，整块垂直居中；**不带卡片底**
+  （收窄后刻意不要圆角背景），也不放源名与数量。
+
+  契约 id：live_overlay / columns_row / column_src(_wrap) / column_channels(_wrap) /
+           column_guide(_wrap) / overlay_hint / src_card / src_narrow。
+  注意：RecyclerView 与 columns_row 设 clipChildren=false + clipToPadding=false，行聚焦环用辉光外显。
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/live_overlay"
@@ -21,8 +28,6 @@
     android:layout_height="match_parent"
     android:visibility="gone">
 
-    <!-- 左侧浮层本体：720dp（UI 稿 720px / 1160px 画布；真机 dp 宽 ≈1163，1:1 对齐）
-         clickable：拦住落在浮层内（含列间缝）的触摸，别让它们冒到父级去把人家的浮层关掉。 -->
     <LinearLayout
         android:id="@+id/live_overlay_panel"
         android:layout_width="720dp"
@@ -37,7 +42,10 @@
         android:paddingTop="14dp"
         android:paddingBottom="12dp">
 
-        <!-- 四列横排（滑动窗口：Activity 按当前列控制整列可见性） -->
+        <!-- 三列横排。宽度由控制器按当前焦点列驱动（2026-12-04 定稿）：
+             常态 [源 40] [频道 285] [指南 355]
+             唤出 [源 180] [频道 240] [指南 260]
+             源宽变化时频道与指南一起收，指南只是变窄、不再收成窄条。 -->
         <LinearLayout
             android:id="@+id/columns_row"
             android:layout_width="match_parent"
@@ -47,128 +55,123 @@
             android:clipToPadding="false"
             android:orientation="horizontal">
 
-            <!-- ① 直播源 -->
-            <LinearLayout
+            <!-- ① 直播源：窄条 ↔ 卡片 双形态（FrameLayout 叠放，靠可见性互斥）。
+                 窄条态刻意不给卡片底（2026-12-04 用户要求「收窄后不要圆角背景」），
+                 背景只在卡片态由控制器挂上。 -->
+            <FrameLayout
                 android:id="@+id/column_src_wrap"
-                android:layout_width="0dp"
+                android:layout_width="40dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="@drawable/jc_live_column_bg"
-                android:clipChildren="false"
-                android:orientation="vertical"
-                android:paddingBottom="8dp">
+                android:clipChildren="false">
 
+                <!-- 窄条态：上箭头 / 竖排「切源」/ 下箭头，整块垂直居中 -->
                 <LinearLayout
+                    android:id="@+id/src_narrow"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:paddingTop="12dp"
-                    android:paddingBottom="8dp">
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:orientation="vertical">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:includeFontPadding="false"
-                        android:text="@string/live_column_src"
-                        android:textColor="@color/jc_text"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/column_src_sub"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="1"
-                        android:gravity="end"
-                        android:includeFontPadding="false"
+                        android:text="‹"
                         android:textColor="@color/jc_text_tertiary"
-                        android:textSize="11sp" />
-                </LinearLayout>
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/column_src"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:clipChildren="false"
-                    android:clipToPadding="false"
-                    android:overScrollMode="never"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp" />
-            </LinearLayout>
-
-            <!-- ② 频道分组 -->
-            <LinearLayout
-                android:id="@+id/column_group_wrap"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:background="@drawable/jc_live_column_bg"
-                android:clipChildren="false"
-                android:orientation="vertical"
-                android:paddingBottom="8dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:paddingTop="12dp"
-                    android:paddingBottom="8dp">
+                        android:textSize="13sp" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="5dp"
+                        android:gravity="center"
                         android:includeFontPadding="false"
-                        android:text="@string/live_column_group"
-                        android:textColor="@color/jc_text"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        android:lineSpacingExtra="3dp"
+                        android:text="@string/live_src_narrow"
+                        android:textColor="@color/jc_text_secondary"
+                        android:textSize="11.5sp" />
 
                     <TextView
-                        android:id="@+id/column_group_sub"
-                        android:layout_width="0dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="1"
-                        android:gravity="end"
+                        android:layout_marginTop="5dp"
                         android:includeFontPadding="false"
+                        android:text="‹"
                         android:textColor="@color/jc_text_tertiary"
-                        android:textSize="11sp" />
+                        android:textSize="13sp" />
                 </LinearLayout>
 
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/column_group"
+                <!-- 卡片态：列头 + 列表 -->
+                <LinearLayout
+                    android:id="@+id/src_card"
                     android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:clipChildren="false"
-                    android:clipToPadding="false"
-                    android:overScrollMode="never"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp" />
-            </LinearLayout>
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:paddingBottom="8dp"
+                    android:visibility="gone">
 
-            <!-- ③ 频道列表（默认当前列） -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="8dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="false"
+                            android:text="@string/live_column_src"
+                            android:textColor="@color/jc_text"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/column_src_sub"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:gravity="end"
+                            android:includeFontPadding="false"
+                            android:textColor="@color/jc_text_tertiary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/column_src"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:clipChildren="false"
+                        android:clipToPadding="false"
+                        android:overScrollMode="never"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- ② 频道列表：常态 285dp；源列展开时与指南一起收窄到 240dp（宽度由控制器驱动）。 -->
             <LinearLayout
                 android:id="@+id/column_channels_wrap"
-                android:layout_width="0dp"
+                android:layout_width="285dp"
                 android:layout_height="match_parent"
                 android:layout_marginStart="8dp"
-                android:layout_weight="1"
                 android:background="@drawable/jc_live_column_bg"
                 android:clipChildren="false"
                 android:orientation="vertical"
                 android:paddingBottom="8dp">
 
+                <!-- 列头：触屏长按这里切「只看收藏」（Pad 没有 MENU 键） -->
                 <LinearLayout
+                    android:id="@+id/channels_head"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="false"
                     android:orientation="horizontal"
                     android:paddingStart="14dp"
                     android:paddingEnd="14dp"
@@ -176,6 +179,7 @@
                     android:paddingBottom="8dp">
 
                     <TextView
+                        android:id="@+id/channels_title"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:includeFontPadding="false"
@@ -210,61 +214,66 @@
                     android:paddingEnd="8dp" />
             </LinearLayout>
 
-            <!-- ④ 节目指南 -->
-            <LinearLayout
+            <!-- ③ 节目指南：常态 355dp；源列展开时只变窄到 260dp（不再收成窄条，2026-12-04） -->
+            <FrameLayout
                 android:id="@+id/column_guide_wrap"
-                android:layout_width="0dp"
+                android:layout_width="355dp"
                 android:layout_height="match_parent"
                 android:layout_marginStart="8dp"
-                android:layout_weight="1"
                 android:background="@drawable/jc_live_column_bg"
-                android:clipChildren="false"
-                android:orientation="vertical"
-                android:paddingBottom="8dp">
+                android:clipChildren="false">
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:paddingTop="12dp"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
                     android:paddingBottom="8dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:includeFontPadding="false"
-                        android:text="@string/live_column_guide"
-                        android:textColor="@color/jc_text"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        android:orientation="horizontal"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="8dp">
 
-                    <TextView
-                        android:id="@+id/column_guide_sub"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="false"
+                            android:text="@string/live_column_guide"
+                            android:textColor="@color/jc_text"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/column_guide_sub"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:gravity="end"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:textColor="@color/jc_text_tertiary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/column_guide"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
                         android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:gravity="end"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:textColor="@color/jc_text_tertiary"
-                        android:textSize="11sp" />
+                        android:clipChildren="false"
+                        android:clipToPadding="false"
+                        android:overScrollMode="never"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp" />
                 </LinearLayout>
 
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/column_guide"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:clipChildren="false"
-                    android:clipToPadding="false"
-                    android:overScrollMode="never"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp" />
-            </LinearLayout>
+            </FrameLayout>
         </LinearLayout>
 
         <!-- 左下角：操作提示（UI 稿 .hint 在左下，不居中） -->
@@ -279,12 +288,4 @@
             android:textColor="@color/jc_text_tertiary"
             android:textSize="11.5sp" />
     </LinearLayout>
-
-    <!--
-      右上角不再放独立的频道信息条（原 channel_info_bar）：2026-12-03 用户拍板
-      「浮层开时 OSD 固定显示在右上角并带分辨率，把原有右上角的显示标记去掉」——
-      改由复用的 channel_osd 常驻角落承载，避免两个卡片上下叠在一起。
-      契约 id: live_overlay / columns_row / column_src(_wrap) / column_group(_wrap) /
-               column_channels(_wrap) / column_guide(_wrap) / overlay_hint。
-    -->
 </FrameLayout>

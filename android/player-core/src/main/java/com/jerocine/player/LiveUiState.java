@@ -3,14 +3,14 @@ package com.jerocine.player;
 /**
  * 直播页 UI 状态（纯状态机，无 Android 依赖）。
  *
- * <p>两态：画面态（PLAYING）/ 浮层态（OVERLAY）。浮层态下持有当前列（默认频道列）与
- * 大字频道号 OSD 的显隐/内容。状态流转集中在此，便于单测锁定。
+ * <p>两态：画面态（PLAYING）/ 浮层态（OVERLAY）。浮层态下持有当前焦点列（默认频道列，
+ * 2026-12-04 起不记忆上次所在列）与大字频道号 OSD 的显隐/内容。三列：源 / 频道 / 指南。
  */
 public final class LiveUiState {
 
     public enum State { PLAYING, OVERLAY }
 
-    public enum Column { SRC, GROUP, CHANNELS, GUIDE }
+    public enum Column { SRC, CHANNELS, GUIDE }
 
     private State state = State.PLAYING;
     private Column currentColumn = Column.CHANNELS;
