@@ -37,6 +37,50 @@ func (h *Handlers) LiveChannels(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// LiveEPG GET /live/sources/:id/epg?tvgId=&tvgName=&name= —— 指定频道的节目单（XMLTV，带缓存）。
+//
+// 三个查询参数都是**匹配线索**（优先 tvgId，其次 tvgName/name）；全不命中返回空节目列表
+// （宁缺勿错，前端据此不渲染指南列）。源未配 epg_url 时同样返回空，不报错。
+func (h *Handlers) LiveEPG(c *gin.Context) {
+	id, ok := pathInt64(c, "id")
+	if !ok {
+		dto.Error(c, http.StatusBadRequest, "invalid id")
+		return
+	}
+	tvgID := strings.TrimSpace(c.Query("tvgId"))
+	tvgName := strings.TrimSpace(c.Query("tvgName"))
+	name := strings.TrimSpace(c.Query("name"))
+	// 三个线索都超长直接拒（防止构造超长键/放大解析开销）
+	for _, v := range []string{tvgID, tvgName, name} {
+		if len(v) > 128 {
+			dto.Error(c, http.StatusBadRequest, "query too long")
+			return
+		}
+	}
+	resp, err := h.Live.LiveEPG(c.Request.Context(), id, tvgID, tvgName, name)
+	if err != nil {
+		dto.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+// LiveEPGNow GET /live/sources/:id/epg/now —— 整源频道的「正在播/接下来」批量查询。
+// 频道列表页用：一次请求代替逐频道 N 次。未配 EPG 的源返回空数组（前端不渲染）。
+func (h *Handlers) LiveEPGNow(c *gin.Context) {
+	id, ok := pathInt64(c, "id")
+	if !ok {
+		dto.Error(c, http.StatusBadRequest, "invalid id")
+		return
+	}
+	resp, err := h.Live.LiveEPGNow(c.Request.Context(), id)
+	if err != nil {
+		dto.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
 // DanmuAggregate GET /danmu/aggregate?title=&episode=&year=&from=&to= —— 按标题匹配的聚合弹幕。
 // from/to（秒, 可选）: 分片过滤 time∈[from,to) —— 前端懒加载起播段+按进度预取；
 // 缺省返回整集。响应 total = 整集总条数（与 comments 数对比判断是否拉完）。

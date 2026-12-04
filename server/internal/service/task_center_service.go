@@ -26,8 +26,12 @@ import (
 
 // TaskView 任务中心的一行。
 type TaskView struct {
-	Key           string               `json:"key"`
-	Kind          string               `json:"kind"`
+	Key  string `json:"key"`
+	Kind string `json:"kind"`
+	// Group 展示分组（douban/live/content/collect/system）。
+	// 由后端下发而非前端按 key 前缀猜：任务注册在多个域文件里，
+	// 映射表式的硬编码必然漏项（新增任务忘了同步前端）。
+	Group         string               `json:"group"`
 	Type          string               `json:"type"`
 	Name          string               `json:"name"`
 	Target        string               `json:"target"`
@@ -74,7 +78,9 @@ type TaskCenterService struct {
 	backdrop   *BackdropService
 	manage     *ManageService
 	yearVerify *YearVerifyService
-	reg        *taskcenter.Registry
+	// live 直播域任务（EPG 刷新）；经 AttachLive 注入，避免改构造签名扩大既有调用面。
+	live *LiveService
+	reg  *taskcenter.Registry
 
 	// 台账的**唯一写入口**（与采集任务共用同一条实现）；nil 时降级为不写台账。
 	ledgerSvc *TaskRunService
@@ -142,11 +148,22 @@ func (s *TaskCenterService) Crons(ctx context.Context) ([]entity.CronTask, error
 // （用户实测："我调了频次，界面还显示 3~5s"）。豆瓣批次的节奏由客户端抖动控制，
 // 这里按**合并后的生效值**在每次触发前设置一次。
 func (s *TaskCenterService) RunDefinition(ctx context.Context, d taskcenter.Def) error {
+	// nil 接收者必须安全：启动路径可能带病运行（2026-11-26 事故的同类缺口），
+	// 这里所有依赖访问都建立在 s 非 nil 之上。
+	if s == nil {
+		return safeRunTask(ctx, d)
+	}
 	if d.Key == "builtin:douban_score" || d.Key == "builtin:douban_backfill" {
 		if s.film != nil {
 			rc := taskcenter.Resolve(d, userConfigOf(s.Settings(ctx)[d.Key]))
 			s.film.SetDoubanJitter(rc.IntervalMs)
 		}
+	}
+	// 直播域预热任务同理：这三个任务都会连续打上游（频道树 9 次 / 源列表 N 次），
+	// 「接口间隔」必须真的接进执行 —— 只存库不生效等于没有这层保护。
+	if s.live != nil && isLiveRefreshTask(d.Type) {
+		rc := taskcenter.Resolve(d, userConfigOf(s.Settings(ctx)[d.Key]))
+		s.live.SetRefreshPause(d.Type, rc.IntervalMs)
 	}
 	return safeRunTask(ctx, d)
 }
@@ -265,6 +282,18 @@ func (s *TaskCenterService) registerBuiltins() {
 	}
 	// 任务中心自己的内务任务（台账清理，依赖 PruneHistory）
 	s.registerDefs(s.ownTaskDefs())
+}
+
+// AttachLive 挂直播域的内置任务（EPG 刷新）。
+//
+// 走 Attach 而不是加构造参数：NewTaskCenterService 的调用点（main + 若干测试）已经很长，
+// 加参数会连带扩大回归面（同 EpidService.SetEpidOverrideRepo 的取向）。
+func (s *TaskCenterService) AttachLive(l *LiveService) {
+	if s == nil || l == nil {
+		return
+	}
+	s.live = l
+	s.registerDefs(l.TaskDefs())
 }
 
 func (s *TaskCenterService) registerDefs(defs []taskcenter.Def) {

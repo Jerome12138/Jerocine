@@ -119,7 +119,7 @@ func (s *TaskCenterService) viewOfDef(ctx context.Context, d taskcenter.Def, set
 		st.Message = rc.Remark
 	}
 	return TaskView{
-		Key: d.Key, Kind: d.Kind, Type: d.Type, Name: d.Name, Target: d.Target, Detail: d.Detail,
+		Key: d.Key, Kind: d.Kind, Group: taskcenter.GroupOf(d), Type: d.Type, Name: d.Name, Target: d.Target, Detail: d.Detail,
 		Schedule: schedule, ScheduleText: taskcenter.DescribeSchedule(schedule),
 		Enabled: enabled, IntervalMs: interval, MinIntervalMs: d.MinIntervalMs, IntervalLabel: d.IntervalLabel,
 		Editable: d.Editable, Caps: d.Caps,
@@ -132,7 +132,7 @@ func (s *TaskCenterService) viewOfDef(ctx context.Context, d taskcenter.Def, set
 func (s *TaskCenterService) viewOfCron(ctx context.Context, t entity.CronTask, last entity.TaskRun,
 	names map[string]string, allIDs []string, snaps map[string]cache.JobProgress, nextAtMs int64) TaskView {
 	v := TaskView{
-		Key: taskcenter.RefCron(t.Id), Kind: taskcenter.KindCollect,
+		Key: taskcenter.RefCron(t.Id), Kind: taskcenter.KindCollect, Group: taskcenter.GroupCollect,
 		Type: cronTaskType(t), Name: cronTaskName(t, names),
 		Target:   cronTaskTarget(t, names),
 		Schedule: t.Schedule, ScheduleText: taskcenter.DescribeSchedule(t.Schedule),

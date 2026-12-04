@@ -1,66 +1,24 @@
 package com.jerocine.player;
 
 /**
- * 直播播放器按键决策(纯逻辑, 2026-11-07 用户拍板)。
+ * 直播播放器的落点决策（纯逻辑，静态、无状态）。
  *
- * <p>2026-11-07 用户拍板: 直播 ←→ 双击才换源, 单击只提示防误触 ——
- * 单击 ← / → 只出提示不动源, {@link #SOURCE_ZAP_WINDOW_MS} 窗口内同向再按一次才真正执行换源;
- * 中途换向或超窗都视作新的单击(窗口起点随之重置到本次)。
- * 切台步进与换源落点也收在本类: 直播切台不回绕, 换源保留频道序号。
- *
- * <p>有状态部分(双击判定)与 {@link PlayerLiveErrorPolicy.RecoveryGate} 同款惯例:
- * synchronized 方法 + 调用方以单调时钟(如 {@code SystemClock.elapsedRealtime()})喂 {@code nowMs}。
- * 双击判定按直播会话持有实例(经 {@link #create()} 获取); 静态方法部分无状态, 可直接调。
+ * <p>历史沿革：2026-11-07 曾拍板「←→ 双击才换源、单击只提示防误触」，据此在本类里实现过
+ * 有状态的 {@code onSourceKey} 双击判定；2026-12-03 晚间定稿改为「←→ 与 ↑↓ 一样切台，
+ * 换源只在浮层源列按 OK」，双击换源的判定与状态随之删除（不要再加回来）。
+ * 本类现在只剩两条纯函数：切台步进、换源后的频道序号钳制。
  */
 final class LiveKeyPolicy {
 
-    /** 双击换源的判定窗口: 两次同向按键间隔不超过此值才算双击(恰好边界算窗口内)。 */
-    public static final long SOURCE_ZAP_WINDOW_MS = 700L;
-
-    /** ← / → 方向。 */
-    enum SourceDir { PREV, NEXT }
-
-    /**
-     * 单次 ← / → 按键的判定结果。
-     * HINT = 单击只提示不动作(防误触); SWITCH = 窗口内同向再按一次, 执行换源。
-     */
-    enum ZapVerdict { HINT, SWITCH }
-
-    /** 上一次单击的方向; null = 无记录(尚未按过, 或 SWITCH 后已清空)。 */
-    private SourceDir lastDir;
-
-    /** 上一次单击的时刻; -1 = 无记录(哨兵, 与 RecoveryGate 的 windowStartMs 同款)。 */
-    private long lastAtMs = -1L;
-
     private LiveKeyPolicy() {
-    }
-
-    /** 有状态实例的唯一入口(构造私有, 防散落 new; 调用方每个直播会话持一个)。 */
-    static LiveKeyPolicy create() {
-        return new LiveKeyPolicy();
-    }
-
-    /**
-     * ← / → 换源判定: 同向且 {@code nowMs - lastAtMs <= SOURCE_ZAP_WINDOW_MS} → 清状态、放行换源;
-     * 否则(首次 / 换向 / 超窗)只提示, 并记录本次(dir, nowMs)为新的窗口起点。
-     */
-    synchronized ZapVerdict onSourceKey(SourceDir dir, long nowMs) {
-        if (lastDir != null && dir == lastDir && nowMs - lastAtMs <= SOURCE_ZAP_WINDOW_MS) {
-            // 双击成立即清状态: 紧跟的第三按不当作又一发换源, 重新从单击提示起步
-            lastDir = null;
-            lastAtMs = -1L;
-            return ZapVerdict.SWITCH;
-        }
-        lastDir = dir;
-        lastAtMs = nowMs;
-        return ZapVerdict.HINT;
     }
 
     /**
      * 直播切台步进: 返回 {@code index + delta}, 钳制到 {@code [0, size-1]}。
      *
-     * <p>2026-11-07 用户拍板: 直播切台不回绕, 到头停住 ——
-     * 首台再 ← 停在 0、末台再 → 停在 size-1, 不做环形回绕。
+     * <p>单次步进**不回绕**：首台再 ← 停在 0、末台再 → 停在 size-1。
+     * 之所以不在本函数里绕，是因为回绕要「两连按」确认（见 {@link BoundaryWrap}）——
+     * 一次按压就绕会让人以为漏看了中间的台，长按 ↓ 更是会一路滑到头立刻跳回开头。
      */
     static int stepChannel(int index, int delta, int size) {
         if (size <= 0) return 0;
@@ -81,5 +39,46 @@ final class LiveKeyPolicy {
         if (currentIndex < 0) return 0;
         if (currentIndex > newSize - 1) return newSize - 1;
         return currentIndex;
+    }
+
+    /**
+     * 到头/到尾之后的「两连按换向」判定（2026-12-04 用户要求把切台做成环）。
+     *
+     * <p>语义：在最后一个频道再按 ↓（或第一个再按 ↑）时**第一下只提示不动**，
+     * 紧接着同向再按一下才环到另一端 —— 既保留「到头有反馈」的既有口径，
+     * 又避免长按 ↓ 一路滑到底后瞬间跳回开头（那会让人以为看错了台）。
+     *
+     * <p>超过 {@link #WINDOW_MS} 就重新从第一下计数：隔一会儿再按，多半是用户
+     * 又走到边界想看提示，而不是真要环回去。
+     */
+    static final class BoundaryWrap {
+        /** 同一个方向上两次按键的最大间隔；超时则重新计数。 */
+        static final long WINDOW_MS = 2500L;
+
+        private int lastDelta;
+        private long lastAtMs = -1L;
+
+        /**
+         * 记一次「撞边界」。
+         *
+         * @return true = 这是同方向窗口内的第二下，调用方应环回另一端
+         */
+        synchronized boolean wrapOnSecondPress(int delta, long nowMs) {
+            boolean sameDir = delta == lastDelta;
+            boolean within = lastAtMs >= 0 && nowMs - lastAtMs <= WINDOW_MS;
+            if (sameDir && within) {
+                clear();
+                return true;
+            }
+            lastDelta = delta;
+            lastAtMs = nowMs;
+            return false;
+        }
+
+        /** 正常切台成功后清空：否则下次撞边界会被上一轮残留的按键当成「第一下」。 */
+        synchronized void clear() {
+            lastDelta = 0;
+            lastAtMs = -1L;
+        }
     }
 }

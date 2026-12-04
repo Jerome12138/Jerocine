@@ -40,6 +40,8 @@ func Register(r *gin.Engine, h *handler.Handlers, us *service.UserService, cfg *
 	// 直播: 源列表(轻) + 频道解析(服务端拉 m3u + 缓存, 公开无鉴权必须限流)。
 	v1.GET("/live/sources", middleware.RateLimit("live", 60, 30), h.LiveSources)
 	v1.GET("/live/sources/:id/channels", middleware.RateLimit("live", 30, 30), h.LiveChannels)
+	v1.GET("/live/sources/:id/epg", middleware.RateLimit("live", 30, 30), h.LiveEPG)
+	v1.GET("/live/sources/:id/epg/now", middleware.RateLimit("live", 30, 30), h.LiveEPGNow)
 	v1.GET("/config/site", h.SiteConfig)
 	v1.GET("/banners", h.HomeBanners)
 	v1.GET("/app/version/latest", h.VersionLatest)
@@ -123,6 +125,8 @@ func Register(r *gin.Engine, h *handler.Handlers, us *service.UserService, cfg *
 		// 直播源管理: 列表/新增/改/删（改删清该源频道缓存, 见 LiveService）。
 		mg.GET("/live-sources", h.ListLiveSources)
 		mg.POST("/live-sources", h.CreateLiveSource)
+		// 重排必须在 :id 之前注册，且用独立字面量段 reorder（不与 :id 同位置冲突）
+		mg.POST("/live-sources/reorder", h.ReorderLiveSources)
 		mg.PUT("/live-sources/:id", h.UpdateLiveSource)
 		mg.DELETE("/live-sources/:id", h.DeleteLiveSource)
 		mg.POST("/live-sources/:id/health/reset", h.ResetLiveSourceHealth)

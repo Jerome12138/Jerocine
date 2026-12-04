@@ -10,10 +10,12 @@ import (
 
 // Channel 一个直播频道。
 type Channel struct {
-	Name  string `json:"name"`  // 频道名（EXTINF 尾段或 tvg-name）
-	Group string `json:"group"` // 分组（group-title 或 #EXTGRP，缺省"其他"）
-	Logo  string `json:"logo"`  // 台标（tvg-logo，可空）
-	URL   string `json:"url"`   // 播放地址
+	Name    string `json:"name"`    // 频道名（EXTINF 尾段或 tvg-name）
+	Group   string `json:"group"`   // 分组（group-title 或 #EXTGRP，缺省"其他"）
+	Logo    string `json:"logo"`    // 台标（tvg-logo，可空）
+	URL     string `json:"url"`     // 播放地址
+	TvgID   string `json:"tvgId"`   // EPG 频道 id（tvg-id，可空）——节目单匹配首选键
+	TvgName string `json:"tvgName"` // EPG 频道名（tvg-name，可空）——匹配兜底键
 }
 
 // DefaultGroup 未标注分组的频道归入该组。
@@ -43,8 +45,8 @@ func ParsePlaylist(text string) []Channel {
 			if pending >= 0 && pending < len(out) && out[pending].URL == "" {
 				out = out[:pending]
 			}
-			name, group, logo := parseExtInf(line)
-			out = append(out, Channel{Name: name, Group: group, Logo: logo})
+			name, group, logo, tvgID, tvgName := parseExtInf(line)
+			out = append(out, Channel{Name: name, Group: group, Logo: logo, TvgID: tvgID, TvgName: tvgName})
 			pending = len(out) - 1
 		case strings.HasPrefix(line, "#EXTGRP:"):
 			if pending >= 0 && pending < len(out) && out[pending].Group == DefaultGroup {
@@ -89,7 +91,7 @@ func ParsePlaylist(text string) []Channel {
 }
 
 // parseExtInf 解析 #EXTINF 行：属性取 tvg-name/tvg-logo/group-title，名称取最后一个逗号后的段。
-func parseExtInf(line string) (name, group, logo string) {
+func parseExtInf(line string) (name, group, logo, tvgID, tvgName string) {
 	rest := strings.TrimSpace(strings.TrimPrefix(line, "#EXTINF"))
 	// 名称 = 最后一个逗号之后的段（属性值里可能含逗号, 从属性行右侧找最后一个不在引号内的逗号:
 	// 简化处理 —— 标准 m3u 属性组在前、名称在最后一个逗号后; 属性值含逗号的源极少,
@@ -108,10 +110,13 @@ func parseExtInf(line string) (name, group, logo string) {
 		}
 		v = strings.Trim(strings.TrimSpace(v), `"`)
 		switch strings.ToLower(strings.TrimSpace(k)) {
+		case "tvg-id":
+			tvgID = v
 		case "tvg-name":
 			if v != "" && titlePart == "" {
 				titlePart = v
 			}
+			tvgName = v
 		case "tvg-logo":
 			logo = v
 		case "group-title":
@@ -123,7 +128,10 @@ func parseExtInf(line string) (name, group, logo string) {
 	if titlePart == "" {
 		titlePart = "未命名频道"
 	}
-	return titlePart, group, logo
+	if tvgName == "" {
+		tvgName = titlePart
+	}
+	return titlePart, group, logo, tvgID, tvgName
 }
 
 // splitAttrs 按空格切属性段（引号内空格不切）。

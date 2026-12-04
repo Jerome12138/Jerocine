@@ -20,6 +20,11 @@ data class NativePlayerPayload(
     val filmName: String,
     /** 直播标志(Q③): 直播载荷必须 true → 播放器隐藏进度行/屏蔽 ±10s seek/短路预取; 影片缺省 false。 */
     val isLive: Boolean = false,
+    /**
+     * 接口根（到 /api/v1，无尾斜杠）。直播指南列按需拉 EPG 用；空则指南列不渲染
+     * （player-core 无网络入口，不猜地址）。
+     */
+    val apiBase: String = "",
 )
 
 @Serializable
@@ -100,8 +105,17 @@ fun launchNativePlayer(context: Context, payload: NativePlayerPayload) {
     // 目标 Activity 是公共播放模块 player-core 的实现(与 WebView 壳共用同一份播放器)
     // 按 payload.isLive 分流(2026-11-07 用户拍板): 直播 → LivePlayerActivity(专用直播壳),
     // 影片 → PlayerActivity(既有行为不动)。extras 两边照旧全传, 新 Activity 只读它需要的。
-    val target = if (payload.isLive) LivePlayerActivity::class.java else PlayerActivity::class.java
-    val intent = Intent(context, target).apply {
+    // 直播：一律目录自取（2026-12-04 用户定稿「不兼容旧的了」）。壳层不再拼频道数据，
+    // 分组/指南依赖的 group/tvgId 只有服务端有，播放器自己去要才不会有「分组没显示」。
+    if (payload.isLive) {
+        // 接口根以装配层为准：payload 里没带（老调用方）时不能让播放器停在「接口未配置」
+        launchLiveCatalog(
+            context,
+            payload.apiBase.ifBlank { com.jerocine.tv.data.ServiceLocator.effectiveApiBase }
+        )
+        return
+    }
+    val intent = Intent(context, PlayerActivity::class.java).apply {
         putExtra(PlayerActivity.EXTRA_SOURCES_JSON, payload.sourcesJson)
         putExtra(PlayerActivity.EXTRA_CURRENT_SOURCE_ID, payload.currentSourceId)
         putExtra(PlayerActivity.EXTRA_START_INDEX, payload.startIndex)
@@ -111,6 +125,25 @@ fun launchNativePlayer(context: Context, payload: NativePlayerPayload) {
         putExtra(PlayerActivity.EXTRA_FILM_ID, payload.filmId)
         putExtra(PlayerActivity.EXTRA_FILM_NAME, payload.filmName)
         putExtra(PlayerActivity.EXTRA_IS_LIVE, payload.isLive)
+        // 直播指南列按需拉 EPG 的接口根（影片不用，传空无副作用）
+        putExtra(PlayerActivity.EXTRA_API_BASE, payload.apiBase)
+    }
+    context.startActivity(intent)
+}
+
+/**
+ * 直播「自取目录」启动（2026-12-04 用户拍板）。
+ *
+ * 壳层不再预拉「全部源 × 全部频道」：直接起 LivePlayerActivity，由播放器自己
+ * 先显示加载态、再拉上次看的那个源起播、其余源后台补 —— 点「直播」立刻有反应，
+ * 且 Web 壳走的是同一个 Activity + 同一个模式，两端行为一致。
+ */
+fun launchLiveCatalog(context: Context, apiBase: String) {
+    val intent = Intent(context, LivePlayerActivity::class.java).apply {
+        putExtra(PlayerActivity.EXTRA_CATALOG, true)
+        putExtra(PlayerActivity.EXTRA_IS_LIVE, true)
+        putExtra(PlayerActivity.EXTRA_FILM_NAME, "直播")
+        putExtra(PlayerActivity.EXTRA_API_BASE, apiBase)
     }
     context.startActivity(intent)
 }

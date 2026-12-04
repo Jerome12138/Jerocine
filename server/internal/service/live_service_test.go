@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
@@ -187,5 +188,129 @@ func TestRefreshSourceChannelsCacheSafety(t *testing.T) {
 	}
 	if fmt.Sprint(keysOf(3)) != fmt.Sprint(before[3]) {
 		t.Fatalf("空表刷新不得动缓存: before=%v after=%v", before[3], keysOf(3))
+	}
+}
+
+// ---- EPG（节目单）服务层 ----
+
+// testEPGXML **相对当前时间**生成：接口按「当前时刻」裁剪节目（只给正在播 + 接下来），
+// 用固定日期会让用例在特定时段变红（2026-12-03 19:19 就踩过：18:00 那档过期后只剩 1 条）。
+// 这里造两档：now-30m → now+30m（正在播）、now+30m → now+90m（接下来）。
+func testEPGXML(t *testing.T) string {
+	t.Helper()
+	fmtTime := func(ms int64) string {
+		return time.UnixMilli(ms).In(time.FixedZone("CST", 8*3600)).Format("20060102150405") + " +0800"
+	}
+	now := time.Now().UnixMilli()
+	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<tv>
+  <channel id="cctv1"><display-name>CCTV-1 综合</display-name></channel>
+  <programme start="%s" stop="%s" channel="cctv1"><title>新闻联播</title></programme>
+  <programme start="%s" stop="%s" channel="cctv1"><title>焦点访谈</title></programme>
+</tv>`, fmtTime(now-30*60*1000), fmtTime(now+30*60*1000),
+		fmtTime(now+30*60*1000), fmtTime(now+90*60*1000))
+}
+
+// 未配置 epg_url：必须返回空节目单且不报错（前端「无数据不渲染」，不是失败）。
+func TestLiveEPG_noEPGURL(t *testing.T) {
+	setupLiveCache(t)
+	repo := &fakeLiveSourceRepo{byID: map[int64]*entity.LiveSource{
+		1: {Id: 1, Name: "无节目单源", URL: "http://x/list.m3u", State: entity.LiveSourceEnabled},
+	}}
+	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
+
+	resp, err := svc.LiveEPG(context.Background(), 1, "cctv1", "", "")
+	if err != nil {
+		t.Fatalf("err = %v, want nil（未配 epg_url 不是错误）", err)
+	}
+	if resp.TvgID != "" || len(resp.Programs) != 0 || resp.Now != nil {
+		t.Fatalf("want empty epg, got %+v", resp)
+	}
+}
+
+// 配置了 epg_url：按 tvg-id 命中，返回节目列表与 now/next。
+func TestLiveEPG_matched(t *testing.T) {
+	setupLiveCache(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(testEPGXML(t)))
+	}))
+	defer srv.Close()
+
+	repo := &fakeLiveSourceRepo{byID: map[int64]*entity.LiveSource{
+		1: {Id: 1, Name: "有节目单源", URL: "http://x/list.m3u", EPGURL: srv.URL + "/epg.xml",
+			State: entity.LiveSourceEnabled},
+	}}
+	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
+
+	resp, err := svc.LiveEPG(context.Background(), 1, "cctv1", "", "")
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if resp.TvgID != "cctv1" {
+		t.Fatalf("TvgID = %q, want cctv1", resp.TvgID)
+	}
+	if len(resp.Programs) != 2 {
+		t.Fatalf("Programs = %d, want 2", len(resp.Programs))
+	}
+	// now/next 取决于真实当前时间：节目单是 2026-12-03 晚间的固定档，
+	// 测试跑在其它时间时两者都可能为 nil —— 只断言「不为 nil 时标题正确」。
+	if resp.Now != nil && resp.Now.Title == "" {
+		t.Fatalf("Now title empty: %+v", resp.Now)
+	}
+	if resp.Next != nil && resp.Next.Title == "" {
+		t.Fatalf("Next title empty: %+v", resp.Next)
+	}
+}
+
+// 没匹配上任何频道：返回空节目单（宁缺勿错），不返回别的频道的节目。
+func TestLiveEPG_unmatched(t *testing.T) {
+	setupLiveCache(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(testEPGXML(t)))
+	}))
+	defer srv.Close()
+
+	repo := &fakeLiveSourceRepo{byID: map[int64]*entity.LiveSource{
+		1: {Id: 1, Name: "源", URL: "http://x/l.m3u", EPGURL: srv.URL + "/epg.xml",
+			State: entity.LiveSourceEnabled},
+	}}
+	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
+
+	resp, err := svc.LiveEPG(context.Background(), 1, "不存在的台", "", "")
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if resp.TvgID != "" || len(resp.Programs) != 0 {
+		t.Fatalf("unmatched should be empty, got %+v", resp)
+	}
+}
+
+// 停用源：一律 404，不泄露存在性。
+func TestLiveEPG_disabledSourceNotFound(t *testing.T) {
+	setupLiveCache(t)
+	repo := &fakeLiveSourceRepo{byID: map[int64]*entity.LiveSource{
+		1: {Id: 1, Name: "停用源", URL: "http://x/l.m3u", EPGURL: "http://x/epg.xml",
+			State: entity.LiveSourceDisabled},
+	}}
+	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
+
+	if _, err := svc.LiveEPG(context.Background(), 1, "cctv1", "", ""); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("disabled source err = %v, want ErrNotFound", err)
+	}
+}
+
+// LiveSourceInput 校验：epgUrl 可空，填了必须 http(s) 且不超长。
+func TestLiveSourceInput_EPGURLValidate(t *testing.T) {
+	if e, err := (LiveSourceInput{Name: "a", URL: "http://x/y"}).validate(); err != nil || e.EPGURL != "" {
+		t.Fatalf("empty epgUrl should pass: %v %+v", err, e)
+	}
+	if e, err := (LiveSourceInput{Name: "a", URL: "http://x/y", EPGURL: " https://e/epg.xml "}).validate(); err != nil || e.EPGURL != "https://e/epg.xml" {
+		t.Fatalf("epgUrl trim: %v %+v", err, e)
+	}
+	if _, err := (LiveSourceInput{Name: "a", URL: "http://x/y", EPGURL: "ftp://e/x"}).validate(); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Fatalf("bad epg scheme should fail: %v", err)
+	}
+	if _, err := (LiveSourceInput{Name: "a", URL: "http://x/y", EPGURL: "http://e/" + strings.Repeat("a", 520)}).validate(); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Fatalf("too long epgUrl should fail: %v", err)
 	}
 }

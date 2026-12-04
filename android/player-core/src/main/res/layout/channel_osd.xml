@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  频道 OSD 视图：切台/换源时叠加「频道名（主）+ 频道号（次）」。
+  2026-12-03 按 UI 稿 .osd .box 重做：单层玻璃底、留白拉开（旧版外面套一圈全幅黑遮又挤又闷）。
+  2026-12-04 用户要求「弱化播放序号，把频道名放主位」：改成**名称在上、大字主位**，
+  序号降为下面一行次要信息（含分辨率），不再用大号数字抢视觉焦点。
+  位置：**恒在右上角**（2026-12-04 用户要求「无浮层时也别在中央」）。画面态 2s 自动消失，
+  浮层态常驻；两者都由 Java 层 applyOsdPlacement 统一定位/字号，这里的属性只是初值，
+  必须与它一致，否则首次显示会闪一下大字号。
+  与 center_toast / center_icon 互斥（由 Java 层 showChannelOsd 负责撤掉它们）。
+  契约 id: channel_osd / channel_osd_number（次要信息行）/ channel_osd_name（主标题）。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/channel_osd"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="top|end"
+    android:background="@drawable/jc_channel_osd_bg"
+    android:elevation="12dp"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:paddingStart="20dp"
+    android:paddingEnd="20dp"
+    android:paddingTop="14dp"
+    android:paddingBottom="14dp"
+    android:visibility="gone">
+
+    <!-- 主位：频道名 -->
+    <TextView
+        android:id="@+id/channel_osd_name"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:letterSpacing="0.02"
+        android:maxLines="1"
+        android:maxWidth="360dp"
+        android:textColor="@color/jc_text"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+    <!-- 次要：频道号 · 分辨率（弱化，不抢主位） -->
+    <TextView
+        android:id="@+id/channel_osd_number"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:includeFontPadding="false"
+        android:letterSpacing="0.12"
+        android:textColor="@color/jc_text_tertiary"
+        android:textSize="11.5sp" />
+</LinearLayout>

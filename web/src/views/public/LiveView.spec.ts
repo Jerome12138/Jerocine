@@ -10,7 +10,8 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 vi.mock('@/api', () => ({
   liveApi: {
     getLiveSources: vi.fn(),
-    getLiveChannels: vi.fn()
+    getLiveChannels: vi.fn(),
+    getLiveEpgNow: vi.fn()
   }
 }))
 
@@ -41,6 +42,7 @@ import { liveApi } from '@/api'
 const m = liveApi as unknown as {
   getLiveSources: ReturnType<typeof vi.fn>
   getLiveChannels: ReturnType<typeof vi.fn>
+  getLiveEpgNow: ReturnType<typeof vi.fn>
 }
 
 import LiveView from './LiveView.vue'
@@ -72,6 +74,9 @@ describe('LiveView', () => {
     localStorage.clear()
     m.getLiveSources.mockReset()
     m.getLiveChannels.mockReset()
+    m.getLiveEpgNow.mockReset()
+    // 默认无节目单：与现状一致（不渲染 EPG 行）
+    m.getLiveEpgNow.mockResolvedValue({ sourceId: 1, channels: [] })
     m.getLiveSources.mockResolvedValue(sources)
     m.getLiveChannels.mockImplementation((id: number) =>
       Promise.resolve(id === 2 ? chans2 : chans1)
@@ -181,7 +186,7 @@ describe('LiveView', () => {
     expect(w.findAll('.jc-live-channel__logo--fallback')).toHaveLength(3)
   })
 
-  it('原生壳(WebShell): 点频道交给原生播放器 playPlaylist, 不在网页内播放', async () => {
+  it('原生壳(WebShell): 点频道交给原生播放器（目录自取，不传频道数据）', async () => {
     const invoke = vi.fn(() => '{"ok":true}')
     ;(window as unknown as Record<string, unknown>).JerocinePlayer = { invoke }
     try {
@@ -192,16 +197,51 @@ describe('LiveView', () => {
       expect(invoke).toHaveBeenCalledWith('playPlaylist', expect.any(String))
       const cfg = JSON.parse(invoke.mock.calls[0]![1] as string) as {
         currentSourceId: string
+        startIndex: number
         filmId: string
-        sources: Array<{ episodes: Array<{ url: string }> }>
+        catalog?: boolean
+        isLive?: boolean
+        sources: unknown[]
       }
+      // 目录自取（2026-12-04 用户定稿）：前端不再拼频道数据，只给起播提示
+      expect(cfg.sources).toEqual([])
+      expect(cfg.catalog).toBe(true)
+      expect(cfg.isLive).toBe(true)
       expect(cfg.currentSourceId).toBe('1')
+      expect(cfg.startIndex).toBe(0)
       expect(cfg.filmId).toBe('')
-      expect(cfg.sources[0]!.episodes[0]!.url).toBe('http://s/cctv1')
       // 播放器区提示切换为「系统播放器」
       expect(w.text()).toContain('系统播放器')
     } finally {
       delete (window as unknown as Record<string, unknown>).JerocinePlayer
     }
+  })
+
+  it('EPG: 有节目单时显示「正在播 + 进度 + 接下来」，无数据不渲染', async () => {
+    const now = Date.now()
+    m.getLiveEpgNow.mockResolvedValue({
+      sourceId: 1,
+      channels: [
+        {
+          url: 'http://s/cctv1',
+          now: { title: '新闻联播', startMs: now - 60_000, stopMs: now + 60_000 },
+          next: { title: '焦点访谈', startMs: now + 60_000, stopMs: now + 120_000 }
+        }
+      ]
+    })
+    const w = mountView()
+    await flushPromises()
+
+    const cards = w.findAll('.jc-live-channel')
+    // 只有第一条带节目单 → 只有它出现「正在播」块
+    expect(w.findAll('.jc-live-channel__now')).toHaveLength(1)
+    expect(cards[0]!.find('.jc-live-channel__now-text').text()).toContain('新闻联播')
+    expect(cards[0]!.find('.jc-live-channel__next').text()).toContain('焦点访谈')
+    // 进度条有宽度（不渲染成 0 宽或 NaN）
+    const fill = cards[0]!.find('.jc-live-channel__bar-fill').attributes('style') ?? ''
+    expect(fill).toMatch(/width:\s*[1-9]/)
+
+    // 未匹配到节目单的频道：完全不渲染（不出现空行占位）
+    expect(cards[1]!.find('.jc-live-channel__now').exists()).toBe(false)
   })
 })

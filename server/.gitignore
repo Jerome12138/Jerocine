@@ -1,0 +1,4 @@
+
+# 本机 Go 构建缓存（GOCACHE 未定义时测试用；非源码）
+.gocache/
+.gotmp/

@@ -337,6 +337,8 @@ type LiveSourceRepository interface {
 	Create(ctx context.Context, s *entity.LiveSource) error
 	// Update 按 id 整体覆盖可编辑字段。
 	Update(ctx context.Context, s *entity.LiveSource) error
+	// UpdateSort 只更新排序值（重排专用，不碰其余字段，避免整体覆盖丢 kind/epg_url）。
+	UpdateSort(ctx context.Context, id int64, sort int) error
 	Delete(ctx context.Context, id int64) error
 }
 

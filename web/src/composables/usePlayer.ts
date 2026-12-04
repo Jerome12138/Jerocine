@@ -11,6 +11,7 @@ import {
 import Artplayer from 'artplayer'
 import artplayerPluginDanmuku, { type Option as DanmukuOption } from 'artplayer-plugin-danmuku'
 import Hls from 'hls.js'
+import { isFlvUrl } from '@/utils/live'
 import { useWebSettings } from './useWebSettings'
 import { createSegmentPrefetcher } from './segmentPrefetch'
 
@@ -400,6 +401,126 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
   /** hls 实例的 art 'destroy' 清理回调(换源时先摘旧的再挂新的, 防监听堆积)。 */
   let hlsDestroyHandler: (() => void) | null = null
 
+  /** mpegts.js 实例的最小接口（不引入类型包：这依赖只在直播 FLV 路径用到）。 */
+  interface FlvPlayerLike {
+    attachMediaElement: (el: HTMLVideoElement) => void
+    load: () => void
+    play: () => Promise<void> | void
+    pause: () => void
+    destroy: () => void
+    on: (event: string, cb: (...args: unknown[]) => void) => void
+  }
+
+  /** mpegts 模块形状（默认导出/命名导出两种打包形态都有，这里都兜住）。 */
+  type MpegtsLike = {
+    createPlayer: (
+      mediaDataSource: Record<string, unknown>,
+      config?: Record<string, unknown>,
+    ) => FlvPlayerLike
+    isSupported: () => boolean
+    Events: Record<string, string>
+  }
+
+  let flvInstance: FlvPlayerLike | null = null
+  /** FLV 实例的 art 'destroy' 清理回调（与 hls 同款：覆盖所有销毁路径）。 */
+  let flvDestroyHandler: (() => void) | null = null
+  /** 已经因「解析失败」降级过 FLV 的地址（一次性，防来回抖）。 */
+  const flvDowngraded = new Set<string>()
+
+  /** 销毁 FLV 实例（幂等）。 */
+  function destroyFlv(art: Artplayer | null): void {
+    if (flvDestroyHandler && art) {
+      try {
+        art.off('destroy', flvDestroyHandler)
+      } catch {
+        /* ignore */
+      }
+      flvDestroyHandler = null
+    }
+    const inst = flvInstance
+    flvInstance = null
+    if (!inst) return
+    try {
+      inst.pause()
+    } catch {
+      /* ignore */
+    }
+    try {
+      inst.destroy()
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /**
+   * mpegts.js 挂载（ArtPlayer customType 入口，直播 FLV）。
+   *
+   * 动态 import：FLV 是少数派路径，不该进首页包。参数按官方直播推荐：
+   * 关 stash 缓冲、懒加载关、追直播边缘、自动清 sourcebuffer。
+   */
+  function attachFlv(this: Artplayer, video: HTMLVideoElement, url: string): void {
+    const art = this
+    destroyFlv(art)
+    let cancelled = false
+
+    import('mpegts.js')
+      .then((mod) => {
+        if (cancelled) return
+        const m = (mod as unknown as { default?: MpegtsLike }).default
+          ?? (mod as unknown as MpegtsLike)
+        if (!m || typeof m.createPlayer !== 'function') {
+          errorMessage.value = 'FLV 播放器加载失败'
+          fireErrorListeners()
+          return
+        }
+        if (typeof m.isSupported === 'function' && !m.isSupported()) {
+          errorMessage.value = '当前浏览器不支持 FLV 播放'
+          fireErrorListeners()
+          return
+        }
+        const inst = m.createPlayer(
+          { type: 'flv', isLive: true, url },
+          {
+            enableStashBuffer: false,
+            lazyLoad: false,
+            liveBufferLatencyChasing: true,
+            autoCleanupSourceBuffer: true,
+          },
+        )
+        inst.attachMediaElement(video)
+        inst.on(m.Events?.ERROR ?? 'error', (...args: unknown[]) => {
+          const detail = args.map((a) => String(a)).join(' ')
+          errorMessage.value = detail || 'flv 播放错误'
+          fireErrorListeners()
+        })
+        try {
+          inst.load()
+          void inst.play()
+        } catch {
+          /* play 失败交给 video 的 autoplay 策略，不算致命 */
+        }
+        if (cancelled) {
+          try {
+            inst.destroy()
+          } catch {
+            /* ignore */
+          }
+          return
+        }
+        flvInstance = inst
+        flvDestroyHandler = () => {
+          cancelled = true
+          destroyFlv(art)
+        }
+        art.on('destroy', flvDestroyHandler)
+      })
+      .catch(() => {
+        if (cancelled) return
+        errorMessage.value = 'FLV 播放器加载失败'
+        fireErrorListeners()
+      })
+  }
+
   /**
    * hls.js 挂载(ArtPlayer customType 入口)。
    * MSE 可用 → hls.js 接管(端侧 blob 清单唯一可播路径); 否则退化原生 HLS
@@ -521,6 +642,26 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
             /* 落到销毁 */
           }
         }
+        // 解析类致命错误 + 地址本来就不声明 m3u8 ⇒ 很可能「无后缀其实是 FLV」：
+        // 一次性降级给 mpegts 再试；真·m3u8 的 404/坏清单不降级（避免掩盖真问题）。
+        const looksLikeM3u8 = /\.m3u8(\?|#|$)/i.test(url)
+        const parseFailed =
+          data.type === Hls.ErrorTypes.NETWORK_ERROR || data.type === Hls.ErrorTypes.OTHER_ERROR
+        const parseDetail = /manifestParsingError|manifestIncompatibleCodecs|manifestLoadError/i.test(
+          data.details || '',
+        )
+        if (!looksLikeM3u8 && parseFailed && parseDetail && !flvDowngraded.has(url)) {
+          flvDowngraded.add(url)
+          try {
+            hls.destroy()
+          } catch {
+            /* ignore */
+          }
+          art.hls = undefined
+          art.type = 'flv'
+          art.url = url
+          return
+        }
         errorMessage.value = data.details || 'hls fatal error'
         try {
           hls.destroy()
@@ -582,9 +723,10 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
     errorMessage.value = ''
     if (isHlsUrl(url, type)) {
       art.type = 'm3u8'
-    } else {
-      art.type = ''
-      // 非 HLS 源: 销毁残留的 hls 会话(否则旧实例带着已关闭的 MediaSource 空转到下次 m3u8)
+      destroyFlv(art)
+    } else if (isFlvUrl(url, type)) {
+      // FLV 直连：mpegts.js 接管；旧 hls 会话必须先销毁（否则带已关闭的 MediaSource 空转）
+      art.type = 'flv'
       const staleHls = art.hls as Hls | undefined
       if (staleHls) {
         try {
@@ -594,6 +736,19 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
         }
         art.hls = undefined
       }
+    } else {
+      art.type = ''
+      // 非 HLS/FLV 源: 两条自定义链都清掉
+      const staleHls = art.hls as Hls | undefined
+      if (staleHls) {
+        try {
+          staleHls.destroy()
+        } catch {
+          /* ignore */
+        }
+        art.hls = undefined
+      }
+      destroyFlv(art)
     }
     art.url = url
   }
@@ -654,9 +809,16 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
       container: el as HTMLDivElement,
       url: initialSrc,
       // 初始 mime 已知且为 HLS 时直接声明 type, 首个 blob 清单才能命中 customType
-      type: initialSrc && isHlsUrl(initialSrc, initialType) ? 'm3u8' : '',
+      type: !initialSrc
+        ? ''
+        : isHlsUrl(initialSrc, initialType)
+          ? 'm3u8'
+          : isFlvUrl(initialSrc, initialType)
+            ? 'flv'
+            : '',
       customType: {
-        m3u8: attachHls
+        m3u8: attachHls,
+        flv: attachFlv
       },
       autoplay: opts.autoplay ?? false,
       volume: typeof opts.volume === 'number' ? clamp01(opts.volume) : 0.6,

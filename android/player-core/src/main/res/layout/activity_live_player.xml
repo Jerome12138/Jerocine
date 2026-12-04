@@ -1,16 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   直播播放器页面布局(纯 UI 层, 与点播 activity_player.xml 同一套玻璃设计语言).
-  结构: 全屏画面 + 左侧抽屉(源 chips 横排 + 频道列表纵排) + 中央反馈件 + 右上角分辨率标.
-  2026-11-07 用户拍板的直播规格, 本布局刻意**不放**的东西:
+  结构: 全屏画面 + 三列浮层(源窄条⇄展开 / 频道 / 指南) + 角落频道 OSD + 中央反馈件 + 右上角分辨率标.
+  2026-12-03 M1 重构: 旧「左侧抽屉(源 chips + 频道列表)」已整体移除(功能由浮层接管);
+  2026-12-04: 分组列删除、频道列直接显示全部频道，源列改为可收放的窄条。
+  浮层打开/关闭、列横移、焦点与选中态全部由 LiveOverlayController 管理.
+  本布局刻意**不放**的东西:
     - 无去广告相关 UI(直播不走去广告链路);
-    - 无点播底部控制条(use_controller=false) —— 换源走 ←→ 双击 / 抽屉, 换台走 ↑↓;
-    - 频道列表不分组(item_live_channel 平铺一行一频道, 无分组头).
+    - 无点播底部控制条(use_controller=false) —— 换源走 ←→ 双击 / 浮层源列, 换台走 ↑↓;
+    - 频道分组为 M4 扩展(当前分组列只承载 ⭐收藏/最近观看/全部频道).
   契约 id(一字不差, LivePlayerActivity 绑定依据):
     live_root / player_view / buffer_spinner / center_toast / center_icon /
-    resolution_badge / live_drawer / source_chip_list / channel_list.
-  注: 两根 RecyclerView 的 layoutManager 不在 XML 设 —— 横/纵两向由 LivePlayerActivity
-  代码设(横向 LinearLayoutManager 给 chips, 纵向给频道), 别顺手补 app:layoutManager.
+    resolution_badge / channel_osd / live_overlay.
+  注: 三列 RecyclerView 的 layoutManager 不在 XML 设 —— 由 LiveOverlayController 统一设纵向,
+  别顺手补 app:layoutManager.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -25,13 +28,16 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         app:use_controller="false"
-        app:show_buffering="when_playing"
+        app:show_buffering="never"
         app:animation_enabled="false"
         app:resize_mode="fit"
         android:focusable="false"
         android:focusableInTouchMode="false" />
 
-    <!-- 中央缓冲指示(与 activity_player.xml 同款 64dp) -->
+    <!-- 中央缓冲指示(与 activity_player.xml 同款 64dp)
+         2026-12-03: PlayerView 自带的 buffering 圈已关掉(show_buffering="never") —— 直播页
+         本来就有这一颗自有圈，两颗圈叠着转；而且它不受 Java 层控制，切台时会从半透明的
+         大字 OSD 卡片后面透出来。 -->
     <ProgressBar
         android:id="@+id/buffer_spinner"
         android:layout_width="64dp"
@@ -67,6 +73,11 @@
         android:contentDescription="@null"
         android:visibility="gone" />
 
+    <!-- 频道 OSD: 切台/换源时在**右上角**显示「频道名（主）+ 第 N 频道 · 分辨率（次）」，
+         画面态 2s 自动消失、浮层态常驻。与分辨率角标同位置，可见性由 Java 层
+         syncResolutionBadge 统一裁决；与 center_toast / center_icon 互斥 -->
+    <include layout="@layout/channel_osd" />
+
     <!-- 右上角分辨率角标 — 玻璃胶囊(同 activity_player.xml 的 resolution_badge).
          外边距照点播 title_bar 的安全区(top 22dp / end 28dp), 契约只定了"右上角". -->
     <TextView
@@ -85,31 +96,34 @@
         android:textSize="13sp"
         android:visibility="gone" />
 
-    <!-- 左侧抽屉: ① 源 chips 横排 → ② 频道列表纵排(0dp+weight 占满剩余).
-         半透明 jc_glass 衬在视频画面之上(浮层语义, 见 jc_dialog_bg.xml 注), 右缘 1dp 描边收边. -->
+    <!--
+      自取目录时的加载态（catalog 模式）：播放器先起来、立刻可见，再自己去拉源/频道。
+      以前是壳层拉齐数据才启动播放器，点「直播」后有几秒毫无反馈。
+     -->
     <LinearLayout
-        android:id="@+id/live_drawer"
-        android:layout_width="320dp"
+        android:id="@+id/live_loading"
+        android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_gravity="start"
+        android:background="#F2000000"
+        android:gravity="center"
         android:orientation="vertical"
-        android:background="@drawable/jc_live_drawer_bg"
-        android:elevation="8dp"
         android:visibility="gone">
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/source_chip_list"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:clipToPadding="false"
-            android:paddingTop="12dp" />
+        <ProgressBar
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:indeterminateTint="@color/jc_accent" />
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/channel_list"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:clipToPadding="false"
-            android:paddingBottom="12dp" />
+        <TextView
+            android:id="@+id/live_loading_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="正在进入直播…"
+            android:textColor="@color/jc_text_secondary"
+            android:textSize="16sp" />
     </LinearLayout>
+
+    <!-- 三列浮层(源窄条⇄展开 / 频道 / 指南): 默认 gone, OK 键打开 -->
+    <include layout="@layout/activity_live_overlay" />
 </FrameLayout>

@@ -154,6 +154,43 @@ async function pickSelect(w: ReturnType<typeof mount>, ariaLabel: string, option
   await flushPromises()
 }
 
+/** 任务中心列表项（只填分组断言需要的字段，其余给中性默认值） */
+function tcItem(over: Partial<Record<string, unknown>> = {}) {
+  return {
+    key: 'builtin:x',
+    kind: 'builtin',
+    type: 'x',
+    name: '任务',
+    target: '',
+    schedule: '',
+    scheduleText: '仅手动',
+    enabled: true,
+    intervalMs: 0,
+    minIntervalMs: 0,
+    intervalLabel: '',
+    editable: [],
+    caps: [],
+    state: 'idle',
+    progress: null,
+    startedAt: 0,
+    elapsedMs: 0,
+    lastRunAt: 0,
+    message: '',
+    error: '',
+    nextAt: 0,
+    ...over
+  }
+}
+
+/** 计划任务页的分组标题顺序（按 .jc-hotarea 按钮文案取） */
+function groupTitles(w: ReturnType<typeof mount>): string[] {
+  return w
+    .findAll('button')
+    .map((b) => b.text())
+    .filter((t) => /^[▸▾]/.test(t))
+    .map((t) => t.replace(/^[▸▾]/, '').replace(/\d+ 项$/, '').trim())
+}
+
 describe('TaskManageView 任务管理', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -914,4 +951,60 @@ it('计划任务行：豆瓣批暂停时仍显示已完成 x/y（不能只剩批
   expect(meta).toContain('已完成 800/2000 部')
   expect(meta, '批次说明不能因有进度就被吞掉').toContain('第 2 轮')
   w.unmount()
+})
+
+// ---- 任务分组：豆瓣/直播/影片内容/采集/系统运维分区，不再挤成一块 ----
+
+it('按后端下发的 group 分区, 顺序固定为 豆瓣→直播→影片内容→采集→系统运维', async () => {
+  h.taskCenterTasks.mockResolvedValue({
+    list: [
+      tcItem({ key: 'builtin:epg_refresh', group: 'live', name: 'EPG 节目单刷新' }),
+      tcItem({ key: 'builtin:douban_score', group: 'douban', name: '豆瓣评分同步' }),
+      tcItem({ key: 'builtin:health', group: 'collect', name: '采集源健康巡检' }),
+      tcItem({ key: 'builtin:domain_fetch', group: 'system', name: '域名替换公告拉取' }),
+      tcItem({ key: 'builtin:backdrop', group: 'content', name: '横图补采' }),
+      tcItem({ key: 'cron:3', kind: 'collect', group: 'collect', name: '采集任务' })
+    ]
+  })
+  const w = await mountView()
+  await gotoTab(w, '计划任务')
+  expect(groupTitles(w)).toEqual(['豆瓣', '直播', '影片内容', '采集', '系统运维'])
+  // 每组内任务归位正确（不串区）
+  const text = w.text()
+  expect(text).toContain('豆瓣评分同步')
+  expect(text).toContain('EPG 节目单刷新')
+  expect(text).toContain('横图补采')
+  expect(text).toContain('采集源健康巡检')
+  expect(text).toContain('域名替换公告拉取')
+})
+
+it('空分组不显示（只有豆瓣任务时不出现直播/内容等空标题）', async () => {
+  h.taskCenterTasks.mockResolvedValue({
+    list: [tcItem({ key: 'builtin:douban_score', group: 'douban', name: '豆瓣评分同步' })]
+  })
+  const w = await mountView()
+  await gotoTab(w, '计划任务')
+  expect(groupTitles(w)).toEqual(['豆瓣'])
+})
+
+it('旧服务端无 group 字段: 按 kind 兜底（内置→系统运维, 采集→采集）', async () => {
+  h.taskCenterTasks.mockResolvedValue({
+    list: [
+      tcItem({ key: 'builtin:douban_score', name: '豆瓣评分同步' }), // 无 group
+      tcItem({ key: 'cron:9', kind: 'collect', name: '采集任务' })
+    ]
+  })
+  const w = await mountView()
+  await gotoTab(w, '计划任务')
+  expect(groupTitles(w)).toEqual(['采集', '系统运维'])
+})
+
+it('未知 group 不吞掉: 显示为「其他（key）」而不是从列表消失', async () => {
+  h.taskCenterTasks.mockResolvedValue({
+    list: [tcItem({ key: 'builtin:new_thing', group: 'brandnew', name: '新域任务' })]
+  })
+  const w = await mountView()
+  await gotoTab(w, '计划任务')
+  expect(groupTitles(w)).toEqual(['其他（brandnew）'])
+  expect(w.text()).toContain('新域任务')
 })

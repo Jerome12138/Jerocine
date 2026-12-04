@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  大字频道号 OSD 底（UI 稿 .osd .box）：单层玻璃 + 24dp 圆角 + 细描边。
+  2026-12-03 重修：旧版是「全幅 scrim + 内缩玻璃」两层，外层黑边只剩 28dp，看起来像
+  双层框又闷又挤；这里去掉全幅遮罩，只留玻璃本体。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#B315151C" />
+    <corners android:radius="24dp" />
+    <stroke android:width="1dp" android:color="#26FFFFFF" />
+</shape>

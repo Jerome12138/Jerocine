@@ -136,6 +136,30 @@ func (r *liveSourceRepo) Update(ctx context.Context, s *entity.LiveSource) error
 		}).Error
 }
 
+// UpdateSort 只写 sort 列（重排专用）。
+//
+// 不用 Update 走整体覆盖：重排只关心顺序，整表覆盖会把 kind / epg_url / health 字段
+// 一并重写（还要求调用方攒齐全字段，漏一个就是事故）。
+func (r *liveSourceRepo) UpdateSort(ctx context.Context, id int64, sort int) error {
+	res := dbFrom(ctx, r.db).Model(&entity.LiveSource{}).
+		Where("id = ?", id).Update("sort", sort)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		// sort 值没变时 MySQL 报 0 行；用 EXISTS 区分「无此源」与「值未变」
+		var n int64
+		if err := dbFrom(ctx, r.db).Model(&entity.LiveSource{}).
+			Where("id = ?", id).Count(&n).Error; err != nil {
+			return err
+		}
+		if n == 0 {
+			return domain.ErrNotFound
+		}
+	}
+	return nil
+}
+
 func (r *liveSourceRepo) Delete(ctx context.Context, id int64) error {
 	res := dbFrom(ctx, r.db).Where("id = ?", id).Delete(&entity.LiveSource{})
 	if res.Error != nil {

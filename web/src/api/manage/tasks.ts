@@ -52,6 +52,11 @@ export interface TaskCenterItem {
   /** 执行层下限（低于它会被 422） */
   minIntervalMs: number
   intervalLabel: string
+  /**
+   * 展示分组（douban / live / content / collect / system）。
+   * 由后端下发：任务注册在多个域文件里，前端按 key 前缀猜必然漏项。
+   */
+  group?: string
   /** enabled / schedule / remark / interval */
   editable: string[]
   /** run / pause / resume / stop */

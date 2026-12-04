@@ -48,4 +48,18 @@
     <string name="download_copied">链接已复制</string>
     <string name="download_empty_active">暂无下载任务\n从「选集下载」勾选后点底部「下载选中」</string>
     <string name="download_empty_done">暂无已完成\n下载完成的剧集会出现在这里</string>
+    <!-- 直播浮层底部提示（2026-12-04 三列定稿：源窄条⇄展开 / 频道 / 指南） -->
+    <!-- 浮层底部提示：两种形态（源列收起 / 源列唤出）各一条，沿用原有 · 分隔的短句风格。
+         「长按 MENU 只看收藏」是唯一的新语法，位置固定在「MENU 收藏」之后。 -->
+    <string name="live_overlay_hint">← 切源 · → 指南 · ↑↓ 选择 · OK 播放 · MENU 收藏 · 长按 MENU 只看收藏 · 返回 关闭</string>
+    <string name="live_overlay_hint_src">→ 收起源 · ↑↓ 选择 · OK 切源 · MENU 收藏 · 长按 MENU 只看收藏 · 返回 关闭</string>
+    <!-- 源列窄条上的文字（竖排，仅「切源」二字 + 箭头，不放源名/数量） -->
+    <!-- 源列窄条：竖排一列「切/源」（2026-12-04 用户要求文字只占一列，横排会挤） -->
+    <string name="live_src_narrow">切\n源</string>
+    <!-- 「只看收藏」为空时的提示（浮层左下角闪 2s） -->
+    <string name="live_fav_only_empty">暂无收藏 · 长按频道可收藏</string>
+    <!-- 浮层列头（对齐 UI 稿 .lhead） -->
+    <string name="live_column_src">直播源</string>
+    <string name="live_column_channels">频道列表</string>
+    <string name="live_column_guide">节目指南</string>
 </resources>

@@ -39,6 +39,19 @@ const PUT_DEBOUNCE_MS = 2_000
 let started = false
 let applying = false
 let putTimer: number | undefined
+/**
+ * 本次会话里用户**亲手改过**的 key：云端合并时跳过它们。
+ *
+ * <p>为什么需要（2026-12-04 线上反馈「广告过滤开关过一会儿自己关了」）：
+ * 以前 token 一变就重新拉云端快照并按「云端为准」覆盖本地。云端里可能存着旧值
+ * （上一次关掉时的 0），于是用户刚打开的开关会被静默按回去 —— 表现就是「一直播着
+ * 播着就被关了」。本地显式操作永远比云端旧快照更权威，所以这里直接让本地赢。
+ */
+const touched = new Set<string>()
+/** 是否已成功拉过云端快照（成功即不再拉，避免把本地改动冲掉）。 */
+let pullSucceeded = false
+/** 拉取在途标记（防并发重复请求；失败会复位，等下一次 token 变化重试）。 */
+let pullInFlight = false
 
 function readKey(key: string): string | null {
   try {
@@ -70,6 +83,7 @@ function snapshot(): Record<string, unknown> {
 function apply(data: Record<string, unknown>): void {
   let changed = false
   for (const key of SYNC_KEYS) {
+    if (touched.has(key)) continue // 用户本次会话改过的，本地为准
     const cloud = data[key]
     if (typeof cloud !== 'string') continue // 云端没有的 key 不动(本地未登录期的状态保留)
     if (cloud === readKey(key)) continue
@@ -103,9 +117,10 @@ export function startCloudSettingsSync(): void {
   if (started || typeof window === 'undefined') return
   started = true
   const user = useUserStore()
-  // 登录态可用(含刷新时已带 token)即拉取合并
+  // 登录态可用(含刷新时已带 token)即拉取合并；同一会话只拉一次
   const pull = (): void => {
-    if (!user.isLoggedIn) return
+    if (!user.isLoggedIn || pullInFlight || pullSucceeded) return
+    pullInFlight = true
     void getWebSettings()
       .then((resp) => {
         applying = true
@@ -115,16 +130,41 @@ export function startCloudSettingsSync(): void {
           applying = false
         }
       })
-      .catch(() => {}) // 云端不可用 → 纯本地, 不打扰
+      .then(() => {
+        pullSucceeded = true
+      })
+      .catch(() => {
+        /* 云端不可用 → 纯本地; 不复位 pullSucceeded, 下次 token 变化会再试 */
+      })
+      .finally(() => {
+        pullInFlight = false
+      })
   }
   pull()
+  // token 变化：**只在还没成功拉过时**重试（首次失败的网络场景）。
+  // 以前是无条件 pull，续期就会把云端旧值盖到用户刚改过的设置上（2026-12-04 线上反馈）。
   watch(
     () => user.token,
     () => pull()
   )
-  // 本地设置变更 → 防抖上报(apply 期间忽略, 防回环)
-  window.addEventListener(SETTING_CHANGED_EVENT, () => {
+  // 登出→登录算新会话：允许重新拉一次，并清掉「用户改过」的标记
+  watch(
+    () => user.isLoggedIn,
+    (v, old) => {
+      if (v && !old) {
+        pullSucceeded = false
+        touched.clear()
+        pull()
+      }
+    }
+  )
+  // 本地设置变更 → 防抖上报；同时记为「用户亲手改过」。
+  // 注意顺序：**先判 applying 再记 touched** —— apply() 写云端值时会走 setter 派发同一个事件，
+  // 那是「云端回写」不是用户操作，记进 touched 会让该 key 在本次会话内再也不能被云端更新。
+  window.addEventListener(SETTING_CHANGED_EVENT, (e) => {
     if (applying) return
+    const key = (e as CustomEvent<{ key?: string }>).detail?.key
+    if (key) touched.add(key)
     schedulePut()
   })
   // 跨标签页同步(同浏览器其他标签改了设置)

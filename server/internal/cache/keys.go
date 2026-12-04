@@ -60,6 +60,25 @@ func KeyLiveChannels(sourceID int64, urlKey string) string {
 	return fmt.Sprintf("v1:live:ch:%d:%s", sourceID, urlKey)
 }
 
+// KeyLiveChannelsRaw 管理端「原始解析结果」缓存键（DB0）。urlKey = EpKeyOf(源 url)。
+//
+// 与 KeyLiveChannels 缓存的东西**不同**：那个是叠加覆盖层之后的公开视图
+// （隐藏频道已被抹掉），这个是不含覆盖层的解析结果 —— 后台视图必须能看到隐藏项，
+// 所以两者不能共用一份缓存。
+//
+// 「raw:」段是刻意留在 liveChanPatFmt = "v1:live:ch:%d:*" 前缀下的：既有 3 个失效点
+// （UpdateLiveSource / DeleteLiveSource / invalidateChannelCache）用 SCAN pattern 一次
+// 清掉该源全部频道缓存，本键**零改动**即被覆盖，不会出现「公开端已是新值、后台还是旧解析」。
+// 反过来说，也别把它挪出该前缀 —— 那会让 3 个失效点各自漏一个键。
+func KeyLiveChannelsRaw(sourceID int64, urlKey string) string {
+	return fmt.Sprintf("v1:live:ch:%d:raw:%s", sourceID, urlKey)
+}
+
+// KeyLiveEPG 直播源节目单缓存键（DB0）。urlKey = EpKeyOf(epg 地址)，地址变更即自然换键。
+func KeyLiveEPG(sourceID int64, urlKey string) string {
+	return fmt.Sprintf("v1:live:epg:%d:%s", sourceID, urlKey)
+}
+
 // 失效用的 pattern(SCAN, 不用 KEYS)。
 const (
 	PatMovie    = "v1:movie:*"
@@ -141,4 +160,19 @@ func LiveHealthSet(ctx context.Context, srcKey, urlKey, value string, ttl time.D
 		return nil
 	}
 	return cacheRdb.Set(ctx, KeyLiveHealth(srcKey, urlKey), value, ttl).Err()
+}
+
+// KeyLiveMiguFail 咪咕频道树「最近一次刷新失败」标记（DB0，短 TTL）。
+//
+// 为什么需要它：频道树一次刷新是 9 次上游请求（根 + 8 分类）。上游抖动时若每个
+// 请求都同步回源，压力是「请求数 × 9」，异常监控只是**观测**到了，并没有**缓解**。
+// 失败后写一个 60s 标记，期间的请求直接回落旧值（或空），把压力压回 0。
+func KeyLiveMiguFail(vomsID string) string {
+	return fmt.Sprintf("v1:live:migu:fail:%s", EpKeyOf(vomsID))
+}
+
+// KeyLiveMiguTree 咪咕频道树缓存键（DB0）。
+// vomsId 是上游给的非用户可控串，但仍按约定哈希后再拼键（与 EpKeyOf 同口径）。
+func KeyLiveMiguTree(vomsID string) string {
+	return fmt.Sprintf("v1:live:migu:tree:%s", EpKeyOf(vomsID))
 }

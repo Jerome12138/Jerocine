@@ -41,6 +41,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.LoadControl;
 import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.PlayerView;
 
@@ -90,7 +91,15 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
     public static final String EXTRA_FILM_ID = "film_id";
     public static final String EXTRA_FILM_NAME = "film_name";
     public static final String EXTRA_SOURCES_JSON = "sources_json";
+    /** 接口根（到 /api/v1，无尾斜杠）：直播指南列按需拉 EPG 用；影片不读。 */
+    public static final String EXTRA_API_BASE = "extra_api_base";
     public static final String EXTRA_CURRENT_SOURCE_ID = "current_source_id";
+    /**
+     * 直播「自取目录」标志（2026-12-04 用户拍板）：置 true 且未带 sources 时，
+     * LivePlayerActivity 先显示加载态、自己拉源/频道（先前台拉上次看的源立即起播，
+     * 其余源后台补），不再要求壳层先凑齐数据 —— 点「直播」即刻有反应，两端逻辑一致。
+     */
+    public static final String EXTRA_CATALOG = "catalog_mode";
     /** 直播标志(Q③): TV buildLivePlayerPayload / web nativeLive.ts / JerocineBridge 三入口都要带上;
      *  旧载荷不传 = false(向后兼容, 一律按 VOD 处理)。 */
     public static final String EXTRA_IS_LIVE = "is_live";
@@ -207,6 +216,16 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                     PlayerLiveErrorPolicy.MAX_RECOVERS_PER_WINDOW,
                     PlayerLiveErrorPolicy.RECOVERY_WINDOW_MS);
 
+    /** 媒体源分派工厂（FLV 阶段 0）：保留引用用于「解析失败 → 一次性降级」。 */
+    private JcMediaSourceFactory jcFactory;
+    /** 咪咕设备侧签名取流（阶段 2）。 */
+    private MiguResolver miguResolver;
+    /** 媒体 HTTP 客户端（fetchMiguPlayurl 复用，避免每次签名都新建连接池）。 */
+    private OkHttpClient mediaHttp;
+    /** FLV 断流重连闸门（3 次 / 60s，间隔 1s→2s→4s）。 */
+    private final FlvReconnectPolicy.Gate flvReconnectGate = new FlvReconnectPolicy.Gate();
+    private final Handler flvReconnectHandler = new Handler(Looper.getMainLooper());
+
     // ============================ 生命周期 ============================
 
     @Override
@@ -218,6 +237,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
         hideSystemUi();
 
         session = new PlayerSession(this);
+        // 上一次播放已经不是直播了 → 清掉「冷启动续播直播」标记（用户 2026-12-04 要求）。
+        // 放在这里而不是 onDestroy：进点播即事实成立，不用等退出。
+        com.jerocine.player.data.LiveResume.mark(this, false, System.currentTimeMillis());
 
         // 本地文件打开(文件管理器「打开方式」ACTION_VIEW): 立即标记本地模式,
         // 后续跳过 HLS 广告过滤链路, 用 DefaultMediaSourceFactory 自动识别 mp4/ts/m3u8.
@@ -444,6 +466,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
 
     private void initPlayer() {
         OkHttpClient http = buildMediaHttp();
+        mediaHttp = http;
         DataSource.Factory cacheFactory = buildCacheFactory(http);
         DataSource.Factory manifestFactory = buildManifestDataSourceFactory(http);
         // 端侧本地广告过滤: 全 HLS 内容用自定义播放列表解析器, 抓到 m3u8 后用本地内核剔除广告再解析.
@@ -451,10 +474,24 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
         // 统一挂在工厂上, 在线/本地分片装载同一条路(2026-10-09 去掉 offlinePlayback 特例)。
         // Q①(2026-11-05): DATA_TYPE_MANIFEST(master/媒体清单)绕过 SimpleCache 每次回源 ——
         // 直播清单被缓存成静态快照 → PlaylistStuckException 的根因; 分片维持 CacheDataSource。
-        HlsMediaSource.Factory msFactory = new HlsMediaSource.Factory(
+        HlsMediaSource.Factory hlsFactory = new HlsMediaSource.Factory(
                 new HlsManifestSplitDataSourceFactory(manifestFactory, cacheFactory));
-        msFactory.setPlaylistParserFactory(adFilterHelper.new FilterPlaylistParserFactory());
-        msFactory.setAllowChunklessPreparation(true);
+        hlsFactory.setPlaylistParserFactory(adFilterHelper.new FilterPlaylistParserFactory());
+        hlsFactory.setAllowChunklessPreparation(true);
+        // FLV 阶段 0：容器直连（.flv/.ts/mp4/mkv/m4a）走 Progressive，数据源用**不带 cache** 的
+        // manifestFactory（纯 OkHttp + DefaultDataSource，兼容 file:// 本地集）；m3u8/无后缀仍走 HLS。
+        // 咪咕：migu:// 现签成真实地址（服务端所在区域调 playurl 会 403，只能端上签）。
+        miguResolver = new MiguResolver(this::fetchMiguPlayurl,
+                new MiguResolver.OrgJsonParser(), this::followMiguPlaylist);
+        DataSource.Factory resolvedManifest = JcMediaSourceFactory.wrapMigu(manifestFactory, miguResolver);
+        // 咪咕 HLS 回落用**无广告过滤**的 HLS 工厂：migu 清单形态与常规 IPTV 不同，
+        // 走过滤链路有误删分片风险（方案 §4.3）。它同样不入 SimpleCache。
+        HlsMediaSource.Factory hlsNoFilter = new HlsMediaSource.Factory(
+                new HlsManifestSplitDataSourceFactory(resolvedManifest, resolvedManifest));
+        hlsNoFilter.setAllowChunklessPreparation(true);
+        jcFactory = new JcMediaSourceFactory(hlsFactory, resolvedManifest)
+                .withMiguHlsFactory(hlsNoFilter);
+        MediaSource.Factory msFactory = jcFactory;
         // 解码: 硬解吃不消时回退软解; 异步队列送解码(全机型强制开)
         DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this)
                 .setEnableDecoderFallback(true)
@@ -514,9 +551,23 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                 }
             }
 
+            /**
+             * 诊断：首帧是否真的渲染出来了。
+             *
+             * <p>用来区分「有声音没画面」的两种成因：有这条日志 = 渲染器正常出帧，
+             * 问题在显示层/遮挡；完全没有 = 视频渲染器没起来（解码器或输出表面）。
+             * 2026-12-04 加（用户反馈「直播完去点播黑屏有声音」，当轮没能复现取证）。
+             */
+            @Override
+            public void onRenderedFirstFrame() {
+                android.util.Log.i("PlayerActivity", "首帧已渲染（视频渲染器正常出帧）");
+            }
+
             /** 分辨率实时更新: 码率切换/切集后都会回调; 未就绪宽高为 0 → 隐藏. */
             @Override
             public void onVideoSizeChanged(@NonNull VideoSize videoSize) {
+                android.util.Log.i("PlayerActivity",
+                        "videoSize " + videoSize.width + "x" + videoSize.height);
                 if (resolutionBadge == null) return;
                 String label = PlayerQuality.resolutionLabel(videoSize.width, videoSize.height);
                 if (label == null) {
@@ -559,6 +610,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                 // Q②(2026-11-05) 直播兜底: behind-live/reset 类 → seekToDefaultPosition+prepare
                 // 重定位滑窗边缘, 不弹错不退出; 防循环由 RecoveryGate 短窗限次。其余路径原样。
                 if (maybeRecoverBehindLive(error)) return;
+                // FLV 直播断流（单条长连接）：限次 + 退避重连，不走「换源」语义
+                if (maybeReconnectFlv(error)) return;
+                // 解析失败但其实是 FLV（无后缀源）：一次性降级 Progressive
+                if (maybeDowngradeToProgressive(error)) return;
                 PlayerControl.get().markPlaybackFailed();
                 String currentUrl = "";
                 try {
@@ -625,9 +680,14 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                 // 状态码直接打屏: 用户截图就能定性, 不必再翻后台。
                 // 0 = 非 HTTP 类失败(连接被重置/超时/解析), 此时不显示以免误读成"状态码 0"。
                 String statusText = httpFail.statusCode > 0 ? (" HTTP " + httpFail.statusCode) : "";
-                showCenterToast("播放出错 " + error.errorCode + " ("
-                        + error.getErrorCodeName() + ")" + statusText + "\n"
-                        + safeUrl + causeDetail, 8000);
+                // 与直播同一套话术（403/404/429/5xx、2001-2004、3001-3004）；没命中就保留
+                // 原来的「播放出错 <码>」诊断行 —— 不吞排障信息（2026-12-04 用户反馈 3002 无映射）。
+                String friendly = PlaybackErrorHint.hintFor(
+                        error.errorCode, httpFail.statusCode, PlaybackErrorHint.NEXT_STEP_VOD);
+                String headline = friendly != null
+                        ? friendly
+                        : "播放出错 " + error.errorCode + " (" + error.getErrorCodeName() + ")" + statusText;
+                showCenterToast(headline + "\n" + safeUrl + causeDetail, 8000);
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
                     if (!isFinishing()) finish();
                 }, 8000);
@@ -658,6 +718,66 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
         android.util.Log.w("PlayerActivity", "behind-live/reset -> seekToDefaultPosition+prepare");
         session.player.seekToDefaultPosition();
         session.player.prepare();
+        return true;
+    }
+
+    /** 当前媒体项地址（无则空串）。 */
+    private String currentMediaUri() {
+        try {
+            if (session.player != null && session.player.getCurrentMediaItem() != null
+                    && session.player.getCurrentMediaItem().localConfiguration != null) {
+                return String.valueOf(
+                        session.player.getCurrentMediaItem().localConfiguration.uri);
+            }
+        } catch (Exception ignore) {
+        }
+        return "";
+    }
+
+    /** 当前是否渐进式（已被判定或强制降级）。 */
+    private boolean isProgressiveNow(String uri) {
+        if (uri.isEmpty()) return false;
+        return (jcFactory != null && jcFactory.isForcedProgressive(uri))
+                || JcSourceKind.decide(uri) == JcSourceKind.Kind.PROGRESSIVE;
+    }
+
+    /**
+     * FLV 直播断流原地重连。**仅在直播态 + 渐进式**生效：
+     * 点播的 Progressive 断了没有「续上」的语义（应该报错而不是反复重开）。
+     */
+    private boolean maybeReconnectFlv(PlaybackException error) {
+        if (session.player == null || !session.isLiveNow()) return false;
+        if (!isProgressiveNow(currentMediaUri())) return false;
+        if (!FlvReconnectPolicy.isLiveDisconnect(error.errorCode, error.getCause())) return false;
+        long delay = flvReconnectGate.tryAcquire(SystemClock.elapsedRealtime());
+        if (delay < 0L) {
+            android.util.Log.w("PlayerActivity", "FLV 重连额度用尽(60s 内 3 次)");
+            return false;
+        }
+        android.util.Log.w("PlayerActivity", "FLV 断流，" + delay + "ms 后重连");
+        session.host().showCenterToast("直播断流，正在重连…", (int) Math.max(1200L, delay));
+        flvReconnectHandler.postDelayed(() -> {
+            if (session.player == null) return;
+            session.player.seekToDefaultPosition();
+            session.player.prepare();
+        }, delay);
+        return true;
+    }
+
+    /**
+     * 解析失败 → 一次性降级 Progressive（救「无后缀其实是 FLV」）。
+     * 用 retryCurrentItem 重建 MediaSource，工厂据降级名单改走 Progressive。
+     */
+    private boolean maybeDowngradeToProgressive(PlaybackException error) {
+        if (session.player == null || jcFactory == null) return false;
+        String uri = currentMediaUri();
+        if (uri.isEmpty() || jcFactory.isForcedProgressive(uri)) return false;
+        if (!FlvReconnectPolicy.isParseFailure(error.errorCode, error.getCause())) return false;
+        int idx = session.player.getCurrentMediaItemIndex();
+        if (idx < 0 || idx >= session.currentRawUrls.size()) return false;
+        android.util.Log.w("PlayerActivity", "解析失败，降级 Progressive: " + ErrorDiag.safeUrl(uri));
+        jcFactory.forceProgressive(uri);
+        session.retryCurrentItem(idx, "正在切换播放格式…");
         return true;
     }
 
@@ -720,6 +840,45 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                 .followRedirects(true)
                 .followSslRedirects(true)
                 .build();
+    }
+
+    /**
+     * 咪咕 playurl 请求（v1 签名接口，loader 线程同步执行）。
+     * <p>四个 android 头是必需项（2026-12-04 实测）：值不对就是 401「节目异常」。
+     */
+    private String fetchMiguPlayurl(String url) throws java.io.IOException {
+        okhttp3.Request req = new okhttp3.Request.Builder()
+                .url(url)
+                .header("User-Agent", MEDIA_UA)
+                .header("AppVersion", MiguSigner.APP_VERSION)
+                .header("TerminalId", "android")
+                .header("X-UP-CLIENT-CHANNEL-ID", MiguSigner.CHANNEL_ID)
+                // 少 ClientId 上游只给 540P；AppVersion 必须与签名同源，否则 401
+                .header("appCode", "miguvideo_default_android")
+                .header("ClientId", MiguSigner.clientId())
+                .build();
+        OkHttpClient client = mediaHttp != null ? mediaHttp : buildMediaHttp();
+        try (okhttp3.Response resp = client.newCall(req).execute()) {
+            okhttp3.ResponseBody body = resp.body();
+            return body == null ? "" : body.string();
+        }
+    }
+
+    /** 跟随 302 取最终地址（子清单是相对地址，必须按跳转后的主机解析）。 */
+    private String followMiguPlaylist(String url) throws java.io.IOException {
+        okhttp3.Request req = new okhttp3.Request.Builder()
+                .url(url)
+                .header("User-Agent", MEDIA_UA)
+                .build();
+        OkHttpClient client = mediaHttp != null ? mediaHttp : buildMediaHttp();
+        try (okhttp3.Response resp = client.newCall(req).execute()) {
+            if (!resp.isSuccessful()) {
+                throw new java.io.IOException("咪咕播放列表 HTTP " + resp.code());
+            }
+            okhttp3.ResponseBody body = resp.body();
+            if (body != null) body.close();
+            return resp.request().url().toString();
+        }
     }
 
     /**

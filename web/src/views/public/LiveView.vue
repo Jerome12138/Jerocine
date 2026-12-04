@@ -7,12 +7,14 @@
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, nextTick } from 'vue'
 import { liveApi } from '@/api'
-import type { LiveChannel, LiveSource } from '@/types/live'
-import { groupChannels, probeLiveChannelsLimited, readLiveLast, writeLiveLast, type LiveProbeResult } from '@/utils/live'
+import type { LiveChannel, LiveProgramme, LiveSource } from '@/types/live'
+import { epgProgress as progressOf, hhmm, isEnded } from '@/utils/epg'
+import { groupChannels, isFlvUrl, isMiguUrl, probeLiveChannelsLimited, readLiveLast, writeLiveLast, type LiveProbeResult } from '@/utils/live'
 import { usePlayer } from '@/composables/usePlayer'
 import { useViewMode } from '@/composables/useViewMode'
 import { isNative } from '@/utils/jerocineNative'
-import { dispatchNativeLive } from '@/utils/nativeLive'
+import { dispatchLiveCatalog } from '@/utils/nativeLive'
+import { toast } from '@/api/http'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
@@ -43,17 +45,71 @@ const groups = computed(() => groupChannels(channels.value))
  *  仅 cors===false 是硬约束(浏览器跨域必拒)。
  *  alive 等端侧探测结果后才有意义，不单独作为禁用条件。 */
 function channelUnavailable(ch: LiveChannel): boolean {
+  // 咪咕虚拟地址只能在原生壳里播：Web 端一律置灰（不是「离线」，文案另说）
+  if (!isNativeShell && isMiguUrl(ch.url)) return true
   if (ch.cors === false) return true
   return false
 }
 /** 角标文案: 端侧探源标记 */
 function channelBadgeText(ch: LiveChannel): string {
+  if (!isNativeShell && isMiguUrl(ch.url)) return '需 App 播放'
   if (ch.cors === false) return '跨域受限'
   if (ch.alive === false) return '不可达'
   return ''
 }
 /** 当前选中频道（回显高亮 + 记忆恢复用 localStorage） */
 const activeUrl = ref('')
+/**
+ * EPG「正在播/接下来」：按频道 URL 索引。
+ * 批量接口一次拿全源，逐频道请求会把前后端都打满。
+ */
+const epgNow = reactive<Record<string, { now?: LiveProgramme; next?: LiveProgramme }>>({})
+/** 进度条用的“现在”：定时器更新，避免每秒重渲染整个列表 */
+const nowTick = ref(Date.now())
+let epgTimer: ReturnType<typeof setInterval> | null = null
+let epgAbort: AbortController | null = null
+
+/** 当前节目播放进度（0–100）。数据缺失/时间异常时给 0，不显示怪值。 */
+function epgProgress(url: string): number {
+  const p = epgNow[url]?.now
+  return p ? progressOf(nowTick.value, p.startMs, p.stopMs) : 0
+}
+
+/** 拉当前源的 EPG（失败静默：没有节目单就不渲染，不影响播放） */
+async function loadEpgNow(sourceId: number): Promise<void> {
+  epgAbort?.abort()
+  for (const k of Object.keys(epgNow)) delete epgNow[k]
+  if (!sourceId) return
+  const ctrl = new AbortController()
+  epgAbort = ctrl
+  try {
+    const resp = await liveApi.getLiveEpgNow(sourceId, { signal: ctrl.signal })
+    if (ctrl.signal.aborted) return
+    for (const item of resp.channels) {
+      epgNow[item.url] = { now: item.now, next: item.next }
+    }
+    nowTick.value = Date.now()
+  } catch {
+    /* 静默：EPG 只是增强信息 */
+  }
+}
+
+/** 30s 推进进度条；跨节目时重新拉一次（节目切换点由服务端判定更准） */
+function startEpgTicker(): void {
+  stopEpgTicker()
+  epgTimer = setInterval(() => {
+    nowTick.value = Date.now()
+    if (!activeSourceId.value) return
+    // 当前节目已结束（或即将结束）→ 重拉，让「正在播/接下来」跟着走
+    const stale = Object.values(epgNow).some((e) => e.now && isEnded(Date.now(), e.now.stopMs))
+    if (stale) void loadEpgNow(activeSourceId.value)
+  }, 30_000)
+}
+function stopEpgTicker(): void {
+  if (epgTimer) clearInterval(epgTimer)
+  epgTimer = null
+}
+
 /** 端侧探源结果缓存（sourceId → { urlHash → 结果+时间戳 }），过期 24h */
 const PROBE_CACHE_KEY = 'jc-live-probe-cache'
 const PROBE_CACHE_TTL_MS = 24 * 60 * 60 * 1000
@@ -67,8 +123,6 @@ const logoFailed = reactive(new Set<string>())
 
 /** 是否运行在原生壳(APK: WebShell/NativeShell 的 WebView)内 —— 是则点频道交给原生播放器 */
 const isNativeShell = isNative()
-/** 原生壳: 备齐「各源频道」, 以便 playPlaylist 一次带上全部源(播放器内可换源) */
-const nativeChannels = ref<Map<number, LiveChannel[]>>(new Map())
 function fnv1aHash(s: string): string {
   let h = 2166136261
   for (let i = 0; i < s.length; i++) {
@@ -126,6 +180,12 @@ async function probeChannels(sourceId: number, chs: LiveChannel[]): Promise<void
 /** 频道按 HLS 装载：IPTV 地址大量无 .m3u8 后缀（带 token/查询串），显式声明 mime
  *  让 usePlayer 走 hls.js 而非 video.src 直链 */
 const HLS_TYPE = 'application/x-mpegURL'
+const FLV_TYPE = 'video/x-flv'
+
+/** 频道地址 → 播放器 type：FLV 直连交给 mpegts，其余仍是 hls.js（现状）。 */
+function typeFor(url: string): string {
+  return isFlvUrl(url) ? FLV_TYPE : HLS_TYPE
+}
 
 function selectSource(id: number): void {
   if (id === activeSourceId.value) return
@@ -148,15 +208,15 @@ function selectSource(id: number): void {
 let pendingPlay = false
 
 function selectChannel(ch: LiveChannel): void {
-  // 原生壳: 交给原生播放器(播放器内自带「换源/切频道」面板), 不在网页内播放
-  if (isNativeShell && nativeChannels.value.has(activeSourceId.value)) {
+  // 原生壳: 交给原生播放器(播放器内自带「换源/切频道」面板), 不在网页内播放。
+  // 只传「点了哪个源的第几个频道」当起播提示 —— 频道数据(含 group)由播放器自己拉，
+  // 前端不再拼载荷（2026-12-04 用户定稿）。
+  if (isNativeShell) {
     const idx = channels.value.indexOf(ch)
-    const dispatched = dispatchNativeLive(
-      sources.value,
-      nativeChannels.value,
+    const dispatched = dispatchLiveCatalog(
+      ch.name || '直播',
       activeSourceId.value,
-      idx < 0 ? 0 : idx,
-      ch.name || '直播'
+      idx < 0 ? 0 : idx
     )
     if (dispatched) {
       activeUrl.value = ch.url
@@ -164,11 +224,17 @@ function selectChannel(ch: LiveChannel): void {
       return
     }
   }
+  // 咪咕频道在浏览器里无法播放（migu:// 不是可请求地址，真实地址要端侧签名）：
+  // 明确提示「需在 App 内播放」，不要静默失败或去试 hls.js。
+  if (isMiguUrl(ch.url)) {
+    toast('info', '该频道需在 App 内播放')
+    return
+  }
   activeUrl.value = ch.url
   pendingPlay = true
   // 同 URL 重复点击(hls fatal 自毁后重试): playSrc watcher 对同值不触发 —— 强制走 load
   if (playSrc.value === ch.url && errored.value) {
-    playerLoad(ch.url, HLS_TYPE)
+    playerLoad(ch.url, typeFor(ch.url))
     return
   }
   playSrc.value = ch.url
@@ -189,6 +255,8 @@ function rememberLast(ch: LiveChannel): void {
 /* ---------- 播放器（isLive） ---------- */
 const playerEl = ref<HTMLDivElement | null>(null)
 const playSrc = ref('')
+/** 随当前地址变化的播放类型：.flv → mpegts，其余 → hls.js。 */
+const playType = computed(() => typeFor(playSrc.value))
 const buffering = ref(false)
 const {
   init: initPlayer,
@@ -200,7 +268,7 @@ const {
   errored
 } = usePlayer({
   src: playSrc,
-  type: HLS_TYPE,
+  type: playType,
   // 不传 poster: ArtPlayer option 校验对显式 undefined 会抛 Type Error(播放器构造失败 → 点击频道无反应)
   autoplay: false,
   volume: 0.6,
@@ -252,14 +320,11 @@ async function loadChannels(sourceId: number): Promise<void> {
   channelsLoading.value = true
   channelsError.value = ''
   channels.value = []
+  // EPG 与频道列表并行：拿不到就当没有节目单（不阻塞列表、不影响播放）
+  void loadEpgNow(sourceId)
   try {
     const resp = await liveApi.getLiveChannels(sourceId)
     channels.value = resp.channels
-    if (isNativeShell) {
-      const next = new Map(nativeChannels.value)
-      next.set(sourceId, resp.channels)
-      nativeChannels.value = next
-    }
     if (resp.channels.length === 0) {
       channelsError.value = '该直播源暂无可用频道'
     } else {
@@ -271,23 +336,6 @@ async function loadChannels(sourceId: number): Promise<void> {
   } finally {
     channelsLoading.value = false
   }
-}
-
-/** 原生壳: 预取其余源的频道(当前源已随列表加载), 供播放器内「换源」一步到位 */
-async function prefetchNativeChannels(): Promise<void> {
-  if (!isNativeShell) return
-  const next = new Map(nativeChannels.value)
-  await Promise.all(
-    sources.value.map(async (s) => {
-      if (next.has(s.id)) return
-      try {
-        next.set(s.id, (await liveApi.getLiveChannels(s.id)).channels)
-      } catch {
-        next.set(s.id, [])
-      }
-    })
-  )
-  nativeChannels.value = next
 }
 
 /** 频道列表就绪后恢复上次频道（只装载画面不自动播放 —— 浏览器自动播放策略不允许） */
@@ -318,13 +366,13 @@ onMounted(async () => {
       }
       await loadChannels(activeSourceId.value)
       restoreUrlIn(channels.value)
-      void prefetchNativeChannels()
     }
   } catch {
     sourcesError.value = '直播源加载失败，请稍后重试'
   } finally {
     sourcesLoading.value = false
   }
+  startEpgTicker()
   await nextTick()
   if (playerEl.value) {
     initPlayer(playerEl.value)
@@ -332,6 +380,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  stopEpgTicker()
+  epgAbort?.abort()
   disposePlayer()
 })
 
@@ -411,7 +461,24 @@ const pageTitle = '直播'
                 <span v-else class="jc-live-channel__logo jc-live-channel__logo--fallback" aria-hidden="true">
                   <BaseIcon name="tv" size="16px" />
                 </span>
-                <span class="jc-live-channel__name">{{ ch.name }}</span>
+                <span class="jc-live-channel__main">
+                  <span class="jc-live-channel__name">{{ ch.name }}</span>
+                  <!-- EPG: 有节目单才渲染（无数据时与现状完全一致，不出现空行） -->
+                  <template v-if="epgNow[ch.url]?.now">
+                    <span class="jc-live-channel__now">
+                      <span class="jc-live-channel__now-text">{{ epgNow[ch.url]!.now!.title }}</span>
+                      <span class="jc-live-channel__bar" aria-hidden="true">
+                        <span
+                          class="jc-live-channel__bar-fill"
+                          :style="{ width: epgProgress(ch.url) + '%' }"
+                        />
+                      </span>
+                    </span>
+                    <span v-if="epgNow[ch.url]?.next" class="jc-live-channel__next">
+                      接下来 {{ epgNow[ch.url]!.next!.title }} {{ hhmm(epgNow[ch.url]!.next!.startMs) }}
+                    </span>
+                  </template>
+                </span>
                 <!-- 探源标记: CORS 不通(浏览器拉不到) / 流离线 —— 仍可点击强试, 置灰+角标提示 -->
                 <span v-if="channelUnavailable(ch)" class="jc-live-channel__badge">{{ channelBadgeText(ch) }}</span>
               </button>
@@ -647,6 +714,53 @@ const pageTitle = '直播'
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* 频道名 + EPG 两行；min-width:0 才能让内部文字正常省略 */
+.jc-live-channel__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.jc-live-channel__now {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--jc-text-secondary);
+}
+.jc-live-channel__now-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 进度条：细、不抢焦点；宽度由 now/start-stop 实时算 */
+.jc-live-channel__bar {
+  flex: none;
+  width: 32px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.jc-live-channel__bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--jc-brand-primary);
+  transition: width 1s linear;
+}
+.jc-live-channel__next {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--jc-text-muted, var(--jc-text-secondary));
+  opacity: 0.75;
 }
 
 /* TV: 焦点环 */

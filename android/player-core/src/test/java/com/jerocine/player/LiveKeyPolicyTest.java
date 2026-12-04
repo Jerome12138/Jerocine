@@ -1,85 +1,18 @@
 package com.jerocine.player;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
 /**
- * 直播按键决策(2026-11-07 用户拍板: ←→ 双击才换源, 单击只提示防误触)—— 纯逻辑 JVM 单测。
+ * 直播落点决策（切台步进 / 换源保序号）—— 纯逻辑 JVM 单测。
+ *
+ * <p>历史：2026-11-07 的「←→ 双击换源」判定已随 2026-12-03 定稿删除（←→ 改为切台，
+ * 换源只在浮层源列按 OK），对应用例一并移除。
  */
 public class LiveKeyPolicyTest {
-
-    // ============================ onSourceKey(双击换源判定) ============================
-
-    private static LiveKeyPolicy newPolicy() {
-        return LiveKeyPolicy.create();
-    }
-
-    @Test
-    public void sameDirectionWithinWindow_switches() {
-        LiveKeyPolicy policy = newPolicy();
-        assertEquals(LiveKeyPolicy.ZapVerdict.HINT,
-                policy.onSourceKey(LiveKeyPolicy.SourceDir.NEXT, 1_000L));
-        assertEquals(LiveKeyPolicy.ZapVerdict.SWITCH,
-                policy.onSourceKey(LiveKeyPolicy.SourceDir.NEXT, 1_000L + 400L));
-    }
-
-    @Test
-    public void exactWindowBoundary_switches() {
-        // 恰好 700ms 间隔按「窗口内」判定(<=, 与 LiveKeyPolicy 自身 javadoc 同口径)。
-        // 注意: 这与 RecoveryGate 的恰好边界惯例**相反** —— RecoveryGate.tryAcquire 以
-        // >= 开新窗(恰到窗口边界视为新窗/窗外), 本类用 <=(恰好边界仍算窗内); 两者仅
-        // synchronized + 单调时钟惯例同款, 边界口径并不对齐, 勿据此误改判定翻转边界行为。
-        LiveKeyPolicy policy = newPolicy();
-        assertEquals(LiveKeyPolicy.ZapVerdict.HINT,
-                policy.onSourceKey(LiveKeyPolicy.SourceDir.NEXT, 1_000L));
-        assertEquals(LiveKeyPolicy.ZapVerdict.SWITCH, policy.onSourceKey(
-                LiveKeyPolicy.SourceDir.NEXT, 1_000L + LiveKeyPolicy.SOURCE_ZAP_WINDOW_MS));
-    }
-
-    @Test
-    public void beyondWindow_hintsAndResetsWindowStart() {
-        LiveKeyPolicy policy = newPolicy();
-        assertEquals(LiveKeyPolicy.ZapVerdict.HINT,
-                policy.onSourceKey(LiveKeyPolicy.SourceDir.NEXT, 1_000L));
-        long secondAt = 1_000L + LiveKeyPolicy.SOURCE_ZAP_WINDOW_MS + 1;
-        assertEquals(LiveKeyPolicy.ZapVerdict.HINT,
-                policy.onSourceKey(LiveKeyPolicy.SourceDir.NEXT, secondAt));
-        // 窗口起点已重置到第二次按键: 再隔恰好一个窗口 → SWITCH(若仍锚在 1000, 此刻已超窗两倍, 应为 HINT)
-        assertEquals(LiveKeyPolicy.ZapVerdict.SWITCH, policy.onSourceKey(
-                LiveKeyPolicy.SourceDir.NEXT, secondAt + LiveKeyPolicy.SOURCE_ZAP_WINDOW_MS));
-    }
-
-    @Test
-    public void directionChangeResetsChain() {
-        // 中途换向: 即便落在窗口内也不构成双击 —— 换向即重置, 同向第二次(首按方向)仍只提示
-        LiveKeyPolicy policy = newPolicy();
-        assertEquals(LiveKeyPolicy.ZapVerdict.HINT,
-                policy.onSourceKey(LiveKeyPolicy.SourceDir.PREV, 0L));
-        assertEquals(LiveKeyPolicy.ZapVerdict.HINT,
-                policy.onSourceKey(LiveKeyPolicy.SourceDir.NEXT, 300L));
-        // 第二次 PREV(与首按同向): 若换向未重置, 600-0=600ms <= 700 会被误判成 SWITCH
-        assertEquals(LiveKeyPolicy.ZapVerdict.HINT,
-                policy.onSourceKey(LiveKeyPolicy.SourceDir.PREV, 600L));
-        // 锚点已落在换向后的 PREV@600: 300ms 后同向再按, 双击成立
-        assertEquals(LiveKeyPolicy.ZapVerdict.SWITCH,
-                policy.onSourceKey(LiveKeyPolicy.SourceDir.PREV, 900L));
-    }
-
-    @Test
-    public void afterSwitch_stateCleared_nextPressHints() {
-        LiveKeyPolicy policy = newPolicy();
-        assertEquals(LiveKeyPolicy.ZapVerdict.HINT,
-                policy.onSourceKey(LiveKeyPolicy.SourceDir.NEXT, 1_000L));
-        assertEquals(LiveKeyPolicy.ZapVerdict.SWITCH,
-                policy.onSourceKey(LiveKeyPolicy.SourceDir.NEXT, 1_100L));
-        // SWITCH 已清状态: 紧接着一按只提示, 不当作又一发换源
-        assertEquals(LiveKeyPolicy.ZapVerdict.HINT,
-                policy.onSourceKey(LiveKeyPolicy.SourceDir.NEXT, 1_200L));
-        // 新窗口从 1200 起算: 恰好一个窗口后再按, 又可换源
-        assertEquals(LiveKeyPolicy.ZapVerdict.SWITCH, policy.onSourceKey(
-                LiveKeyPolicy.SourceDir.NEXT, 1_200L + LiveKeyPolicy.SOURCE_ZAP_WINDOW_MS));
-    }
 
     // ============================ stepChannel(切台步进) ============================
 
@@ -115,5 +48,65 @@ public class LiveKeyPolicyTest {
     public void channelIndexForNewSource_nonPositiveSize_returnsZero() {
         assertEquals(0, LiveKeyPolicy.channelIndexForNewSource(3, 0));
         assertEquals(0, LiveKeyPolicy.channelIndexForNewSource(3, -1));
+    }
+
+    // ============================ BoundaryWrap（到头/到尾成环） ============================
+
+    @Test
+    public void boundaryWrap_firstPressOnlyHints() {
+        LiveKeyPolicy.BoundaryWrap w = new LiveKeyPolicy.BoundaryWrap();
+        // 撞边界的第一下不环回去，只作为提示（长按一路滑到底不该立刻跳回开头）
+        assertFalse(w.wrapOnSecondPress(+1, 1_000L));
+    }
+
+    @Test
+    public void boundaryWrap_secondPressWithinWindowWraps() {
+        LiveKeyPolicy.BoundaryWrap w = new LiveKeyPolicy.BoundaryWrap();
+        assertFalse(w.wrapOnSecondPress(+1, 1_000L));
+        assertTrue(w.wrapOnSecondPress(+1, 1_000L + 800L));
+    }
+
+    @Test
+    public void boundaryWrap_windowBoundaryStillWraps() {
+        LiveKeyPolicy.BoundaryWrap w = new LiveKeyPolicy.BoundaryWrap();
+        assertFalse(w.wrapOnSecondPress(+1, 1_000L));
+        // 恰好等于窗口长度按「窗口内」算（<=），与类注释一致
+        assertTrue(w.wrapOnSecondPress(+1,
+                1_000L + LiveKeyPolicy.BoundaryWrap.WINDOW_MS));
+    }
+
+    @Test
+    public void boundaryWrap_oppositeDirectionRestarts() {
+        LiveKeyPolicy.BoundaryWrap w = new LiveKeyPolicy.BoundaryWrap();
+        assertFalse(w.wrapOnSecondPress(+1, 1_000L));
+        // 换方向：上一次是「到尾」，这次是「到头」，不该被当成第二下
+        assertFalse(w.wrapOnSecondPress(-1, 1_100L));
+        assertTrue(w.wrapOnSecondPress(-1, 1_200L));
+    }
+
+    @Test
+    public void boundaryWrap_tooLateRestarts() {
+        LiveKeyPolicy.BoundaryWrap w = new LiveKeyPolicy.BoundaryWrap();
+        assertFalse(w.wrapOnSecondPress(+1, 1_000L));
+        assertFalse(w.wrapOnSecondPress(+1,
+                1_000L + LiveKeyPolicy.BoundaryWrap.WINDOW_MS + 1));
+    }
+
+    @Test
+    public void boundaryWrap_clearResets() {
+        LiveKeyPolicy.BoundaryWrap w = new LiveKeyPolicy.BoundaryWrap();
+        assertFalse(w.wrapOnSecondPress(+1, 1_000L));
+        w.clear(); // 正常切台成功
+        assertFalse(w.wrapOnSecondPress(+1, 1_100L)); // 不该被上轮残留算成第二下
+    }
+
+    @Test
+    public void boundaryWrap_afterWrapNeedsTwoPressesAgain() {
+        LiveKeyPolicy.BoundaryWrap w = new LiveKeyPolicy.BoundaryWrap();
+        assertFalse(w.wrapOnSecondPress(+1, 1_000L));
+        assertTrue(w.wrapOnSecondPress(+1, 1_100L));
+        // 环回去之后再撞边界，仍要重新数两下（否则会变成一路狂跳）
+        assertFalse(w.wrapOnSecondPress(+1, 1_200L));
+        assertTrue(w.wrapOnSecondPress(+1, 1_300L));
     }
 }

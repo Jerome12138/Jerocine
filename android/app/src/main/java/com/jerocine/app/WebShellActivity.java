@@ -170,6 +170,13 @@ public class WebShellActivity extends BridgeActivity
             url = DEFAULT_SERVER_URL;
             prefs().edit().putString(KEY_SERVER_URL, url).apply();
         }
+        // 冷启动续播直播（用户 2026-12-04 要求）：上一次播放是直播且看满 30 分钟，
+        // 再次启动直接落到 /live —— 路由守卫会把 /live 派发给原生直播播放器
+        // （与原生壳同一个 LivePlayerActivity），所以 Web 壳与原生壳行为一致。
+        if (savedInstanceState == null
+                && com.jerocine.player.data.LiveResume.consume(this, System.currentTimeMillis())) {
+            url = appendPath(url, "/live");
+        }
         loadServer(url);
 
         // AndroidX OnBackPressedDispatcher 完全接管返回(系统手势左滑 / predictive back /
@@ -369,6 +376,14 @@ public class WebShellActivity extends BridgeActivity
     }
 
     /** 加载用户填的服务器地址 */
+    /** 在站点根地址后拼一段路径（幂等：已带该路径就不重复拼；忽略末尾斜杠差异）。 */
+    private static String appendPath(String base, String path) {
+        if (base == null || base.isEmpty()) return path;
+        String b = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
+        if (b.endsWith(path)) return b;
+        return b + path;
+    }
+
     private void loadServer(String url) {
         WebView wv = (bridge != null) ? bridge.getWebView() : null;
         if (wv == null) return;

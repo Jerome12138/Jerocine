@@ -47,7 +47,7 @@ class EpisodeEpidTest {
     }
 
     @Test
-    fun `epidHash 与 Go/web 同算法（黄金值锚定）`() {
+    fun `epidHash 与 Go 及 web 同算法（黄金值锚定）`() {
         assertEquals("2y60kj4pkp7rs", EpisodeKey.epidHash("s=-|v=-|p=-|n=1|d=-"))
         assertEquals("1vo45avj8hymg", EpisodeKey.epidHash("s=王牌对王牌|v=-|p=-|n=5|d=-"))
     }

@@ -288,6 +288,22 @@ runOnUi(() -> activity.startActivity(it));
         // false/缺省 → PlayerActivity, 旧载荷向后兼容。extras 对两壳统一照传, 取值口径不变。
         Intent it = new Intent(activity, cfg.optBoolean("isLive", false)
                 ? LivePlayerActivity.class : PlayerActivity.class);
+        // 直播**只走目录自取**（2026-12-04 用户定稿「不兼容旧的了」）：
+        // web 载荷里的 sources/episodes 一律不看 —— 频道数据（含 group/tvgId/tvgName）
+        // 由播放器自己问服务端要，两个壳因此走同一条路径、同一套分组。
+        // 载荷只借用「点了哪个源的第几个频道」当起播提示（用户刚点的不被记忆抢走）。
+        if (cfg.optBoolean("isLive", false)) {
+            it.putExtra(PlayerActivity.EXTRA_CATALOG, true);
+            it.putExtra(PlayerActivity.EXTRA_API_BASE,
+                    com.jerocine.tv.data.ServiceLocator.INSTANCE.getEffectiveApiBase());
+            it.putExtra(PlayerActivity.EXTRA_CURRENT_SOURCE_ID, cfg.optString("currentSourceId", ""));
+            it.putExtra(PlayerActivity.EXTRA_START_INDEX, cfg.optInt("startIndex", 0));
+            if (activity instanceof WebShellActivity) {
+                ((WebShellActivity) activity).suppressNextHomeRefresh();
+            }
+            runOnUi(() -> activity.startActivity(it));
+            return jsonOk();
+        }
         if (sources != null && sources.length() > 0) {
             // sanity: 至少一源有 episodes
             boolean any = false;
@@ -322,13 +338,10 @@ runOnUi(() -> activity.startActivity(it));
         it.putExtra(PlayerActivity.EXTRA_AUTO_NEXT, cfg.optBoolean("autoNext", true));
         it.putExtra(PlayerActivity.EXTRA_FILM_ID, cfg.optString("filmId", ""));
         it.putExtra(PlayerActivity.EXTRA_FILM_NAME, cfg.optString("filmName", ""));
-        // Q③: 直播标志(web nativeLive.ts 载荷带 isLive) → PlayerSession.isLive;
-        // 缺省 false = 旧载荷/影片播放向后兼容。
-        it.putExtra(PlayerActivity.EXTRA_IS_LIVE, cfg.optBoolean("isLive", false));
-        // 方案B: 代理 base, 原生据此对原始 m3u8 每集自行包装代理过滤
-                    // 真正要离开 WebView 去原生播放器了：返回时按"数据刷新"处理（放在启动前，避免早退误置位）
-            if (activity instanceof WebShellActivity) ((WebShellActivity) activity).suppressNextHomeRefresh();
-runOnUi(() -> activity.startActivity(it));
+        // 走到这里的只可能是影片：isLive 已在方法开头早退到直播壳（目录自取）。
+        // 仍显式写 false —— PlayerActivity 用它区分「直播语义」（隐藏进度行/禁 seek）。
+        it.putExtra(PlayerActivity.EXTRA_IS_LIVE, false);
+        runOnUi(() -> activity.startActivity(it));
         return jsonOk();
     }
 

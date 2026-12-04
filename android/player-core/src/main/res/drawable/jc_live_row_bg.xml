@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  直播浮层行底（UI 稿 .row / .row.current / .row.focus）：
+    默认   ── 白 0.05 → 0.015 竖向渐变，无边框（靠渐变+辉光分层级，不画框）
+    选中   ── 紫青 135° 渐变（0.28 → 0.18）+ 白色 ▶（▶ 由 adapter 拼进文本）
+    焦点   ── 3dp 青色光环（0.55）；与选中叠加时同时保留紫青底，视线一眼能定位当前操作行
+  焦点态写在前面：同特异性下 Android 取第一条命中项，焦点必须压过选中。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 焦点 + 选中：紫青渐变底 + 青色光环 -->
+    <item android:state_focused="true" android:state_selected="true">
+        <shape android:shape="rectangle">
+            <gradient android:angle="315" android:startColor="#477C5CFF" android:endColor="#2E4AD1E5" />
+            <corners android:radius="12dp" />
+            <stroke android:width="3dp" android:color="#8C4AD1E5" />
+        </shape>
+    </item>
+    <!-- 焦点（非选中）：玻璃渐变底 + 青色光环 -->
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#0DFFFFFF" android:endColor="#04FFFFFF" />
+            <corners android:radius="12dp" />
+            <stroke android:width="3dp" android:color="#8C4AD1E5" />
+        </shape>
+    </item>
+    <!-- 选中（非焦点）：紫青渐变底 -->
+    <item android:state_selected="true">
+        <shape android:shape="rectangle">
+            <gradient android:angle="315" android:startColor="#477C5CFF" android:endColor="#2E4AD1E5" />
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+    <!-- 普通行 -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#0DFFFFFF" android:endColor="#04FFFFFF" />
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+</selector>

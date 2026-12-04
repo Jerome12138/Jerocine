@@ -148,12 +148,42 @@ function toggleGroup(key: string): void {
   localStorage.setItem(COLLAPSE_KEY, JSON.stringify(collapsed.value))
 }
 
-/** 分组：内置类 / 采集类（空组不显示） */
+/**
+ * 任务分组：分区展示，不再把十几个内置任务堆成一块。
+ *
+ * 分组值由后端 taskcenter.GroupOf 下发（任务注册时就声明），这里只负责**顺序与文案**：
+ * 为什么不在前端按 key 前缀推断 —— 任务注册分散在 task_defs.go / task_defs_live.go 等
+ * 多个域文件，映射式硬编码在新增任务时必然漏项，而且漏了没人发现。
+ * 顺序：业务域（豆瓣/直播/内容）在前，基础设施（采集/系统）在后。
+ */
+const TC_GROUP_ORDER: Array<{ key: string; label: string }> = [
+  { key: 'douban', label: '豆瓣' },
+  { key: 'live', label: '直播' },
+  { key: 'content', label: '影片内容' },
+  { key: 'collect', label: '采集' },
+  { key: 'system', label: '系统运维' }
+]
+
+/** 分组：按后端下发的 group 聚合（空组不显示；未知 group 归入「其他」放最后） */
 const tcGroups = computed(() => {
-  const groups = [
-    { key: 'builtin', label: '内置任务', items: tcList.value.filter((t) => t.kind === 'builtin') },
-    { key: 'collect', label: '采集定时任务', items: tcList.value.filter((t) => t.kind !== 'builtin') }
-  ]
+  const byGroup = new Map<string, typeof tcList.value>()
+  for (const t of tcList.value) {
+    // 旧服务端无 group 字段：沿 kind 兜底，与后端 GroupOf 同一口径
+    const g = t.group || (t.kind === 'builtin' ? 'system' : 'collect')
+    const list = byGroup.get(g)
+    if (list) list.push(t)
+    else byGroup.set(g, [t])
+  }
+  const groups = TC_GROUP_ORDER.map((meta) => ({
+    ...meta,
+    items: byGroup.get(meta.key) ?? []
+  }))
+  // 未在顺序表里的分组（后端新加域但前端还没加文案）也要显示，不能默默吞掉
+  for (const [key, items] of byGroup) {
+    if (!TC_GROUP_ORDER.some((m) => m.key === key)) {
+      groups.push({ key, label: `其他（${key}）`, items })
+    }
+  }
   return groups.filter((g) => g.items.length > 0)
 })
 
@@ -800,7 +830,12 @@ const RUN_TYPE_TEXT: Record<string, string> = {
   backdrop: '横图补采',
   health: '源健康巡检',
   year_verify: '年份核实',
-  history_prune: '台账清理'
+  history_prune: '台账清理',
+  // 直播域（2026-12-03）：预热三个 + 复探
+  live_channels_refresh: '频道列表预热',
+  migu_refresh: '咪咕频道树预热',
+  epg_refresh: 'EPG 节目单刷新',
+  live_reprobe: '直播源复探'
 }
 function runTypeText(t: string): string {
   return RUN_TYPE_TEXT[t] ?? t

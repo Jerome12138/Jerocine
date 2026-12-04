@@ -26,6 +26,10 @@ data class LiveChannel(
     val group: String = "",
     val logo: String = "",
     val url: String = "",
+    /** EPG 频道 id（m3u tvg-id）——节目单匹配首选键，空则只能靠名字兜底 */
+    val tvgId: String = "",
+    /** EPG 频道名（m3u tvg-name）——匹配兜底键 */
+    val tvgName: String = "",
 )
 
 @Serializable
