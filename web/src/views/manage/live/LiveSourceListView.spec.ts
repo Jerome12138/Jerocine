@@ -63,6 +63,7 @@ function source(over: Partial<LiveSourceManage> = {}): LiveSourceManage {
     disabledUntil: 0,
     lastFailAt: 0,
     epgUrl: '',
+    epgSource: 'global',
     kind: 0,
     ...over
   }
@@ -188,6 +189,15 @@ describe('LiveSourceListView 直播源管理', () => {
     h.listLiveSources.mockResolvedValue({
       sources: [source(), source({ id: 2, name: '备用源', state: 1 })]
     })
+    // 选中源（id=1）的频道数由 loadChannels 维护（口径：未隐藏数）
+    h.listLiveChannels.mockResolvedValue({
+      id: 1,
+      name: '主源',
+      channels: [
+        channel(),
+        channel({ name: 'CCTV-2', url: 'http://stream.example.com/2.m3u8' })
+      ]
+    })
     const w = await mountView()
     expect(h.listLiveSources).toHaveBeenCalledTimes(1)
     expect(h.getLiveNav).toHaveBeenCalledTimes(1)
@@ -196,7 +206,7 @@ describe('LiveSourceListView 直播源管理', () => {
     expect(w.text()).toContain('启用中')
     expect(w.text()).toContain('备用源')
     expect(w.text()).toContain('已停用')
-    // 频道数预览: 启用源显示数量, 停用源显示 — (公开端点对停用源 404, 不显示数字)
+    // 频道数预览: 启用源显示数量, 停用源显示 — (不预取)
     expect(w.text()).toContain('2 个频道')
     expect(w.text()).toMatch(/—/)
     const switchBtn = w.find('[role="switch"]')
@@ -205,13 +215,21 @@ describe('LiveSourceListView 直播源管理', () => {
     expect(w.text()).toContain('顶栏显示')
   })
 
-  it('停用源不请求频道数预览(F8: 公开端点 404 且占用限流配额)', async () => {
+  it('停用源不请求频道数预览(F8: 省一次请求, 且卡片本就不显示数)', async () => {
+    // 频道数改走**管理端**接口（有 30min 解析缓存、不占公开 30req/30s 限流桶）
     h.listLiveSources.mockResolvedValue({
       sources: [source({ id: 1, state: 0 }), source({ id: 2, state: 1 })]
     })
+    h.listLiveChannels.mockImplementation((id: number) =>
+      Promise.resolve({ id, name: 'x', channels: id === 1 ? [channel()] : [channel()] })
+    )
     await mountView()
-    expect(h.previewChannels).toHaveBeenCalledTimes(1)
-    expect(h.previewChannels).toHaveBeenCalledWith(1)
+    // 只对启用源发请求（选中源 id=1 也经这条路径拉）
+    const ids = h.listLiveChannels.mock.calls.map((c) => c[0])
+    expect(ids).toContain(1)
+    expect(ids).not.toContain(2)
+    // 不再占公开限流配额
+    expect(h.previewChannels).not.toHaveBeenCalled()
   })
 
   it('点击顶栏开关调 updateLiveNav 并翻转状态', async () => {
@@ -626,6 +644,17 @@ describe('LiveSourceListView 直播源管理', () => {
         source({ id: 2, name: '咪咕直播', kind: 1, url: 'voms-abc' })
       ]
     })
+    // 选中源的频道数由 loadChannels 填充（口径：未隐藏数）；另一路是咪咕源
+    h.listLiveChannels.mockImplementation((id: number) =>
+      Promise.resolve({
+        id,
+        name: id === 1 ? '主源' : '咪咕直播',
+        channels:
+          id === 1
+            ? [channel(), channel({ name: 'CCTV-2', url: 'http://stream.example.com/2.m3u8' })]
+            : [channel({ name: 'CCTV-5 体育', url: 'migu://608807421?f=flv' })]
+      })
+    )
     const w = await mountView()
     const cards = w.findAll('.jc-srccard')
     expect(cards).toHaveLength(2)
@@ -766,5 +795,137 @@ describe('LiveSourceListView 直播源管理', () => {
     } finally {
       useViewMode().setMode(null)
     }
+  })
+
+  // ---- 评审修复回归（P1：咪咕源会被「一键隐藏全源」） ----
+
+  it('咪咕源: 工具栏不出「探测可访问性」/「隐藏不可用」, 也不出「重新拉取」', async () => {
+    h.listLiveSources.mockResolvedValue({
+      sources: [source({ id: 5, name: '咪咕直播', kind: 1, url: 'a5f78af9' })]
+    })
+    h.listLiveChannels.mockResolvedValue({
+      id: 5,
+      name: '咪咕直播',
+      channels: [channel({ name: 'CCTV-1 综合', url: 'migu://608807420?f=flv' })]
+    })
+    const w = await mountView()
+    expect(sourceCard(w, '咪咕直播').exists()).toBe(true)
+    // 咪咕频道是虚拟地址, 探了必得 alive=false → 一键隐藏会把整个源隐藏掉
+    expect(w.findAll('button').some((b) => b.text().includes('探测可访问性'))).toBe(false)
+    expect(w.findAll('button').some((b) => b.text().includes('隐藏不可用'))).toBe(false)
+    expect(btn(w, '重新拉取')).toBeUndefined()
+  })
+
+  it('非咪咕源仍有探测/隐藏（未误伤正常源）', async () => {
+    const w = await mountView()
+    expect(w.findAll('button').some((b) => b.text().includes('探测可访问性'))).toBe(true)
+    expect(w.findAll('button').some((b) => b.text().includes('隐藏不可用'))).toBe(true)
+    expect(btn(w, '重新拉取')).toBeTruthy()
+  })
+
+  // ---- 详情头节目单来源三态（服务端下发, 不由前端从 epgUrl 推） ----
+
+  it('详情头显示节目单三态: 源自有 / 跟随全局默认 / 已关闭回落', async () => {
+    for (const [epgSource, want] of [
+      ['own', '源自有地址'],
+      ['global', '跟随全局默认'],
+      ['off', '已关闭回落']
+    ] as const) {
+      h.listLiveSources.mockResolvedValue({ sources: [source({ epgSource })] })
+      const w = await mountView()
+      expect(w.text()).toContain('节目单')
+      expect(w.text()).toContain(want)
+      w.unmount()
+    }
+  })
+
+  it('旧服务端无 epgSource 字段时显示占位符, 不崩', async () => {
+    h.listLiveSources.mockResolvedValue({
+      sources: [source({ epgSource: undefined })]
+    })
+    const w = await mountView()
+    expect(w.text()).toContain('节目单')
+    expect(w.text()).toContain('—')
+  })
+
+  // ---- 换源必须清掉旧源频道（否则删除源后自动切源失败时会串源） ----
+
+  it('换选中源时先清空旧源频道: 新源拉取失败不残留上一个源的列表', async () => {
+    h.listLiveSources.mockResolvedValue({
+      sources: [source({ id: 1 }), source({ id: 2, name: '第二源' })]
+    })
+    h.listLiveChannels.mockImplementation((id: number) =>
+      id === 1
+        ? Promise.resolve({ id: 1, name: '主源', channels: [channel({ name: 'A-ONLY' })] })
+        : Promise.reject(new Error('boom'))
+    )
+    const w = await mountView()
+    expect(w.text()).toContain('A-ONLY')
+    // 切到第二源（拉取失败）
+    await enterChannels(w, '第二源')
+    // 旧源频道不得残留 —— 否则隐藏/改名会把 A 的 URL 配上 B 的 sourceId 写成脏覆盖层
+    expect(w.text()).not.toContain('A-ONLY')
+    expect(w.findAll('.jc-chmgr__nm')).toHaveLength(0)
+  })
+
+  // ---- 移动端二级页头同为「详情头」: 也要有节目单 ---- ----
+
+  it('AC10b: 移动端二级页头显示频道数 + 节目单来源', async () => {
+    useViewMode().setMode('mobile')
+    try {
+      h.listLiveSources.mockResolvedValue({ sources: [source({ epgSource: 'own' })] })
+      const w = await mountView()
+      await enterChannels(w)
+      const meta = w.find('.jc-livemgr__mhead-meta')
+      expect(meta.exists()).toBe(true)
+      expect(meta.text()).toContain('个频道')
+      expect(meta.text()).toContain('节目单')
+      expect(meta.text()).toContain('源自有地址')
+    } finally {
+      useViewMode().setMode(null)
+    }
+  })
+
+  // ---- 右栏「共 N 个」与卡片「未隐藏数」口径差异必须写清 ----
+
+  it('右栏文案注明已隐藏数, 解释与卡片数字的差额', async () => {
+    h.listLiveChannels.mockResolvedValue({
+      id: 1,
+      name: '主源',
+      channels: [
+        channel(),
+        channel({ name: 'CCTV-2', url: 'http://stream.example.com/2.m3u8', hidden: true })
+      ]
+    })
+    const w = await mountView()
+    // 卡片：未隐藏数 = 1
+    expect(sourceCard(w).find('.jc-srccard__line2').text()).toContain('1 个频道')
+    // 右栏：含隐藏的全集 2，并注明其中 1 个已隐藏
+    expect(w.text()).toContain('共 2 个频道')
+    expect(w.text()).toContain('含 1 个已隐藏')
+  })
+
+  // ---- 重新拉取: 失败不再说「共 0 个频道」 ----
+
+  it('重新拉取失败(fetchFailed): 提示失败并说明保留数据, 不报「共 0 个频道」', async () => {
+    h.refreshLiveChannels.mockResolvedValue({ total: 0, restored: 0, fetchFailed: true })
+    const w = await mountView()
+    await btn(w, '重新拉取')!.trigger('click')
+    await flushPromises()
+    await w.findAll('button').find((b) => b.text().trim() === '重新拉取' && b.attributes('disabled') === undefined)!.trigger('click')
+    await flushPromises()
+    expect(h.toast).toHaveBeenCalledWith('error', expect.stringContaining('重新拉取失败'))
+    expect(h.toast).not.toHaveBeenCalledWith('success', expect.stringContaining('共 0 个频道'))
+  })
+
+  it('重新拉取解析到 0 频道(非失败): 明确是源没有频道, 不误报失败', async () => {
+    h.refreshLiveChannels.mockResolvedValue({ total: 0, restored: 0, fetchFailed: false })
+    const w = await mountView()
+    await btn(w, '重新拉取')!.trigger('click')
+    await flushPromises()
+    await w.findAll('button').find((b) => b.text().trim() === '重新拉取' && b.attributes('disabled') === undefined)!.trigger('click')
+    await flushPromises()
+    expect(h.toast).toHaveBeenCalledWith('info', expect.stringContaining('0 个频道'))
+    expect(h.toast).not.toHaveBeenCalledWith('error', expect.stringContaining('重新拉取失败'))
   })
 })

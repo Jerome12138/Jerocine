@@ -58,6 +58,16 @@ export interface LiveSourceManage {
   lastFailAt: number
   /** XMLTV 节目单地址（迁移 000080）；空串 = 该源不提供节目单 */
   epgUrl: string
+  /**
+   * 节目单来源三态（服务端派生，决定详情头怎么措辞）：
+   * own = 源自配了地址 / global = 跟随全局默认（服务端内置 CN EPG）/
+   * off = 已关闭回落（源没配且全局默认被关）
+   *
+   * 为什么不由前端从 epgUrl 推：全局默认取决于服务端环境变量
+   * LIVE_EPG_DEFAULT_URL，前端看不到它，否则「跟随全局」与「已关闭」无法区分。
+   * 可选（undefined）= 旧服务端或新增后立即使用本地回填行。
+   */
+  epgSource?: 'own' | 'global' | 'off'
   /** 源类型（迁移 000079）：0 = m3u 播放列表；1 = 咪咕内置（url 存 vomsID） */
   kind: number
 }

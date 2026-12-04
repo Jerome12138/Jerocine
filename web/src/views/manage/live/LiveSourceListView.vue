@@ -70,13 +70,33 @@ const sources = ref<LiveSourceManage[]>([])
 /** 频道数预览（id → 数量；加载中/失败为 null） */
 const channelCounts = ref<Record<number, number | null>>({})
 
-/** 频道数展示文案: 停用源显示 — (公开端点 404 属预期), 加载中/失败分别提示 */
+/** 频道数展示文案: 停用源显示 — (不预取), 加载中/失败分别提示 */
 function countText(s: LiveSourceManage): string {
   if (s.state !== 0) return '—'
   const v = channelCounts.value[s.id]
   if (v === undefined) return '加载中…'
   if (v === null) return '获取失败'
   return `${v} 个频道`
+}
+
+/**
+ * 节目单来源文案（服务端下发的三态，不自行从 epgUrl 推）。
+ *
+ * 为什么分「跟随全局默认」与「已关闭回落」：两者源的 epg_url 都是空串，
+ * 但前者**是有节目单的**（服务端内置 CN EPG）。都笼统写「未配置」会诱导管理员
+ * 去补一个不必要的地址，而「已关闭」又看不出是运维主动关掉的。
+ */
+function epgSourceText(s: LiveSourceManage): string {
+  switch (s.epgSource) {
+    case 'own':
+      return '源自有地址'
+    case 'global':
+      return '跟随全局默认'
+    case 'off':
+      return '已关闭回落'
+    default:
+      return '—' // 旧服务端无此字段
+  }
 }
 
 /**
@@ -111,6 +131,7 @@ async function resetHealth(row: LiveSourceRow): Promise<void> {
 interface LiveSourceRow extends LiveSourceManage {
   channelCountText: string
   healthText: string
+  epgSourceText: string
   kindText: string
   urlText: string
 }
@@ -119,6 +140,7 @@ const rows = computed<LiveSourceRow[]>(() =>
     ...s,
     channelCountText: countText(s),
     healthText: healthText(s),
+    epgSourceText: epgSourceText(s),
     kindText: kindText(s),
     urlText: urlText(s)
   }))
@@ -177,11 +199,14 @@ async function load(): Promise<void> {
   try {
     const resp = await manageApi.live.listLiveSources()
     sources.value = resp.sources
-    void loadCounts()
     // 默认选中首源(原选中仍在列表则保持) —— 打开页面无需点击即显示频道(AC1)
     const keep =
       selectedSourceId.value !== null && resp.sources.some((s) => s.id === selectedSourceId.value)
     const nextId = keep ? selectedSourceId.value : (resp.sources[0]?.id ?? null)
+    // 换了源就必须先清掉旧源的频道（含搜索/筛选/页码/失败态）。
+    // 不清的话，新源拉取失败时会出现「标题是源 B、表格里是源 A 的频道」，
+    // 而隐藏/改名会把 A 的 URL 配上 B 的 sourceId 写成脏覆盖层数据。
+    if (nextId !== selectedSourceId.value) resetChannelView()
     selectedSourceId.value = nextId
     if (nextId === null) {
       resetChannelView()
@@ -189,6 +214,9 @@ async function load(): Promise<void> {
     } else {
       await loadChannels(nextId)
     }
+    // 放在选中源拉完之后：loadCounts 会跳过选中源（它已由 loadChannels 填充+维护），
+    // 先跑就会因为 selectedSourceId 尚未设定而把选中源也拉一遍（首屏双请求）。
+    void loadCounts()
   } catch (e) {
     // 拦截器已 toast; 页面同时显示错误态(而非空态) + 重试
     error.value = e instanceof Error && e.message ? e.message : '加载失败'
@@ -200,12 +228,27 @@ async function load(): Promise<void> {
 /** 逐源预取频道数（编辑/启停后刷新）—— 并发 1 逐个拉，避免小机器一次性打满。
  * 停用源跳过：公开预览端点对停用源一律 404，白打请求还消耗 live 限流配额；
  * 端点语义限制——「拉取成功但 0 频道」与「拉取失败」在 200 空列表下无法区分，失败已单独显示。 */
+/**
+ * 预取各源的频道数（给源卡片）。
+ *
+ * 走**管理端**接口而不是公开的 previewChannels：
+ *   - 公开端点是 30req/30s 的限流桶，而且和公开直播页共用一个桶——
+ *     后台每刷新一次就打 N 次，会抢用户的配额（原代码的 F8 守卫就是为此）；
+ *   - 管理端接口已有解析缓存（30min 正 / 5min 负），重复刷新不重复打上游。
+ *
+ * 口径与 syncCount 对齐：都数**未隐藏**的频道，否则卡片显示 1248、
+ * 右栏列出 1260 行（含隐藏），看起来像数据错了。
+ */
 async function loadCounts(): Promise<void> {
   for (const s of sources.value) {
-    if (s.state !== 0) continue
+    if (s.state !== 0) continue // 停用源不预取（省一次请求，且卡片本就不显示数）
+    if (s.id === selectedSourceId.value) continue // 选中源由 loadChannels 填充 + 维护
     try {
-      const resp = await manageApi.live.previewChannels(s.id)
-      channelCounts.value = { ...channelCounts.value, [s.id]: resp.channels.length }
+      const resp = await manageApi.live.listLiveChannels(s.id)
+      channelCounts.value = {
+        ...channelCounts.value,
+        [s.id]: resp.channels.filter((c) => !c.hidden).length
+      }
     } catch {
       channelCounts.value = { ...channelCounts.value, [s.id]: null }
     }
@@ -426,6 +469,10 @@ function resetChannelView(): void {
 
 /**
  * 拉某源频道。**带请求序号**: 快速连点两个源时, 旧响应回来不得覆盖新源（AC3）。
+ *
+ * 顺手维护源卡片上的频道数（口径：未隐藏数，与 syncCount 一致）。
+ * 放在这里而不是让调用方补：首屏 load() / 切源 / 频道写操作后重拉都走这条，
+ * 漏一处就会出现「加载中…」永远不消或卡片停在旧数字。
  */
 let chSeq = 0
 async function loadChannels(id: number): Promise<void> {
@@ -437,8 +484,13 @@ async function loadChannels(id: number): Promise<void> {
     chList.value = resp.channels
     chFetchFailed.value = resp.fetchFailed === true
     chShowStale.value = false
+    channelCounts.value = {
+      ...channelCounts.value,
+      [id]: resp.channels.filter((c) => !c.hidden).length
+    }
   } catch {
-    /* silent 请求 + run 之外的手拉: 失败由拦截器统一提示 */
+    // 拉取失败: 卡片上显「获取失败」而不是留一个陈旧的数字（除已被更新的请求接手）
+    if (seq === chSeq) channelCounts.value = { ...channelCounts.value, [id]: null }
   } finally {
     if (seq === chSeq) chLoading.value = false
   }
@@ -455,6 +507,9 @@ async function reloadChannels(): Promise<void> {
 function syncCount(id: number): void {
   channelCounts.value = { ...channelCounts.value, [id]: chList.value.filter((c) => !c.hidden).length }
 }
+
+/** 已隐藏频道数（右栏文案用：解释「共 N 个」与卡片「未隐藏数」的差额） */
+const chHiddenCount = computed(() => chList.value.filter((c) => c.hidden).length)
 
 /** 频道操作(开关/改名/自定义/删除)共享一实例: 任一在途全部行按钮禁用, 防重复提交 */
 const { busy: chBusy, run: runCh } = useAsyncAction()
@@ -558,7 +613,15 @@ async function refreshChannels(): Promise<void> {
     },
     action: async () => {
       const res = await manageApi.live.refreshLiveChannels(selected.value!.id, { silent: true })
-      toast('success', `已重新拉取：共 ${res.total} 个频道，恢复显示 ${res.restored} 个`)
+      // 区分三种结果：以前失败与「真的 0 频道」都是 total=0，一律说「共 0 个频道」，
+      // 用户会以为是源空了，实际可能只是源站超时。
+      if (res.fetchFailed) {
+        toast('error', '重新拉取失败（源超时或不可达），已保留现有频道数据')
+      } else if (res.total === 0) {
+        toast('info', '该源本次解析到 0 个频道，已保留现有数据')
+      } else {
+        toast('success', `已重新拉取：共 ${res.total} 个频道，恢复显示 ${res.restored} 个`)
+      }
     },
     after: () => reloadChannels()
   })
@@ -845,7 +908,11 @@ onMounted(async () => {
           <ManageButton variant="ghost" size="sm" @click="mChannelOpen = false">返回</ManageButton>
           <div class="jc-livemgr__mhead-title">
             <span class="jc-livemgr__mhead-name">{{ selected?.name ?? '' }}</span>
-            <span class="jc-livemgr__mhead-meta">{{ selected ? selected.channelCountText : '' }}</span>
+            <!-- 与桌面详情头同一套口径: 频道数 + 节目单来源（用户要求详情补 EPG, 移动端同为详情头） -->
+            <span class="jc-livemgr__mhead-meta">
+              {{ selected ? selected.channelCountText : '' }}
+              <template v-if="selected"> · 节目单 {{ selected.epgSourceText }}</template>
+            </span>
           </div>
         </header>
 
@@ -891,6 +958,8 @@ onMounted(async () => {
           <div class="jc-livemgr__dhead-meta">
             <span><span class="jc-livemgr__meta-k">频道</span> {{ selected.channelCountText }}</span>
             <span class="jc-livemgr__sep" />
+            <span><span class="jc-livemgr__meta-k">节目单</span> {{ selected.epgSourceText }}</span>
+            <span class="jc-livemgr__sep" />
             <span><span class="jc-livemgr__meta-k">健康</span> {{ selected.healthText }}</span>
             <template v-if="selected.remark">
               <span class="jc-livemgr__sep" />
@@ -917,11 +986,23 @@ onMounted(async () => {
               <BaseIcon name="plus" size="14px" />
               添加自定义频道
             </ManageButton>
-            <ManageButton variant="outline" :loading="chProbing" :disabled="chProbing" @click="probeChannels">
+            <!--
+              探测/隐藏对咪咕源不适用：频道是 migu://<pid> 虚拟地址，探了必得 alive=false
+              （utils/live.ts 的 migu 分支），而「隐藏不可用」会把**整个源**一次隐藏。
+              单行探测已排除咪咕，工具栏这两处以前漏了。
+            -->
+            <ManageButton
+              v-if="selected.kind !== 1"
+              variant="outline"
+              :loading="chProbing"
+              :disabled="chProbing"
+              @click="probeChannels"
+            >
               <BaseIcon name="magic" size="14px" />
               探测可访问性
             </ManageButton>
             <ManageButton
+              v-if="selected.kind !== 1"
               variant="outline"
               :disabled="chBusy || chProbing || unavailableCount === 0"
               @click="hideUnavailable"
@@ -949,7 +1030,11 @@ onMounted(async () => {
           </div>
 
           <p class="jc-chmgr__hint">
-            共 {{ chList.length }} 个频道。
+            <!--
+              口径必须写清：卡片/详情头的「N 个频道」是**未隐藏**数，而这里列的是
+              含隐藏的全集 —— 不注明就会像数据错（卡片 1248 / 这里 1259）。
+            -->
+            共 {{ chList.length }} 个频道<template v-if="chHiddenCount > 0">（含 {{ chHiddenCount }} 个已隐藏）</template>。
             <template v-if="chFetchFailed && chShowStale">本次拉取失败，以下为已返回的数据（可能不完整），可点「重试」或「重新拉取」。</template>
             <template v-else-if="chProbing">
               正在用本机网络探测 {{ chProbeDone }}/{{ chVisible.length }}（限流 {{ PROBE_CONCURRENCY }} 并发 · 每个间隔 {{ PROBE_DELAY_MS }}ms，避免被源站屏蔽）…

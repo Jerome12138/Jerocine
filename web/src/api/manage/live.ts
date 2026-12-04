@@ -70,8 +70,12 @@ export const hideLiveChannelsBatch = (
 export const refreshLiveChannels = (
   id: number,
   config?: { silent?: boolean }
-): Promise<{ total: number; restored: number }> =>
-  http.post<unknown, { total: number; restored: number }>(`/manage/live-sources/${id}/refresh`, {}, config)
+): Promise<{ total: number; restored: number; fetchFailed?: boolean }> =>
+  http.post<unknown, { total: number; restored: number; fetchFailed?: boolean }>(
+    `/manage/live-sources/${id}/refresh`,
+    {},
+    config
+  )
 
 /** DELETE /manage/live-channels?sourceId=&url= 删频道（自定义物理删/解析置 hidden） */
 export const deleteLiveChannel = (sourceId: number, url: string, config?: { silent?: boolean }): Promise<void> =>
