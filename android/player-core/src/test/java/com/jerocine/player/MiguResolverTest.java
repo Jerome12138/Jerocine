@@ -146,6 +146,26 @@ public class MiguResolverTest {
     }
 
     @Test
+    public void prefetch_ttlIsOneHourAndTriggersAtSeventyPercent() throws Exception {
+        // 2026-12-04 用户拍板：token 有效期基准改成 1 小时（此前保守 30 分钟）。
+        // 这条用例钉住两个值的关系，避免后续有人只改一个、把预刷新推到寿命之外。
+        assertEquals(60 * 60_000L, MiguResolver.TOKEN_TTL_MS);
+        long trigger = (long) (MiguResolver.TOKEN_TTL_MS * MiguResolver.PREFETCH_RATIO);
+        assertEquals(42 * 60_000L, trigger); // 42 分钟触发，尾部 18 分钟留给兜底
+        assertTrue("预刷新下限必须明显小于触发点，否则一解析就立即刷新",
+                MiguResolver.MIN_PREFETCH_DELAY_MS < trigger);
+
+        // 真跑一次：首次解析排的就是这个触发点
+        List<Long> delays = new ArrayList<>();
+        MiguResolver r = new MiguResolver(
+                url -> "{}",
+                json -> "https://real/x.m3u8?puData=abc&ProgramID=608807420");
+        r.setRefresher((task, delayMs) -> delays.add(delayMs));
+        r.resolve("migu://608807420?f=flv");
+        assertEquals(trigger, (long) delays.get(0));
+    }
+
+    @Test
     public void prefetch_runsRefreshAndFillsCache() throws Exception {
         List<Runnable> queued = new ArrayList<>();
         int[] calls = {0};

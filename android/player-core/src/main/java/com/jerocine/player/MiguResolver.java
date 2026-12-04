@@ -37,11 +37,17 @@ public final class MiguResolver {
     static final long CACHE_TTL_MS = 60_000L;
 
     /**
-     * 咪咕 token（播放地址）有效期。2026-12-04 实测：签出来约 2 小时仍可拉清单与分片
-     * （实测见 Harness `方案-咪咕取流开源方案对比-2026-12-04.md`），保守取 30 分钟作为
-     * 预刷新周期的基准 —— 提前在后台重签，前台真正失效时直接命中新地址，不用干等。
+     * 咪咕 token（播放地址）有效期基准，**1 小时**（2026-12-04 用户拍板，此前保守取 30 分钟）。
+     *
+     * <p>依据：同一条签发地址持续轮询，{@code +50min} 仍能拉主清单与子清单（还没打到上限，
+     * 见 Harness `方案-咪咕取流开源方案对比-2026-12-04.md`）。取值越接近真实寿命，后台重签
+     * 次数越少；但不能贴着寿命走 —— 预刷新只用到 {@link #PREFETCH_RATIO}（42 分钟），
+     * 尾部 18 分钟留给「预刷新本身失败 + 惰性重签」这条兜底路径。
+     *
+     * <p>若后续观测到真实寿命明显长于 1 小时，可继续调大；调大前请先确认
+     * {@link #MIN_PREFETCH_DELAY_MS} 仍然小于 {@code TOKEN_TTL_MS * PREFETCH_RATIO}。
      */
-    static final long TOKEN_TTL_MS = 30 * 60_000L;
+    static final long TOKEN_TTL_MS = 60 * 60_000L;
 
     /** 预刷新触发点：TTL 的 70%（留出重试与网络抖动余量）。 */
     static final double PREFETCH_RATIO = 0.7;
