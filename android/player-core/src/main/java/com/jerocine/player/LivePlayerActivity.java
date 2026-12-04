@@ -323,31 +323,23 @@ public class LivePlayerActivity extends AppCompatActivity {
         // 不读 EXTRA_IS_LIVE —— 本 Activity 天生直播。EXTRA_FILM_NAME 仅按契约接收:
         // 直播页无标题栏(布局没有 title 视图), 暂无处展示, 解析留存备后用。
         Intent intent = getIntent();
-        parseSourcesFromIntent(intent);
         filmName = intent.getStringExtra(PlayerActivity.EXTRA_FILM_NAME);
 
         String apiBase = intent.getStringExtra(PlayerActivity.EXTRA_API_BASE);
-        // 直播指南列：接口根由调用方传入（空则不拉）；复用播放器的 OkHttp 连接池
+        // 直播指南列：接口根由调用方传入；复用播放器的 OkHttp 连接池
         overlayController.setEpgSource(apiBase, new LiveEpgClient(buildMediaHttp()));
 
-        // catalog 模式：载荷为空 → 先显示加载态，自己拉目录（见 beginCatalogLoad 注释）
-        if (sources.isEmpty() && intent.getBooleanExtra(PlayerActivity.EXTRA_CATALOG, false)) {
-            beginCatalogLoad(apiBase);
+        // 直播页数据**一律由播放器自取**（2026-12-04 用户定稿「不兼容旧的了」）：
+        // Web 壳/原生壳都只负责启动播放器，payload 里的 sources/episodes 不再支持 ——
+        // 旧载荷只带 url/title，分组列会退化成唯一一个「全部频道」，正是「分组没显示」
+        // 的来源；接口根缺失就直接明说，不再退回载荷假装能播。
+        if (apiBase == null || apiBase.trim().isEmpty()) {
+            failAndFinish("直播接口未配置");
             return;
         }
-
-        SourceInfo current = currentSource();
-        if (current == null || current.urls.isEmpty()) {
-            failAndFinish("没有可播放的频道");
-            return;
-        }
-        // 起始频道下标钳进当前源频道表(载荷越界不炸, 与点播钳制思路一致)
-        int startIndex = intent.getIntExtra(PlayerActivity.EXTRA_START_INDEX, 0);
-        loadLastChannel(); // 恢复上次观看(有记忆则覆盖 intent 起点)
-        if (LiveLastChannel.sourceId(livePrefs).isEmpty()) {
-            currentChannelIndex = Math.max(0, Math.min(startIndex, current.urls.size() - 1));
-        }
-        startFromParsedSources();
+        beginCatalogLoad(apiBase,
+                intent.getStringExtra(PlayerActivity.EXTRA_CURRENT_SOURCE_ID),
+                intent.getIntExtra(PlayerActivity.EXTRA_START_INDEX, 0));
     }
 
     // ============================ 自取目录（catalog 模式） ============================
@@ -364,7 +356,13 @@ public class LivePlayerActivity extends AppCompatActivity {
      *
      * <p>失败语义：一个源都拿不到频道 → 提示后退出（不留在黑屏上）。
      */
-    private void beginCatalogLoad(final String apiBase) {
+    /**
+     * @param prefSourceId     首选起播源（null/空 = 按「上次看的源」）；旧前端载荷兜底时
+     *                         传载荷里的源，保证用户点的频道不被「上次观看」抢走。
+     * @param prefChannelIndex 首选频道下标（<0 = 按上次观看的下标）
+     */
+    private void beginCatalogLoad(final String apiBase, final String prefSourceId,
+                                  final int prefChannelIndex) {
         showLoading("正在进入直播…");
         if (apiBase == null || apiBase.trim().isEmpty()) {
             failAndFinish("直播接口未配置");
@@ -380,8 +378,10 @@ public class LivePlayerActivity extends AppCompatActivity {
                 return t;
             });
         }
-        final String lastSourceId = LiveLastChannel.sourceId(livePrefs);
-        final int lastChannel = LiveLastChannel.channelIndex(livePrefs);
+        final boolean preferHint = prefSourceId != null && !prefSourceId.isEmpty();
+        final String lastSourceId = preferHint ? prefSourceId : LiveLastChannel.sourceId(livePrefs);
+        final int lastChannel = preferHint && prefChannelIndex >= 0
+                ? prefChannelIndex : LiveLastChannel.channelIndex(livePrefs);
         catalogExecutor.execute(() -> {
             List<LiveCatalogClient.Source> list;
             try {
@@ -437,6 +437,10 @@ public class LivePlayerActivity extends AppCompatActivity {
                 }
                 currentSourceIndex = sel;
                 currentChannelIndex = LiveLastChannel.clampChannel(lastChannel, sources.get(sel).urls.size());
+                java.util.Set<String> gs = new java.util.LinkedHashSet<>(sources.get(sel).groups);
+                Log.i(TAG, "直播目录: 源 " + list.size() + "，起播 " + sources.get(sel).id
+                        + "（" + sources.get(sel).urls.size() + " 频道 / "
+                        + gs.size() + " 个分组）");
                 startFromParsedSources();
                 loadRemainingSources(list, fp.id);
             });
@@ -805,47 +809,6 @@ public class LivePlayerActivity extends AppCompatActivity {
     }
 
     // ============================ 载荷解析 / 适配器 ============================
-
-    /**
-     * 解析 EXTRA_SOURCES_JSON 为 {@link SourceInfo} 列表(契约同 PlayerSourceHelper.parseSources:
-     * id 缺省空串、name 缺省「源 N」、episode 无 url 跳过、按 EXTRA_CURRENT_SOURCE_ID 定起始源,
-     * 缺省 0)。解析异常按「无可用频道」处理(列表清空, onCreate 统一 toast 后 finish)。
-     */
-    private void parseSourcesFromIntent(Intent intent) {
-        sources.clear();
-        String json = intent.getStringExtra(PlayerActivity.EXTRA_SOURCES_JSON);
-        if (json == null || json.isEmpty()) return;
-        try {
-            JSONArray arr = new JSONArray(json);
-            String currentId = intent.getStringExtra(PlayerActivity.EXTRA_CURRENT_SOURCE_ID);
-            int curIdx = 0;
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject src = arr.getJSONObject(i);
-                SourceInfo info = new SourceInfo(
-                        src.optString("id", ""),
-                        src.optString("name", "源 " + (i + 1)));
-                JSONArray eps = src.optJSONArray("episodes");
-                if (eps != null) {
-                    for (int j = 0; j < eps.length(); j++) {
-                        JSONObject ep = eps.getJSONObject(j);
-                        String u = ep.optString("url", "");
-                        if (u.isEmpty()) continue;
-                        info.urls.add(u);
-                        info.titles.add(ep.optString("title", ""));
-                        info.groups.add(ep.optString("group", ""));
-                        info.tvgIds.add(ep.optString("tvgId", ""));
-                        info.tvgNames.add(ep.optString("tvgName", ""));
-                    }
-                }
-                sources.add(info);
-                if (currentId != null && currentId.equals(info.id)) curIdx = i;
-            }
-            currentSourceIndex = Math.max(0, Math.min(curIdx, sources.size() - 1));
-        } catch (Exception e) {
-            sources.clear(); // JSON 异常: 一律按无可用频道走
-            currentSourceIndex = 0;
-        }
-    }
 
     // ============================ 装载 ============================
 
@@ -1335,20 +1298,6 @@ public class LivePlayerActivity extends AppCompatActivity {
                 ? overlayController.uiState().currentColumn().ordinal() : 2;
         SourceInfo src = currentSource();
         LiveLastChannel.save(livePrefs, src != null ? src.id : "", currentChannelIndex, col, currentChannelIndex);
-    }
-
-    private void loadLastChannel() {
-        if (livePrefs == null) return;
-        String lastSrc = LiveLastChannel.sourceId(livePrefs);
-        int lastCh = LiveLastChannel.channelIndex(livePrefs);
-        if (lastSrc.isEmpty() || lastCh < 0) return;
-        for (int i = 0; i < sources.size(); i++) {
-            if (sources.get(i).id.equals(lastSrc)) {
-                currentSourceIndex = i;
-                currentChannelIndex = LiveLastChannel.clampChannel(lastCh, sources.get(i).urls.size());
-                return;
-            }
-        }
     }
 
     /** LiveKeyRouter.Column → LiveUiState.Column 映射（两枚举同构）。 */

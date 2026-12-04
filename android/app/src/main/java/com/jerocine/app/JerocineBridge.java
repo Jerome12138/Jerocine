@@ -288,19 +288,23 @@ runOnUi(() -> activity.startActivity(it));
         // false/缺省 → PlayerActivity, 旧载荷向后兼容。extras 对两壳统一照传, 取值口径不变。
         Intent it = new Intent(activity, cfg.optBoolean("isLive", false)
                 ? LivePlayerActivity.class : PlayerActivity.class);
-        // catalog 模式（2026-12-04）：直播页自取目录 —— 载荷只带一个标志，
-        // 播放器先显示加载态、自己拉上次看的源起播、其余源后台补。
-        // 接口根在这里补齐（web 侧不需要知道 API 域），与原生壳同一口径。
-        boolean catalog = cfg.optBoolean("catalog", false);
-        // 直播的接口根一律在这里补齐（web 侧不需要知道 API 域）：
-        // 少了它指南列只会显示「节目单接口未就绪」（2026-12-04 真机反馈的来源之一）。
+        // 直播**只走目录自取**（2026-12-04 用户定稿「不兼容旧的了」）：
+        // web 载荷里的 sources/episodes 一律不看 —— 频道数据（含 group/tvgId/tvgName）
+        // 由播放器自己问服务端要，两个壳因此走同一条路径、同一套分组。
+        // 载荷只借用「点了哪个源的第几个频道」当起播提示（用户刚点的不被记忆抢走）。
         if (cfg.optBoolean("isLive", false)) {
+            it.putExtra(PlayerActivity.EXTRA_CATALOG, true);
             it.putExtra(PlayerActivity.EXTRA_API_BASE,
                     com.jerocine.tv.data.ServiceLocator.INSTANCE.getEffectiveApiBase());
+            it.putExtra(PlayerActivity.EXTRA_CURRENT_SOURCE_ID, cfg.optString("currentSourceId", ""));
+            it.putExtra(PlayerActivity.EXTRA_START_INDEX, cfg.optInt("startIndex", 0));
+            if (activity instanceof WebShellActivity) {
+                ((WebShellActivity) activity).suppressNextHomeRefresh();
+            }
+            runOnUi(() -> activity.startActivity(it));
+            return jsonOk();
         }
-        if (catalog) {
-            it.putExtra(PlayerActivity.EXTRA_CATALOG, true);
-        } else if (sources != null && sources.length() > 0) {
+        if (sources != null && sources.length() > 0) {
             // sanity: 至少一源有 episodes
             boolean any = false;
             for (int i = 0; i < sources.length(); i++) {
@@ -337,10 +341,7 @@ runOnUi(() -> activity.startActivity(it));
         // Q③: 直播标志(web nativeLive.ts 载荷带 isLive) → PlayerSession.isLive;
         // 缺省 false = 旧载荷/影片播放向后兼容。
         it.putExtra(PlayerActivity.EXTRA_IS_LIVE, cfg.optBoolean("isLive", false));
-        // 方案B: 代理 base, 原生据此对原始 m3u8 每集自行包装代理过滤
-                    // 真正要离开 WebView 去原生播放器了：返回时按"数据刷新"处理（放在启动前，避免早退误置位）
-            if (activity instanceof WebShellActivity) ((WebShellActivity) activity).suppressNextHomeRefresh();
-runOnUi(() -> activity.startActivity(it));
+        runOnUi(() -> activity.startActivity(it));
         return jsonOk();
     }
 

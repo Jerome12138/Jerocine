@@ -13,7 +13,7 @@ import { groupChannels, isFlvUrl, isMiguUrl, probeLiveChannelsLimited, readLiveL
 import { usePlayer } from '@/composables/usePlayer'
 import { useViewMode } from '@/composables/useViewMode'
 import { isNative } from '@/utils/jerocineNative'
-import { dispatchNativeLive } from '@/utils/nativeLive'
+import { dispatchLiveCatalog } from '@/utils/nativeLive'
 import { toast } from '@/api/http'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
@@ -123,8 +123,6 @@ const logoFailed = reactive(new Set<string>())
 
 /** 是否运行在原生壳(APK: WebShell/NativeShell 的 WebView)内 —— 是则点频道交给原生播放器 */
 const isNativeShell = isNative()
-/** 原生壳: 备齐「各源频道」, 以便 playPlaylist 一次带上全部源(播放器内可换源) */
-const nativeChannels = ref<Map<number, LiveChannel[]>>(new Map())
 function fnv1aHash(s: string): string {
   let h = 2166136261
   for (let i = 0; i < s.length; i++) {
@@ -210,15 +208,15 @@ function selectSource(id: number): void {
 let pendingPlay = false
 
 function selectChannel(ch: LiveChannel): void {
-  // 原生壳: 交给原生播放器(播放器内自带「换源/切频道」面板), 不在网页内播放
-  if (isNativeShell && nativeChannels.value.has(activeSourceId.value)) {
+  // 原生壳: 交给原生播放器(播放器内自带「换源/切频道」面板), 不在网页内播放。
+  // 只传「点了哪个源的第几个频道」当起播提示 —— 频道数据(含 group)由播放器自己拉，
+  // 前端不再拼载荷（2026-12-04 用户定稿）。
+  if (isNativeShell) {
     const idx = channels.value.indexOf(ch)
-    const dispatched = dispatchNativeLive(
-      sources.value,
-      nativeChannels.value,
+    const dispatched = dispatchLiveCatalog(
+      ch.name || '直播',
       activeSourceId.value,
-      idx < 0 ? 0 : idx,
-      ch.name || '直播'
+      idx < 0 ? 0 : idx
     )
     if (dispatched) {
       activeUrl.value = ch.url
@@ -327,11 +325,6 @@ async function loadChannels(sourceId: number): Promise<void> {
   try {
     const resp = await liveApi.getLiveChannels(sourceId)
     channels.value = resp.channels
-    if (isNativeShell) {
-      const next = new Map(nativeChannels.value)
-      next.set(sourceId, resp.channels)
-      nativeChannels.value = next
-    }
     if (resp.channels.length === 0) {
       channelsError.value = '该直播源暂无可用频道'
     } else {
@@ -343,23 +336,6 @@ async function loadChannels(sourceId: number): Promise<void> {
   } finally {
     channelsLoading.value = false
   }
-}
-
-/** 原生壳: 预取其余源的频道(当前源已随列表加载), 供播放器内「换源」一步到位 */
-async function prefetchNativeChannels(): Promise<void> {
-  if (!isNativeShell) return
-  const next = new Map(nativeChannels.value)
-  await Promise.all(
-    sources.value.map(async (s) => {
-      if (next.has(s.id)) return
-      try {
-        next.set(s.id, (await liveApi.getLiveChannels(s.id)).channels)
-      } catch {
-        next.set(s.id, [])
-      }
-    })
-  )
-  nativeChannels.value = next
 }
 
 /** 频道列表就绪后恢复上次频道（只装载画面不自动播放 —— 浏览器自动播放策略不允许） */
@@ -390,7 +366,6 @@ onMounted(async () => {
       }
       await loadChannels(activeSourceId.value)
       restoreUrlIn(channels.value)
-      void prefetchNativeChannels()
     }
   } catch {
     sourcesError.value = '直播源加载失败，请稍后重试'

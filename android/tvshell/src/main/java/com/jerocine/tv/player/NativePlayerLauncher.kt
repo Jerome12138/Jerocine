@@ -105,8 +105,13 @@ fun launchNativePlayer(context: Context, payload: NativePlayerPayload) {
     // 目标 Activity 是公共播放模块 player-core 的实现(与 WebView 壳共用同一份播放器)
     // 按 payload.isLive 分流(2026-11-07 用户拍板): 直播 → LivePlayerActivity(专用直播壳),
     // 影片 → PlayerActivity(既有行为不动)。extras 两边照旧全传, 新 Activity 只读它需要的。
-    val target = if (payload.isLive) LivePlayerActivity::class.java else PlayerActivity::class.java
-    val intent = Intent(context, target).apply {
+    // 直播：一律目录自取（2026-12-04 用户定稿「不兼容旧的了」）。壳层不再拼频道数据，
+    // 分组/指南依赖的 group/tvgId 只有服务端有，播放器自己去要才不会有「分组没显示」。
+    if (payload.isLive) {
+        launchLiveCatalog(context, payload.apiBase)
+        return
+    }
+    val intent = Intent(context, PlayerActivity::class.java).apply {
         putExtra(PlayerActivity.EXTRA_SOURCES_JSON, payload.sourcesJson)
         putExtra(PlayerActivity.EXTRA_CURRENT_SOURCE_ID, payload.currentSourceId)
         putExtra(PlayerActivity.EXTRA_START_INDEX, payload.startIndex)

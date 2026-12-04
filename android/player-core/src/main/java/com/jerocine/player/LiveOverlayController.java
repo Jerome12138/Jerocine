@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.animation.ValueAnimator;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -370,6 +371,18 @@ public final class LiveOverlayController {
         }
 
         categories = LiveGrouping.build(n, currentGroups, favs, recents);
+        // 频道有数据但分组全空 → 分组列只剩「全部频道」。这条日志把「是不是数据没带 group」
+        // 从猜测变成事实（2026-12-04 真机反馈「分组没显示」时的一线证据）。
+        if (n > 0 && currentGroups.size() == n) {
+            boolean anyGroup = false;
+            for (String g : currentGroups) {
+                if (g != null && !g.trim().isEmpty()) { anyGroup = true; break; }
+            }
+            if (!anyGroup) {
+                Log.w("LiveOverlay", "频道 " + n + " 条但分组全空（服务端未给 group）: "
+                        + currentTitles.get(0));
+            }
+        }
 
         List<String> names = new ArrayList<>();
         List<Boolean> stars = new ArrayList<>();

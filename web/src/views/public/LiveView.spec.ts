@@ -186,7 +186,7 @@ describe('LiveView', () => {
     expect(w.findAll('.jc-live-channel__logo--fallback')).toHaveLength(3)
   })
 
-  it('原生壳(WebShell): 点频道交给原生播放器 playPlaylist, 不在网页内播放', async () => {
+  it('原生壳(WebShell): 点频道交给原生播放器（目录自取，不传频道数据）', async () => {
     const invoke = vi.fn(() => '{"ok":true}')
     ;(window as unknown as Record<string, unknown>).JerocinePlayer = { invoke }
     try {
@@ -197,12 +197,19 @@ describe('LiveView', () => {
       expect(invoke).toHaveBeenCalledWith('playPlaylist', expect.any(String))
       const cfg = JSON.parse(invoke.mock.calls[0]![1] as string) as {
         currentSourceId: string
+        startIndex: number
         filmId: string
-        sources: Array<{ episodes: Array<{ url: string }> }>
+        catalog?: boolean
+        isLive?: boolean
+        sources: unknown[]
       }
+      // 目录自取（2026-12-04 用户定稿）：前端不再拼频道数据，只给起播提示
+      expect(cfg.sources).toEqual([])
+      expect(cfg.catalog).toBe(true)
+      expect(cfg.isLive).toBe(true)
       expect(cfg.currentSourceId).toBe('1')
+      expect(cfg.startIndex).toBe(0)
       expect(cfg.filmId).toBe('')
-      expect(cfg.sources[0]!.episodes[0]!.url).toBe('http://s/cctv1')
       // 播放器区提示切换为「系统播放器」
       expect(w.text()).toContain('系统播放器')
     } finally {
