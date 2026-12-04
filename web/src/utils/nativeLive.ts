@@ -7,7 +7,6 @@
  * 「源 × 频道」全拉齐再塞给原生，不但冷启动要等 3.5s，还因为漏传 `group` 让分组列
  * 退化成唯一的「全部频道」（真机 2026-12-04 反馈）。
  */
-import type { LiveChannel, LiveSource } from '@/types/live'
 import { isNative, jerocine } from '@/utils/jerocineNative'
 
 /**

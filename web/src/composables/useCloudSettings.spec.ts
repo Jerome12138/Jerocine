@@ -9,6 +9,7 @@ import { setActivePinia, createPinia } from 'pinia'
  */
 describe('useCloudSettings：合并策略', () => {
   const cloud = vi.fn()
+  const putMock = vi.fn((_: unknown) => Promise.resolve())
   let listeners: Array<(e: Event) => void> = []
 
   beforeEach(async () => {
@@ -18,7 +19,7 @@ describe('useCloudSettings：合并策略', () => {
     vi.resetModules()
     vi.doMock('@/api/webSettings', () => ({
       getWebSettings: cloud,
-      putWebSettings: vi.fn(() => Promise.resolve())
+      putWebSettings: putMock
     }))
     // 记录事件监听，模拟 jc-setting-changed 派发
     const origAdd = window.addEventListener.bind(window)
@@ -82,5 +83,14 @@ describe('useCloudSettings：合并策略', () => {
     mod.startCloudSettingsSync() // 重入保护
     await Promise.resolve()
     expect(cloud).toHaveBeenCalledTimes(1)
+  })
+
+  it('云端回写不算用户改动：不触发上报', async () => {
+    cloud.mockResolvedValue({ data: { 'jc-ad-filter': '0', 'jerocine:autoPlayNext': '0' } })
+    await boot()
+    // apply() 内部会走 setter 派发 jc-setting-changed；那一波必须被 applying 挡掉，
+    // 否则云端值会被当成「用户改过」再上报一次（并在本会话内锁死该 key）。
+    await new Promise((r) => setTimeout(r, 0))
+    expect(putMock).not.toHaveBeenCalled()
   })
 })

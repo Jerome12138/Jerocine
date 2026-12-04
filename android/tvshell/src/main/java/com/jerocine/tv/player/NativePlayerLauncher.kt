@@ -108,7 +108,11 @@ fun launchNativePlayer(context: Context, payload: NativePlayerPayload) {
     // 直播：一律目录自取（2026-12-04 用户定稿「不兼容旧的了」）。壳层不再拼频道数据，
     // 分组/指南依赖的 group/tvgId 只有服务端有，播放器自己去要才不会有「分组没显示」。
     if (payload.isLive) {
-        launchLiveCatalog(context, payload.apiBase)
+        // 接口根以装配层为准：payload 里没带（老调用方）时不能让播放器停在「接口未配置」
+        launchLiveCatalog(
+            context,
+            payload.apiBase.ifBlank { com.jerocine.tv.data.ServiceLocator.effectiveApiBase }
+        )
         return
     }
     val intent = Intent(context, PlayerActivity::class.java).apply {

@@ -338,9 +338,9 @@ runOnUi(() -> activity.startActivity(it));
         it.putExtra(PlayerActivity.EXTRA_AUTO_NEXT, cfg.optBoolean("autoNext", true));
         it.putExtra(PlayerActivity.EXTRA_FILM_ID, cfg.optString("filmId", ""));
         it.putExtra(PlayerActivity.EXTRA_FILM_NAME, cfg.optString("filmName", ""));
-        // Q③: 直播标志(web nativeLive.ts 载荷带 isLive) → PlayerSession.isLive;
-        // 缺省 false = 旧载荷/影片播放向后兼容。
-        it.putExtra(PlayerActivity.EXTRA_IS_LIVE, cfg.optBoolean("isLive", false));
+        // 走到这里的只可能是影片：isLive 已在方法开头早退到直播壳（目录自取）。
+        // 仍显式写 false —— PlayerActivity 用它区分「直播语义」（隐藏进度行/禁 seek）。
+        it.putExtra(PlayerActivity.EXTRA_IS_LIVE, false);
         runOnUi(() -> activity.startActivity(it));
         return jsonOk();
     }

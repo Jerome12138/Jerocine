@@ -666,9 +666,14 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                 // 状态码直接打屏: 用户截图就能定性, 不必再翻后台。
                 // 0 = 非 HTTP 类失败(连接被重置/超时/解析), 此时不显示以免误读成"状态码 0"。
                 String statusText = httpFail.statusCode > 0 ? (" HTTP " + httpFail.statusCode) : "";
-                showCenterToast("播放出错 " + error.errorCode + " ("
-                        + error.getErrorCodeName() + ")" + statusText + "\n"
-                        + safeUrl + causeDetail, 8000);
+                // 与直播同一套话术（403/404/429/5xx、2001-2004、3001-3004）；没命中就保留
+                // 原来的「播放出错 <码>」诊断行 —— 不吞排障信息（2026-12-04 用户反馈 3002 无映射）。
+                String friendly = PlaybackErrorHint.hintFor(
+                        error.errorCode, httpFail.statusCode, PlaybackErrorHint.NEXT_STEP_VOD);
+                String headline = friendly != null
+                        ? friendly
+                        : "播放出错 " + error.errorCode + " (" + error.getErrorCodeName() + ")" + statusText;
+                showCenterToast(headline + "\n" + safeUrl + causeDetail, 8000);
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
                     if (!isFinishing()) finish();
                 }, 8000);

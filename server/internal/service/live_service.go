@@ -567,8 +567,11 @@ func (s *LiveService) fetchEPG(ctx context.Context, epgURL, prevKey string) (*li
 	//   - 声明存在时按声明的时区解释墙上时钟 —— 国内不少 XMLTV 把北京时间标成 +0000，
 	//     按声明解释会整体偏 8 小时，表现就是「节目单正在播的跟画面对不上」。
 	fetchURL, loc, tzDeclared := live.SplitEPGTZ(epgURL)
-	if !tzDeclared && strings.Contains(epgURL, "#") && !strings.Contains(epgURL, live.EPGTZFragment) {
-		log.Printf("[live] epg 地址带未知 fragment（已忽略）: %s", epgURL)
+	if !tzDeclared && strings.Contains(epgURL, "#") {
+		// fragment 存在但不是合法的 #tz=XX:XX（写错/无关片段）：
+		// 取数照旧（fragment 不会发给上游），但解析退回「按文件自称偏移」，
+		// 这种静默降级正是「节目单整体偏 8 小时」最难查的形态，所以打一条告警。
+		log.Printf("[live] epg 地址的 fragment 不是合法时区声明（按文件自称偏移解析）: %s", epgURL)
 	}
 	// FetchBig：节目单体积大（明文数 MB / 十几秒），不能用 m3u 的 8s client
 	text, err := s.client.FetchBig(ctx, fetchURL)

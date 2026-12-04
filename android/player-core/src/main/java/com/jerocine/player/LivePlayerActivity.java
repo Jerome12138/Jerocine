@@ -578,6 +578,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         iconHandler.removeCallbacksAndMessages(null);
         reconnectHandler.removeCallbacksAndMessages(null);
         overlayIdleHandler.removeCallbacksAndMessages(null); // 浮层自动收起计时随本页一起撤销
+        osdHandler.removeCallbacksAndMessages(null);         // 角落 OSD 的自动隐藏计时
         if (catalogExecutor != null) {
             catalogExecutor.shutdownNow(); // 在途的目录请求随页销毁作废（回调里有 isFinishing 守卫）
             catalogExecutor = null;
@@ -751,7 +752,7 @@ public class LivePlayerActivity extends AppCompatActivity {
                 // 用户话术优先（403/404/429/5xx 的处置完全不同），第二行保留错误码与地址：
                 // 排障仍要它，但别让用户第一眼只看到「播放出错 2004」。
                 int httpStatus = httpStatusOf(error);
-                String friendly = LivePlaybackErrorHint.hintFor(error.errorCode, httpStatus);
+                String friendly = PlaybackErrorHint.hintFor(error.errorCode, httpStatus, PlaybackErrorHint.NEXT_STEP_LIVE);
                 // URL 必须经 ErrorDiag.safeUrl 脱敏再上屏(签名不印在屏幕上, 同点播口径)。
                 String detail = ErrorDiag.safeUrl(currentUrl);
                 if (friendly != null) {
@@ -759,8 +760,10 @@ public class LivePlayerActivity extends AppCompatActivity {
                             + " url=" + detail);
                     showCenterToast(friendly + "\n" + detail, 6000);
                 } else {
+                    // 未覆盖的码：保留原诊断行，并补上状态码（截图即可定性）
+                    String statusText = httpStatus > 0 ? (" HTTP " + httpStatus) : "";
                     showCenterToast("播放出错 " + error.errorCode + " ("
-                            + error.getErrorCodeName() + ")\n" + detail, 8000);
+                            + error.getErrorCodeName() + ")" + statusText + "\n" + detail, 8000);
                 }
             }
         });
@@ -1570,8 +1573,8 @@ public class LivePlayerActivity extends AppCompatActivity {
      * <p>序号弱化成一句说明而不是一个巨大数字：用户切台想知道「这是哪个台」，
      * 而不是「这是第几号」；序号只在想报给别人的场景才用得上，所以留成小字。
      *
-     * @param corner 浮层态（右上角小卡）—— 只有这种形态带分辨率，避免和已隐藏的
-     *               分辨率角标重复
+     * <p>分辨率拼在这里而不是主标题：主标题要能被 ellipsize 截断（长频道名），
+     * 分辨率属于「同位置角标的替代品」，放次行既清楚又不挤。
      */
     private CharSequence buildOsdSecondary(int channelNumber) {
         String base = "第 " + channelNumber + " 频道";

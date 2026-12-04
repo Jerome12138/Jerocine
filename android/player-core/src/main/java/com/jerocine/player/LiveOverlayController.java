@@ -42,6 +42,7 @@ public final class LiveOverlayController {
         void switchChannel(int pos);
     }
 
+    private static final String TAG = "LiveOverlay";
     private static final String FAV_PREFS = "live_favourites";
     /** 焦点重试间隔：跨一帧，等 RecyclerView 把新可见列的子 View 布局出来。 */
     private static final long FOCUS_RETRY_DELAY_MS = 16L;
@@ -379,7 +380,7 @@ public final class LiveOverlayController {
                 if (g != null && !g.trim().isEmpty()) { anyGroup = true; break; }
             }
             if (!anyGroup) {
-                Log.w("LiveOverlay", "频道 " + n + " 条但分组全空（服务端未给 group）: "
+                Log.w(TAG, "频道 " + n + " 条但分组全空（服务端未给 group）: "
                         + currentTitles.get(0));
             }
         }

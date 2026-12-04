@@ -48,8 +48,10 @@ let putTimer: number | undefined
  * 播着就被关了」。本地显式操作永远比云端旧快照更权威，所以这里直接让本地赢。
  */
 const touched = new Set<string>()
-/** 已经拉过一次的登录态（避免同一个会话反复拉取、把本地改动冲掉）。 */
-let pulled = false
+/** 是否已成功拉过云端快照（成功即不再拉，避免把本地改动冲掉）。 */
+let pullSucceeded = false
+/** 拉取在途标记（防并发重复请求；失败会复位，等下一次 token 变化重试）。 */
+let pullInFlight = false
 
 function readKey(key: string): string | null {
   try {
@@ -117,9 +119,8 @@ export function startCloudSettingsSync(): void {
   const user = useUserStore()
   // 登录态可用(含刷新时已带 token)即拉取合并；同一会话只拉一次
   const pull = (): void => {
-    if (!user.isLoggedIn) return
-    if (pulled) return
-    pulled = true
+    if (!user.isLoggedIn || pullInFlight || pullSucceeded) return
+    pullInFlight = true
     void getWebSettings()
       .then((resp) => {
         applying = true
@@ -129,26 +130,41 @@ export function startCloudSettingsSync(): void {
           applying = false
         }
       })
-      .catch(() => {}) // 云端不可用 → 纯本地, 不打扰
+      .then(() => {
+        pullSucceeded = true
+      })
+      .catch(() => {
+        /* 云端不可用 → 纯本地; 不复位 pullSucceeded, 下次 token 变化会再试 */
+      })
+      .finally(() => {
+        pullInFlight = false
+      })
   }
   pull()
-  // 只认「登录态切换」（登出→登录才算新会话）。以前 watch token：续期/重登都会
-  // 触发一次 pull，把云端旧值盖到用户刚改过的设置上（2026-12-04 线上反馈）。
+  // token 变化：**只在还没成功拉过时**重试（首次失败的网络场景）。
+  // 以前是无条件 pull，续期就会把云端旧值盖到用户刚改过的设置上（2026-12-04 线上反馈）。
+  watch(
+    () => user.token,
+    () => pull()
+  )
+  // 登出→登录算新会话：允许重新拉一次，并清掉「用户改过」的标记
   watch(
     () => user.isLoggedIn,
     (v, old) => {
       if (v && !old) {
-        pulled = false
+        pullSucceeded = false
         touched.clear()
         pull()
       }
     }
   )
-  // 本地设置变更 → 防抖上报(apply 期间忽略, 防回环)；同时记为「用户亲手改过」
+  // 本地设置变更 → 防抖上报；同时记为「用户亲手改过」。
+  // 注意顺序：**先判 applying 再记 touched** —— apply() 写云端值时会走 setter 派发同一个事件，
+  // 那是「云端回写」不是用户操作，记进 touched 会让该 key 在本次会话内再也不能被云端更新。
   window.addEventListener(SETTING_CHANGED_EVENT, (e) => {
+    if (applying) return
     const key = (e as CustomEvent<{ key?: string }>).detail?.key
     if (key) touched.add(key)
-    if (applying) return
     schedulePut()
   })
   // 跨标签页同步(同浏览器其他标签改了设置)
