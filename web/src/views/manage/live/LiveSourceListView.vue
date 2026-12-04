@@ -1,14 +1,19 @@
 <script setup lang="ts">
 /**
- * 管理端·直播源维护：多直播源增删改/启停/排序 + 频道管理（开关/改名/增删）。
+ * 管理端·直播源维护：左侧源栏选源 + 右侧频道常驻（2026-12-03 改版, 计划 §3 方案 A）。
  * 后端：GET/POST /manage/live-sources，PUT/DELETE /manage/live-sources/:id
  *   GET/PUT/DELETE /manage/live-channels
  * 探源改为端侧执行——服务器无 IPv6 出口导致探测结果不可靠。
  *
+ * 结构: 桌面 ≥1024 = 左源栏(260px 固定) + 右频道区(详情头 + 工具栏 + 频道表 + 分页);
+ *   平板 768–1023 = 源栏退化为顶部横向条, 频道区独占整宽;
+ *   移动 <768 = 两级(源卡片列表 → 频道页, 带返回)。
+ * 点源卡片即切源, 不再有「频道管理」弹窗 —— 打开页面默认选中首源, 右侧直接显示频道(AC1/AC2)。
+ * 源卡片第二行只有频道数(+ 失败提示), 不显示节目单(用户拍板 #1)。
+ *
  * 弹窗口径: 新增/编辑直播源(含独立校验+提交)经 openManageDialog 函数化发起;
- * 频道面板与一次性小弹窗(自定义频道/改名)保留组件式但迁 ManageSheet(移动端得 sheet
- * 形态 + ESC 弹层栈)。写操作: useAsyncAction 收敛 —— 源行级共用一实例(替代 rowBusyId
- * 互斥)、频道操作共用一实例(替代 chSaving 互斥, 保住「任一在途全行禁用」语义),
+ * 一次性小弹窗(自定义频道/改名)保留组件式 ManageSheet。写操作: useAsyncAction 收敛 ——
+ * 源级共用一实例(替代 rowBusyId 互斥)、频道操作共用一实例(保住「任一在途全行禁用」语义),
  * 请求传 {silent:true}, 文案由 run/业务分支单点。
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
@@ -19,8 +24,8 @@ import ManageButton from '@/components/manage/ManageButton.vue'
 import ManageTable from '@/components/manage/ManageTable.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
 import { probeLiveChannelsLimited } from '@/utils/live'
+import BaseEmpty from '@/components/base/BaseEmpty.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
-import BasePagination from '@/components/base/BasePagination.vue'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import ManageSheet from '@/components/manage/ManageSheet.vue'
 import ManageSelect from '@/components/manage/ManageSelect.vue'
@@ -31,8 +36,11 @@ import ManageErrorState from '@/components/manage/ManageErrorState.vue'
 import { useClientPagedList } from '@/composables/useClientPagedList'
 import { openManageDialog } from '@/composables/useManageDialog'
 import { useAsyncAction } from '@/composables/useAsyncAction'
+import { useViewMode } from '@/composables/useViewMode'
 import LiveSourceFormDialog from './LiveSourceFormDialog.vue'
 import type { LiveSourceFormPayload } from './LiveSourceFormDialog.vue'
+
+const { isMobile, isTablet } = useViewMode()
 
 const loading = ref(true)
 /** 加载失败信息（非空时显示错误态 + 重试，不显示空态文案） */
@@ -99,7 +107,7 @@ async function resetHealth(row: LiveSourceRow): Promise<void> {
   }
 }
 
-/** 表格行: 源 + 派生「频道数 / 健康」文案列 */
+/** 源卡片/详情头共用行: 源 + 派生「频道数 / 健康 / 类型 / 地址」文案 */
 interface LiveSourceRow extends LiveSourceManage {
   channelCountText: string
   healthText: string
@@ -127,15 +135,41 @@ function urlText(s: LiveSourceManage): string {
   return s.url
 }
 
-const columns: Column<LiveSourceRow>[] = [
-  { key: 'name', label: '名称' },
-  { key: 'kindText', label: '类型', width: '90px' },
-  { key: 'url', label: '地址' },
-  { key: 'remark', label: '备注', width: '160px' },
-  { key: 'channelCountText', label: '频道数', width: '120px' },
-  { key: 'healthText', label: '健康', width: '150px' },
-  { key: 'sort', label: '排序', width: '80px' }
-]
+/** 状态点取色档: 停用 → 灰; 失败过 → 黄; 正常 → 绿 */
+function dotState(s: LiveSourceManage): 'ok' | 'warn' | 'off' {
+  if (s.state !== 0) return 'off'
+  return s.failStreak > 0 ? 'warn' : 'ok'
+}
+
+/* ---------- 选源（左栏/移动端一级共用） ---------- */
+const selectedSourceId = ref<number | null>(null)
+/** 移动端: false = 源列表(一级), true = 频道页(二级) */
+const mChannelOpen = ref(false)
+const srcSearch = ref('')
+const selected = computed<LiveSourceRow | null>(
+  () => rows.value.find((r) => r.id === selectedSourceId.value) ?? null
+)
+/** 左栏/移动端一级的搜索过滤（只影响列表展示, 不改选中） */
+const filteredSources = computed<LiveSourceRow[]>(() => {
+  const kw = srcSearch.value.trim().toLowerCase()
+  if (!kw) return rows.value
+  return rows.value.filter(
+    (r) => r.name.toLowerCase().includes(kw) || r.urlText.toLowerCase().includes(kw)
+  )
+})
+
+/**
+ * 点源卡片 = 切源（AC2: 不打开任何弹窗）。
+ * 同源重复点击不重拉（刷新语义由「重新拉取」承担）; 移动端点即进二级页。
+ */
+async function selectSource(s: LiveSourceManage): Promise<void> {
+  if (selectedSourceId.value !== s.id) {
+    selectedSourceId.value = s.id
+    resetChannelView()
+    await loadChannels(s.id)
+  }
+  if (isMobile.value) mChannelOpen.value = true
+}
 
 async function load(): Promise<void> {
   loading.value = true
@@ -144,6 +178,17 @@ async function load(): Promise<void> {
     const resp = await manageApi.live.listLiveSources()
     sources.value = resp.sources
     void loadCounts()
+    // 默认选中首源(原选中仍在列表则保持) —— 打开页面无需点击即显示频道(AC1)
+    const keep =
+      selectedSourceId.value !== null && resp.sources.some((s) => s.id === selectedSourceId.value)
+    const nextId = keep ? selectedSourceId.value : (resp.sources[0]?.id ?? null)
+    selectedSourceId.value = nextId
+    if (nextId === null) {
+      resetChannelView()
+      mChannelOpen.value = false
+    } else {
+      await loadChannels(nextId)
+    }
   } catch (e) {
     // 拦截器已 toast; 页面同时显示错误态(而非空态) + 重试
     error.value = e instanceof Error && e.message ? e.message : '加载失败'
@@ -258,11 +303,14 @@ async function remove(s: LiveSourceManage): Promise<void> {
   })
 }
 
-/* ---------- 频道管理面板（按源打开） ---------- */
-const chOpen = ref(false)
-const chSource = ref<LiveSourceManage | null>(null)
+/* ---------- 频道区（常驻右侧 / 移动端二级页） ---------- */
 const chLoading = ref(false)
 const chList = ref<LiveChannelManage[]>([])
+/** 上游拉取失败（服务端 fetchFailed）: 表格区换成可恢复的错误块（AC8） */
+const chFetchFailed = ref(false)
+/** 用户点了「查看缓存数据」→ 收起错误块, 按已返回的数据展示 */
+const chShowStale = ref(false)
+const chShowFailBlock = computed(() => chFetchFailed.value && !chShowStale.value)
 const chSearch = ref('')
 /** 状态筛选: all=全部 / up=可用(alive≠false) / down=不可用(alive=false) / unprobed=未探测 */
 const chFilterStatus = ref<'all' | 'up' | 'down' | 'unprobed'>('all')
@@ -272,6 +320,9 @@ const CH_STATUS_OPTIONS = [
   { value: 'down', label: '不可用' },
   { value: 'unprobed', label: '未探测' }
 ]
+/** 分组单选（用户拍板 #2: chips 单选, 不做分组栏/多选）; 计数取全集, 不随状态筛选变（AC5） */
+const CH_GROUP_ALL = '__all__'
+const chGroup = ref<string>(CH_GROUP_ALL)
 /** 自定义频道新增弹窗 */
 const customOpen = ref(false)
 const customForm = reactive({ name: '', groupName: '', url: '' })
@@ -292,33 +343,117 @@ const chFiltered = computed(() => {
   })
 })
 
-/** 频道列表前端分页：m3u 源动辄上千频道，整表渲染会卡死弹窗（先过滤再分页）
- * (§C8#3 收口 useClientPagedList —— 顺带修原款缺末页钳制的 bug: 筛选变窄后 chPage
- * 停在越界页只能看空表, 现数据收缩自动钳回最后一个有效页) */
+/** 分组是 chips 上的第二层过滤（在 chFiltered 之上再收一层, 不改原搜索/状态口径） */
+const chVisible = computed(() => {
+  const g = chGroup.value
+  if (g === CH_GROUP_ALL) return chFiltered.value
+  return chFiltered.value.filter((c) => (c.group || '未分组') === g)
+})
+
+/** 分组 chips: 计数一律取全集 chList —— 状态筛选变化时计数不动（AC5） */
+const chGroupChips = computed<Array<{ value: string; label: string; count: number }>>(() => {
+  const map = new Map<string, number>()
+  for (const c of chList.value) {
+    const g = c.group || '未分组'
+    map.set(g, (map.get(g) ?? 0) + 1)
+  }
+  return [
+    { value: CH_GROUP_ALL, label: '全部', count: chList.value.length },
+    ...[...map.entries()].map(([g, n]) => ({ value: g, label: g, count: n }))
+  ]
+})
+
+/** chip 视觉走内联样式: theme.css 晚于 uno.css 加载, 同特异性会压掉工具类, 内联最稳 */
+function chipStyle(value: string): Record<string, string> {
+  const on = chGroup.value === value
+  return {
+    background: on ? 'rgba(155, 73, 231, 0.16)' : 'transparent',
+    borderColor: on ? 'rgba(155, 73, 231, 0.5)' : 'var(--jc-border-default)',
+    color: on ? 'var(--jc-text-primary)' : 'var(--jc-text-secondary)',
+    fontWeight: on ? 'var(--jc-fw-semibold)' : 'var(--jc-fw-normal)'
+  }
+}
+
+/** 频道列表前端分页：m3u 源动辄上千频道，整表渲染会卡死页面（先过滤再分页）
+ * 分页条用 ManageTable 内置的 total/pageSize 形态, 切片仍走 useClientPagedList —— 全页只一套分页 */
 const CH_PAGE_SIZE = 100
-const { page: chPage, paged: chPaged } = useClientPagedList(chFiltered, CH_PAGE_SIZE)
-watch([chSearch, chFilterStatus], () => {
+const { page: chPage, paged: chPaged } = useClientPagedList(chVisible, CH_PAGE_SIZE)
+const chTotal = computed(() => chVisible.value.length)
+watch([chSearch, chFilterStatus, chGroup], () => {
   chPage.value = 1
 })
 
-async function openChannels(s: LiveSourceManage): Promise<void> {
-  chSource.value = s
-  chOpen.value = true
-  chSearch.value = ''
-  chPage.value = 1
-  await loadChannels(s.id)
+/** 序号: 按当前页起点连续编号（表格里没有 index 可用, 用 url 反查） */
+const chNo = computed<Map<string, number>>(() => {
+  const base = (chPage.value - 1) * CH_PAGE_SIZE
+  const m = new Map<string, number>()
+  chPaged.value.forEach((c, i) => m.set(c.url, base + i + 1))
+  return m
+})
+
+/** 频道状态胶囊（隐藏 > 离线/跨域 > 可用 > 未探测） */
+function chStatus(c: LiveChannelManage): { text: string; tone: string } {
+  if (c.hidden) return { text: '已隐藏', tone: 'hide' }
+  if (c.alive === false) return { text: '离线', tone: 'bad' }
+  if (c.cors === false) return { text: '跨域受限', tone: 'bad' }
+  if (c.alive === true && c.cors === true) return { text: '可用', tone: 'ok' }
+  return { text: '未探测', tone: 'unk' }
 }
 
+/** 列 key 与 #cell 分支比对（派生列 key 不在数据字段里, 直接比较会丢类型） */
+function colIs(col: { key: string }, key: string): boolean {
+  return col.key === key
+}
+
+const chColumns: Column<LiveChannelManage>[] = [
+  { key: 'no', label: '#', width: '56px' },
+  { key: 'status', label: '状态', width: '104px' },
+  { key: 'name', label: '频道名' },
+  { key: 'group', label: '分组', width: '128px' },
+  { key: 'isCustom', label: '来源', width: '84px' }
+]
+
+/** 切源/重拉前复位频道区的筛选与失败态, 避免上一个源的状态残留 */
+function resetChannelView(): void {
+  chSearch.value = ''
+  chFilterStatus.value = 'all'
+  chGroup.value = CH_GROUP_ALL
+  chPage.value = 1
+  chShowStale.value = false
+  chFetchFailed.value = false
+  chList.value = []
+}
+
+/**
+ * 拉某源频道。**带请求序号**: 快速连点两个源时, 旧响应回来不得覆盖新源（AC3）。
+ */
+let chSeq = 0
 async function loadChannels(id: number): Promise<void> {
+  const seq = ++chSeq
   chLoading.value = true
   try {
     const resp = await manageApi.live.listLiveChannels(id)
+    if (seq !== chSeq) return // 已有更新的请求在途 → 本次结果作废
     chList.value = resp.channels
+    chFetchFailed.value = resp.fetchFailed === true
+    chShowStale.value = false
   } catch {
     /* silent 请求 + run 之外的手拉: 失败由拦截器统一提示 */
   } finally {
-    chLoading.value = false
+    if (seq === chSeq) chLoading.value = false
   }
+}
+
+/** 频道写操作后重拉 + 同步源卡片上的频道数（AC9: 频道数随隐藏/删除同步） */
+async function reloadChannels(): Promise<void> {
+  const id = selected.value?.id
+  if (id === undefined) return
+  await loadChannels(id)
+  syncCount(id)
+}
+
+function syncCount(id: number): void {
+  channelCounts.value = { ...channelCounts.value, [id]: chList.value.filter((c) => !c.hidden).length }
 }
 
 /** 频道操作(开关/改名/自定义/删除)共享一实例: 任一在途全部行按钮禁用, 防重复提交 */
@@ -335,7 +470,7 @@ const PROBE_DELAY_MS = 150
 
 async function probeChannels(): Promise<void> {
   if (chProbing.value) return
-  const targets = chFiltered.value.filter((c) => !!c.url)
+  const targets = chVisible.value.filter((c) => !!c.url)
   if (!targets.length) {
     toast('info', '没有可探测的频道')
     return
@@ -371,12 +506,12 @@ async function probeChannels(): Promise<void> {
  * 语义：解析频道=覆盖层置 hidden（可逆）、自定义频道同样只隐藏不删除。 */
 const chHideDone = ref(0)
 const unavailableCount = computed(
-  () => chFiltered.value.filter((c) => c.alive === false && !c.hidden).length
+  () => chVisible.value.filter((c) => c.alive === false && !c.hidden).length
 )
 
 async function hideUnavailable(): Promise<void> {
-  if (!chSource.value) return
-  const targets = chFiltered.value.filter((c) => c.alive === false && !c.hidden)
+  if (!selected.value) return
+  const targets = chVisible.value.filter((c) => c.alive === false && !c.hidden)
   if (!targets.length) return
   chHideDone.value = 0
   await runCh({
@@ -387,7 +522,7 @@ async function hideUnavailable(): Promise<void> {
     },
     action: async () => {
       const res = await manageApi.live.hideLiveChannelsBatch(
-        chSource.value!.id,
+        selected.value!.id,
         targets.map((c) => c.url),
         true,
         { silent: true }
@@ -398,7 +533,7 @@ async function hideUnavailable(): Promise<void> {
       chHideDone.value = res.affected ?? targets.length
     },
     successMsg: `已隐藏 ${targets.length} 个不可用频道`,
-    after: () => loadChannels(chSource.value!.id)
+    after: () => reloadChannels()
   })
 }
 
@@ -412,9 +547,9 @@ async function probeOne(c: LiveChannelManage): Promise<void> {
   c.cors = r.cors
 }
 
-/** 按源重新拉取频道：服务端清缓存重抓 m3u；内容有更新的隐藏频道自动恢复显示 */
+/** 按源重新拉取频道：服务端清缓存重抓；内容有更新的隐藏频道自动恢复显示（咪咕源无此按钮） */
 async function refreshChannels(): Promise<void> {
-  if (!chSource.value) return
+  if (!selected.value) return
   await runCh({
     confirm: {
       title: '重新拉取该源的频道数据？',
@@ -422,21 +557,21 @@ async function refreshChannels(): Promise<void> {
       okText: '重新拉取'
     },
     action: async () => {
-      const res = await manageApi.live.refreshLiveChannels(chSource.value!.id, { silent: true })
+      const res = await manageApi.live.refreshLiveChannels(selected.value!.id, { silent: true })
       toast('success', `已重新拉取：共 ${res.total} 个频道，恢复显示 ${res.restored} 个`)
     },
-    after: () => loadChannels(chSource.value!.id)
+    after: () => reloadChannels()
   })
 }
 
 /** 开关：解析频道与自定义频道都走 upsert（hidden 翻转，其余字段保留） */
 async function toggleChannel(c: LiveChannelManage): Promise<void> {
-  if (!chSource.value) return
+  if (!selected.value) return
   await runCh({
     action: async () => {
       await manageApi.live.upsertLiveChannel(
         {
-          sourceId: chSource.value!.id,
+          sourceId: selected.value!.id,
           url: c.url,
           name: c.isCustom ? c.name : undefined,
           groupName: c.isCustom ? c.group : undefined,
@@ -447,7 +582,9 @@ async function toggleChannel(c: LiveChannelManage): Promise<void> {
       )
       c.hidden = !c.hidden
       toast('success', c.hidden ? '已隐藏' : '已显示')
-    }
+    },
+    // 计数本地同步（AC9）: 不改源不用再打一轮预览接口
+    after: () => syncCount(selected.value!.id)
   })
 }
 
@@ -459,7 +596,7 @@ function openRename(c: LiveChannelManage): void {
 }
 
 async function saveRename(): Promise<void> {
-  if (!chSource.value || !renameTarget.value) return
+  if (!selected.value || !renameTarget.value) return
   const name = renameForm.displayName.trim()
   const target = renameTarget.value
   const isCustom = target.isCustom
@@ -471,7 +608,7 @@ async function saveRename(): Promise<void> {
     action: () =>
       manageApi.live.upsertLiveChannel(
         {
-          sourceId: chSource.value!.id,
+          sourceId: selected.value!.id,
           url: target.url,
           // upsert 是整行覆盖写：必须带回当前 hidden，否则改名会把已隐藏频道重置为显示
           hidden: target.hidden,
@@ -486,7 +623,7 @@ async function saveRename(): Promise<void> {
     successMsg: isCustom ? '频道名已保存' : '显示名已保存',
     after: () => {
       renameOpen.value = false
-      return loadChannels(chSource.value!.id)
+      return reloadChannels()
     }
   })
 }
@@ -500,7 +637,7 @@ function openCustom(): void {
 }
 
 async function saveCustom(): Promise<void> {
-  if (!chSource.value) return
+  if (!selected.value) return
   if (!customForm.name.trim() || !customForm.url.trim()) {
     toast('warning', '频道名与地址必填')
     return
@@ -514,7 +651,7 @@ async function saveCustom(): Promise<void> {
     action: () =>
       manageApi.live.upsertLiveChannel(
         {
-          sourceId: chSource.value!.id,
+          sourceId: selected.value!.id,
           url: customForm.url.trim(),
           name: customForm.name.trim(),
           groupName: customForm.groupName.trim()
@@ -524,14 +661,14 @@ async function saveCustom(): Promise<void> {
     successMsg: '自定义频道已添加',
     after: () => {
       customOpen.value = false
-      return loadChannels(chSource.value!.id)
+      return reloadChannels()
     }
   })
 }
 
 /** 删除频道：自定义物理删 / 解析频道置 hidden（服务端自动分流） */
 async function removeChannel(c: LiveChannelManage): Promise<void> {
-  if (!chSource.value) return
+  if (!selected.value) return
   await runCh({
     confirm: {
       title: c.isCustom ? '确认删除自定义频道？' : '确认移除该频道？',
@@ -539,9 +676,9 @@ async function removeChannel(c: LiveChannelManage): Promise<void> {
       okText: c.isCustom ? '删除' : '移除',
       danger: true
     },
-    action: () => manageApi.live.deleteLiveChannel(chSource.value!.id, c.url, { silent: true }),
+    action: () => manageApi.live.deleteLiveChannel(selected.value!.id, c.url, { silent: true }),
     successMsg: '已删除',
-    after: () => loadChannels(chSource.value!.id)
+    after: () => reloadChannels()
   })
 }
 
@@ -584,176 +721,330 @@ onMounted(async () => {
       @retry="load"
     />
 
-    <ManageTable
+    <div
       v-else
-      :columns="columns"
-      :rows="rows"
-      row-key="id"
-      :loading="loading"
-      empty="还没有直播源，点击右上角「新增直播源」添加第一个。"
-      actions-width="230px"
+      class="jc-livemgr__body"
+      :class="{ 'jc-livemgr__body--mobile': isMobile, 'jc-livemgr__body--strip': isTablet }"
     >
-      <template #cell="{ row, col }">
-        <div v-if="col.key === 'name'" class="flex items-center gap-[var(--jc-space-2)] min-w-0">
-          <span class="truncate font-[var(--jc-fw-medium)]">{{ row.name }}</span>
-          <span class="jc-livemgr__badge shrink-0" :class="row.state === 0 ? 'is-on' : 'is-off'">
-            {{ row.state === 0 ? '启用中' : '已停用' }}
-          </span>
+      <!-- ================= 源栏（桌面/平板） ================= -->
+      <aside
+        v-if="!isMobile"
+        class="jc-livemgr__srcpane"
+        :class="{ 'jc-livemgr__srcpane--strip': isTablet }"
+      >
+        <div class="jc-livemgr__srcpane-head">
+          <span class="jc-livemgr__srcpane-title">直播源<em>{{ sources.length }}</em></span>
         </div>
-        <span v-else-if="col.key === 'kindText'" class="text-secondary text-xs">{{ row.kindText }}</span>
-        <span
-          v-else-if="col.key === 'url'"
-          class="text-secondary text-xs truncate block max-w-[340px]"
-          :title="row.urlText"
-        >{{ row.urlText }}</span>
-        <span
-          v-else-if="col.key === 'remark'"
-          class="text-secondary text-xs truncate block max-w-[160px]"
-          :title="row.remark"
-        >{{ row.remark || '—' }}</span>
-        <span v-else-if="col.key === 'channelCountText'" class="text-secondary text-xs">{{ row.channelCountText }}</span>
-        <span v-else-if="col.key === 'healthText'" class="jc-livemgr__badge" :class="row.failStreak > 0 ? 'is-off' : 'is-on'">
-          {{ row.healthText }}
-        </span>
-        <span v-else>{{ row[col.key] }}</span>
-      </template>
-
-      <template #actions="{ row }">
-        <div class="flex gap-[var(--jc-space-1)] justify-end flex-wrap">
-          <!-- 排序：按当前表格顺序（已由后端 sort,id 升序）整体重排，上移/下移即换位 -->
-          <ManageButton variant="ghost" size="sm" :disabled="rowBusy || isFirstRow(row)" @click="moveSource(row, -1)">上移</ManageButton>
-          <ManageButton variant="ghost" size="sm" :disabled="rowBusy || isLastRow(row)" @click="moveSource(row, 1)">下移</ManageButton>
-          <ManageButton variant="ghost" size="sm" @click="openChannels(row)">频道管理</ManageButton>
-          <ManageButton variant="ghost" size="sm" @click="openEdit(row)">编辑</ManageButton>
-          <ManageButton
-            v-if="row.failStreak > 0"
-            variant="outline"
-            size="sm"
-            :loading="resetting[row.id]"
-            @click="resetHealth(row)"
-          >恢复</ManageButton>
-          <ManageButton variant="ghost" size="sm" :disabled="rowBusy" @click="toggleState(row)">
-            {{ row.state === 0 ? '停用' : '启用' }}
-          </ManageButton>
-          <ManageButton variant="ghost" size="sm" class="jc-livemgr__danger" :disabled="rowBusy" @click="remove(row)">
-            删除
-          </ManageButton>
+        <div class="jc-livemgr__srcpane-search">
+          <ManageInput v-model="srcSearch" placeholder="搜索源名称/地址" size="sm" />
         </div>
-      </template>
-
-      <template #mobile-card="{ row }">
-        <div class="flex flex-col gap-[var(--jc-space-2)]">
-          <div class="flex items-center gap-[var(--jc-space-2)] flex-wrap">
-            <span class="font-[var(--jc-fw-medium)]">{{ row.name }}</span>
-            <span class="jc-livemgr__badge" :class="row.state === 0 ? 'is-on' : 'is-off'">
-              {{ row.state === 0 ? '启用中' : '已停用' }}
-            </span>
-          </div>
-          <span class="text-secondary text-xs break-all">{{ row.url }}</span>
-          <span v-if="row.remark" class="text-secondary text-xs">{{ row.remark }}</span>
-          <div class="flex items-center gap-[var(--jc-space-3)] flex-wrap text-xs text-secondary">
-            <span>{{ row.channelCountText }}</span>
-            <span>排序 {{ row.sort }}</span>
-          </div>
-          <div class="flex gap-[var(--jc-space-2)] flex-wrap justify-end border-t border-subtle pt-[var(--jc-space-2)]">
-            <ManageButton variant="ghost" size="sm" :disabled="rowBusy || isFirstRow(row)" @click="moveSource(row, -1)">上移</ManageButton>
-            <ManageButton variant="ghost" size="sm" :disabled="rowBusy || isLastRow(row)" @click="moveSource(row, 1)">下移</ManageButton>
-            <ManageButton v-if="row.failStreak > 0" variant="outline" size="sm" :loading="resetting[row.id]" @click="resetHealth(row)">
-              恢复
-            </ManageButton>
-            <ManageButton variant="ghost" size="sm" @click="openChannels(row)">频道管理</ManageButton>
-            <ManageButton variant="ghost" size="sm" @click="openEdit(row)">编辑</ManageButton>
-            <ManageButton variant="ghost" size="sm" :disabled="rowBusy" @click="toggleState(row)">
-              {{ row.state === 0 ? '停用' : '启用' }}
-            </ManageButton>
-            <ManageButton variant="ghost" size="sm" class="jc-livemgr__danger" :disabled="rowBusy" @click="remove(row)">
-              删除
-            </ManageButton>
-          </div>
-        </div>
-      </template>
-    </ManageTable>
-
-    <!-- 频道管理面板(组件式 ManageSheet: 复杂管理面, 非表单弹窗) -->
-    <ManageSheet v-model="chOpen" :title="`频道管理 · ${chSource?.name ?? ''}`" width="1120px" mobile-mode="fullsheet">
-      <div class="jc-chmgr">
-        <div class="jc-chmgr__toolbar">
-          <ManageInput v-model="chSearch" placeholder="搜索频道名/分组/地址" class="jc-chmgr__search" />
-          <div class="w-[150px] shrink-0">
-            <!-- 工具栏行不标 size: 随标准档, 与同行归一后的 default 按钮同高(B5 size 归一) -->
-            <ManageSelect v-model="chFilterStatus" :options="CH_STATUS_OPTIONS" aria-label="状态筛选" />
-          </div>
-          <ManageButton variant="outline" @click="openCustom">
-            <BaseIcon name="plus" size="14px" />
-            添加自定义频道
-          </ManageButton>
-          <ManageButton variant="outline" :disabled="chBusy || chProbing" @click="refreshChannels">
-            <BaseIcon name="refresh" size="14px" />
-            重新拉取频道
-          </ManageButton>
-          <ManageButton variant="outline" :loading="chProbing" :disabled="chProbing" @click="probeChannels">
-            <BaseIcon name="magic" size="14px" />
-            探测可访问性
-          </ManageButton>
-          <ManageButton
-            variant="outline"
-            :disabled="chBusy || chProbing || unavailableCount === 0"
-            @click="hideUnavailable"
-          >
-            <BaseIcon name="eye-off" size="14px" />
-            隐藏不可用 ({{ unavailableCount }})
-          </ManageButton>
-        </div>
-        <p class="jc-chmgr__hint">
-          共 {{ chList.length }} 个频道。
-          <template v-if="chProbing">
-            正在用本机网络探测 {{ chProbeDone }}/{{ chFiltered.length }}（限流 {{ PROBE_CONCURRENCY }} 并发 · 每个间隔 {{ PROBE_DELAY_MS }}ms，避免被源站屏蔽）…
-          </template>
-          <template v-else-if="chBusy && chHideDone > 0">正在隐藏不可用频道 {{ chHideDone }} 个…</template>
-          <template v-else>先点「探测可访问性」判活，再「隐藏不可用」一键隐藏离线频道（均可逆）。</template>
-        </p>
-        <BaseSkeleton v-if="chLoading" variant="rect" class="jc-chmgr__skeleton" />
-        <template v-else>
-          <div class="jc-chmgr__list">
-            <div v-for="c in chPaged" :key="c.url" class="jc-chmgr__item" :class="{ 'is-hidden': c.hidden }">
-              <div class="jc-chmgr__info">
-                <div class="jc-chmgr__name">
-                  {{ c.name }}
-                  <span v-if="c.isCustom" class="jc-chmgr__tag">自定义</span>
-                  <span v-if="c.hidden" class="jc-chmgr__tag is-off">已隐藏</span>
-                  <span v-if="c.alive === false" class="jc-chmgr__tag is-off">离线</span>
-                  <span v-if="c.cors === false" class="jc-chmgr__tag is-off">跨域受限</span>
-                  <span v-if="c.cors === true && c.alive === true" class="jc-chmgr__tag is-ok">可用</span>
-                </div>
-                <div class="jc-chmgr__url">{{ c.url }}</div>
+        <div class="jc-livemgr__srclist">
+          <BaseSkeleton v-if="loading && !sources.length" variant="rect" class="jc-livemgr__srcloading" />
+          <template v-else-if="sources.length">
+            <div
+              v-for="s in filteredSources"
+              :key="s.id"
+              class="jc-srccard"
+              :class="{ 'is-sel': s.id === selectedSourceId, 'is-dim': s.state !== 0 }"
+              role="option"
+              :aria-selected="s.id === selectedSourceId"
+              tabindex="0"
+              data-focusable="true"
+              @click="selectSource(s)"
+              @keydown.enter.prevent="selectSource(s)"
+              @keydown.space.prevent="selectSource(s)"
+            >
+              <div class="jc-srccard__line1">
+                <span class="jc-dot" :class="`is-${dotState(s)}`" />
+                <span class="jc-srccard__name">{{ s.name }}</span>
+                <span class="jc-livemgr__badge" :class="s.kind === 1 ? 'is-migu' : 'is-m3u'">{{ s.kindText }}</span>
+                <span class="jc-livemgr__badge" :class="s.state === 0 ? 'is-on' : 'is-off'">
+                  {{ s.state === 0 ? '启用中' : '已停用' }}
+                </span>
               </div>
-              <div class="jc-chmgr__actions">
-                <ManageButton variant="ghost" size="sm" :disabled="chProbing" @click="probeOne(c)">探测</ManageButton>
-                <ManageButton variant="ghost" size="sm" :disabled="chBusy" @click="toggleChannel(c)">
-                  {{ c.hidden ? '显示' : '隐藏' }}
+              <div class="jc-srccard__line2">
+                <span>{{ s.channelCountText }}</span>
+                <span v-if="s.failStreak > 0" class="jc-srccard__fail">· 拉取失败</span>
+              </div>
+            </div>
+            <p v-if="!filteredSources.length" class="jc-livemgr__srcempty">无匹配直播源</p>
+          </template>
+          <BaseEmpty
+            v-else
+            hide-icon
+            description="还没有直播源，点击右上角「新增直播源」添加第一个。"
+          />
+        </div>
+      </aside>
+
+      <!-- ================= 移动端一级：源卡片列表 ================= -->
+      <div v-if="isMobile && !mChannelOpen" class="jc-livemgr__moblist">
+        <div class="jc-livemgr__srcpane-head">
+          <span class="jc-livemgr__srcpane-title">直播源<em>{{ sources.length }}</em></span>
+        </div>
+        <div class="jc-livemgr__srcpane-search">
+          <ManageInput v-model="srcSearch" placeholder="搜索源名称/地址" />
+        </div>
+        <div class="jc-livemgr__moblist-body">
+          <BaseSkeleton v-if="loading && !sources.length" variant="rect" class="jc-livemgr__srcloading" />
+          <template v-else-if="sources.length">
+            <div
+              v-for="s in filteredSources"
+              :key="s.id"
+              class="jc-mobsrc"
+              tabindex="0"
+              data-focusable="true"
+              @click="selectSource(s)"
+              @keydown.enter.prevent="selectSource(s)"
+            >
+              <div class="jc-mobsrc__top">
+                <span class="jc-dot" :class="`is-${dotState(s)}`" />
+                <span class="jc-srccard__name">{{ s.name }}</span>
+                <span class="jc-livemgr__badge" :class="s.kind === 1 ? 'is-migu' : 'is-m3u'">{{ s.kindText }}</span>
+                <span class="jc-livemgr__badge" :class="s.state === 0 ? 'is-on' : 'is-off'">
+                  {{ s.state === 0 ? '启用中' : '已停用' }}
+                </span>
+              </div>
+              <div class="jc-srccard__line2">
+                <span>{{ s.channelCountText }}</span>
+                <span v-if="s.failStreak > 0" class="jc-srccard__fail">· 拉取失败</span>
+              </div>
+              <div class="jc-mobsrc__ops" @click.stop>
+                <ManageButton variant="ghost" size="sm" :disabled="rowBusy || isFirstRow(s)" @click="moveSource(s, -1)">上移</ManageButton>
+                <ManageButton variant="ghost" size="sm" :disabled="rowBusy || isLastRow(s)" @click="moveSource(s, 1)">下移</ManageButton>
+                <ManageButton
+                  v-if="s.failStreak > 0"
+                  variant="outline"
+                  size="sm"
+                  :loading="resetting[s.id]"
+                  @click="resetHealth(s)"
+                >恢复</ManageButton>
+                <ManageButton variant="ghost" size="sm" @click="openEdit(s)">编辑</ManageButton>
+                <ManageButton variant="ghost" size="sm" :disabled="rowBusy" @click="toggleState(s)">
+                  {{ s.state === 0 ? '停用' : '启用' }}
                 </ManageButton>
-                <ManageButton variant="ghost" size="sm" :disabled="chBusy" @click="openRename(c)">改名</ManageButton>
-                <ManageButton variant="ghost" size="sm" class="jc-livemgr__danger" :disabled="chBusy" @click="removeChannel(c)">
-                  移除
+                <ManageButton variant="ghost" size="sm" class="jc-livemgr__danger" :disabled="rowBusy" @click="remove(s)">
+                  删除
                 </ManageButton>
               </div>
             </div>
-            <p v-if="chFiltered.length === 0" class="jc-chmgr__empty">无匹配频道</p>
+            <p v-if="!filteredSources.length" class="jc-livemgr__srcempty">无匹配直播源</p>
+          </template>
+          <BaseEmpty
+            v-else
+            hide-icon
+            description="还没有直播源，点击右上角「新增直播源」添加第一个。"
+          />
+        </div>
+      </div>
+
+      <!-- ================= 频道区（桌面常驻 / 移动端二级页） ================= -->
+      <section v-else class="jc-livemgr__detail">
+        <!-- 移动端二级: 返回 + 源名 -->
+        <header v-if="isMobile" class="jc-livemgr__mhead">
+          <ManageButton variant="ghost" size="sm" @click="mChannelOpen = false">返回</ManageButton>
+          <div class="jc-livemgr__mhead-title">
+            <span class="jc-livemgr__mhead-name">{{ selected?.name ?? '' }}</span>
+            <span class="jc-livemgr__mhead-meta">{{ selected ? selected.channelCountText : '' }}</span>
           </div>
-          <!-- 超过一页才出现分页; 搜索/翻页均前端内存过滤, 不打接口 -->
-          <BasePagination
-            v-if="chFiltered.length > CH_PAGE_SIZE"
+        </header>
+
+        <!-- 详情头（桌面/平板）: 源名 + 状态/类型徽标 + 地址 + 操作组 -->
+        <div v-else-if="selected" class="jc-livemgr__dhead">
+          <div class="jc-livemgr__dhead-top">
+            <div class="jc-livemgr__dhead-title">
+              <span class="jc-livemgr__dhead-name">{{ selected.name }}</span>
+              <span class="jc-livemgr__badge" :class="selected.state === 0 ? 'is-on' : 'is-off'">
+                {{ selected.state === 0 ? '启用中' : '已停用' }}
+              </span>
+              <span class="jc-livemgr__badge" :class="selected.kind === 1 ? 'is-migu' : 'is-m3u'">
+                {{ selected.kindText }}
+              </span>
+            </div>
+            <div class="jc-livemgr__dhead-actions">
+              <ManageButton variant="ghost" size="sm" :disabled="rowBusy || isFirstRow(selected)" @click="moveSource(selected, -1)">上移</ManageButton>
+              <ManageButton variant="ghost" size="sm" :disabled="rowBusy || isLastRow(selected)" @click="moveSource(selected, 1)">下移</ManageButton>
+              <ManageButton variant="ghost" size="sm" @click="openEdit(selected)">编辑</ManageButton>
+              <ManageButton
+                v-if="selected.kind !== 1"
+                variant="outline"
+                size="sm"
+                :disabled="chBusy"
+                @click="refreshChannels"
+              >重新拉取</ManageButton>
+              <ManageButton
+                v-if="selected.failStreak > 0"
+                variant="outline"
+                size="sm"
+                :loading="resetting[selected.id]"
+                @click="resetHealth(selected)"
+              >恢复</ManageButton>
+              <ManageButton variant="ghost" size="sm" :disabled="rowBusy" @click="toggleState(selected)">
+                {{ selected.state === 0 ? '停用' : '启用' }}
+              </ManageButton>
+              <ManageButton variant="ghost" size="sm" class="jc-livemgr__danger" :disabled="rowBusy" @click="remove(selected)">
+                删除
+              </ManageButton>
+            </div>
+          </div>
+          <p class="jc-livemgr__dhead-url" :title="selected.urlText">{{ selected.urlText }}</p>
+          <div class="jc-livemgr__dhead-meta">
+            <span><span class="jc-livemgr__meta-k">频道</span> {{ selected.channelCountText }}</span>
+            <span class="jc-livemgr__sep" />
+            <span><span class="jc-livemgr__meta-k">健康</span> {{ selected.healthText }}</span>
+            <template v-if="selected.remark">
+              <span class="jc-livemgr__sep" />
+              <span><span class="jc-livemgr__meta-k">备注</span> {{ selected.remark }}</span>
+            </template>
+          </div>
+        </div>
+
+        <BaseEmpty
+          v-if="!selected"
+          hide-icon
+          description="还没有直播源，点击右上角「新增直播源」添加第一个。"
+        />
+        <template v-else>
+          <!-- 工具栏: 搜索 / 状态筛选 / 批量动作 -->
+          <div class="jc-chmgr__toolbar">
+            <ManageInput v-model="chSearch" placeholder="搜索频道名/分组/地址" class="jc-chmgr__search" />
+            <div class="w-[150px] shrink-0">
+              <!-- 工具栏行不标 size: 随标准档, 与同行归一后的 default 按钮同高(B5 size 归一) -->
+              <ManageSelect v-model="chFilterStatus" :options="CH_STATUS_OPTIONS" aria-label="状态筛选" />
+            </div>
+            <div class="jc-chmgr__spacer" />
+            <ManageButton variant="outline" @click="openCustom">
+              <BaseIcon name="plus" size="14px" />
+              添加自定义频道
+            </ManageButton>
+            <ManageButton variant="outline" :loading="chProbing" :disabled="chProbing" @click="probeChannels">
+              <BaseIcon name="magic" size="14px" />
+              探测可访问性
+            </ManageButton>
+            <ManageButton
+              variant="outline"
+              :disabled="chBusy || chProbing || unavailableCount === 0"
+              @click="hideUnavailable"
+            >
+              <BaseIcon name="eye-off" size="14px" />
+              隐藏不可用 ({{ unavailableCount }})
+            </ManageButton>
+          </div>
+
+          <!-- 分组 chips: 单选, 计数取全集 -->
+          <div class="jc-chmgr__chips" role="group" aria-label="分组筛选">
+            <ManageButton
+              v-for="g in chGroupChips"
+              :key="g.value"
+              variant="ghost"
+              size="sm"
+              round
+              class="jc-chip"
+              :style="chipStyle(g.value)"
+              :aria-pressed="chGroup === g.value"
+              @click="chGroup = g.value"
+            >
+              {{ g.label }}<span class="jc-chip__n">{{ g.count }}</span>
+            </ManageButton>
+          </div>
+
+          <p class="jc-chmgr__hint">
+            共 {{ chList.length }} 个频道。
+            <template v-if="chFetchFailed && chShowStale">本次拉取失败，以下为已返回的数据（可能不完整），可点「重试」或「重新拉取」。</template>
+            <template v-else-if="chProbing">
+              正在用本机网络探测 {{ chProbeDone }}/{{ chVisible.length }}（限流 {{ PROBE_CONCURRENCY }} 并发 · 每个间隔 {{ PROBE_DELAY_MS }}ms，避免被源站屏蔽）…
+            </template>
+            <template v-else-if="chBusy && chHideDone > 0">正在隐藏不可用频道 {{ chHideDone }} 个…</template>
+            <template v-else>先点「探测可访问性」判活，再「隐藏不可用」一键隐藏离线频道（均可逆）。</template>
+          </p>
+
+          <!-- 拉取失败: 表格区换成可恢复的错误块, 分页收起（AC8） -->
+          <div v-if="chShowFailBlock" class="jc-chmgr__fail">
+            <ManageErrorState
+              variant="plain"
+              title="频道列表拉取失败"
+              description="本次从上游拉取频道失败（超时或不可达）。可重试，或先按已返回的数据核对。"
+              retry-label="重试"
+              @retry="reloadChannels"
+            />
+            <div class="jc-chmgr__fail-alt">
+              <ManageButton variant="ghost" size="sm" @click="chShowStale = true">查看缓存数据</ManageButton>
+            </div>
+          </div>
+
+          <ManageTable
+            v-else
+            :columns="chColumns"
+            :rows="chPaged"
+            row-key="url"
+            :loading="chLoading"
+            empty="无匹配频道"
+            actions-width="230px"
+            :total="chTotal"
             :current="chPage"
             :page-size="CH_PAGE_SIZE"
-            :total="chFiltered.length"
             @update:current="chPage = $event"
-          />
+          >
+            <template #cell="{ row, col }">
+              <span v-if="colIs(col, 'no')" class="jc-chmgr__no">{{ chNo.get(row.url) ?? '' }}</span>
+              <span v-else-if="colIs(col, 'status')" class="jc-chmgr__pill" :class="`is-${chStatus(row).tone}`">
+                {{ chStatus(row).text }}
+              </span>
+              <div v-else-if="colIs(col, 'name')" class="min-w-0">
+                <span class="jc-chmgr__nm" :class="{ 'is-hidden': row.hidden }">{{ row.displayName || row.name }}</span>
+                <span v-if="row.displayName && row.displayName !== row.name" class="jc-chmgr__raw">原名：{{ row.name }}</span>
+              </div>
+              <span v-else-if="colIs(col, 'group')" class="text-secondary text-xs">{{ row.group || '未分组' }}</span>
+              <span
+                v-else-if="colIs(col, 'isCustom')"
+                class="jc-chmgr__pill"
+                :class="row.isCustom ? 'is-purple' : 'is-unk'"
+              >{{ row.isCustom ? '自定义' : '解析' }}</span>
+              <span v-else>{{ row[col.key] }}</span>
+            </template>
+
+            <template #actions="{ row }">
+              <div class="flex gap-[var(--jc-space-1)] justify-end flex-wrap">
+                <ManageButton v-if="selected.kind !== 1" variant="ghost" size="sm" :disabled="chProbing" @click="probeOne(row)">探测</ManageButton>
+                <ManageButton variant="ghost" size="sm" :disabled="chBusy" @click="toggleChannel(row)">
+                  {{ row.hidden ? '显示' : '隐藏' }}
+                </ManageButton>
+                <ManageButton variant="ghost" size="sm" :disabled="chBusy" @click="openRename(row)">改名</ManageButton>
+                <ManageButton variant="ghost" size="sm" class="jc-livemgr__danger" :disabled="chBusy" @click="removeChannel(row)">
+                  移除
+                </ManageButton>
+              </div>
+            </template>
+
+            <!-- 移动端卡片: 无「探测」(用户拍板 #3: 移动端不做逐个探测) -->
+            <template #mobile-card="{ row }">
+              <div class="flex flex-col gap-[var(--jc-space-2)]">
+                <div class="flex items-center gap-[var(--jc-space-2)] flex-wrap">
+                  <span class="jc-chmgr__pill" :class="`is-${chStatus(row).tone}`">{{ chStatus(row).text }}</span>
+                  <span class="jc-chmgr__nm" :class="{ 'is-hidden': row.hidden }">{{ row.displayName || row.name }}</span>
+                  <span class="jc-chmgr__pill" :class="row.isCustom ? 'is-purple' : 'is-unk'">
+                    {{ row.isCustom ? '自定义' : '解析' }}
+                  </span>
+                </div>
+                <div class="flex items-center gap-[var(--jc-space-2)] flex-wrap text-xs text-secondary">
+                  <span>{{ row.group || '未分组' }}</span>
+                  <span class="truncate">{{ row.url }}</span>
+                </div>
+                <div class="flex gap-[var(--jc-space-2)] flex-wrap justify-end border-t border-subtle pt-[var(--jc-space-2)]">
+                  <ManageButton variant="ghost" size="sm" :disabled="chBusy" @click="toggleChannel(row)">
+                    {{ row.hidden ? '显示' : '隐藏' }}
+                  </ManageButton>
+                  <ManageButton variant="ghost" size="sm" :disabled="chBusy" @click="openRename(row)">改名</ManageButton>
+                  <ManageButton variant="ghost" size="sm" class="jc-livemgr__danger" :disabled="chBusy" @click="removeChannel(row)">
+                    移除
+                  </ManageButton>
+                </div>
+              </div>
+            </template>
+          </ManageTable>
         </template>
-      </div>
-      <template #footer>
-        <ManageButton variant="ghost" @click="chOpen = false">关闭</ManageButton>
-      </template>
-    </ManageSheet>
+      </section>
+    </div>
 
     <!-- 自定义频道新增(一次性内联小弹窗 → 组件式 ManageSheet) -->
     <ManageSheet v-model="customOpen" title="添加自定义频道" width="480px">
@@ -810,45 +1101,171 @@ onMounted(async () => {
   font-size: var(--jc-fs-sm);
   color: var(--jc-text-secondary);
 }
-.jc-livemgr__skeleton {
-  height: 240px;
+/* 加载失败错误块样式已收口 ManageErrorState plain 形态(§6 组合组件) */
+.jc-livemgr__danger {
+  color: var(--jc-danger, #ef4444);
 }
-.jc-livemgr__empty {
-  padding: var(--jc-space-8) var(--jc-space-4);
+
+/* ---------- 两栏骨架: 左源栏 260px 固定 + 右频道区吃满 ---------- */
+.jc-livemgr__body {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--jc-space-4);
+  min-height: 0;
+  align-items: stretch;
+}
+.jc-livemgr__body--mobile,
+.jc-livemgr__body--strip {
+  flex-direction: column;
+}
+.jc-livemgr__srcpane {
+  display: flex;
+  flex: 0 0 260px;
+  width: 260px;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background-color: var(--jc-bg-surface);
+  border-radius: var(--jc-radius-lg);
+  box-shadow: var(--jc-shadow-md);
+}
+/* 平板 768–1023 退化: 源栏 → 顶部横向选择条(频道区独占整宽) */
+.jc-livemgr__srcpane--strip {
+  flex: 0 0 auto;
+  width: 100%;
+}
+.jc-livemgr__srcpane--strip .jc-livemgr__srclist {
+  flex-direction: row;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: var(--jc-space-2);
+}
+.jc-livemgr__srcpane--strip .jc-srccard {
+  flex: 0 0 200px;
+}
+.jc-livemgr__srcpane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--jc-space-3) var(--jc-space-3) var(--jc-space-2);
+}
+.jc-livemgr__srcpane-title {
+  font-size: var(--jc-fs-xs);
+  font-weight: var(--jc-fw-semibold);
+  letter-spacing: 0.06em;
+  color: var(--jc-text-muted);
+}
+.jc-livemgr__srcpane-title em {
+  margin-left: 4px;
+  font-style: normal;
+  font-weight: var(--jc-fw-normal);
+  color: var(--jc-text-secondary);
+}
+.jc-livemgr__srcpane-search {
+  padding: 0 var(--jc-space-3) var(--jc-space-2);
+}
+.jc-livemgr__srclist {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  padding: 0 var(--jc-space-2) var(--jc-space-2);
+}
+.jc-livemgr__srcloading {
+  height: 120px;
+  margin: var(--jc-space-2);
+}
+.jc-livemgr__srcempty {
+  padding: var(--jc-space-4) var(--jc-space-2);
+  font-size: var(--jc-fs-xs);
   text-align: center;
   color: var(--jc-text-secondary);
-  background-color: var(--jc-bg-surface);
-  border-radius: var(--jc-radius-md);
 }
-/* 加载失败错误块样式已收口 ManageErrorState plain 形态(§6 组合组件) */
-.jc-livemgr__list {
+
+/* ---------- 源卡片 ---------- */
+.jc-srccard {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--jc-space-3);
-}
-.jc-livemgr__item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--jc-space-4);
-  padding: var(--jc-space-4);
-  background-color: var(--jc-bg-surface);
+  gap: 5px;
+  padding: 9px 10px 9px 11px;
+  border: 1px solid transparent;
   border-radius: var(--jc-radius-md);
+  cursor: pointer;
+  transition: background-color var(--jc-dur-fast) var(--jc-ease-standard);
 }
-.jc-livemgr__info {
-  flex: 1 1 260px;
+.jc-srccard:hover {
+  background-color: var(--jc-bg-elevated);
+}
+/* 选中态: 左 2.5px 渐变竖条 + 浅紫底 */
+.jc-srccard.is-sel {
+  background-color: rgba(155, 73, 231, 0.13);
+  border-color: rgba(155, 73, 231, 0.42);
+}
+.jc-srccard.is-sel::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: 0;
+  width: 2.5px;
+  border-radius: 2px;
+  background-image: var(--jc-brand-gradient);
+}
+.jc-srccard.is-dim .jc-srccard__name {
+  color: var(--jc-text-muted);
+}
+.jc-srccard__line1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
-.jc-livemgr__name {
+.jc-srccard__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--jc-fs-sm);
+  font-weight: var(--jc-fw-medium);
+  color: var(--jc-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jc-srccard__line2 {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-weight: var(--jc-fw-semibold);
+  gap: 4px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--jc-text-muted);
+}
+.jc-srccard__fail {
+  color: var(--jc-danger, #ef4444);
+}
+.jc-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.jc-dot.is-ok {
+  background-color: var(--jc-success);
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.18);
+}
+.jc-dot.is-warn {
+  background-color: var(--jc-warning);
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.18);
+}
+.jc-dot.is-off {
+  background-color: var(--jc-text-disabled, #6b7280);
 }
 .jc-livemgr__badge {
-  font-size: var(--jc-fs-xs);
   padding: 2px 8px;
   border-radius: 999px;
+  font-size: var(--jc-fs-xs);
+  white-space: nowrap;
 }
 .jc-livemgr__badge.is-on {
   color: #10b981;
@@ -858,120 +1275,153 @@ onMounted(async () => {
   color: var(--jc-text-secondary);
   background-color: rgba(148, 163, 184, 0.15);
 }
-.jc-livemgr__url {
-  margin-top: 4px;
-  font-size: var(--jc-fs-xs);
-  color: var(--jc-text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.jc-livemgr__badge.is-migu {
+  color: var(--jc-brand-cyan, #4ad1e5);
+  background-color: rgba(74, 209, 229, 0.14);
 }
-.jc-livemgr__remark {
-  margin-top: 2px;
-  font-size: var(--jc-fs-xs);
-  color: var(--jc-text-tertiary, var(--jc-text-secondary));
-}
-.jc-livemgr__meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: var(--jc-fs-xs);
-  color: var(--jc-text-secondary);
-}
-.jc-livemgr__actions {
-  display: flex;
-  gap: var(--jc-space-2);
-}
-.jc-livemgr__danger {
-  color: var(--jc-danger, #ef4444);
+.jc-livemgr__badge.is-m3u {
+  color: var(--jc-text-muted);
+  background-color: rgba(255, 255, 255, 0.07);
 }
 
-/* ---------- 频道管理面板 ---------- */
-.jc-chmgr__toolbar {
+/* ---------- 移动端一级: 源卡片 ---------- */
+.jc-livemgr__moblist {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+}
+.jc-livemgr__moblist-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
   gap: var(--jc-space-2);
-  margin-bottom: var(--jc-space-2);
+  overflow-y: auto;
+  padding: 0 var(--jc-space-2) var(--jc-space-2);
 }
-.jc-chmgr__search {
-  flex: 1 1 200px;
-}
-.jc-chmgr__hint {
-  margin-bottom: var(--jc-space-3);
-  font-size: var(--jc-fs-xs);
-  color: var(--jc-text-secondary);
-}
-.jc-chmgr__skeleton {
-  height: 300px;
-}
-.jc-chmgr__list {
+.jc-mobsrc {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-height: 46vh;
-  overflow-y: auto;
-  padding-right: 4px;
+  gap: var(--jc-space-2);
+  padding: var(--jc-space-3);
+  border: 1px solid var(--jc-border-subtle);
+  border-radius: var(--jc-radius-lg);
+  background-color: var(--jc-bg-surface);
 }
-.jc-chmgr__item {
+.jc-mobsrc__top {
   display: flex;
   align-items: center;
-  gap: var(--jc-space-3);
-  padding: 8px 12px;
-  background-color: var(--jc-bg-surface);
-  border: 1px solid var(--jc-border-subtle);
-  border-radius: var(--jc-radius-sm);
-}
-.jc-chmgr__item.is-hidden {
-  opacity: 0.55;
-}
-.jc-chmgr__info {
-  flex: 1 1 auto;
+  gap: 6px;
+  flex-wrap: wrap;
   min-width: 0;
 }
-.jc-chmgr__name {
+.jc-mobsrc__ops {
   display: flex;
+  gap: var(--jc-space-1);
   flex-wrap: wrap;
+  justify-content: flex-end;
+  padding-top: var(--jc-space-2);
+  border-top: 1px solid var(--jc-border-subtle);
+}
+
+/* ---------- 频道区 ---------- */
+.jc-livemgr__detail {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--jc-space-3);
+}
+.jc-livemgr__dhead {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--jc-space-2);
+  padding: var(--jc-space-3) var(--jc-space-5);
+  border-radius: var(--jc-radius-lg);
+  background-color: var(--jc-bg-surface);
+  box-shadow: var(--jc-shadow-md);
+}
+.jc-livemgr__dhead-top {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--jc-space-3);
+  flex-wrap: wrap;
+}
+.jc-livemgr__dhead-title {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: var(--jc-fs-sm);
-  font-weight: var(--jc-fw-semibold);
+  gap: var(--jc-space-2);
+  min-width: 0;
+  flex-wrap: wrap;
 }
-.jc-chmgr__tag {
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: 999px;
-  font-weight: var(--jc-fw-normal);
-}
-.jc-chmgr__tag.is-off {
-  color: var(--jc-text-secondary);
-  background: rgba(148, 163, 184, 0.15);
-}
-.jc-chmgr__tag.is-ok {
-  color: #10b981;
-  background: rgba(16, 185, 129, 0.12);
-}
-.jc-chmgr__url {
-  margin-top: 2px;
-  font-size: 11px;
-  color: var(--jc-text-tertiary, var(--jc-text-secondary));
+.jc-livemgr__dhead-name {
   overflow: hidden;
+  font-size: var(--jc-fs-lg);
+  font-weight: var(--jc-fw-semibold);
+  color: var(--jc-text-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.jc-chmgr__actions {
+.jc-livemgr__dhead-actions {
   display: flex;
-  flex-shrink: 0;
-  gap: 4px;
+  gap: var(--jc-space-1);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
 }
-.jc-chmgr__empty {
-  padding: var(--jc-space-6);
-  text-align: center;
+.jc-livemgr__dhead-url {
+  overflow: hidden;
+  font-family: var(--jc-font-mono, 'JetBrains Mono', Consolas, monospace);
+  font-size: 11.5px;
+  color: var(--jc-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jc-livemgr__dhead-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
   color: var(--jc-text-secondary);
+}
+.jc-livemgr__meta-k {
+  color: var(--jc-text-muted);
+}
+.jc-livemgr__sep {
+  width: 1px;
+  height: 10px;
+  background-color: var(--jc-border-default);
+}
+.jc-livemgr__mhead {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--jc-space-2);
+  padding: var(--jc-space-2) 0;
+  border-bottom: 1px solid var(--jc-border-subtle);
+}
+.jc-livemgr__mhead-title {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.jc-livemgr__mhead-name {
+  overflow: hidden;
   font-size: var(--jc-fs-sm);
+  font-weight: var(--jc-fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jc-livemgr__mhead-meta {
+  font-size: 11px;
+  color: var(--jc-text-muted);
 }
 
-/* 直播顶栏开关(000038) */
+/* ---------- 直播顶栏开关(000038) ---------- */
 .jc-livemgr__toggle-label {
   display: inline-flex;
   align-items: center;
@@ -988,5 +1438,102 @@ onMounted(async () => {
 .jc-livemgr__toggle-state--on {
   color: var(--jc-brand-purple);
   font-weight: var(--jc-fw-medium);
+}
+
+/* ---------- 频道工具栏 / chips / 表格单元 ---------- */
+.jc-chmgr__toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--jc-space-2);
+}
+.jc-chmgr__spacer {
+  flex: 1 1 auto;
+}
+.jc-chmgr__search {
+  flex: 1 1 200px;
+}
+.jc-chmgr__chips {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.jc-chip {
+  border: 1px solid transparent;
+}
+.jc-chip__n {
+  margin-left: 5px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+.jc-chmgr__hint {
+  flex: 0 0 auto;
+  font-size: var(--jc-fs-xs);
+  color: var(--jc-text-secondary);
+}
+.jc-chmgr__fail {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--jc-space-2);
+}
+.jc-chmgr__fail-alt {
+  display: flex;
+  justify-content: center;
+}
+.jc-chmgr__no {
+  font-size: var(--jc-fs-xs);
+  color: var(--jc-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.jc-chmgr__nm {
+  display: block;
+  overflow: hidden;
+  font-weight: var(--jc-fw-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jc-chmgr__nm.is-hidden {
+  color: var(--jc-text-muted);
+  text-decoration: line-through;
+}
+.jc-chmgr__raw {
+  display: block;
+  font-size: 11px;
+  color: var(--jc-text-muted);
+}
+.jc-chmgr__pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.jc-chmgr__pill.is-ok {
+  color: #4ade80;
+  background-color: rgba(34, 197, 94, 0.16);
+}
+.jc-chmgr__pill.is-bad {
+  color: #f87171;
+  background-color: rgba(239, 68, 68, 0.16);
+}
+.jc-chmgr__pill.is-unk {
+  color: var(--jc-text-muted);
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.jc-chmgr__pill.is-hide {
+  color: var(--jc-text-disabled, #6b7280);
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.jc-chmgr__pill.is-purple {
+  color: #c084fc;
+  background-color: rgba(155, 73, 231, 0.16);
 }
 </style>

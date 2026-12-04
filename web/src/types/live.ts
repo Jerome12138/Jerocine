@@ -102,6 +102,8 @@ export interface LiveChannelsManageResp {
   id: number
   name: string
   channels: LiveChannelManage[]
+  /** 上游拉取失败（服务端 err != nil 时置位）; 此时 channels 仅剩可用部分（自定义频道等）, 前端需区分「失败」与「真的 0 频道」 */
+  fetchFailed?: boolean
 }
 
 /** 单频道探源结果 */
