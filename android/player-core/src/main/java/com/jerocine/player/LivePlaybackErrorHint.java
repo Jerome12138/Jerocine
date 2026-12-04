@@ -52,6 +52,16 @@ public final class LivePlaybackErrorHint {
                 return "该频道没有返回可播放的画面 · " + NEXT_STEP;
             case 2004: // ERROR_CODE_IO_BAD_HTTP_STATUS（没拿到具体状态码）
                 return "该频道暂时播不了 · " + NEXT_STEP;
+            // 30xx = 解析层：清单（m3u8）或容器数据本身坏了/不支持。
+            // 3002 实测最常见：源站返回 HTML 错误页、或被运营商插了非 HLS 内容，
+            // ExoPlayer 把它当清单解析必然失败 —— 换播放器也一样，只能换频道/换源。
+            case 3001: // ERROR_CODE_PARSING_CONTAINER_MALFORMED
+                return "该频道流数据损坏（3001）· " + NEXT_STEP;
+            case 3002: // ERROR_CODE_PARSING_MANIFEST_MALFORMED
+                return "该频道清单异常（3002）· " + NEXT_STEP;
+            case 3003: // ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+            case 3004: // ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED
+                return "该频道格式不支持（" + errorCode + "）· " + NEXT_STEP;
             default:
                 return null;
         }

@@ -2,8 +2,10 @@ package live
 
 import (
 	"encoding/xml"
+	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -40,7 +42,13 @@ const xmltvTimeLayout = "20060102150405 -0700"
 //   - "20261203180000 +0800"（标准，偏移可正可负）
 //   - "20261203180000"（无偏移：按 UTC 解释，不猜本地时区 —— 不确定就不偏移）
 //   - "2026-12-03 18:00:00 +0800"（部分源用横杠格式）
-func parseXMLTVTime(s string) (int64, bool) {
+//
+// <p>{@code loc} 非 nil 表示「这份 EPG 自称的偏移不可信，一律按 loc 解释墙上时钟」——
+// 由 epg_url 的 {@code #tz=} 声明给出（见 ParseEPGTZHint）。为什么需要它：
+// 国内不少 XMLTV 把**北京墙上时钟**直接标成 {@code +0000}（实测 epg.pw 的 epg_CN.xml：
+// 新闻联播 19:00 标 +0000、朝闻天下 06:00 标 +0000）。按声明解释会整体偏 8 小时，
+// 表现就是「节目单正在播的和画面对不上」。声明式覆盖比程序猜时区更可靠。
+func parseXMLTVTime(s string, loc *time.Location) (int64, bool) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return 0, false
@@ -49,8 +57,8 @@ func parseXMLTVTime(s string) (int64, bool) {
 	if strings.Contains(s, "-") {
 		parts := strings.Fields(s)
 		if len(parts) >= 2 && len(parts[0]) == 10 && len(parts[1]) >= 8 {
-			d := strings.ReplaceAll(parts[0], "-", "")           // 20261203
-			tm := strings.ReplaceAll(parts[1][:8], ":", "")      // 180000
+			d := strings.ReplaceAll(parts[0], "-", "")      // 20261203
+			tm := strings.ReplaceAll(parts[1][:8], ":", "") // 180000
 			if len(d) == 8 && len(tm) == 6 {
 				s = d + tm
 				if len(parts) >= 3 {
@@ -61,7 +69,11 @@ func parseXMLTVTime(s string) (int64, bool) {
 	}
 
 	if len(s) == 14 { // 纯 14 位，无偏移
-		t, err := time.ParseInLocation("20060102150405", s, time.UTC)
+		base := time.UTC
+		if loc != nil {
+			base = loc
+		}
+		t, err := time.ParseInLocation("20060102150405", s, base)
 		if err != nil {
 			return 0, false
 		}
@@ -75,6 +87,14 @@ func parseXMLTVTime(s string) (int64, bool) {
 	t, err := time.Parse(xmltvTimeLayout, s)
 	if err != nil {
 		return 0, false
+	}
+	if loc != nil {
+		// 覆盖文件自称的偏移：把同一个「墙上时钟」重新按 loc 解释
+		wall := t.UTC().Format("20060102150405")
+		t, err = time.ParseInLocation("20060102150405", wall, loc)
+		if err != nil {
+			return 0, false
+		}
 	}
 	return t.UnixMilli(), true
 }
@@ -104,6 +124,11 @@ type xmlProg struct {
 // 解析失败的**单条节目直接跳过**（宁缺勿错：坏时间/坏频道不猜），
 // 整体解析错误才返回 error。空文档返回非 nil 的空 EPG，便于调用方统一处理。
 func ParseXMLTV(r io.Reader) (*EPG, error) {
+	return ParseXMLTVIn(r, nil)
+}
+
+// ParseXMLTVIn 同 ParseXMLTV，但按 loc 解释墙上时钟（null = 尊重文件自称的偏移）。
+func ParseXMLTVIn(r io.Reader, loc *time.Location) (*EPG, error) {
 	var root xmlTVRoot
 	dec := xml.NewDecoder(r)
 	// 部分源带非 UTF-8 声明或未声明编码，交给 Go 按 UTF-8 读；容错交给调用方
@@ -127,11 +152,11 @@ func ParseXMLTV(r io.Reader) (*EPG, error) {
 		if p.Channel == "" {
 			continue
 		}
-		start, ok := parseXMLTVTime(p.Start)
+		start, ok := parseXMLTVTime(p.Start, loc)
 		if !ok {
 			continue
 		}
-		stop, ok := parseXMLTVTime(p.Stop)
+		stop, ok := parseXMLTVTime(p.Stop, loc)
 		if !ok || stop <= start {
 			// stop 缺失/倒挂：按 +30min 兜底会让「当前节目」判断失真，直接丢弃
 			continue
@@ -309,4 +334,63 @@ func ProgrammesFrom(programmes []EPGProgramme, nowMs int64, limit int) []EPGProg
 		end = len(programmes)
 	}
 	return programmes[start:end]
+}
+
+// ---- epg_url 的时区声明（#tz=） ----
+
+// EPGTZFragment 时区声明的 fragment 前缀。
+//
+// 用法：`https://epg.pw/xmltv/epg_CN.xml#tz=+08:00`（也接受 `#tz=8` / `#tz=-05:30`）。
+// 语义：**忽略文件自称的偏移，一律把时间当该时区的墙上时钟**。
+// 对本身就写对 +0800 的源，声明 +08:00 结果完全一致，因此可以放心显式声明。
+const EPGTZFragment = "tz="
+
+// SplitEPGTZ 把带 #tz= 声明的地址拆成「可请求地址 + 时区」。
+//
+// 无声明时 loc 为 nil（尊重文件自称偏移）；声明非法按「无声明」处理并返回 ok=false，
+// 由调用方决定是否告警 —— 这里不静默改造数据。
+func SplitEPGTZ(rawURL string) (string, *time.Location, bool) {
+	u := strings.TrimSpace(rawURL)
+	i := strings.IndexByte(u, '#')
+	if i < 0 {
+		return u, nil, false
+	}
+	frag := u[i+1:]
+	base := u[:i]
+	if !strings.HasPrefix(frag, EPGTZFragment) {
+		return base, nil, false // 其它 fragment 与取数无关，直接丢掉
+	}
+	val := strings.TrimSpace(frag[len(EPGTZFragment):])
+	loc, ok := parseTZValue(val)
+	if !ok {
+		return base, nil, false
+	}
+	return base, loc, true
+}
+
+// parseTZValue 解析 "+08:00" / "-05:30" / "8" / "+8" 形式的固定偏移。
+func parseTZValue(v string) (*time.Location, bool) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return nil, false
+	}
+	sign := 1
+	if strings.HasPrefix(v, "-") {
+		sign = -1
+		v = v[1:]
+	} else if strings.HasPrefix(v, "+") {
+		v = v[1:]
+	}
+	hh, mm := v, "0"
+	if j := strings.IndexByte(v, ':'); j >= 0 {
+		hh, mm = v[:j], v[j+1:]
+	}
+	h, err1 := strconv.Atoi(hh)
+	m, err2 := strconv.Atoi(mm)
+	if err1 != nil || err2 != nil || h < 0 || h > 14 || m < 0 || m > 59 {
+		return nil, false
+	}
+	off := sign * (h*3600 + m*60)
+	name := fmt.Sprintf("UTC%+03d:%02d", sign*h, m)
+	return time.FixedZone(name, off), true
 }

@@ -470,7 +470,9 @@ const epgUpcomingLimit = 24
 const liveEPGDefaultURLEnv = "LIVE_EPG_DEFAULT_URL"
 
 // liveEPGDefaultURLValue 默认节目单地址（CN 明文 XMLTV）。
-const liveEPGDefaultURLValue = "https://epg.pw/xmltv/epg_CN.xml"
+// 末尾 #tz=+08:00 是**必要**的：该文件把北京墙上时钟标成 +0000，
+// 不声明会整体偏 8 小时（2026-12-04 实测：新闻联播 19:00 标 +0000、朝闻天下 06:00 标 +0000）。
+const liveEPGDefaultURLValue = "https://epg.pw/xmltv/epg_CN.xml#tz=+08:00"
 
 // ApplyEPGDefaultURLFromEnv 由装配层调用：按环境变量注入默认节目单地址。
 //
@@ -560,15 +562,23 @@ func (s *LiveService) LiveEPG(ctx context.Context, id int64, tvgID, tvgName, cha
 // ok=false 的统一含义：拉不到 / 解析失败 / 解析出 0 个频道 —— 三种都按「这份 EPG 当前
 // 不可用」处理（调用方据此写负缓存或保留旧值），不细分错误种类以免上层分支膨胀。
 func (s *LiveService) fetchEPG(ctx context.Context, epgURL, prevKey string) (*live.EPG, bool) {
+	// 地址可能带 #tz= 时区声明（见 live.SplitEPGTZ）：
+	//   - 取数必须用去掉 fragment 的地址，否则拼进 HTTP 请求会 400；
+	//   - 声明存在时按声明的时区解释墙上时钟 —— 国内不少 XMLTV 把北京时间标成 +0000，
+	//     按声明解释会整体偏 8 小时，表现就是「节目单正在播的跟画面对不上」。
+	fetchURL, loc, tzDeclared := live.SplitEPGTZ(epgURL)
+	if !tzDeclared && strings.Contains(epgURL, "#") && !strings.Contains(epgURL, live.EPGTZFragment) {
+		log.Printf("[live] epg 地址带未知 fragment（已忽略）: %s", epgURL)
+	}
 	// FetchBig：节目单体积大（明文数 MB / 十几秒），不能用 m3u 的 8s client
-	text, err := s.client.FetchBig(ctx, epgURL)
+	text, err := s.client.FetchBig(ctx, fetchURL)
 	if err != nil {
-		log.Printf("[live] epg 拉取失败 %s: %v", epgURL, err)
+		log.Printf("[live] epg 拉取失败 %s: %v", fetchURL, err)
 		return nil, false
 	}
-	doc, err := live.ParseXMLTV(strings.NewReader(text))
+	doc, err := live.ParseXMLTVIn(strings.NewReader(text), loc)
 	if err != nil {
-		log.Printf("[live] epg 解析失败 %s: %v", epgURL, err)
+		log.Printf("[live] epg 解析失败 %s: %v", fetchURL, err)
 		return nil, false
 	}
 	if len(doc.ByChannel) == 0 {
@@ -580,7 +590,7 @@ func (s *LiveService) fetchEPG(ctx context.Context, epgURL, prevKey string) (*li
 		if prev, hasPrev := cache.Get[live.EPG](ctx, prevKey); hasPrev {
 			if epgDegraded(len(prev.ByChannel), len(doc.ByChannel)) {
 				log.Printf("[live] EPG 疑似退化（上一版 %d 频道 → 本次 %d），保留旧值 %s",
-					len(prev.ByChannel), len(doc.ByChannel), epgURL)
+					len(prev.ByChannel), len(doc.ByChannel), fetchURL)
 				return nil, false
 			}
 		}

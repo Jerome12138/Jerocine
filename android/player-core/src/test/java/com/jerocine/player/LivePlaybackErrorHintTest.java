@@ -54,4 +54,14 @@ public class LivePlaybackErrorHintTest {
         assertEquals("该频道暂时播不了 · 换个频道或切换播放源再试",
                 LivePlaybackErrorHint.hintFor(2004, 200));
     }
+
+    @Test
+    public void parsingErrors_haveUserFacingText() {
+        // 30xx 是解析层错误：源站给的不是合法 HLS（常见于返回 HTML 错误页 / 运营商插内容），
+        // 换播放器也一样，只能换频道 —— 所以必须给话术，不能只靠默认诊断。
+        assertTrue(LivePlaybackErrorHint.hintFor(3002, 0).contains("3002"));
+        assertTrue(LivePlaybackErrorHint.hintFor(3001, 0).contains("3001"));
+        assertTrue(LivePlaybackErrorHint.hintFor(3004, 0).contains("3004"));
+        assertTrue(LivePlaybackErrorHint.hintFor(3002, 0).contains("换个频道"));
+    }
 }

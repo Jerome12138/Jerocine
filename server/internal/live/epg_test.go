@@ -27,7 +27,7 @@ func TestParseXMLTVTime(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, ok := parseXMLTVTime(c.in)
+			got, ok := parseXMLTVTime(c.in, nil)
 			if ok != c.ok {
 				t.Fatalf("ok=%v want %v (in=%q)", ok, c.ok, c.in)
 			}
@@ -175,7 +175,7 @@ func progList(n int) []EPGProgramme {
 
 // 从「正在播」那条开始取：前面已播完的要丢掉（用户不关心历史）。
 func TestProgrammesFrom_startsAtNow(t *testing.T) {
-	list := progList(10) // 0..9 点，每档 1 小时
+	list := progList(10)                            // 0..9 点，每档 1 小时
 	got := ProgrammesFrom(list, 3*3600_000+1000, 4) // 3 点档正在播
 	if len(got) != 4 {
 		t.Fatalf("len = %d, want 4", len(got))
@@ -289,5 +289,81 @@ func TestNow_beforeAllProgrammes(t *testing.T) {
 	}}}
 	if _, ok := e.Now("c", 500); ok {
 		t.Fatal("now 早于全部节目时不该命中")
+	}
+}
+
+// 墙上时钟覆盖：文件自称 +0000，但实际是北京时间（epg.pw 的真实形态）。
+func TestParseXMLTVTime_zoneOverride(t *testing.T) {
+	bj := time.FixedZone("CST", 8*3600)
+	// 20261204190000 +0000 → 声明 +08:00 后应等于「北京 19:00」这一刻，
+	// 而不是「UTC 19:00」（= 北京次日 03:00）。
+	got, ok := parseXMLTVTime("20261204190000 +0000", bj)
+	if !ok {
+		t.Fatal("应解析成功")
+	}
+	want := time.Date(2026, 12, 4, 19, 0, 0, 0, bj).UnixMilli()
+	if got != want {
+		t.Fatalf("got %d want %d（差 %d 小时）", got, want, (got-want)/3600000)
+	}
+	// 无声明（loc=nil）时保持原语义：按 +0000 解释
+	plain, _ := parseXMLTVTime("20261204190000 +0000", nil)
+	if plain == got {
+		t.Fatal("无声明时不应被覆盖")
+	}
+	if diff := (plain - got) / 3600000; diff != 8 {
+		t.Fatalf("未声明时应差 8 小时，实际差 %d", diff)
+	}
+}
+
+// 14 位无偏移也要能按时区声明解释。
+func TestParseXMLTVTime_zoneOverrideNoOffset(t *testing.T) {
+	bj := time.FixedZone("CST", 8*3600)
+	got, ok := parseXMLTVTime("20261204060000", bj)
+	if !ok {
+		t.Fatal("应解析成功")
+	}
+	want := time.Date(2026, 12, 4, 6, 0, 0, 0, bj).UnixMilli()
+	if got != want {
+		t.Fatalf("got %d want %d", got, want)
+	}
+}
+
+func TestSplitEPGTZ(t *testing.T) {
+	cases := []struct {
+		name     string
+		in       string
+		wantBase string
+		wantOff  int // 秒；0 表示无声明
+		wantOK   bool
+	}{
+		{"无 fragment", "https://x/e.xml", "https://x/e.xml", 0, false},
+		{"标准声明", "https://x/e.xml#tz=+08:00", "https://x/e.xml", 8 * 3600, true},
+		{"小时声明", "https://x/e.xml#tz=8", "https://x/e.xml", 8 * 3600, true},
+		{"带符号小时", "https://x/e.xml#tz=+8", "https://x/e.xml", 8 * 3600, true},
+		{"负半小时", "https://x/e.xml#tz=-05:30", "https://x/e.xml", -(5*3600 + 1800), true},
+		{"非法小时", "https://x/e.xml#tz=99", "https://x/e.xml", 0, false},
+		{"非法文本", "https://x/e.xml#tz=abc", "https://x/e.xml", 0, false},
+		{"其它 fragment", "https://x/e.xml#foo", "https://x/e.xml", 0, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			base, loc, ok := SplitEPGTZ(c.in)
+			if base != c.wantBase {
+				t.Fatalf("base=%q want %q", base, c.wantBase)
+			}
+			if ok != c.wantOK {
+				t.Fatalf("ok=%v want %v", ok, c.wantOK)
+			}
+			if !ok {
+				if loc != nil {
+					t.Fatal("无声明时 loc 必须为 nil")
+				}
+				return
+			}
+			_, off := time.Now().In(loc).Zone()
+			if off != c.wantOff {
+				t.Fatalf("offset=%d want %d", off, c.wantOff)
+			}
+		})
 	}
 }

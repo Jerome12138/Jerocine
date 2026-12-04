@@ -39,6 +39,17 @@ const PUT_DEBOUNCE_MS = 2_000
 let started = false
 let applying = false
 let putTimer: number | undefined
+/**
+ * 本次会话里用户**亲手改过**的 key：云端合并时跳过它们。
+ *
+ * <p>为什么需要（2026-12-04 线上反馈「广告过滤开关过一会儿自己关了」）：
+ * 以前 token 一变就重新拉云端快照并按「云端为准」覆盖本地。云端里可能存着旧值
+ * （上一次关掉时的 0），于是用户刚打开的开关会被静默按回去 —— 表现就是「一直播着
+ * 播着就被关了」。本地显式操作永远比云端旧快照更权威，所以这里直接让本地赢。
+ */
+const touched = new Set<string>()
+/** 已经拉过一次的登录态（避免同一个会话反复拉取、把本地改动冲掉）。 */
+let pulled = false
 
 function readKey(key: string): string | null {
   try {
@@ -70,6 +81,7 @@ function snapshot(): Record<string, unknown> {
 function apply(data: Record<string, unknown>): void {
   let changed = false
   for (const key of SYNC_KEYS) {
+    if (touched.has(key)) continue // 用户本次会话改过的，本地为准
     const cloud = data[key]
     if (typeof cloud !== 'string') continue // 云端没有的 key 不动(本地未登录期的状态保留)
     if (cloud === readKey(key)) continue
@@ -103,9 +115,11 @@ export function startCloudSettingsSync(): void {
   if (started || typeof window === 'undefined') return
   started = true
   const user = useUserStore()
-  // 登录态可用(含刷新时已带 token)即拉取合并
+  // 登录态可用(含刷新时已带 token)即拉取合并；同一会话只拉一次
   const pull = (): void => {
     if (!user.isLoggedIn) return
+    if (pulled) return
+    pulled = true
     void getWebSettings()
       .then((resp) => {
         applying = true
@@ -118,12 +132,22 @@ export function startCloudSettingsSync(): void {
       .catch(() => {}) // 云端不可用 → 纯本地, 不打扰
   }
   pull()
+  // 只认「登录态切换」（登出→登录才算新会话）。以前 watch token：续期/重登都会
+  // 触发一次 pull，把云端旧值盖到用户刚改过的设置上（2026-12-04 线上反馈）。
   watch(
-    () => user.token,
-    () => pull()
+    () => user.isLoggedIn,
+    (v, old) => {
+      if (v && !old) {
+        pulled = false
+        touched.clear()
+        pull()
+      }
+    }
   )
-  // 本地设置变更 → 防抖上报(apply 期间忽略, 防回环)
-  window.addEventListener(SETTING_CHANGED_EVENT, () => {
+  // 本地设置变更 → 防抖上报(apply 期间忽略, 防回环)；同时记为「用户亲手改过」
+  window.addEventListener(SETTING_CHANGED_EVENT, (e) => {
+    const key = (e as CustomEvent<{ key?: string }>).detail?.key
+    if (key) touched.add(key)
     if (applying) return
     schedulePut()
   })

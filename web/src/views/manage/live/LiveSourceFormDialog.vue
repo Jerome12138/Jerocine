@@ -153,7 +153,7 @@ function submit(): void {
     </ManageFormField>
     <ManageFormField
       label="节目单地址（EPG）"
-      hint="可选；XMLTV .xml 地址。留空 = 使用系统默认节目单（CN 频道可匹配，纯国际频道仍可能无数据）"
+      hint="可选；XMLTV .xml 地址，留空 = 用系统默认节目单。文件把北京时间标成 +0000 时，在末尾加 #tz=+08:00 纠正（否则节目单会整体偏 8 小时）"
     >
       <ManageInput
         v-model="form.epgUrl"
