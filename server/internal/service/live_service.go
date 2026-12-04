@@ -69,8 +69,14 @@ type LiveChannelsResp struct {
 func liveChannelsRespOf(src *entity.LiveSource, chs []live.Channel) LiveChannelsResp {
 	out := make([]LiveChannelView, 0, len(chs))
 	for i := range chs {
+		// 英文源（iptv-org 等）套内置中文名；没映射就沿用解析名（宁缺勿错）。
+		// 这里只改展示名，Group/TvgID 等原样保留；DB 覆盖层随后还能再盖一层。
+		name := chs[i].Name
+		if cn := live.CNNameFor(chs[i].TvgID, chs[i].Name); cn != "" {
+			name = cn
+		}
 		out = append(out, LiveChannelView{
-			Name:    chs[i].Name,
+			Name:    name,
 			Group:   chs[i].Group,
 			Logo:    chs[i].Logo,
 			URL:     chs[i].URL,
@@ -1140,10 +1146,17 @@ func (s *LiveService) ListChannelsManage(ctx context.Context, id int64) (LiveCha
 	for _, ch := range raw {
 		st, has := states[ch.URL]
 		v := LiveChannelManageView{Name: ch.Name, Group: ch.Group, URL: ch.URL}
+		// displayName 的默认值取内置中文名：后台于是直接看到「当前生效」的名字，
+		// 改名对话框也预填它 —— 不动就是默认值，改了才落库成为逐条覆盖。
+		if cn := live.CNNameFor(ch.TvgID, ch.Name); cn != "" {
+			v.DisplayName = cn
+		}
 		if has {
 			v.Hidden = st.Hidden == entity.LiveChannelHidden
 			v.IsCustom = st.IsCustom == entity.LiveChannelCustom
-			v.DisplayName = st.DisplayName
+			if st.DisplayName != "" {
+				v.DisplayName = st.DisplayName // DB 覆盖层优先级最高
+			}
 			if st.Name != "" {
 				v.Name = st.Name
 			}
