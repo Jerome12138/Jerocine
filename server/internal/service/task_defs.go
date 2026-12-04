@@ -93,7 +93,7 @@ func (s *FilmService) doubanStatusFor(task string) func(context.Context) taskcen
 func (s *FilmService) TaskDefs() []taskcenter.Def {
 	return []taskcenter.Def{
 		{
-			Key: "builtin:douban_score", Kind: taskcenter.KindBuiltin, Type: "douban_score",
+			Key: "builtin:douban_score", Kind: taskcenter.KindBuiltin, Group: taskcenter.GroupDouban, Type: "douban_score",
 			Name: "豆瓣评分同步", Target: "上线月份近半年、已有豆瓣 ID 的影片",
 			Detail:          "每周固定时间刷新这批影片的豆瓣评分（区间内分数会变）。",
 			DefaultSchedule: "weekly:1 03:00", Enabled: true,
@@ -115,7 +115,7 @@ func (s *FilmService) TaskDefs() []taskcenter.Def {
 			},
 		},
 		{
-			Key: "builtin:douban_backfill", Kind: taskcenter.KindBuiltin, Type: "douban_backfill",
+			Key: "builtin:douban_backfill", Kind: taskcenter.KindBuiltin, Group: taskcenter.GroupDouban, Type: "douban_backfill",
 			Name: "豆瓣评分欠账补查", Target: "有豆瓣 ID 但一直没评分的影片",
 			Detail: "默认不启用（不参与定时）；需要时手动触发，单次上限可配。",
 			// 用"每天跑一批（2000 部）"的节奏慢慢扫完：游标逐部推进、扫到头回绕，
@@ -137,7 +137,7 @@ func (s *FilmService) TaskDefs() []taskcenter.Def {
 			},
 		},
 		{
-			Key: "builtin:domain_fetch", Kind: taskcenter.KindBuiltin, Type: "domain_fetch",
+			Key: "builtin:domain_fetch", Kind: taskcenter.KindBuiltin, Group: taskcenter.GroupSystem, Type: "domain_fetch",
 			Name: "域名替换公告拉取", Target: "公告站（lz 等）",
 			Detail:          "按注册表里的来源逐个拉取公告并入库（只写规则表，不改业务数据）。",
 			DefaultSchedule: "every:24h", Enabled: true,
@@ -154,7 +154,7 @@ func (s *FilmService) TaskDefs() []taskcenter.Def {
 func (s *HotService) TaskDefs() []taskcenter.Def {
 	return []taskcenter.Def{
 		{
-			Key: "builtin:hot_refresh", Kind: taskcenter.KindBuiltin, Type: "hot_refresh",
+			Key: "builtin:hot_refresh", Kind: taskcenter.KindBuiltin, Group: taskcenter.GroupContent, Type: "hot_refresh",
 			Name: "榜单热度刷新", Target: "豆瓣榜单（按分类）",
 			Detail:          "每天抓一轮榜单并把热度分写回影片（服务内部仍按 04:00 判定 + 当日锁）。",
 			DefaultSchedule: "daily:04:00", Enabled: true,
@@ -178,7 +178,7 @@ func (s *HotService) TaskDefs() []taskcenter.Def {
 func (s *BackdropService) TaskDefs() []taskcenter.Def {
 	return []taskcenter.Def{
 		{
-			Key: "builtin:backdrop", Kind: taskcenter.KindBuiltin, Type: "backdrop",
+			Key: "builtin:backdrop", Kind: taskcenter.KindBuiltin, Group: taskcenter.GroupContent, Type: "backdrop",
 			Name: "横图补采", Target: "缺横图的影片（TMDB）",
 			Detail:          "扫描缺横图的影片并从 TMDB 取图（每请求固定延迟）；频率高，只执行不记台账。",
 			DefaultSchedule: "every:20m", Enabled: true,
@@ -201,7 +201,7 @@ func (s *BackdropService) TaskDefs() []taskcenter.Def {
 func (s *ManageService) TaskDefs() []taskcenter.Def {
 	return []taskcenter.Def{
 		{
-			Key: "builtin:health", Kind: taskcenter.KindBuiltin, Type: "health",
+			Key: "builtin:health", Kind: taskcenter.KindBuiltin, Group: taskcenter.GroupCollect, Type: "health",
 			Name: "采集源健康巡检", Target: "全部启用的采集源",
 			Detail:          "探测各源可用性与延迟（并发 6，按间隔限速）；频率高，只执行不记台账。",
 			DefaultSchedule: "every:1h", Enabled: true,
@@ -224,7 +224,7 @@ func (s *ManageService) TaskDefs() []taskcenter.Def {
 func (s *YearVerifyService) TaskDefs() []taskcenter.Def {
 	return []taskcenter.Def{
 		{
-			Key: "builtin:year_verify", Kind: taskcenter.KindBuiltin, Type: "year_verify",
+			Key: "builtin:year_verify", Kind: taskcenter.KindBuiltin, Group: taskcenter.GroupContent, Type: "year_verify",
 			Name: "年份核实", Target: "年份越界的影片（TMDB 校验）",
 			Detail:          "用外部权威纠正**确凿错误**的年份：同名命中且年份不同才写库，查不到一律不动（宁缺勿错）。",
 			DefaultSchedule: "every:30m", Enabled: true,
@@ -248,7 +248,7 @@ func (s *YearVerifyService) TaskDefs() []taskcenter.Def {
 func (s *TaskCenterService) ownTaskDefs() []taskcenter.Def {
 	return []taskcenter.Def{
 		{
-			Key: "builtin:history_prune", Kind: taskcenter.KindBuiltin, Type: "history_prune",
+			Key: "builtin:history_prune", Kind: taskcenter.KindBuiltin, Group: taskcenter.GroupSystem, Type: "history_prune",
 			Name: "历史台账清理", Target: "任务历史台账（保留期默认 30 天，可用 TASK_RETENTION_DAYS 配）",
 			Detail:          "删除保留期之前的已结束记录（成功/失败/取消），分批执行；运行中的不删。",
 			DefaultSchedule: "daily:04:00", Enabled: true,

@@ -26,8 +26,12 @@ import (
 
 // TaskView 任务中心的一行。
 type TaskView struct {
-	Key           string               `json:"key"`
-	Kind          string               `json:"kind"`
+	Key  string `json:"key"`
+	Kind string `json:"kind"`
+	// Group 展示分组（douban/live/content/collect/system）。
+	// 由后端下发而非前端按 key 前缀猜：任务注册在多个域文件里，
+	// 映射表式的硬编码必然漏项（新增任务忘了同步前端）。
+	Group         string               `json:"group"`
 	Type          string               `json:"type"`
 	Name          string               `json:"name"`
 	Target        string               `json:"target"`

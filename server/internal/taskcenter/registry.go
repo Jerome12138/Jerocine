@@ -65,10 +65,39 @@ const (
 	KindBuiltin = "builtin"
 )
 
+// 任务分组（前端据此分区展示）。
+//
+// 为什么需要它：内置任务已有十几个，全塞在一个「内置任务」里那样看不出来源域 ——
+// 豆瓣同步/欠账补查、直播预热/EPG、影片内容维护、采集巡检混成一排，找任务靠扫。
+// 分组是任务自身的属性（注册时就该声明），不是前端硬编码的 key 映射表：
+// 新增任务只用写 Group，前端自动归位，不会出现「加了任务但忘了加进映射表」。
+const (
+	GroupDouban  = "douban"  // 豆瓣数据（评分同步 / 欠账补查）
+	GroupLive    = "live"    // 直播域（频道列表 / 咪咕树 / EPG / 复探）
+	GroupContent = "content" // 影片内容维护（热度 / 横图 / 年份核实）
+	GroupCollect = "collect" // 采集（采集定时任务 + 源健康巡检）
+	GroupSystem  = "system"  // 系统 / 运维（域名公告等）
+)
+
+// GroupOf 取任务所属分组；未声明则按大类兜底。
+//
+// 兜底而不是报错：注册点分散在多个域（task_defs.go / task_defs_live.go / 将来更多），
+// 漏写 Group 只应该让任务落到「系统」区，不能让它从列表里消失。
+func GroupOf(d Def) string {
+	if d.Group != "" {
+		return d.Group
+	}
+	if d.Kind == KindCollect {
+		return GroupCollect
+	}
+	return GroupSystem
+}
+
 // Def 任务定义（内置任务静态注册；采集类由 cron 动态展开）。
 type Def struct {
 	Key    string // builtin:douban_score / cron:<id>
 	Kind   string
+	Group  string // 展示分组（GroupDouban/GroupLive/...）；空 = 按 Kind 兜底，见 GroupOf
 	Type   string // collect / recover / domain_fetch / douban_score / douban_backfill / hot_refresh / backdrop / health / history_prune
 	Name   string
 	Target string // 目标描述（可动态填）
