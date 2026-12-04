@@ -165,3 +165,181 @@ func TestDisplayName_renameBackToDefaultClearsOverride(t *testing.T) {
 		t.Fatalf("清除覆盖后应回落到内置表, got %q", resp.Channels[0].DisplayName)
 	}
 }
+
+// ---- 未译名发现（Mapped） ----
+//
+// 没有这个字段，上游新增频道后只能靠人扫列表发现英文名，而「上游新增」与
+// 「表漏了」无法区分。后台据此提供「未译名」筛选。
+
+// mixedM3U 含三种频道：已映射（CCTV1）、未映射（上游新增的英文台）、以及将被人工覆盖的一个。
+const mixedM3U = "#EXTM3U\n" +
+	"#EXTINF:-1 tvg-id=\"CCTV1.cn@SD\" group-title=\"央视\",CCTV1\nhttp://s/c1.m3u8\n" +
+	"#EXTINF:-1 tvg-id=\"SomeUnknownChannel.cn@SD\" group-title=\"地方\",Some Unknown Channel (576p)\nhttp://s/u1.m3u8\n"
+
+func TestChannelsManage_mappedFlag(t *testing.T) {
+	setupLiveCache(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(mixedM3U))
+	}))
+	t.Cleanup(srv.Close)
+
+	store := newFakeLiveStateStore()
+	// 给未映射那条加人工覆盖 → 它就不再是「未译」
+	store.byURL["http://s/u1.m3u8"] = entity.LiveChannelState{
+		SourceId: 1, URL: "http://s/u1.m3u8", DisplayName: "某地方台", IsCustom: entity.LiveChannelParsed,
+	}
+	repo := &fakeLiveSourceRepo{byID: map[int64]*entity.LiveSource{
+		1: {Id: 1, Name: "iptv-org", URL: srv.URL + "/m.m3u", State: entity.LiveSourceEnabled},
+	}}
+	svc := NewLiveService(repo, store, live.NewClient())
+
+	resp, err := svc.ListChannelsManage(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("后台读 err = %v", err)
+	}
+	byURL := map[string]LiveChannelManageView{}
+	for _, v := range resp.Channels {
+		byURL[v.URL] = v
+	}
+
+	c1 := byURL["http://s/c1.m3u8"]
+	if !c1.Mapped || c1.DisplayName != "CCTV-1 综合" {
+		t.Fatalf("表命中频道应 mapped=true 且中文名生效, got %+v", c1)
+	}
+	if c1.TvgID != "CCTV1.cn@SD" {
+		t.Fatalf("必须下发原始 tvgId（供运维复制进表）, got %q", c1.TvgID)
+	}
+
+	u1 := byURL["http://s/u1.m3u8"]
+	if !u1.Mapped || u1.DisplayNameOverride != "某地方台" {
+		t.Fatalf("人工覆盖后应 mapped=true（不再算未译）, got %+v", u1)
+	}
+}
+
+// 表里没有、也没人工覆盖 → mapped=false（直播页会显示英文原名）。
+func TestChannelsManage_mappedFalseForUnmapped(t *testing.T) {
+	setupLiveCache(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(mixedM3U))
+	}))
+	t.Cleanup(srv.Close)
+	repo := &fakeLiveSourceRepo{byID: map[int64]*entity.LiveSource{
+		1: {Id: 1, Name: "iptv-org", URL: srv.URL + "/m.m3u", State: entity.LiveSourceEnabled},
+	}}
+	svc := NewLiveService(repo, newFakeLiveStateStore(), live.NewClient())
+
+	resp, err := svc.ListChannelsManage(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("后台读 err = %v", err)
+	}
+	for _, v := range resp.Channels {
+		if v.URL != "http://s/u1.m3u8" {
+			continue
+		}
+		if v.Mapped {
+			t.Fatalf("无表无覆盖的频道不得 mapped=true, got %+v", v)
+		}
+		if v.DisplayName != "" {
+			t.Fatalf("未映射时 displayName 应为空（前端回落 name 显示英文）, got %q", v.DisplayName)
+		}
+		if v.TvgID == "" {
+			t.Fatal("未映射频道更要下发 tvgId —— 运维靠它补表")
+		}
+		return
+	}
+	t.Fatal("未找到未映射频道 u1")
+}
+
+// 有意保留英文的频道（境外台）mapped 必须为 true：否则后台「未译名」永远不归零。
+//
+// 与「未映射」的区别（见 TestChannelsManage_mappedFalseForUnmapped）：
+// 前者是我们主动决定不译，后者是待补。两者在 DTO 上的可区分性就是 mapped。
+func TestChannelsManage_keepLatinCountedAsMapped(t *testing.T) {
+	setupLiveCache(t)
+	const m3u = "#EXTM3U\n" +
+		// 境外台：表里没有、也不该有中文名 → 有意保留英文
+		"#EXTINF:-1 tvg-id=\"ABNChina.us@SD\" group-title=\"Religious\",ABN China (720p)\nhttp://s/abn.m3u8\n" +
+		// 对照：真正待补的（表里没有，也不是保留英文）
+		"#EXTINF:-1 tvg-id=\"UnknownChannel.cn@SD\" group-title=\"General\",Some Unknown TV (1080p)\nhttp://s/u.m3u8\n"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(m3u))
+	}))
+	t.Cleanup(srv.Close)
+	repo := &fakeLiveSourceRepo{byID: map[int64]*entity.LiveSource{
+		1: {Id: 1, Name: "iptv-org", URL: srv.URL + "/cn.m3u", State: entity.LiveSourceEnabled},
+	}}
+	svc := NewLiveService(repo, &fakeLiveStateRepo{}, live.NewClient())
+
+	resp, err := svc.ListChannelsManage(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("后台读 err = %v", err)
+	}
+	byURL := map[string]LiveChannelManageView{}
+	for _, c := range resp.Channels {
+		byURL[c.URL] = c
+	}
+	abn, ok := byURL["http://s/abn.m3u8"]
+	if !ok {
+		t.Fatal("未找到境外台 abn")
+	}
+	if !abn.Mapped {
+		t.Error("有意保留英文的频道应 mapped=true（不计入未译名）")
+	}
+	if abn.DisplayName != "" {
+		t.Errorf("保留英文时不得产出中文名, got %q", abn.DisplayName)
+	}
+	unk, ok := byURL["http://s/u.m3u8"]
+	if !ok {
+		t.Fatal("未找到待补频道 u")
+	}
+	if unk.Mapped {
+		t.Error("真正待补的频道应 mapped=false")
+	}
+}
+
+// 上游原名本身就是中文 → mapped=true，且**不伪造** displayName。
+//
+// 真实场景是咪咕内置源（频道名 `CCTV1综合`/`东方卫视`，无 tvg-id、不在表里）。
+// 若只按「表命中 / 人工覆盖」判，整整一源的 120 个中文频道会全被列进「未译名」，
+// 运维每次打开后台都得重新确认「这批是不是忘了补」—— 发现机制自己造假信号。
+func TestChannelsManage_mappedTrueForChineseName(t *testing.T) {
+	setupLiveCache(t)
+	const m3u = "#EXTM3U\n" +
+		// 无 tvg-id、名是中文（模拟咪咕/自建源）
+		"#EXTINF:-1 group-title=\"央视\",CCTV1综合\nhttp://s/z1.m3u8\n" +
+		// 纯英文兜底：必须仍算未译
+		"#EXTINF:-1 group-title=\"地方\",Some English Channel (720p)\nhttp://s/z2.m3u8\n"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(m3u))
+	}))
+	t.Cleanup(srv.Close)
+
+	repo := &fakeLiveSourceRepo{byID: map[int64]*entity.LiveSource{
+		1: {Id: 1, Name: "自建源", URL: srv.URL + "/m.m3u", State: entity.LiveSourceEnabled},
+	}}
+	svc := NewLiveService(repo, newFakeLiveStateStore(), live.NewClient())
+	resp, err := svc.ListChannelsManage(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("后台读 err = %v", err)
+	}
+	byURL := map[string]LiveChannelManageView{}
+	for _, v := range resp.Channels {
+		byURL[v.URL] = v
+	}
+
+	zh := byURL["http://s/z1.m3u8"]
+	if !zh.Mapped {
+		t.Fatalf("中文原名应 mapped=true（否则中文频道被算成未译）, got %+v", zh)
+	}
+	if zh.DisplayName != "" {
+		t.Fatalf("中文原名不得被回填成 displayName（业务上无「默认译名」）, got %q", zh.DisplayName)
+	}
+	if zh.Name != "CCTV1综合" {
+		t.Fatalf("原名应原样下发, got %q", zh.Name)
+	}
+
+	en := byURL["http://s/z2.m3u8"]
+	if en.Mapped {
+		t.Fatalf("纯英文无映射应 mapped=false（仍待补）, got %+v", en)
+	}
+}

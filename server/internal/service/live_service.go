@@ -1081,16 +1081,29 @@ func (s *LiveService) DeleteLiveSource(ctx context.Context, id int64) error {
 // 越积越多（线上 source 1 曾因此积到 90 条，见审查报告 2026-12-04）。
 // 拆开后隐藏开关回传 DisplayNameOverride（未覆盖时为空串），整行覆盖不会产生固化。
 type LiveChannelManageView struct {
-	Name                string `json:"name"`
-	Group               string `json:"group"`
-	URL                 string `json:"url"`
+	Name  string `json:"name"`
+	Group string `json:"group"`
+	URL   string `json:"url"`
+	// TvgID 上游 EPG/译名标识（m3u 的 tvg-id，含 @画质 后缀）。
+	// 下发给后台，供运维看到未映射频道时直接复制进 cnNamesByTvgID。
+	TvgID               string `json:"tvgId,omitempty"`
 	Hidden              bool   `json:"hidden"`
 	IsCustom            bool   `json:"isCustom"`
 	DefaultName         string `json:"defaultName,omitempty"`
 	DisplayName         string `json:"displayName"`
 	DisplayNameOverride string `json:"displayNameOverride"`
-	Alive               *bool  `json:"alive,omitempty"`
-	CORS                *bool  `json:"cors,omitempty"`
+	// Mapped 该频道是否已不再是「待补中文名」。
+	//
+	// true = 有中文名（表命中 / 人工覆盖），或**有意保留英文**（境外台，见
+	// live.cnKeepLatin）。false = 直播页上以英文原名出现，后台列入「未译名」待补。
+	//
+	// 把「有意保留英文」也算作 mapped 的原因：否则境外台会让「未译名 N」
+	// 永远不归零，运维每次看后台都要重新判一遍「这是不是忘了补」。
+	// 没有这个标记，上游新增频道后只能靠人扫列表发现英文名，
+	// 而「上游新增」与「表漏了」无法区分（2026-12-04 积了 66 条就是如此）。
+	Mapped bool  `json:"mapped"`
+	Alive  *bool `json:"alive,omitempty"`
+	CORS   *bool `json:"cors,omitempty"`
 }
 
 // LiveChannelsManageResp 后台频道列表。
@@ -1162,6 +1175,7 @@ func (s *LiveService) ListChannelsManage(ctx context.Context, id int64) (LiveCha
 		// 默认名（内置表）与人工覆盖分开下发，参见 DTO 注释。
 		v.DefaultName = live.CNNameFor(ch.TvgID, ch.Name)
 		v.DisplayName = v.DefaultName
+		v.TvgID = ch.TvgID
 		if has {
 			v.Hidden = st.Hidden == entity.LiveChannelHidden
 			v.IsCustom = st.IsCustom == entity.LiveChannelCustom
@@ -1177,6 +1191,16 @@ func (s *LiveService) ListChannelsManage(ctx context.Context, id int64) (LiveCha
 			}
 		}
 		out = append(out, v)
+	}
+	// 派生字段：生效名非空 = 已有中文名（可能是表、也是人工覆盖），否则直播页显示英文原名。
+	// 有意保留英文的频道不算待补 —— 否则境外台会让「未译名 N」永远不归零。
+	// 上游原名本身就是中文的也不算待补：咪咕内置源的频道名是 `CCTV1综合` / `东方卫视`，
+	// 既无 tvg-id 也不在表里 —— 只按「表命中 / 人工覆盖」判会把 120 个中文频道
+	// 全列进「未译名」，发现机制自己造假信号。
+	for i := range out {
+		out[i].Mapped = out[i].DisplayName != "" ||
+			live.IsLatinKept(out[i].TvgID) ||
+			live.HasHan(out[i].Name)
 	}
 	// 自定义频道(解析集里没有的)追加
 	for url, st := range states {
@@ -1200,6 +1224,7 @@ func (s *LiveService) ListChannelsManage(ctx context.Context, id int64) (LiveCha
 		out = append(out, LiveChannelManageView{
 			Name: st.Name, Group: group, URL: url,
 			Hidden: st.Hidden == entity.LiveChannelHidden, IsCustom: true,
+			DisplayName: st.Name, Mapped: true, // 自定义频道名是人工填的，不存在「未译」
 		})
 	}
 	resp := LiveChannelsManageResp{ID: src.Id, Name: src.Name, Channels: out, FetchFailed: fetchFailed}
