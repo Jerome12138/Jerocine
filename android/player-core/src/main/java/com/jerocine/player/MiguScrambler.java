@@ -154,7 +154,13 @@ public final class MiguScrambler {
         }
     }
 
-    /** 供测试/调用方拼 &sv=10004&ct=android 后缀用。 */
+    /**
+     * 给签名后的地址补 {@code &sv=10004&ct=android}（android 端标识）。
+     *
+     * <p>**不是可选装饰**：2026-12-04 实测，缺这两个参数时 CDN 对 m3u8 一律回空体
+     * （curl 看不出状态码差异，ExoPlayer 侧表现为 2004/无内容）—— 所有咪咕频道都取不到流。
+     * 它们同时决定上游返回的 {@code RateLevel} 档位，所以不要"清理"成多余查询参数。
+     */
     public static String appendAndroidTail(String url) {
         if (url == null || url.isEmpty()) return url;
         String sep = url.contains("?") ? "&" : "?";

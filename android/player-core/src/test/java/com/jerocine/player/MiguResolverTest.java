@@ -256,6 +256,21 @@ public class MiguResolverTest {
         assertTrue(url.contains("super4k=true"));
     }
 
+    /**
+     * 防回归：playurl 必须显式要 HLS（flvEnable=false）。
+     *
+     * <p>2026-12-04 真机故障：CCTV5体育 / CCTV5+体育赛事 两个频道会**真的按 flvEnable 回 FLV 流本体**
+     * （实测 5~6MB 二进制，路径 cctv5hdnew / cctv5plusnew），其余频道忽略该参数照回 m3u8。
+     * 端侧对 migu:// 恒用 HLS 工厂，于是这两个频道一路解析失败（"一直报错"），别的频道正常。
+     * 改成 flvEnable=false 后实测：这两个频道拿到 m3u8，master/sub/分片全 200，720P 不变。
+     */
+    @Test
+    public void buildPlayurl_requestsHlsNotFlv() {
+        String url = MiguResolver.buildPlayurl("641886683", "12345625", MiguResolver.RATE_HD, 1733234567890L);
+        assertTrue("必须显式要 HLS：CCTV5/CCTV5+ 会按 flvEnable 真回 FLV 二进制", url.contains("flvEnable=false"));
+        assertFalse("不能残留 flvEnable=true", url.contains("flvEnable=true"));
+    }
+
     // ===== 解析流程（注入替身，不碰网络） =====
 
     @Test

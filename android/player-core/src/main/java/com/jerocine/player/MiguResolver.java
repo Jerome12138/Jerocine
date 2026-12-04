@@ -12,6 +12,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 咪咕虚拟地址 {@code migu://<pid>?f=flv|hls} → 真实可播地址（端侧现签）。
  *
+ * <p>其中的 {@code f=} 已是历史字段：上游现在只回 m3u8，端侧一律按 HLS 播，解析时不再看它
+ *
  * <p>为什么在端上签（方案 §5.1）：服务器在新加坡，playurl 实测 403
  * {@code COPYRIGHT_AREA_INVALID}，是地域限制而非签名问题；服务端转发直播是明确不做项。
  *
@@ -326,8 +328,8 @@ public final class MiguResolver {
     /**
      * 拼 playurl 请求地址。
      *
-     * <p>注意 {@code flvEnable} 与 {@code f} 必须一致：想拿 HLS 却传 true，上游会继续给 FLV，
-     * 回落链路就形同虚设。
+     * <p>恒要 HLS：{@code JcMediaSourceFactory} 对 {@code migu://} 一律用 HLS 工厂，
+     * 所以要来的东西必须是 m3u8 —— {@code flvEnable} 的取值不能随手改（见下方注释）。
      */
     static String buildPlayurl(String pid, String salt, int rateType, long timestampMs) {
         String sign = MiguSigner.sign(timestampMs, pid, salt);
@@ -337,7 +339,12 @@ public final class MiguResolver {
                 + "&contId=" + MiguScrambler.encode(pid)
                 + "&timestamp=" + timestampMs
                 + "&salt=" + salt
-                + "&flvEnable=true"
+                // flvEnable 必须 false：我们只播 HLS（JcMediaSourceFactory 对 migu:// 恒用 HLS 工厂）。
+                // 上游绝大多数频道会忽略这个参数照回 m3u8，但 CCTV5 / CCTV5+ 这两个
+                // （cctv5hdnew / cctv5plusnew 路径）会**真的回 FLV 流本体**（实测 5~6MB 二进制），
+                // 交给 HLS 解析器必然失败 —— 表现为这两个频道一直报错，其余频道正常
+                // （2026-12-04 真机 + 实测定论，见 Harness 进度文档）。
+                + "&flvEnable=false"
                 + "&super4k=true"
                 + "&4kvivid=true&2Kvivid=true&vivid=2";
     }
