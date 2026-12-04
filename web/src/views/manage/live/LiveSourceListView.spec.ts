@@ -439,6 +439,65 @@ describe('LiveSourceListView 直播源管理', () => {
     expect(h.toast).toHaveBeenCalledWith('success', '已隐藏')
   })
 
+  // ---- 频道名三分：隐藏开关不得把内置表默认名固化进库 ----
+  //
+  // 事故（2026-12-04 审查）：后台只下发 displayName 一个字段，隐藏开关整行回传它，
+  // 于是「隐藏一次」就把内置映射表的默认名写成覆盖值 —— 之后改表对该频道不生效。
+  // 拆成 defaultName / displayName / displayNameOverride 后，整行回传只传 override。
+
+  it('隐藏解析频道(新服务端, 未覆盖): 回传 override 空串, 不送生效名', async () => {
+    h.listLiveChannels.mockResolvedValue({
+      id: 1,
+      name: '主源',
+      channels: [
+        channel({ defaultName: 'CCTV-1 综合', displayName: 'CCTV-1 综合', displayNameOverride: '' })
+      ]
+    })
+    const w = await mountView()
+    await enterChannels(w)
+    await btn(w, '隐藏')!.trigger('click')
+    await flushPromises()
+    const p = h.upsertLiveChannel.mock.calls[0][0]
+    expect(p.displayName).toBe('') // ← 核心：不得回传「CCTV-1 综合」，否则固化成覆盖值
+    expect(p.hidden).toBe(true)
+  })
+
+  it('隐藏解析频道(新服务端, 已人工覆盖): 原样回传覆盖值', async () => {
+    h.listLiveChannels.mockResolvedValue({
+      id: 1,
+      name: '主源',
+      channels: [
+        channel({ defaultName: 'CCTV-1 综合', displayName: '一台', displayNameOverride: '一台' })
+      ]
+    })
+    const w = await mountView()
+    await enterChannels(w)
+    await btn(w, '隐藏')!.trigger('click')
+    await flushPromises()
+    expect(h.upsertLiveChannel.mock.calls[0][0].displayName).toBe('一台')
+  })
+
+  it('改回内置表默认名: 传空清除覆盖（而不是把默认名固化成覆盖值）', async () => {
+    h.listLiveChannels.mockResolvedValue({
+      id: 1,
+      name: '主源',
+      channels: [
+        channel({ defaultName: 'CCTV-1 综合', displayName: '一台', displayNameOverride: '一台' })
+      ]
+    })
+    const w = await mountView()
+    await enterChannels(w)
+    await btn(w, '改名')!.trigger('click')
+    await flushPromises()
+    const renameInput = w.findAll('input').find((i) => !i.attributes('placeholder'))
+    // 预填的是「生效名」（用户看到的当前名字）
+    expect((renameInput!.element as HTMLInputElement).value).toBe('一台')
+    await renameInput!.setValue('CCTV-1 综合') // 改回默认名
+    await btn(w, '保存')!.trigger('click')
+    await flushPromises()
+    expect(h.upsertLiveChannel.mock.calls[0][0].displayName).toBe('')
+  })
+
   it('解析频道改名: payload 带 displayName + 当前 hidden(改名不得重置隐藏状态, F2)', async () => {
     h.listLiveChannels.mockResolvedValue({
       id: 1,

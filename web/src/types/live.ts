@@ -103,7 +103,17 @@ export interface LiveChannelManage {
   url: string
   hidden: boolean
   isCustom: boolean
+  /** 当前**生效**名 = displayNameOverride 非空 ? 覆盖值 : defaultName */
   displayName: string
+  /** 内置表给出的默认中文名（空 = 无映射）；自定义频道恒空 */
+  defaultName?: string
+  /**
+   * **仅**人工写库的覆盖值（空 = 未覆盖）。
+   *
+   * 整行回传类操作（隐藏开关）必须回传**它**而不是 displayName：
+   * 回传生效名会把内置表默认值写成覆盖值，之后改表对该频道不再生效。
+   */
+  displayNameOverride?: string
   alive?: boolean | null
   cors?: boolean | null
 }

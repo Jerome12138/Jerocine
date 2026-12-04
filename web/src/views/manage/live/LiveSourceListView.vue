@@ -639,7 +639,7 @@ async function toggleChannel(c: LiveChannelManage): Promise<void> {
           name: c.isCustom ? c.name : undefined,
           groupName: c.isCustom ? c.group : undefined,
           hidden: !c.hidden,
-          displayName: c.isCustom ? undefined : c.displayName
+          displayName: c.isCustom ? undefined : overrideForRow(c)
         },
         { silent: true }
       )
@@ -649,6 +649,22 @@ async function toggleChannel(c: LiveChannelManage): Promise<void> {
     // 计数本地同步（AC9）: 不改源不用再打一轮预览接口
     after: () => syncCount(selected.value!.id)
   })
+}
+
+/**
+ * 整行覆盖回传的 displayName —— **只回传人工覆盖值**，不回传生效名。
+ *
+ * 为什么：隐藏开关是整行覆盖语义，服务端无条件写 display_name。
+ * 若回传生效名（可能只是内置表默认值），隐藏一次就把默认名固化成覆盖值，
+ * 之后改内置表对该频道不生效（线上 source 1 曾因此积到 90 条）。
+ *
+ * 旧服务端（无 displayNameOverride / defaultName）回退旧行为：
+ * 此时两字段均 undefined，只能原样回传 —— 至少不丢人工改名。
+ */
+function overrideForRow(c: LiveChannelManage): string {
+  if (c.displayNameOverride !== undefined) return c.displayNameOverride
+  if (c.defaultName && c.displayName === c.defaultName) return '' // 生效名 == 默认名则视为未覆盖
+  return c.displayName || ''
 }
 
 /** 改名（解析频道：display_name 覆盖; 自定义频道：直接改 name） */
@@ -679,7 +695,8 @@ async function saveRename(): Promise<void> {
           // groupName 一并带回，避免整行覆盖把分组清空。
           name: isCustom ? name : undefined,
           groupName: isCustom ? target.group : undefined,
-          displayName: isCustom ? undefined : name
+          // 改回内置表默认名 = 清除人工覆盖（回落到表，而不是把默认名固化成覆盖值）
+          displayName: isCustom ? undefined : (name === (target.defaultName ?? '') ? '' : name)
         },
         { silent: true }
       ),
