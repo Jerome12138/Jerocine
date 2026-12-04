@@ -12,8 +12,8 @@ import java.util.Locale;
  *
  * <table>
  *   <tr><th>输入</th><th>结果</th><th>说明</th></tr>
- *   <tr><td>{@code migu://123?f=flv}</td><td>PROGRESSIVE</td><td>咪咕虚拟地址，按 f 参数</td></tr>
- *   <tr><td>{@code migu://123}（无 f）</td><td>PROGRESSIVE</td><td>缺省 FLV（解决他人编的服务端拼参遗漏）</td></tr>
+ *   <tr><td>{@code migu://123?f=flv|hls}</td><td>HLS</td><td>咪咕虚拟地址，**不按 f 参数**（见下）</td></tr>
+ *   <tr><td>{@code migu://123}（无 f）</td><td>HLS</td><td>同上</td></tr>
  *   <tr><td>路径后缀 .flv/.ts/.mp4/.mkv/.m4a</td><td>PROGRESSIVE</td><td>容器直连</td></tr>
  *   <tr><td>路径后缀 .m3u8</td><td>HLS</td><td>现状</td></tr>
  *   <tr><td>无后缀 / 其它后缀 / 空</td><td>HLS</td><td>现状不变（关键）</td></tr>
@@ -45,9 +45,14 @@ public final class JcSourceKind {
         String s = uri.trim();
         if (s.isEmpty()) return Kind.HLS;
 
-        // 咪咕虚拟地址：migu://<pid>[?f=flv|hls]。防大小写与畸形串。
+        // 咪咕虚拟地址：migu://<pid>[?f=flv|hls]。
+        //
+        // **封装不按 f 参数判**：2026-12-04 起上游只回 m3u8，端侧一律按 HLS 播，
+        // 地址里的 f= 是历史字段（服务端仍会拼 f=flv）。按它判会把 m3u8 喂给 FLV
+        // 解封装器 —— 与 JcMediaSourceFactory 对 migu 恒用 HLS 工厂的做法保持一致，
+        // 避免这里判出 PROGRESSIVE 而工厂走 HLS 的“两套判据互相矛盾”。
         if (startsWithIgnoreCase(s, "migu:")) {
-            return "hls".equalsIgnoreCase(queryParam(s, "f")) ? Kind.HLS : Kind.PROGRESSIVE;
+            return Kind.HLS;
         }
 
         String ext = extensionOf(s);
@@ -79,21 +84,6 @@ public final class JcSourceKind {
         if (dot < 0 || dot < slash) return "";           // 无点，或点在路径分隔符之前（如 /a.b/c）
         if (dot == s.length() - 1) return "";            // 末尾是点
         return s.substring(dot + 1).toLowerCase(Locale.ROOT);
-    }
-
-    /** 取查询参数值（不处理 URL 解码：这里只需区分 flv/hls 两个字面量）。 */
-    static String queryParam(String uri, String name) {
-        int q = uri.indexOf('?');
-        if (q < 0 || q == uri.length() - 1) return "";
-        String query = cutAt(uri.substring(q + 1), '#');
-        for (String pair : query.split("&")) {
-            int eq = pair.indexOf('=');
-            if (eq <= 0) continue;
-            if (pair.substring(0, eq).equalsIgnoreCase(name)) {
-                return pair.substring(eq + 1);
-            }
-        }
-        return "";
     }
 
     private static String cutAt(String s, char c) {

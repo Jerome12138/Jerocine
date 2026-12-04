@@ -57,12 +57,17 @@
 
             <!-- ① 直播源：窄条 ↔ 卡片 双形态（FrameLayout 叠放，靠可见性互斥）。
                  窄条态刻意不给卡片底（2026-12-04 用户要求「收窄后不要圆角背景」），
-                 背景只在卡片态由控制器挂上。 -->
+                 背景只在卡片态由控制器挂上。
+
+                 **容器必须裁切（clipChildren=true）**：展开动画是容器 40→180dp，
+                 卡片定宽 180dp —— 动画期间让卡片被裁切「滑出」，而不是被容器
+                 压扁成 40dp 宽度（列头/文字先挤成一团再拧开，2026-12-04 真机反馈）。
+                 行内的 1.02 聚焦缩放只溢出 1.8dp，裁掉不可见。 -->
             <FrameLayout
                 android:id="@+id/column_src_wrap"
                 android:layout_width="40dp"
                 android:layout_height="match_parent"
-                android:clipChildren="false">
+                android:clipChildren="true">
 
                 <!-- 窄条态：上箭头 / 竖排「切源」/ 下箭头，整块垂直居中 -->
                 <LinearLayout
@@ -104,7 +109,7 @@
                 <!-- 卡片态：列头 + 列表 -->
                 <LinearLayout
                     android:id="@+id/src_card"
-                    android:layout_width="match_parent"
+                    android:layout_width="180dp"
                     android:layout_height="match_parent"
                     android:orientation="vertical"
                     android:paddingBottom="8dp"

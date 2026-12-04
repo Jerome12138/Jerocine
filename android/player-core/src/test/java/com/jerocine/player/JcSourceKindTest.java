@@ -98,10 +98,13 @@ public class JcSourceKindTest {
     }
 
     // ===== 咪咕虚拟地址 =====
+    //
+    // 2026-12-04 起端侧对 migu:// **恒按 HLS**：上游只回 m3u8，地址里的 f= 是历史字段。
+    // 这里刻意把 f=flv 也钉为 HLS —— 判成 PROGRESSIVE 会把 m3u8 喂给 FLV 解封装器。
 
     @Test
-    public void miguFlv_isProgressive() {
-        assertEquals(JcSourceKind.Kind.PROGRESSIVE, kind("migu://539637?f=flv"));
+    public void miguFlv_stillHls() {
+        assertEquals(JcSourceKind.Kind.HLS, kind("migu://539637?f=flv"));
     }
 
     @Test
@@ -110,14 +113,15 @@ public class JcSourceKindTest {
     }
 
     @Test
-    public void miguWithoutFormat_defaultsToFlv() {
-        // 服务端拼参遗漏时的兜底：缺省按 FLV（低延迟优先）
-        assertEquals(JcSourceKind.Kind.PROGRESSIVE, kind("migu://539637"));
+    public void miguWithoutFormat_isHls() {
+        // 缺省也是 HLS（上游只回 m3u8），不再回退 FLV
+        assertEquals(JcSourceKind.Kind.HLS, kind("migu://539637"));
     }
 
     @Test
     public void miguCaseInsensitive() {
         assertEquals(JcSourceKind.Kind.HLS, kind("MIGU://539637?f=HLS"));
-        assertEquals(JcSourceKind.Kind.PROGRESSIVE, kind("Migu://539637?f=FLV"));
+        // f=FLV 也走 HLS（上游只回 m3u8），这里同时验证方案/参数名的大小写不敏感
+        assertEquals(JcSourceKind.Kind.HLS, kind("Migu://539637?f=FLV"));
     }
 }
