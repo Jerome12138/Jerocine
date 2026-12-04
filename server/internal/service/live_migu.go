@@ -268,7 +268,7 @@ func (s *LiveService) refreshMiguChannels(ctx context.Context, src *entity.LiveS
 	return RefreshChannelsResult{Total: len(tree.Channels)}, nil
 }
 
-// syncMiguOverrides 覆盖层同步：与 m3u 的 parseChannels 同步同口径 ——
+// syncMiguOverrides 覆盖层同步：与 m3u 的 fetchChannels 同步同口径 ——
 // 用 (source_id, url) 键比对上次解析值，内容变了且此前被隐藏则恢复显示。
 // URL 里含 pid，重同步后键稳定，所以「隐藏/改名」不会因刷新而丢失。
 func (s *LiveService) syncMiguOverrides(ctx context.Context, sourceID int64, chs []live.MiguChannel) error {

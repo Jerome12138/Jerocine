@@ -776,7 +776,13 @@ func (s *LiveService) warmOneChannelList(ctx context.Context, src *entity.LiveSo
 	if src == nil {
 		return false
 	}
-	fresh := s.parseChannels(ctx, src)
+	// 预热必须**强制回源**：若改调 parseChannelsCached，第一轮把结果写进 raw 键之后，
+	// 后续每一轮都命中自己写的缓存，预热等于空转（永远拿不到新频道）。
+	fresh, err := s.fetchChannels(ctx, src)
+	if err != nil {
+		log.Printf("[live] 预热源 %d(%s) 拉取失败（保留旧缓存）: %v", src.Id, src.Name, err)
+		return false
+	}
 	if len(fresh) == 0 {
 		log.Printf("[live] 预热源 %d(%s) 无有效频道（保留旧缓存）", src.Id, src.Name)
 		return false
@@ -1020,18 +1026,58 @@ type LiveChannelManageView struct {
 }
 
 // LiveChannelsManageResp 后台频道列表。
+//
+// FetchFailed 让「拉取失败」与「真的 0 频道」可区分：以前两者都是 channels=[],
+// 后台只能显示空列表。置位时 channels 仍返回**可用部分**（自定义频道 + 上次解析的缓存），
+// 由前端出「重试/查看缓存」。负缓存命中**不算**失败（那是「本次无数据」）。
 type LiveChannelsManageResp struct {
-	ID       int64                   `json:"id"`
-	Name     string                  `json:"name"`
-	Channels []LiveChannelManageView `json:"channels"`
+	ID          int64                   `json:"id"`
+	Name        string                  `json:"name"`
+	Channels    []LiveChannelManageView `json:"channels"`
+	FetchFailed bool                    `json:"fetchFailed,omitempty"`
 }
 
 // ListChannelsManage 后台：解析频道 + 覆盖层合并（含隐藏项, 供后台开关/改名）。
+//
+// 解析结果走 parseChannelsCached（30min 正 / 5min 负）；覆盖层每次实时查库叠加，
+// 所以改 hidden/改名不需要等缓存过期（也不靠缓存）。
 func (s *LiveService) ListChannelsManage(ctx context.Context, id int64) (LiveChannelsManageResp, error) {
 	src, err := s.repo.Get(ctx, id)
 	if err != nil {
 		return LiveChannelsManageResp{}, err
 	}
+
+	// 先取原始频道（两条路都只产出「解析结果」，覆盖层在下面统一叠加）：
+	//   - 咪咕源：频道来自频道树（migu:// 虚拟地址），不走 m3u 解析链路 ——
+	//     以前没有这个分支，会把 vomsID 当 m3u 地址拉 → 必失败 → 后台只剩自定义频道。
+	//   - m3u 源：走解析缓存。
+	var raw []live.Channel
+	fetchFailed := false
+	if src.Kind == entity.LiveSourceKindMigu {
+		views, merr := s.miguChannels(ctx, src) // 树缓存 + 退化守卫 + 失败回落旧值
+		if merr != nil {
+			return LiveChannelsManageResp{}, merr
+		}
+		raw = make([]live.Channel, 0, len(views))
+		for i := range views {
+			raw = append(raw, live.Channel{
+				Name:  views[i].Name,
+				Group: views[i].Group,
+				Logo:  views[i].Logo,
+				URL:   views[i].URL,
+			})
+		}
+	} else {
+		raw, err = s.parseChannelsCached(ctx, src)
+		if err != nil {
+			// 不把错误抛给前端：上游一个源站挂了不该让整个频道管理页报错。
+			// 置位 FetchFailed，channels 仍返回自定义频道（用户手加的，与上游无关）。
+			log.Printf("[live] source %d(%s) 解析失败(后台视图降级): %v", src.Id, src.Name, err)
+			fetchFailed = true
+			raw = nil
+		}
+	}
+
 	states := map[string]entity.LiveChannelState{}
 	if s.state != nil {
 		list, err := s.state.ListBySource(ctx, id)
@@ -1041,7 +1087,6 @@ func (s *LiveService) ListChannelsManage(ctx context.Context, id int64) (LiveCha
 			}
 		}
 	}
-	raw := s.parseChannels(ctx, src)
 	out := make([]LiveChannelManageView, 0, len(raw)+len(states))
 	for _, ch := range raw {
 		st, has := states[ch.URL]
@@ -1083,7 +1128,7 @@ func (s *LiveService) ListChannelsManage(ctx context.Context, id int64) (LiveCha
 			Hidden: st.Hidden == entity.LiveChannelHidden, IsCustom: true,
 		})
 	}
-	resp := LiveChannelsManageResp{ID: src.Id, Name: src.Name, Channels: out}
+	resp := LiveChannelsManageResp{ID: src.Id, Name: src.Name, Channels: out, FetchFailed: fetchFailed}
 	s.attachHealthManage(ctx, id, resp.Channels)
 	return resp, nil
 }
@@ -1119,13 +1164,43 @@ func (s *LiveService) attachHealthManage(ctx context.Context, sourceID int64, ch
 	}
 }
 
-// parseChannels 拉取并解析源 m3u（不走公开缓存, 供后台全集视图）。
-func (s *LiveService) parseChannels(ctx context.Context, src *entity.LiveSource) []live.Channel {
+// fetchChannels 拉取并解析源 m3u：**纯回源，不碰任何缓存**，失败返回 error。
+//
+// 只有「必须以源站为准」的动作才直接调它：定时预热（warmOneChannelList）、
+// 管理端手动刷新（RefreshSourceChannels）。后台读视图一律走 parseChannelsCached ——
+// 否则「管理端点一下分组/翻一页」就是一次上游 8s 请求。
+func (s *LiveService) fetchChannels(ctx context.Context, src *entity.LiveSource) ([]live.Channel, error) {
 	text, err := s.client.Fetch(ctx, src.URL)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	return live.ParsePlaylist(text)
+	return live.ParsePlaylist(text), nil
+}
+
+// parseChannelsCached 后台读解析结果（cache-aside：30min 正 / 5min 负）。
+//
+// 为什么不复用公开链路的 KeyLiveChannels：那边缓存的是**叠加覆盖层之后**的
+// LiveChannelsResp（隐藏频道已被抹掉），而后台视图必须看到隐藏项才能开关/改名。
+// 共用一份会把隐藏频道从后台列表里直接删掉。
+//
+// 负缓存命中返回 (nil, nil)：语义是「本次没有解析结果」，**不等于**拉取失败 ——
+// 拉取失败（fetchChannels 的 err）不会写成负缓存，只会以 error 返回。
+// 调用方据此区分两者（见 ListChannelsManage 的 FetchFailed）。
+func (s *LiveService) parseChannelsCached(ctx context.Context, src *entity.LiveSource) ([]live.Channel, error) {
+	key := cache.KeyLiveChannelsRaw(src.Id, cache.EpKeyOf(src.URL))
+	chs, _, err := cache.GetOrLoadTTL(ctx, key, liveChannelsTTL, liveChannelsNegTTL,
+		func(ctx context.Context) ([]live.Channel, bool, error) {
+			fetched, ferr := s.fetchChannels(ctx, src)
+			if ferr != nil {
+				// 失败**不写缓存**：缓存里留着上次成功的解析结果，「查看缓存/重试」才有意义。
+				return nil, false, ferr
+			}
+			return fetched, len(fetched) > 0, nil
+		})
+	if err != nil {
+		return nil, err
+	}
+	return chs, nil
 }
 
 // LiveChannelInput 频道覆盖层写入（hidden/display_name 用于解析频道; name/group_name 用于自定义频道）。
@@ -1278,7 +1353,7 @@ type RefreshChannelsResult struct {
 // 「内容有更新才恢复显示」：对隐藏中的解析频道，若其解析出的名称/分组与上次记录不同，
 // 视为内容已更新 → 取消隐藏；同时把本次解析值记为"上次值"供下次比对。
 // （url 变化的频道天然恢复：覆盖层按 url 对齐，新 url 无覆盖 = 可见。）
-// 第2轮评审改为"先抓后失效"：parseChannels 与公开读共用 8s client，旧序"清缓存→再抓"
+// 第2轮评审改为"先抓后失效"：fetchChannels 与公开读共用 8s client，旧序"清缓存→再抓"
 // 在 8~20s 才响应的慢源上会把原本可用的公开频道缓存刷成"回源失败→5min 负缓存空频道"。
 func (s *LiveService) RefreshSourceChannels(ctx context.Context, sourceID int64) (RefreshChannelsResult, error) {
 	src, err := s.repo.Get(ctx, sourceID)
@@ -1289,11 +1364,17 @@ func (s *LiveService) RefreshSourceChannels(ctx context.Context, sourceID int64)
 	if src.Kind == entity.LiveSourceKindMigu {
 		return s.refreshMiguChannels(ctx, src)
 	}
-	fresh := s.parseChannels(ctx, src)
-	res := RefreshChannelsResult{Total: len(fresh)}
+	fresh, ferr := s.fetchChannels(ctx, src)
+	res := RefreshChannelsResult{}
+	if ferr != nil {
+		// 手动刷新必须回源；失败一律不动缓存（含管理端 raw 键），保留上一版继续服务。
+		log.Printf("[live] source %d(%s) 重新拉取失败(保留现有缓存): %v", src.Id, src.Name, ferr)
+		return res, nil
+	}
+	res.Total = len(fresh)
 	if res.Total == 0 {
-		// 抓取失败（parseChannels 出错返回 nil），或抓到 0 频道的空表（ParsePlaylist 对
-		// 空表返回 nil，二者不可分）→ 一律不动缓存：现有正缓存保留至 30min TTL 自然过期，
+		// 抓到 0 频道的空表（ParsePlaylist 对空表返回 nil）→ 不动缓存：
+		// 现有正缓存保留至 30min TTL 自然过期，
 		// 管理端仍能看到 Total=0 的刷新结果。空表时覆盖层同步本就是空操作（byURL 为空
 		// 全部 continue），提前返回不改变语义。
 		return res, nil

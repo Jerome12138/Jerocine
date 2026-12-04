@@ -60,6 +60,20 @@ func KeyLiveChannels(sourceID int64, urlKey string) string {
 	return fmt.Sprintf("v1:live:ch:%d:%s", sourceID, urlKey)
 }
 
+// KeyLiveChannelsRaw 管理端「原始解析结果」缓存键（DB0）。urlKey = EpKeyOf(源 url)。
+//
+// 与 KeyLiveChannels 缓存的东西**不同**：那个是叠加覆盖层之后的公开视图
+// （隐藏频道已被抹掉），这个是不含覆盖层的解析结果 —— 后台视图必须能看到隐藏项，
+// 所以两者不能共用一份缓存。
+//
+// 「raw:」段是刻意留在 liveChanPatFmt = "v1:live:ch:%d:*" 前缀下的：既有 3 个失效点
+// （UpdateLiveSource / DeleteLiveSource / invalidateChannelCache）用 SCAN pattern 一次
+// 清掉该源全部频道缓存，本键**零改动**即被覆盖，不会出现「公开端已是新值、后台还是旧解析」。
+// 反过来说，也别把它挪出该前缀 —— 那会让 3 个失效点各自漏一个键。
+func KeyLiveChannelsRaw(sourceID int64, urlKey string) string {
+	return fmt.Sprintf("v1:live:ch:%d:raw:%s", sourceID, urlKey)
+}
+
 // KeyLiveEPG 直播源节目单缓存键（DB0）。urlKey = EpKeyOf(epg 地址)，地址变更即自然换键。
 func KeyLiveEPG(sourceID int64, urlKey string) string {
 	return fmt.Sprintf("v1:live:epg:%d:%s", sourceID, urlKey)
