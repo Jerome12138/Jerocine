@@ -18,8 +18,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.player.ui.JcUi
 import com.jerocine.tv.NativeShellActivity
 import com.jerocine.tv.R
-import com.jerocine.tv.data.ServiceLocator
-import com.jerocine.tv.data.applySearchKeyboardKey
+import com.jerocine.shell.data.ServiceLocator
+import com.jerocine.shell.data.applySearchKeyboardKey
 import com.jerocine.tv.ui.SearchViewModel
 import com.jerocine.tv.ui.UiState
 import com.jerocine.tv.ui.deriveSearchTvModel

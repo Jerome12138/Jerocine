@@ -1,6 +1,6 @@
 package com.jerocine.tv.ui
 
-import com.jerocine.tv.data.Card
+import com.jerocine.shell.data.Card
 
 private const val HOME_PANEL_SIZE = 3
 

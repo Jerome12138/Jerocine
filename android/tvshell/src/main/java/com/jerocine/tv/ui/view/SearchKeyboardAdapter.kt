@@ -6,7 +6,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.R
-import com.jerocine.tv.data.ServiceLocator
+import com.jerocine.shell.data.ServiceLocator
 
 class SearchKeyboardAdapter(
     private val keys: List<String>,

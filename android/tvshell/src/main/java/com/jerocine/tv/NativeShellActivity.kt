@@ -10,10 +10,10 @@ import com.jerocine.player.ui.JcDeviceDiagnostics
 import com.jerocine.player.ui.JcDialog
 import com.jerocine.player.ui.JcServerUrlPrompt
 import com.jerocine.player.data.DoubleBackExitGate
-import com.jerocine.tv.data.HistoryReq
-import com.jerocine.tv.data.ServiceLocator
+import com.jerocine.shell.data.HistoryReq
+import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.settings.ShellPrefs
-import com.jerocine.tv.data.isPlayerHistoryEvent
+import com.jerocine.shell.data.isPlayerHistoryEvent
 import com.jerocine.player.JerocinePlayer
 import com.jerocine.tv.ui.reduceMotionLabel
 import com.jerocine.tv.ui.view.DetailFragment
@@ -24,7 +24,7 @@ import com.jerocine.tv.ui.view.CategoryLibraryFragment
 import com.jerocine.tv.ui.view.LoginFragment
 import com.jerocine.tv.ui.view.HistoryFragment
 import com.jerocine.tv.ui.view.FavoritesFragment
-import com.jerocine.tv.data.LiveLastViewed
+import com.jerocine.shell.data.LiveLastViewed
 import com.jerocine.tv.player.launchLiveCatalog
 import com.jerocine.tv.player.launchNativePlayer
 import com.jerocine.player.ui.JcSettingsDrawer

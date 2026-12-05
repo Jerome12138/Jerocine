@@ -2,10 +2,10 @@ package com.jerocine.tv.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.jerocine.tv.data.FilmDetailResp
-import com.jerocine.tv.data.HistoryItem
-import com.jerocine.tv.data.HomeResp
-import com.jerocine.tv.data.ServiceLocator
+import com.jerocine.shell.data.FilmDetailResp
+import com.jerocine.shell.data.HistoryItem
+import com.jerocine.shell.data.HomeResp
+import com.jerocine.shell.data.ServiceLocator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

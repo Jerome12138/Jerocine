@@ -13,8 +13,8 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.NativeShellActivity
 import com.jerocine.tv.R
-import com.jerocine.tv.data.FavoriteItem
-import com.jerocine.tv.data.ServiceLocator
+import com.jerocine.shell.data.FavoriteItem
+import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.tv.ui.deriveFavoritesTvModel
 import com.jerocine.tv.ui.favoriteCards
 import kotlinx.coroutines.launch

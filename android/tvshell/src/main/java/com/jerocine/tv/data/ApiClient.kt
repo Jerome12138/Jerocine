@@ -1,4 +1,4 @@
-package com.jerocine.tv.data
+package com.jerocine.shell.data
 
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import kotlinx.serialization.json.Json

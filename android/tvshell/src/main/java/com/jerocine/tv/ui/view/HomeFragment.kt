@@ -17,8 +17,8 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.NativeShellActivity
 import com.jerocine.tv.R
-import com.jerocine.tv.data.HistoryItem
-import com.jerocine.tv.data.ServiceLocator
+import com.jerocine.shell.data.HistoryItem
+import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.tv.ui.HomeDashboard
 import com.jerocine.tv.ui.HomeViewModel
 import com.jerocine.tv.ui.UiState

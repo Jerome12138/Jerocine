@@ -2,12 +2,12 @@ package com.jerocine.tv.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.jerocine.tv.data.Card
-import com.jerocine.tv.data.ClassifyResp
-import com.jerocine.tv.data.FilmFilters
-import com.jerocine.tv.data.FilterTag
-import com.jerocine.tv.data.PageMeta
-import com.jerocine.tv.data.ServiceLocator
+import com.jerocine.shell.data.Card
+import com.jerocine.shell.data.ClassifyResp
+import com.jerocine.shell.data.FilmFilters
+import com.jerocine.shell.data.FilterTag
+import com.jerocine.shell.data.PageMeta
+import com.jerocine.shell.data.ServiceLocator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

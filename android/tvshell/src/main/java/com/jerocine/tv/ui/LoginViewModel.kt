@@ -2,7 +2,7 @@ package com.jerocine.tv.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.jerocine.tv.data.ServiceLocator
+import com.jerocine.shell.data.ServiceLocator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

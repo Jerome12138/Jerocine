@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import com.jerocine.player.LivePlayerActivity
 import com.jerocine.player.PlayerActivity
-import com.jerocine.tv.data.PlayInfoResp
+import com.jerocine.shell.data.PlayInfoResp
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -111,7 +111,7 @@ fun launchNativePlayer(context: Context, payload: NativePlayerPayload) {
         // 接口根以装配层为准：payload 里没带（老调用方）时不能让播放器停在「接口未配置」
         launchLiveCatalog(
             context,
-            payload.apiBase.ifBlank { com.jerocine.tv.data.ServiceLocator.effectiveApiBase }
+            payload.apiBase.ifBlank { com.jerocine.shell.data.ServiceLocator.effectiveApiBase }
         )
         return
     }

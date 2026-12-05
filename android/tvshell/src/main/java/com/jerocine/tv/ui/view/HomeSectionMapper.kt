@@ -1,6 +1,6 @@
 package com.jerocine.tv.ui.view
 
-import com.jerocine.tv.data.Card
+import com.jerocine.shell.data.Card
 import com.jerocine.tv.ui.HomeDashboard
 import com.jerocine.tv.ui.deriveHomeTvDashboard
 

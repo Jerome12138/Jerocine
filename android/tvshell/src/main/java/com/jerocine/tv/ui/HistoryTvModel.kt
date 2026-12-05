@@ -1,6 +1,6 @@
 package com.jerocine.tv.ui
 
-import com.jerocine.tv.data.HistoryItem
+import com.jerocine.shell.data.HistoryItem
 
 data class HistoryTvGroup(
     val bucket: String,

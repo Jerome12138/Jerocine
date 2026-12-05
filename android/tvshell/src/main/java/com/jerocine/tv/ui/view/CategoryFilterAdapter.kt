@@ -10,8 +10,8 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.player.ui.JcUi
 import com.jerocine.tv.R
-import com.jerocine.tv.data.FilterTag
-import com.jerocine.tv.data.ServiceLocator
+import com.jerocine.shell.data.FilterTag
+import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.tv.ui.CategoryFilterGroup
 
 class CategoryFilterAdapter(

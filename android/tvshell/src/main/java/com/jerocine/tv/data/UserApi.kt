@@ -1,4 +1,4 @@
-package com.jerocine.tv.data
+package com.jerocine.shell.data
 
 import kotlinx.serialization.Serializable
 import retrofit2.http.Body

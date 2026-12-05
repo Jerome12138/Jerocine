@@ -11,7 +11,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.R
-import com.jerocine.tv.data.ServiceLocator
+import com.jerocine.shell.data.ServiceLocator
 
 class HomeSectionAdapter(
     private val onPosterClick: (Long) -> Unit,

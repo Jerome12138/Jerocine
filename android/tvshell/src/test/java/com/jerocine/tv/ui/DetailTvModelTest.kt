@@ -1,6 +1,6 @@
 package com.jerocine.tv.ui
 
-import com.jerocine.tv.data.FilmDetail
+import com.jerocine.shell.data.FilmDetail
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

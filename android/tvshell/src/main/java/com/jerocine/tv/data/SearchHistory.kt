@@ -1,4 +1,4 @@
-package com.jerocine.tv.data
+package com.jerocine.shell.data
 
 fun addSearchHistory(
     history: List<String>,

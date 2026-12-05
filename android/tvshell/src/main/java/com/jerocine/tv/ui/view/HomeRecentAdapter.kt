@@ -12,8 +12,8 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
 import com.jerocine.tv.R
-import com.jerocine.tv.data.HistoryItem
-import com.jerocine.tv.data.ServiceLocator
+import com.jerocine.shell.data.HistoryItem
+import com.jerocine.shell.data.ServiceLocator
 
 class HomeRecentAdapter(
     private val onClick: (Long) -> Unit,

@@ -1,6 +1,6 @@
 package com.jerocine.tv.ui
 
-import com.jerocine.tv.data.Card
+import com.jerocine.shell.data.Card
 
 data class SearchTvModel(
     val query: String,

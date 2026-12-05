@@ -1,10 +1,10 @@
 package com.jerocine.tv.player
 
-import com.jerocine.tv.data.Episode
-import com.jerocine.tv.data.FilmDetail
-import com.jerocine.tv.data.HistoryItem
-import com.jerocine.tv.data.PlayInfoResp
-import com.jerocine.tv.data.PlaySource
+import com.jerocine.shell.data.Episode
+import com.jerocine.shell.data.FilmDetail
+import com.jerocine.shell.data.HistoryItem
+import com.jerocine.shell.data.PlayInfoResp
+import com.jerocine.shell.data.PlaySource
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject

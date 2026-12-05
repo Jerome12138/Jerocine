@@ -1,9 +1,9 @@
 package com.jerocine.tv.ui
 
-import com.jerocine.tv.data.Card
-import com.jerocine.tv.data.HomeResp
-import com.jerocine.tv.data.HomeRow
-import com.jerocine.tv.data.NavCategory
+import com.jerocine.shell.data.Card
+import com.jerocine.shell.data.HomeResp
+import com.jerocine.shell.data.HomeRow
+import com.jerocine.shell.data.NavCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -1,6 +1,6 @@
-package com.jerocine.tv.data
+package com.jerocine.shell.data
 
-import com.jerocine.tv.data.LiveLastViewed.Selection
+import com.jerocine.shell.data.LiveLastViewed.Selection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

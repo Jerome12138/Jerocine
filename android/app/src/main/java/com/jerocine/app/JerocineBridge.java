@@ -295,7 +295,7 @@ runOnUi(() -> activity.startActivity(it));
         if (cfg.optBoolean("isLive", false)) {
             it.putExtra(PlayerActivity.EXTRA_CATALOG, true);
             it.putExtra(PlayerActivity.EXTRA_API_BASE,
-                    com.jerocine.tv.data.ServiceLocator.INSTANCE.getEffectiveApiBase());
+                    com.jerocine.shell.data.ServiceLocator.INSTANCE.getEffectiveApiBase());
             it.putExtra(PlayerActivity.EXTRA_CURRENT_SOURCE_ID, cfg.optString("currentSourceId", ""));
             it.putExtra(PlayerActivity.EXTRA_START_INDEX, cfg.optInt("startIndex", 0));
             if (activity instanceof WebShellActivity) {

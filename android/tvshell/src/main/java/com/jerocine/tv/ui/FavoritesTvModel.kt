@@ -1,7 +1,7 @@
 package com.jerocine.tv.ui
 
-import com.jerocine.tv.data.Card
-import com.jerocine.tv.data.FavoriteItem
+import com.jerocine.shell.data.Card
+import com.jerocine.shell.data.FavoriteItem
 
 data class FavoritesTvModel(
     val sourceChip: String,

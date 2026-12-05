@@ -1,6 +1,6 @@
 package com.jerocine.tv.player
 
-import com.jerocine.tv.data.PlayInfoResp
+import com.jerocine.shell.data.PlayInfoResp
 
 fun interface PlayInfoLoader {
     suspend fun load(mid: Long, source: String?, episode: Int): PlayInfoResp

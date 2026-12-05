@@ -1,4 +1,4 @@
-package com.jerocine.tv.data
+package com.jerocine.shell.data
 
 import com.jerocine.shell.epid.EpisodeKey
 

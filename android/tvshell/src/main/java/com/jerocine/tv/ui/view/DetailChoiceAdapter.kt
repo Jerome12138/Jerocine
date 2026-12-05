@@ -9,7 +9,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.R
-import com.jerocine.tv.data.ServiceLocator
+import com.jerocine.shell.data.ServiceLocator
 
 data class DetailChoiceItem(
     val key: String,

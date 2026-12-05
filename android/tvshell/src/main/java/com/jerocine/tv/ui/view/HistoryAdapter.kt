@@ -12,13 +12,13 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
 import com.jerocine.tv.R
-import com.jerocine.tv.data.LiveLastViewed
-import com.jerocine.tv.data.ServiceLocator
+import com.jerocine.shell.data.LiveLastViewed
+import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.tv.ui.HistoryRow
 import com.jerocine.tv.ui.historyUpdatedLabel
 
 class HistoryAdapter(
-    private val onItemClick: (com.jerocine.tv.data.HistoryItem) -> Unit,
+    private val onItemClick: (com.jerocine.shell.data.HistoryItem) -> Unit,
 ) : ListAdapter<HistoryRow, RecyclerView.ViewHolder>(DiffCallback) {
     var manageMode: Boolean = false
         set(value) {
@@ -83,7 +83,7 @@ class HistoryAdapter(
 
     class ItemHolder(
         itemView: View,
-        private val onItemClick: (com.jerocine.tv.data.HistoryItem) -> Unit,
+        private val onItemClick: (com.jerocine.shell.data.HistoryItem) -> Unit,
     ) : RecyclerView.ViewHolder(itemView) {
         private val cover = itemView.findViewById<ImageView>(R.id.history_cover)
         private val episode = itemView.findViewById<TextView>(R.id.history_episode)
@@ -91,7 +91,7 @@ class HistoryAdapter(
         private val meta = itemView.findViewById<TextView>(R.id.history_meta)
         private val progress = itemView.findViewById<ProgressBar>(R.id.history_item_progress)
         private val delete = itemView.findViewById<TextView>(R.id.history_delete)
-        private lateinit var history: com.jerocine.tv.data.HistoryItem
+        private lateinit var history: com.jerocine.shell.data.HistoryItem
 
         init {
             itemView.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }

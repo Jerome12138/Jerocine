@@ -1,8 +1,7 @@
-package com.jerocine.tv.data
+package com.jerocine.shell.data
 
 import android.content.Context
 import com.jerocine.shell.settings.ShellPrefs
-import com.jerocine.tv.BuildConfig
 
 /**
  * 极简依赖提供者。支持运行时切换服务器地址（同一 APK 连不同后端，参考现有 app 设计）。

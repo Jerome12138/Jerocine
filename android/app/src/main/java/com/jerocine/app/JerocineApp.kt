@@ -5,7 +5,7 @@ import coil.Coil
 import coil.ImageLoader
 import com.jerocine.player.JerocinePlayer
 import com.jerocine.player.data.CrashLog
-import com.jerocine.tv.data.ServiceLocator
+import com.jerocine.shell.data.ServiceLocator
 
 /**
  * 单包唯一 Application —— 进程级初始化必须住在宿主 :app。

@@ -1,7 +1,7 @@
 package com.jerocine.tv.ui
 
-import com.jerocine.tv.data.FilmFilters
-import com.jerocine.tv.data.FilterTag
+import com.jerocine.shell.data.FilmFilters
+import com.jerocine.shell.data.FilterTag
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

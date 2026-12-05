@@ -11,8 +11,8 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
 import com.jerocine.tv.R
-import com.jerocine.tv.data.Card
-import com.jerocine.tv.data.ServiceLocator
+import com.jerocine.shell.data.Card
+import com.jerocine.shell.data.ServiceLocator
 
 class PosterAdapter(
     private val onClick: (Long) -> Unit,

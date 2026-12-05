@@ -1,4 +1,4 @@
-package com.jerocine.tv.data
+package com.jerocine.shell.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

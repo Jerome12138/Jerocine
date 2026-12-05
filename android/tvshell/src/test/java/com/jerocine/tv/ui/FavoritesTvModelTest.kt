@@ -1,6 +1,6 @@
 package com.jerocine.tv.ui
 
-import com.jerocine.tv.data.FavoriteItem
+import com.jerocine.shell.data.FavoriteItem
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

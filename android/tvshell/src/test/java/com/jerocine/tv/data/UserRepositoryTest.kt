@@ -1,4 +1,4 @@
-package com.jerocine.tv.data
+package com.jerocine.shell.data
 
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals

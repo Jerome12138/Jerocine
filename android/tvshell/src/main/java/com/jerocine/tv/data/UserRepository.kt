@@ -1,4 +1,4 @@
-package com.jerocine.tv.data
+package com.jerocine.shell.data
 
 /**
  * 用户数据仓库：历史 / 收藏 / 跳过设置。均需登录（Bearer）。

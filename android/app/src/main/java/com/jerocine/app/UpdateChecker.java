@@ -72,7 +72,7 @@ public class UpdateChecker {
      */
     public static void saveAuthToken(Context ctx, String token) {
         // 统一存储: 加密 prefs, 切壳模式不丢登录态
-        com.jerocine.tv.data.ServiceLocator.saveToken(token);
+        com.jerocine.shell.data.ServiceLocator.saveToken(token);
         // 兼容旧位置(老版本升级 / 回退)
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
@@ -82,7 +82,7 @@ public class UpdateChecker {
 
     /** 读 token: 优先统一存储(ServiceLocator), 回退旧位置 jerocine_update */
     static String readAuthToken(Activity activity) {
-        String t = com.jerocine.tv.data.ServiceLocator.currentToken();
+        String t = com.jerocine.shell.data.ServiceLocator.currentToken();
         if (t != null && !t.isEmpty()) return t;
         return activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(KEY_AUTH_TOKEN, "");

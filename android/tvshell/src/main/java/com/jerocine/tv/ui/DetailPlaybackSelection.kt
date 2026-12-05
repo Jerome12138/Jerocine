@@ -1,7 +1,7 @@
 package com.jerocine.tv.ui
 
 import com.jerocine.shell.epid.EpisodeSegments
-import com.jerocine.tv.data.PlaySource
+import com.jerocine.shell.data.PlaySource
 
 data class DetailPlaybackSelection(
     val sourceId: String,

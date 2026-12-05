@@ -613,7 +613,7 @@ public class WebShellActivity extends BridgeActivity
             // P2.1 数据一致性: 后端地址也写进公共模块(→ TokenStore)。
             // 单包内两个壳必须收敛到同一个地址, 否则切壳模式后会连到不同后端
             // (web 壳读 jerocine_prefs/server_url, 原生壳读 TokenStore.server)。
-            com.jerocine.tv.data.ServiceLocator.setServer(url);
+            com.jerocine.shell.data.ServiceLocator.setServer(url);
             loadServer(url);
         });
     }
