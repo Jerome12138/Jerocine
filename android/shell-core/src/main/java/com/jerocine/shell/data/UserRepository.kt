@@ -1,18 +1,31 @@
 package com.jerocine.shell.data
 
+import com.jerocine.shell.data.cache.CacheKeys
+import com.jerocine.shell.data.cache.ResponseCaches
+
 /**
  * 用户数据仓库：历史 / 收藏 / 跳过设置。均需登录（Bearer）。
  * 上报失败不影响播放，调用方 fire-and-forget。
  */
-class UserRepository(private val api: UserApi) {
+class UserRepository(
+    private val api: UserApi,
+    private val caches: ResponseCaches = ResponseCaches(),
+    private val userKey: () -> String = { "anon" },
+) {
 
     suspend fun me(): MeResp? = runCatching { api.me() }.getOrNull()
 
-    suspend fun upsertHistory(req: HistoryReq): Boolean =
-        runCatching { api.upsertHistory(req); true }.getOrDefault(false)
+    suspend fun upsertHistory(req: HistoryReq): Boolean {
+        val ok = runCatching { api.upsertHistory(req); true }.getOrDefault(false)
+        // 写后立即失效：不能只靠 TTL，否则用户刚操作完回列表看不到变化
+        if (ok) caches.userHistory.clear()
+        return ok
+    }
 
     suspend fun historyList(page: Int = 1, size: Int = 30): List<HistoryItem> =
-        runCatching { api.historyList(page, size).list }.getOrDefault(emptyList())
+        cachedValue(caches.userHistory, CacheKeys.userHistory(userKey(), page, size)) {
+            runCatching { api.historyList(page, size).list }.getOrDefault(emptyList())
+        }
 
     suspend fun historyDelete(mid: Long): Boolean =
         runCatching { api.historyDelete(mid); true }.getOrDefault(false)
@@ -20,14 +33,23 @@ class UserRepository(private val api: UserApi) {
     suspend fun historyClear(): Boolean =
         runCatching { api.historyClear(); true }.getOrDefault(false)
 
-    suspend fun addFavorite(mid: Long): Boolean =
-        runCatching { api.addFavorite(FavoriteReq(mid)); true }.getOrDefault(false)
+    suspend fun addFavorite(mid: Long): Boolean {
+        val ok = runCatching { api.addFavorite(FavoriteReq(mid)); true }.getOrDefault(false)
+        // 写后立即失效（收藏列表 key 含用户维度，clear() 不会跨用户误伤）
+        if (ok) caches.userFavorites.clear()
+        return ok
+    }
 
     suspend fun favoriteList(page: Int = 1, size: Int = 30): List<FavoriteItem> =
-        runCatching { api.favoriteList(page, size).list }.getOrDefault(emptyList())
+        cachedValue(caches.userFavorites, CacheKeys.userFavorites(userKey(), page, size)) {
+            runCatching { api.favoriteList(page, size).list }.getOrDefault(emptyList())
+        }
 
-    suspend fun favoriteRemove(mid: Long): Boolean =
-        runCatching { api.favoriteRemove(mid); true }.getOrDefault(false)
+    suspend fun favoriteRemove(mid: Long): Boolean {
+        val ok = runCatching { api.favoriteRemove(mid); true }.getOrDefault(false)
+        if (ok) caches.userFavorites.clear()
+        return ok
+    }
 
     suspend fun isFavorite(mid: Long): Boolean =
         runCatching { api.checkFavorite(mid).values.firstOrNull() == true }.getOrDefault(false)
