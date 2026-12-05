@@ -76,6 +76,13 @@
             android:outlineProvider="background">
 
             <ImageView
+                android:id="@+id/home_hero_image_back"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:alpha="0"
+                android:scaleType="centerCrop" />
+
+            <ImageView
                 android:id="@+id/home_hero_image"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"

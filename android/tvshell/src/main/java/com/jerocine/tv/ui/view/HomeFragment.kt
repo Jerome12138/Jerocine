@@ -203,6 +203,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         headerAdapter.submit(
             HomeHeaderContent(
                 hero = model.hero,
+                heroes = model.heroes,
                 recent = recent,
                 firstPid = model.firstPid,
                 loggedIn = ServiceLocator.isLoggedIn,

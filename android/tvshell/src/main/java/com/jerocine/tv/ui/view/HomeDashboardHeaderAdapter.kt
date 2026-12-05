@@ -10,16 +10,23 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
 import com.jerocine.tv.R
+import com.jerocine.player.ui.JcVisual
 import com.jerocine.shell.data.Card
+import com.jerocine.shell.vm.HeroCarousel
+import com.jerocine.shell.vm.HeroTiming
 import com.jerocine.shell.data.HistoryItem
 import com.jerocine.shell.data.ServiceLocator
 
 data class HomeHeaderContent(
     val hero: Card?,
+    /** hero 轮播列表（最多 5 张）；默认空表示退回单张 hero */
+    val heroes: List<Card> = emptyList(),
     val recent: List<HistoryItem>,
     val firstPid: Long,
     val loggedIn: Boolean,
 )
+
+private const val HERO_FADE_MS = 400L
 
 class HomeDashboardHeaderAdapter(
     private val onPosterClick: (Long) -> Unit,
@@ -89,6 +96,7 @@ class HomeDashboardHeaderAdapter(
         private val recentAdapter = HomeRecentAdapter(onPosterClick)
         private val hero = itemView.findViewById<View>(R.id.home_hero)
         private val heroImage = itemView.findViewById<ImageView>(R.id.home_hero_image)
+        private val heroImageBack = itemView.findViewById<ImageView>(R.id.home_hero_image_back)
         private val heroTitle = itemView.findViewById<TextView>(R.id.home_hero_title)
         private val heroMeta = itemView.findViewById<TextView>(R.id.home_hero_meta)
         private val history = itemView.findViewById<View>(R.id.home_quick_history)
@@ -99,6 +107,25 @@ class HomeDashboardHeaderAdapter(
         private val accountSubtitle = itemView.findViewById<TextView>(R.id.home_quick_account_subtitle)
         private val settings = itemView.findViewById<View>(R.id.home_quick_settings)
         private var heroMid = 0L
+        /** hero 轮播：索引走 HeroCarousel、计时走 HeroTiming，本类不另写判定 */
+        private var heroItems: List<com.jerocine.shell.data.Card> = emptyList()
+        private var heroIndex: Int? = null
+        private var heroDeadlineMs = 0L
+        private val heroHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        private val heroTick = object : Runnable {
+            override fun run() {
+                // 不可见即停：shouldStop 同时覆盖「页面不在前台」与「不足 2 张」
+                if (HeroTiming.shouldStop(heroItems.size, inStoppedState = !hero.isShown)) return
+                if (HeroTiming.isDue(System.currentTimeMillis(), heroDeadlineMs)) {
+                    advanceHero(auto = true)
+                }
+                // 只补到 deadline 为止（手动切换会把它推到更后面，这里自然跟着变）
+                val remaining = (heroDeadlineMs - System.currentTimeMillis()).coerceAtLeast(0L)
+                if (!HeroTiming.shouldStop(heroItems.size, inStoppedState = !hero.isShown)) {
+                    heroHandler.postDelayed(this, remaining)
+                }
+            }
+        }
         private var firstPid = 0L
         private var loggedIn = false
 
@@ -106,6 +133,21 @@ class HomeDashboardHeaderAdapter(
             recentList.layoutManager = LinearLayoutManager(itemView.context, RecyclerView.HORIZONTAL, false)
             recentList.adapter = recentAdapter
             recentList.itemAnimator = null
+            // ←/→ 手动切换 hero：手动后重新计时（advanceHero 内以「这一刻」为新起点）
+            hero.setOnKeyListener { _, keyCode, event ->
+                val handled = event.action == android.view.KeyEvent.ACTION_DOWN &&
+                    when (keyCode) {
+                        android.view.KeyEvent.KEYCODE_DPAD_LEFT -> true
+                        android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> true
+                        else -> false
+                    }
+                if (handled) {
+                    advanceHero(auto = false)
+                    true
+                } else {
+                    false
+                }
+            }
             listOf(hero, history, category, live, search, account, settings, recentAll).forEach { control ->
                 control.installTvFocusAnimation()
             }
@@ -127,6 +169,8 @@ class HomeDashboardHeaderAdapter(
             category.isEnabled = value.firstPid > 0
             accountSubtitle.text = if (value.loggedIn) "账号 · 退出" else "点击登录"
 
+            heroItems = value.heroes.ifEmpty { listOfNotNull(value.hero) }
+            heroIndex = HeroCarousel.afterDataChanged(heroItems.size)
             val card = value.hero
             hero.isVisible = card != null
             heroMid = card?.mid ?: 0L
@@ -140,14 +184,78 @@ class HomeDashboardHeaderAdapter(
                     it.remarks.ifBlank { null },
                 ).joinToString(" · ")
             }.orEmpty()
-            if (card != null) heroImage.loadTvBackdrop(card.cover) else heroImage.setImageDrawable(null)
+            renderHero(card?.cover.orEmpty(), animate = false)
+            restartHeroTimer()
         }
+
+        /**
+         * 切到指定索引。`animate=true` 时用双层 ImageView 做交叉淡入（400ms）；
+         * 关闭系统动画时直接切换。焦点行为不受影响——hero 仍是一个整体可聚焦区域，
+         * 进出 hero 区依然是一次上下键（多个 ImageView 都不 focusable，见布局）。
+         */
+        private fun renderHero(cover: String, animate: Boolean) {
+            if (cover.isBlank()) {
+                heroImage.setImageDrawable(null)
+                heroImageBack.setImageDrawable(null)
+                heroImage.alpha = 1f
+                heroImageBack.alpha = 0f
+                return
+            }
+            val duration = if (animate && JcVisual.systemAnimationOn()) HERO_FADE_MS else 0L
+            if (duration <= 0L) {
+                heroImage.loadTvBackdrop(cover)
+                heroImage.alpha = 1f
+                heroImageBack.alpha = 0f
+                return
+            }
+            // 新图先画在背层，淡入到 1 后再把它换到前层，避免中间闪黑
+            heroImageBack.loadTvBackdrop(cover)
+            heroImageBack.animate().alpha(1f).setDuration(duration).withEndAction {
+                heroImage.loadTvBackdrop(cover)
+                heroImage.alpha = 1f
+                heroImageBack.alpha = 0f
+            }.start()
+        }
+
+        private fun advanceHero(auto: Boolean) {
+            val next = HeroCarousel.next(heroIndex, heroItems.size) ?: return
+            heroIndex = next
+            val item = heroItems[next]
+            heroMid = item.mid
+            hero.tag = heroMid
+            heroTitle.text = item.name
+            heroMeta.text = heroMetaOf(item)
+            renderHero(item.cover, animate = true)
+            // 计时一律以「这一刻」为起点：自动切换继续下一轮，手动切换后重新计时
+            heroDeadlineMs = HeroTiming.nextDeadline(System.currentTimeMillis())
+        }
+
+        private fun restartHeroTimer() {
+            heroHandler.removeCallbacks(heroTick)
+            if (HeroTiming.shouldStop(heroItems.size, inStoppedState = !hero.isShown)) return
+            heroDeadlineMs = HeroTiming.nextDeadline(System.currentTimeMillis())
+            heroHandler.postDelayed(heroTick, HeroTiming.INTERVAL_MS)
+        }
+
+        private fun stopHeroTimer() {
+            heroHandler.removeCallbacks(heroTick)
+        }
+
+        private fun heroMetaOf(card: com.jerocine.shell.data.Card): String = listOfNotNull(
+            card.year.takeIf { year -> year > 0 }?.toString(),
+            card.area.ifBlank { null },
+            card.cName.ifBlank { null },
+            card.remarks.ifBlank { null },
+        ).joinToString(" · ")
 
         fun requestInitialFocus() {
             if (hero.isVisible) hero.requestFocus() else history.requestFocus()
         }
 
         fun recycle() {
+            stopHeroTimer()
+            heroImageBack.dispose()
+            heroImageBack.setImageDrawable(null)
             heroImage.dispose()
             heroImage.setImageDrawable(null)
         }

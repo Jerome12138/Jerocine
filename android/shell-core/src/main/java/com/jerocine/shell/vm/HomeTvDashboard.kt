@@ -12,7 +12,10 @@ data class HomeTvPanel(
 )
 
 data class HomeTvDashboardModel(
+    /** 兼容位：= heroes.firstOrNull()（单张展示的地方不用改） */
     val hero: Card?,
+    /** hero 轮播列表：最多 5 张，由 HeroItems 规则派生（banners 优先、hot→latest、按 mid 去重） */
+    val heroes: List<Card>,
     val hotPanel: List<Card>,
     val latestPanel: List<Card>,
     val categoryPanels: List<HomeTvPanel>,
@@ -21,8 +24,11 @@ data class HomeTvDashboardModel(
 
 fun deriveHomeTvDashboard(input: HomeDashboard): HomeTvDashboardModel {
     val rows = input.home.rows
-    val hero = rows.firstOrNull { it.hot.isNotEmpty() }?.hot?.firstOrNull()
-        ?: rows.firstOrNull { it.latest.isNotEmpty() }?.latest?.firstOrNull()
+    // 派生规则只在 HeroItems 一处（M6 Task 31 第三轮）：这里不再自己挑第一张
+    val heroes = HeroItems.derive(banners = null, rows = rows).mapNotNull { item ->
+        (item.target as? HeroTarget.Film)?.let { film -> rows.asSequence().flatMap { it.hot + it.latest }.firstOrNull { it.mid == film.mid } }
+    }
+    val hero = heroes.firstOrNull()
     val hotPanel = rows.asSequence()
         .flatMap { it.hot.asSequence() }
         .distinctBy { it.mid }
@@ -49,7 +55,7 @@ fun deriveHomeTvDashboard(input: HomeDashboard): HomeTvDashboardModel {
     val firstPid = rows.firstOrNull { it.nav.pid == 0L }?.nav?.id
         ?: rows.firstOrNull()?.nav?.pid
         ?: 0L
-    return HomeTvDashboardModel(hero, hotPanel, latestPanel, categoryPanels, firstPid)
+    return HomeTvDashboardModel(hero, heroes, hotPanel, latestPanel, categoryPanels, firstPid)
 }
 
 private fun categorySubtitle(name: String): String = when (name) {
