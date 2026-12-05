@@ -153,7 +153,12 @@ class HistoryAdapter(
             else -> false
         }
 
-        override fun areContentsTheSame(oldItem: HistoryRow, newItem: HistoryRow) = oldItem == newItem
+        override fun areContentsTheSame(oldItem: HistoryRow, newItem: HistoryRow): Boolean = when {
+            // Header/Item 都是 data class：智能转换后 == 为逐字段相等（含 HistoryItem.equals）
+            oldItem is HistoryRow.Header && newItem is HistoryRow.Header -> oldItem == newItem
+            oldItem is HistoryRow.Item && newItem is HistoryRow.Item -> oldItem == newItem
+            else -> false
+        }
     }
 
     companion object {

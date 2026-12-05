@@ -1,4 +1,4 @@
-package com.jerocine.tv.ui.view
+package com.jerocine.shell.vm
 
 import com.jerocine.shell.data.Card
 import com.jerocine.shell.vm.mapHomeSections

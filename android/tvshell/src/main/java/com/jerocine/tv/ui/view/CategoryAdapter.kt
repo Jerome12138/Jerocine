@@ -80,7 +80,12 @@ class CategoryAdapter(
             else -> false
         }
 
-        override fun areContentsTheSame(oldItem: CategoryRow, newItem: CategoryRow) = oldItem == newItem
+        override fun areContentsTheSame(oldItem: CategoryRow, newItem: CategoryRow): Boolean = when {
+            // Header/Poster 都是 data class：智能转换后 == 为逐字段相等（含 Card.equals）
+            oldItem is CategoryRow.Header && newItem is CategoryRow.Header -> oldItem == newItem
+            oldItem is CategoryRow.Poster && newItem is CategoryRow.Poster -> oldItem == newItem
+            else -> false
+        }
     }
 
     companion object {
