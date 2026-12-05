@@ -1149,6 +1149,7 @@ public class LivePlayerActivity extends AppCompatActivity {
      * callback 缺位/直调的残口; handleBack 恒返回 true, 无需再落 super。
      */
     @Override
+    @android.annotation.SuppressLint("MissingSuperCall")
     public void onBackPressed() {
         handleBack();
     }

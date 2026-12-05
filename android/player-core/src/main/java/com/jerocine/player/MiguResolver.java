@@ -88,7 +88,10 @@ public final class MiguResolver {
     private Refresher refresher = DEFAULT_REFRESHER;
     private TokenListener tokenListener;
     /** 已排期待刷新的 pid（避免重复解析时堆出一串定时任务）。 */
-    private final java.util.Set<String> prefetchScheduled = ConcurrentHashMap.newKeySet();
+    // 2026-12-05: newKeySet 是 API 24+；minSdk 21 无 desugaring 会在 Android 6 上
+    // NoClassDefFoundError。改用 Collections.newSetFromMap（API 1）保持同一语义。
+    private final java.util.Set<String> prefetchScheduled =
+            java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
 
     /** 取流失败分类。 */
     public enum FailureKind {

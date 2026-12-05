@@ -81,7 +81,14 @@ public final class EpisodeAlign {
         Map<String, List<Integer>> groups = new LinkedHashMap<>();
         for (int i = 0; i < list.size(); i++) {
             String g = list.get(i).series + '\u0001' + list.get(i).variant;
-            groups.computeIfAbsent(g, x -> new ArrayList<>()).add(i);
+            // 2026-12-05: Map#computeIfAbsent 是 API 24+，minSdk 21 上 Android 6 会崩。
+            // 改用 get + 空判 + put（API 1），语义等价。
+            List<Integer> bucket = groups.get(g);
+            if (bucket == null) {
+                bucket = new ArrayList<>();
+                groups.put(g, bucket);
+            }
+            bucket.add(i);
         }
         for (List<Integer> idxs : groups.values()) {
             TreeSet<String> keys = new TreeSet<>((a, b) -> {

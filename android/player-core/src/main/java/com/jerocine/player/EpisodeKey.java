@@ -94,8 +94,25 @@ public final class EpisodeKey {
      * 解析**主部分（复合）**：最先出现的 上/中/下；若紧跟（最多隔一个左括号）还有 ⇒ 拼成复合值「中上」。
      * 次部分只在紧邻时才算，避免把摘要正文当成分支标记。
      */
+    /**
+     * 2026-12-05: {@code String#codePoints().toArray()} 是 API 24+，minSdk 21 上
+     * Android 6 会 NoClassDefFoundError。改用 codePointCount/codePointAt（API 1）手工取码点，
+     * 含代理对时逐位等价。
+     */
+    private static int[] codePointsOf(String s) {
+        int count = s.codePointCount(0, s.length());
+        int[] cps = new int[count];
+        int idx = 0;
+        for (int i = 0; i < s.length(); ) {
+            int cp = s.codePointAt(i);
+            cps[idx++] = cp;
+            i += Character.charCount(cp);
+        }
+        return cps;
+    }
+
     private static String parsePart(String s) {
-        int[] cps = s.codePoints().toArray();
+        int[] cps = codePointsOf(s);
         for (int i = 0; i < cps.length; i++) {
             int c = cps[i];
             if (c == '上' || c == '中' || c == '下') {
