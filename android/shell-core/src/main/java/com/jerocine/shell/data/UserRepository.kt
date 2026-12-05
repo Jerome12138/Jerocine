@@ -27,11 +27,17 @@ class UserRepository(
             runCatching { api.historyList(page, size).list }.getOrDefault(emptyList())
         }
 
-    suspend fun historyDelete(mid: Long): Boolean =
-        runCatching { api.historyDelete(mid); true }.getOrDefault(false)
+    suspend fun historyDelete(mid: Long): Boolean {
+        val ok = runCatching { api.historyDelete(mid); true }.getOrDefault(false)
+        if (ok) caches.userHistory.clear()
+        return ok
+    }
 
-    suspend fun historyClear(): Boolean =
-        runCatching { api.historyClear(); true }.getOrDefault(false)
+    suspend fun historyClear(): Boolean {
+        val ok = runCatching { api.historyClear(); true }.getOrDefault(false)
+        if (ok) caches.userHistory.clear()
+        return ok
+    }
 
     suspend fun addFavorite(mid: Long): Boolean {
         val ok = runCatching { api.addFavorite(FavoriteReq(mid)); true }.getOrDefault(false)
