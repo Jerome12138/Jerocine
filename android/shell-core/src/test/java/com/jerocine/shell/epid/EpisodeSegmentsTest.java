@@ -1,6 +1,5 @@
-package com.jerocine.player.ui;
+package com.jerocine.shell.epid;
 
-import com.jerocine.shell.epid.EpisodeSegments;
 
 import org.junit.Test;
 

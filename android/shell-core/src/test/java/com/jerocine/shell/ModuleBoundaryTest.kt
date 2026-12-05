@@ -133,7 +133,7 @@ class ModuleBoundaryTest {
         }.joinToString("\n")
 
     private fun resolveAndroidRoot(): File {
-        var dir: File? = File(System.getProperty("user.dir", ".")).absoluteFile
+        var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         var depth = 0
         while (dir != null && depth < 6) {
             if (File(dir, "settings.gradle").isFile && File(dir, "shell-core").isDirectory) {

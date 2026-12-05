@@ -1,6 +1,5 @@
-package com.jerocine.player;
+package com.jerocine.shell.epid;
 
-import com.jerocine.shell.epid.EpisodeKey;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;

@@ -78,6 +78,8 @@ android {
 
 dependencies {
     implementation(project(":player-core"))
+    // M2 Task 13: 三个纯类已下沉到 shell-core
+    implementation(project(":shell-core"))
 
     // core library desugaring 运行时（与 player-core 同源版本）
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:${jcVersions.getProperty("dep.desugarJdkLibsVersion")}")

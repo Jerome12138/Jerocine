@@ -127,6 +127,8 @@ repositories {
 
 dependencies {
     implementation project(':player-core')
+    // M2 Task 13: 三个纯类已下沉到 shell-core
+    implementation project(':shell-core')
 
     // core library desugaring 运行时（版本唯一来源 scripts/android-versions.properties）
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:${jcVersions.getProperty('dep.desugarJdkLibsVersion')}"

@@ -78,6 +78,10 @@ android {
 dependencies {
     implementation 'androidx.core:core:1.17.0'
 
+    // M2 Task 13: 三个纯类（EpisodeKey / EpisodeSegments / ShellPrefs）已下沉到 shell-core。
+    // 用 api 让 :tvshell 与 :app 经现有传递链也能拿到（它们同时显式声明依赖，两条路都通）。
+    api project(':shell-core')
+
     // core library desugaring 运行时（版本唯一来源 scripts/android-versions.properties）
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:${desugarJdkLibsVersion}"
 
