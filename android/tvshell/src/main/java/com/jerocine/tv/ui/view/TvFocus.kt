@@ -1,11 +1,11 @@
 package com.jerocine.tv.ui.view
 
 import android.view.View
+import com.jerocine.shell.motion.FocusMotion
+import com.jerocine.shell.motion.focusMotion
 
-data class FocusMotion(val scale: Float, val durationMs: Long)
-
-fun focusMotion(mode: String): FocusMotion =
-    if (mode == "on") FocusMotion(1f, 0L) else FocusMotion(1.04f, 120L)
+// M3 Task 18：FocusMotion / focusMotion 已迁入 shell-core 的 com.jerocine.shell.motion
+// （判定委托 MotionPolicy，这里只剩执行）。Task 19 会把 35 处调用点的 lambda 换成档位驱动。
 
 fun View.installTvFocusAnimation(modeProvider: () -> String) {
     setOnFocusChangeListener { target, focused ->

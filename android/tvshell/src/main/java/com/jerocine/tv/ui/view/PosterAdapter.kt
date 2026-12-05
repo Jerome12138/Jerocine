@@ -1,5 +1,7 @@
 package com.jerocine.tv.ui.view
 
+import com.jerocine.shell.motion.FocusMotion
+import com.jerocine.shell.motion.focusMotion
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
