@@ -80,6 +80,15 @@ dependencies {
     // ---- R2 白名单（版本与 :tvshell 现用一致，均已在本机 Gradle 缓存中）----
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // data 层: Retrofit + kotlinx-serialization 转换器 + OkHttp（版本同 :tvshell）
+    implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    implementation("com.squareup.retrofit2:converter-kotlinx-serialization:2.11.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
+    // platform 包：加密 prefs（D5：androidx.security. 只准出现在 platform 包）
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    // platform 包：Qr 用 zxing
+    implementation("com.google.zxing:core:3.5.3")
 
     // ---- 单测 ----
     testImplementation("junit:junit:4.13.2")

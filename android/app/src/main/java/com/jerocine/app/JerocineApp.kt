@@ -6,6 +6,7 @@ import coil.ImageLoader
 import com.jerocine.player.JerocinePlayer
 import com.jerocine.player.data.CrashLog
 import com.jerocine.shell.data.ServiceLocator
+import com.jerocine.shell.platform.ServiceLocatorPlatform
 
 /**
  * 单包唯一 Application —— 进程级初始化必须住在宿主 :app。
@@ -28,7 +29,7 @@ class JerocineApp : Application() {
         // 构建期域名注入(Harness 私有层持有真实值; 公开仓自构建落 .invalid 占位):
         //   API_BASE = 原生接口根(含 /api, 形状同前端 VITE_API_BASE) —— 接口域运行时不可变;
         //   WEB_BASE = 出厂站点地址(web 壳加载页默认, 设置抽屉仍可改)。
-        ServiceLocator.init(
+        ServiceLocatorPlatform.init(
             this,
             injectedApiBase = BuildConfig.JEROCINE_API_BASE,
             injectedWebBase = BuildConfig.JEROCINE_WEB_BASE,

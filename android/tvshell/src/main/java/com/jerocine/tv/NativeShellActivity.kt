@@ -25,6 +25,7 @@ import com.jerocine.tv.ui.view.LoginFragment
 import com.jerocine.tv.ui.view.HistoryFragment
 import com.jerocine.tv.ui.view.FavoritesFragment
 import com.jerocine.shell.data.LiveLastViewed
+import com.jerocine.shell.platform.LiveLastViewedStore
 import com.jerocine.tv.player.launchLiveCatalog
 import com.jerocine.tv.player.launchNativePlayer
 import com.jerocine.player.ui.JcSettingsDrawer
@@ -323,7 +324,7 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         // 由 LiveLastViewed.decode 兜底(sourceId<=0 / index<0 读不回)。
         if (name == "liveChannelChange") {
             LiveLastViewed.write(
-                this,
+                LiveLastViewedStore.open(this),
                 LiveLastViewed.Selection(
                     sourceId = payload.optLong("sourceId"),
                     index = payload.optInt("channelIndex"),

@@ -1,6 +1,6 @@
 package com.jerocine.shell.data
 
-import android.content.Context
+import com.jerocine.shell.platform.KeyValueStore
 import com.jerocine.shell.settings.ShellPrefs
 
 /**
@@ -33,27 +33,31 @@ object ServiceLocator {
            安卓自身接口不再跟随它(走 injectedApiBase), 除非构建未注入(空→回退旧行为)。 */
 
     @Volatile
-    internal lateinit var tokenStore: TokenStore
+    lateinit var tokenStore: TokenStore
         private set
 
     /** 仅用于把"后端地址"镜像进壳层共享 prefs(见 setServer), 不持有 Activity */
-    private var appContext: Context? = null
+    /** 壳层共享 prefs（`jerocine_prefs`）的写入口 —— 不持有 Activity（R4/R5） */
+    private var shellPrefsStore: KeyValueStore? = null
 
-    fun init(context: Context, injectedApiBase: String = "", injectedWebBase: String = "") {
+    fun init(
+        store: KeyValueStore,
+        shellPrefs: KeyValueStore,
+        injectedApiBase: String = "",
+        injectedWebBase: String = "",
+    ) {
         applyInjectedApiBase(injectedApiBase)
         // 出厂站点地址: 构建注入值优先, 注入为空才落占位 DEFAULT_SERVER。
         // serverBase 之后仍会被持久化 prefs 覆盖(见下)。
         serverBase = injectedWebBase.trim().ifBlank { DEFAULT_SERVER }
-        val app = context.applicationContext
-        appContext = app
-        tokenStore = TokenStore(app)
+        shellPrefsStore = shellPrefs
+        tokenStore = TokenStore(store)
         token = tokenStore.token
         tokenStore.server?.takeIf { it.isNotBlank() }?.let { serverBase = it }
         // 老 web 壳用户升级到单包后的一次性迁移: 后端地址此前只存在壳层 prefs
         // (jerocine_prefs/server_url), TokenStore.server 还是空 ⇒ 不迁移的话原生壳会连默认后端。
         if (tokenStore.server.isNullOrBlank()) {
-            app.getSharedPreferences(ShellPrefs.NAME, Context.MODE_PRIVATE)
-                .getString(ShellPrefs.KEY_SERVER_URL, null)
+            shellPrefs.getString(ShellPrefs.KEY_SERVER_URL, null)
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
                 ?.let {
@@ -105,10 +109,7 @@ object ServiceLocator {
         // 镜像到壳层共享 prefs —— web 壳读的是 jerocine_prefs/server_url(UpdateChecker /
         // promptServerUrl 都是它)。单包内两壳必须收敛到同一个后端地址, 否则切换壳模式后
         // 会连到不同后端。键名只在 ShellPrefs 定义一次。
-        appContext?.getSharedPreferences(ShellPrefs.NAME, Context.MODE_PRIVATE)
-            ?.edit()
-            ?.putString(ShellPrefs.KEY_SERVER_URL, serverBase)
-            ?.apply()
+        shellPrefsStore?.putString(ShellPrefs.KEY_SERVER_URL, serverBase)
         rebuild()
     }
 

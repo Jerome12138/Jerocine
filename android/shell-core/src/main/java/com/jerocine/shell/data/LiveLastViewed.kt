@@ -1,6 +1,6 @@
 package com.jerocine.shell.data
 
-import android.content.Context
+import com.jerocine.shell.platform.KeyValueStore
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -37,16 +37,13 @@ object LiveLastViewed {
 
     fun encode(selection: Selection): String = json.encodeToString(Selection.serializer(), selection)
 
-    fun read(context: Context): Selection? =
-        decode(context.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(KEY, null))
+    fun read(store: KeyValueStore): Selection? = decode(store.getString(KEY, null))
 
-    fun write(context: Context, selection: Selection) {
-        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
-            .putString(KEY, encode(selection))
-            .apply()
+    fun write(store: KeyValueStore, selection: Selection) {
+        store.putString(KEY, encode(selection))
     }
 
-    fun clear(context: Context) {
-        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().remove(KEY).apply()
+    fun clear(store: KeyValueStore) {
+        store.remove(KEY)
     }
 }

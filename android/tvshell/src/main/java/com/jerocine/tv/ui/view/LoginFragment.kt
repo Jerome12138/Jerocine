@@ -19,7 +19,7 @@ import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.tv.ui.LoginUi
 import com.jerocine.tv.ui.LoginViewModel
 import com.jerocine.tv.ui.applyLoginKeyboardKey
-import com.jerocine.tv.ui.generateQr
+import com.jerocine.shell.platform.generateQr
 import com.jerocine.tv.ui.loginKeyboardKeys
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

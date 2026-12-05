@@ -16,6 +16,7 @@ import com.jerocine.tv.R
 import com.jerocine.shell.data.HistoryItem
 import com.jerocine.shell.data.resumeEpisodeIndex
 import com.jerocine.shell.data.LiveLastViewed
+import com.jerocine.shell.platform.LiveLastViewedStore
 import com.jerocine.shell.data.LocalHistoryRecord
 import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.data.SkipDefaults
@@ -72,14 +73,14 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
     }
 
     /** 本机是否有「直播」上次观看记忆（决定空态与清空按钮） */
-    private fun hasLiveEntry(): Boolean = LiveLastViewed.read(requireContext()) != null
+    private fun hasLiveEntry(): Boolean = LiveLastViewed.read(LiveLastViewedStore.open(requireContext())) != null
 
     /**
      * 「直播」条目：把整个直播当**一个影片**（伪 mid），只记最新一条，**按播放时间参与排序**（不置顶）。
      * 展示用字段寄存在 cName(源名) / remarks(频道名) 上，封面由 HistoryAdapter 用矢量图标渲染。
      */
     private fun historyWithLive(): List<HistoryItem> {
-        val selection = LiveLastViewed.read(requireContext()) ?: return items
+        val selection = LiveLastViewed.read(LiveLastViewedStore.open(requireContext())) ?: return items
         val live = HistoryItem(
             mid = LiveLastViewed.LIVE_HISTORY_MID,
             name = "直播",
@@ -151,7 +152,7 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
     private fun deleteHistory(history: HistoryItem) {
         // 「直播」条目是本地专用：删除 = 清掉上次直播记忆
         if (history.mid == LiveLastViewed.LIVE_HISTORY_MID) {
-            LiveLastViewed.clear(requireContext())
+            LiveLastViewed.clear(LiveLastViewedStore.open(requireContext()))
             bindItems()
             return
         }
@@ -180,7 +181,7 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
                 manageMode = false
                 historyAdapter.manageMode = false
                 // 清空历史同时清掉「直播」条目（它不属后端历史，是本地专用）
-                LiveLastViewed.clear(requireContext())
+                LiveLastViewed.clear(LiveLastViewedStore.open(requireContext()))
                 bindItems()
             }
         }
