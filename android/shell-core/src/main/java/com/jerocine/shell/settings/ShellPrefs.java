@@ -30,4 +30,14 @@ public final class ShellPrefs {
     public static final String KEY_SERVER_URL = "server_url";
 
     private ShellPrefs() {}
+
+    // ---- 壳灰度策略（M4 Task 24）----
+    /** 生效壳策略：auto / web / native。 */
+    public static final String KEY_SHELL_DEFAULT = "jc-shell-default";
+    /** 分桶百分比 0..100。 */
+    public static final String KEY_SHELL_NATIVE_PERCENT = "jc-shell-native-percent";
+    /** 策略落盘时间戳（毫秒）；读方据此判断「本次是否已刷新」。 */
+    public static final String KEY_SHELL_POLICY_TS = "jc-shell-policy-ts";
+    /** 安装 id（分桶输入）；首次生成后恒定。 */
+    public static final String KEY_SHELL_INSTALL_ID = "jc-shell-install-id";
 }
