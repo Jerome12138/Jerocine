@@ -13,4 +13,13 @@ object CachePolicy {
 
     /** 列表检索结果：同会话短期 20 秒。 */
     const val LIST_TTL_MS: Long = 20_000L
+
+    /** 用户私有数据（历史/收藏）：30 秒上限，且写后立即失效（不能只靠 TTL）。 */
+    const val USER_TTL_MS: Long = 30_000L
+
+    /** 直播频道列表：60 秒（公开稳态）。 */
+    const val LIVE_CHANNEL_TTL_MS: Long = 60_000L
+
+    /** 节目单：15 秒（按时间推进变化快，必须短于频道列表，且不同 key）。 */
+    const val LIVE_EPG_TTL_MS: Long = 15_000L
 }

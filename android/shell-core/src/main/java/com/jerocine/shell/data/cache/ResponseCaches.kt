@@ -18,12 +18,18 @@ class ResponseCaches {
     val filters = ResponseCache<FilmFilters>(CachePolicy.HOME_TTL_MS)
     val classify = ResponseCache<ClassifyResp>(CachePolicy.HOME_TTL_MS)
     val detail = ResponseCache<FilmDetailResp>(CachePolicy.DETAIL_TTL_MS)
+    val filmsList = ResponseCache<com.jerocine.shell.data.CardPage>(CachePolicy.LIST_TTL_MS)
+    val userHistory = ResponseCache<List<com.jerocine.shell.data.HistoryItem>>(CachePolicy.USER_TTL_MS)
+    val userFavorites = ResponseCache<List<com.jerocine.shell.data.FavoriteItem>>(CachePolicy.USER_TTL_MS)
+    val liveChannels = ResponseCache<List<com.jerocine.shell.data.LiveChannel>>(CachePolicy.LIVE_CHANNEL_TTL_MS)
 
     /** 所有缓存当前条目数之和（反向断言用：play 调用后必须为 0）。 */
     fun totalEntries(): Int =
-        home.size() + categories.size() + filters.size() + classify.size() + detail.size()
+        home.size() + categories.size() + filters.size() + classify.size() + detail.size() +
+            filmsList.size() + userHistory.size() + userFavorites.size() + liveChannels.size()
 
     fun clearAll() {
         home.clear(); categories.clear(); filters.clear(); classify.clear(); detail.clear()
+        filmsList.clear(); userHistory.clear(); userFavorites.clear(); liveChannels.clear()
     }
 }
