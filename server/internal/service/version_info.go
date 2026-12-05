@@ -22,10 +22,11 @@ type VersionInfo struct {
 }
 
 // shellPolicy 读库内壳策略并归一化；读不到或值非法一律按 auto + 0 兜底（公开面不能报错）。
-func (s *ConfigService) shellPolicy(ctx context.Context) ShellPolicy {
+// shellPolicyFrom 纯函数：把库内站点配置映射成归一化壳策略（非法值按 auto、百分数夹 0..100）。
+// 抽成纯函数是为了可单测「两次不同来源不粘连」；生产读路径仍走 ShellPolicyView（含缓存）。
+func shellPolicyFrom(cfg *entity.SiteConfig) ShellPolicy {
 	out := ShellPolicy{Default: "auto", NativePercent: 0}
-	cfg, err := s.SiteConfig(ctx)
-	if err != nil || cfg == nil {
+	if cfg == nil {
 		return out
 	}
 	if d, ok := normalizeShellDefault(cfg.ShellDefault); ok {
@@ -40,6 +41,15 @@ func (s *ConfigService) shellPolicy(ctx context.Context) ShellPolicy {
 	}
 	out.NativePercent = p
 	return out
+}
+
+// shellPolicy 读库内站点配置并映射（读不到一律 auto+0，公开面不报错）。
+func (s *ConfigService) shellPolicy(ctx context.Context) ShellPolicy {
+	cfg, err := s.SiteConfig(ctx)
+	if err != nil {
+		return ShellPolicy{Default: "auto", NativePercent: 0}
+	}
+	return shellPolicyFrom(cfg)
 }
 
 // ShellPolicyView 读接口用的视图（已归一化 + 夹值），管理端 GET /manage/shell-policy 直接返回它。
