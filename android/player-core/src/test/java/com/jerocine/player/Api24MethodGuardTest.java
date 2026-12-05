@@ -67,6 +67,9 @@ public final class Api24MethodGuardTest {
     private static final String[] SCAN_DIRS = {
             "player-core/src/main/java",
             "tvshell/src/main/java",
+            // M2: shell-core 与 player-core 同口径（minSdk 21，不开 desugaring），
+            // 白名单外 API 同样禁止，纳入扫描以免新模块成为漏网口。
+            "shell-core/src/main/java",
     };
 
     /** 三个模块的 build 文件（desugaring 必须都开）。 */

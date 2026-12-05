@@ -505,6 +505,12 @@ build_web() {
   info "[apk] checkDepCaps —— 依赖钉版上限"
   run_gradlew "$a" checkDepCaps
 
+  # 门禁（M2 Task 11 起含 :shell-core）: 三模块单测 + lint 一并拦。
+  info "[apk] 门禁 —— 单测 + lint（player-core / tvshell / shell-core）"
+  run_gradlew "$a" \
+    :player-core:testDebugUnitTest :tvshell:testDebugUnitTest :shell-core:testDebugUnitTest \
+    :player-core:lintDebug :tvshell:lintDebug :shell-core:lintDebug
+
   local args=("assemble$VARIANT")
   if [ "${#EXTRA_GRADLE_ARGS[@]}" -gt 0 ]; then
     args+=("${EXTRA_GRADLE_ARGS[@]}")

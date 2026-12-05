@@ -8,6 +8,8 @@
 include ':app'
 include ':player-core'
 include ':tvshell'
+// M2（2026-12-05）: 非界面共享层。依赖方向 :app -> :tvshell -> :player-core -> :shell-core
+include ':shell-core'
 include ':capacitor-cordova-android-plugins'
 project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
 
