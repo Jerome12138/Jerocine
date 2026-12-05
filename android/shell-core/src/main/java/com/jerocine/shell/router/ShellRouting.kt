@@ -28,14 +28,14 @@ object ShellRouting {
         nativePercent: Int,
         installId: String,
     ): RouteDecision {
-        // ① 用户显式
+        // ① 设备跑不了 —— **硬约束**：即使策略说 web / 用户显式 web，也必须原生
+        if (!deviceCanWeb) {
+            return RouteDecision(ShellRoute.NATIVE, "设备不满足 Web 壳条件")
+        }
+        // ② 用户显式
         when (userMode) {
             "web" -> return RouteDecision(ShellRoute.WEB, "用户显式 web")
             "native" -> return RouteDecision(ShellRoute.NATIVE, "用户显式 native")
-        }
-        // ② 设备跑不了
-        if (!deviceCanWeb) {
-            return RouteDecision(ShellRoute.NATIVE, "设备不满足 Web 壳条件")
         }
         // ③ 远端策略
         when (remoteDefault) {
@@ -54,4 +54,25 @@ object ShellRouting {
             RouteDecision(ShellRoute.WEB, "分桶 $bucket >= $pct")
         }
     }
+
+    /**
+     * 启动期决策：本地已有策略（时间戳存在）→ 直接用，不等待；
+     * 从未拉过策略 → 最多等 [SHELL_POLICY_WAIT_MS]；超时（fetched 为 null）→ 走默认(auto,0)继续启动。
+     *
+     * 纯函数：把「等多久」留在调用方，这里只表达「有什么用什么」的语义，便于单测。
+     */
+    fun decideWithFallback(
+        userMode: String,
+        deviceCanWeb: Boolean,
+        cached: ShellPolicy?,
+        fetched: ShellPolicy?,
+        installId: String,
+    ): RouteDecision {
+        val policy = cached ?: fetched ?: ShellPolicy.Default
+        return decide(userMode, deviceCanWeb, policy.default, policy.nativePercent, installId)
+    }
 }
+
+
+/** 启动期等待远端策略的上限（毫秒）。单点定义，不写在判断里。 */
+const val SHELL_POLICY_WAIT_MS = 400L
