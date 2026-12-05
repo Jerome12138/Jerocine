@@ -1,15 +1,25 @@
 package com.jerocine.shell.data
 
+import com.jerocine.shell.data.cache.CacheKeys
+import com.jerocine.shell.data.cache.ResponseCaches
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
 /** 直播数据仓库：源列表 + 单源频道（/api/v1 无信封；错误经 call 转 ApiException） */
-class LiveRepository(private val api: JerocineApi) {
+class LiveRepository(
+    private val api: JerocineApi,
+    private val caches: ResponseCaches = ResponseCaches(),
+) {
 
     suspend fun sources(): List<LiveSource> = call { api.liveSources() }.sources
 
     suspend fun channels(sourceId: Long): List<LiveChannel> =
+        cachedValue(caches.liveChannels, CacheKeys.liveChannels(sourceId)) {
+            loadChannels(sourceId)
+        }
+
+    private suspend fun loadChannels(sourceId: Long): List<LiveChannel> =
         call { api.liveChannels(sourceId) }.channels
 
     /**
