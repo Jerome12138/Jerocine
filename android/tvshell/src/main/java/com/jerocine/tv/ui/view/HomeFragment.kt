@@ -24,6 +24,7 @@ import com.jerocine.shell.data.HistoryItem
 import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.vm.HomeDashboard
 import com.jerocine.shell.vm.HomeStatePresenter
+import com.jerocine.shell.vm.LiveSourcesState
 import com.jerocine.shell.vm.HomeViewModel
 import com.jerocine.shell.focus.FocusRestorer
 import com.jerocine.shell.vm.UiState
@@ -45,6 +46,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     )
     /** 焦点记忆统一走通用器（原 focusedMid 局部逻辑已删除，避免两套记忆并存） */
     private val focusRestorer = FocusRestorer()
+    /** 直播源状态（独立流，晚到不影响首屏；到达后只补 header 的显隐） */
+    private var liveSources: LiveSourcesState = LiveSourcesState.NotRequested
     private var dashboard: HomeDashboard? = null
     private var recent: List<HistoryItem> = emptyList()
     private var recentLoaded = false
@@ -80,6 +83,15 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         favorites.setOnClickListener { (requireActivity() as NativeShellActivity).openFavorites() }
         settings.setOnClickListener { (requireActivity() as NativeShellActivity).openSettings() }
         loadRecentOnce()
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.liveSources.collect { state ->
+                    liveSources = state
+                    // 已有内容时只重绘 header（visibility 变化，不重新布局、不抢焦点）
+                    if (dashboard != null) submitHeader()
+                }
+            }
+        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -207,6 +219,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                 recent = recent,
                 firstPid = model.firstPid,
                 loggedIn = ServiceLocator.isLoggedIn,
+                liveSources = liveSources,
             ),
         )
     }

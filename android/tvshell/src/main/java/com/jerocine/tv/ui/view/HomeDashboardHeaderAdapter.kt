@@ -14,6 +14,8 @@ import com.jerocine.player.ui.JcVisual
 import com.jerocine.shell.data.Card
 import com.jerocine.shell.vm.HeroCarousel
 import com.jerocine.shell.vm.HeroTiming
+import com.jerocine.shell.vm.LiveEntryGate
+import com.jerocine.shell.vm.LiveSourcesState
 import com.jerocine.shell.data.HistoryItem
 import com.jerocine.shell.data.ServiceLocator
 
@@ -24,6 +26,8 @@ data class HomeHeaderContent(
     val recent: List<HistoryItem>,
     val firstPid: Long,
     val loggedIn: Boolean,
+    /** 直播源状态；默认 NotRequested → 按 fail-open 口径可见 */
+    val liveSources: LiveSourcesState = LiveSourcesState.NotRequested,
 )
 
 private const val HERO_FADE_MS = 400L
@@ -168,6 +172,12 @@ class HomeDashboardHeaderAdapter(
             loggedIn = value.loggedIn
             category.isEnabled = value.firstPid > 0
             accountSubtitle.text = if (value.loggedIn) "账号 · 退出" else "点击登录"
+            // 只改 visibility，不 add/remove（避免重新布局抖动）；且不 requestFocus（不抢焦点）
+            live.isVisible = LiveEntryGate.decide(
+                sources = value.liveSources,
+                siteLiveEnabled = true,
+                deviceSupports = true,
+            ).visible
 
             heroItems = value.heroes.ifEmpty { listOfNotNull(value.hero) }
             heroIndex = HeroCarousel.afterDataChanged(heroItems.size)
