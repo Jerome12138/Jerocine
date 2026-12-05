@@ -58,6 +58,10 @@ interface JerocineApi {
     @GET("app/version/latest")
     suspend fun latestVersion(@Query("channel") channel: Int = 0): AppVersion
 
+    /** 同一端点的原始 JSON（M4 Task 24：策略字段需要原样解析，不能走类型化模型）。 */
+    @GET("app/version/latest")
+    suspend fun latestVersionRaw(@Query("channel") channel: Int = 0): String
+
     // 直播（公开）
     @GET("live/sources")
     suspend fun liveSources(): LiveSourcesResp

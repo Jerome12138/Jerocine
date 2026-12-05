@@ -59,6 +59,7 @@ private class FakeJerocineApi : JerocineApi {
     override suspend fun login(body: LoginReq): LoginResp =
         LoginResp(userName = body.account, token = "tok")
 
+    override suspend fun latestVersionRaw(channel: Int): String = "{}"
     override suspend fun latestVersion(channel: Int): AppVersion =
         AppVersion(versionCode = 2, versionName = "0.2.0")
 

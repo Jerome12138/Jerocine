@@ -19,6 +19,26 @@ import com.jerocine.shell.platform.ServiceLocatorPlatform
  * 依赖方向 :app → :tvshell，因此这里引用 tvshell 的 ServiceLocator 是允许的。
  */
 class JerocineApp : Application() {
+    /** 进程内一次性标记：前台来回切换不重复打接口。 */
+    private var shellPolicyFetched = false
+
+    private fun fetchShellPolicyOnce() {
+        if (shellPolicyFetched) return
+        shellPolicyFetched = true
+        Thread {
+            runCatching {
+                val raw = kotlinx.coroutines.runBlocking {
+                    com.jerocine.shell.data.ServiceLocator.repository.latestVersionRaw()
+                }
+                val sp = getSharedPreferences(com.jerocine.shell.settings.ShellPrefs.NAME, MODE_PRIVATE)
+                com.jerocine.shell.router.ShellPolicyFetcher.applyRaw(
+                    com.jerocine.shell.platform.SharedPrefsStore(sp), raw,
+                )
+            }
+            // 失败（网络/超时/JSON）一律静默：保留旧值，不弹任何提示
+        }.start()
+    }
+
     override fun onCreate() {
         super.onCreate()
 
@@ -30,6 +50,10 @@ class JerocineApp : Application() {
         //   API_BASE = 原生接口根(含 /api, 形状同前端 VITE_API_BASE) —— 接口域运行时不可变;
         //   WEB_BASE = 出厂站点地址(web 壳加载页默认, 设置抽屉仍可改)。
         // M3 Task 19：视觉/动效门面启动时解析一次（档位 + 系统动画开关）并缓存
+        // M4 Task 24：远端壳策略——**进程内只拉一次**（不是每次前台切换），失败静默、不提示、
+        // 不热切壳：只写 ShellPolicyStore，下次启动才生效。
+        fetchShellPolicyOnce()
+
         com.jerocine.player.ui.JcVisual.init(this)
         ServiceLocatorPlatform.init(
             this,

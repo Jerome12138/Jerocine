@@ -63,6 +63,9 @@ class FilmRepository(private val api: JerocineApi) {
         call { api.devicePoll(mapOf("deviceCode" to deviceCode)) }
     suspend fun login(account: String, password: String): LoginResp =
         call { api.login(LoginReq(account = account, password = password)) }
+    /** 原始 JSON 转发（M4 Task 24：策略字段需原样解析）。 */
+    suspend fun latestVersionRaw(channel: Int = 0): String = api.latestVersionRaw(channel)
+
     suspend fun latestVersion(channel: Int = 0): AppVersion =
         call { api.latestVersion(channel) }
 }

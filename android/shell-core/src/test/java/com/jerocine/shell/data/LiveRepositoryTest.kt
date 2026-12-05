@@ -95,6 +95,7 @@ private abstract class StubJerocineApi : JerocineApi {
     override suspend fun deviceCode(): DeviceCodeResp = DeviceCodeResp()
     override suspend fun devicePoll(body: Map<String, String>): DevicePollResp = DevicePollResp()
     override suspend fun login(body: LoginReq): LoginResp = LoginResp(userName = "", token = "")
+    override suspend fun latestVersionRaw(channel: Int): String = "{}"
     override suspend fun latestVersion(channel: Int): AppVersion = AppVersion()
     override suspend fun liveSources(): LiveSourcesResp = LiveSourcesResp()
     override suspend fun liveChannels(id: Long): LiveChannelsResp = LiveChannelsResp()
