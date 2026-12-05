@@ -146,12 +146,15 @@ public class MiguResolverTest {
     }
 
     @Test
-    public void prefetch_ttlIsOneHourAndTriggersAtSeventyPercent() throws Exception {
-        // 2026-12-04 用户拍板：token 有效期基准改成 1 小时（此前保守 30 分钟）。
+    public void prefetch_ttlIsTwoHoursAndTriggersAtSeventyPercent() throws Exception {
+        // 2026-12-05 用户拍板：token 有效期基准改成 2 小时（沿革 30 分钟 → 1 小时 → 2 小时）。
         // 这条用例钉住两个值的关系，避免后续有人只改一个、把预刷新推到寿命之外。
-        assertEquals(60 * 60_000L, MiguResolver.TOKEN_TTL_MS);
+        assertEquals(120 * 60_000L, MiguResolver.TOKEN_TTL_MS);
+        // 实测寿命在 (170min, 180min]；TTL 必须短于下界，否则预刷新会落在地址已失效之后
+        assertTrue("TTL 必须短于实测寿命下界 170 分钟",
+                MiguResolver.TOKEN_TTL_MS < 170 * 60_000L);
         long trigger = (long) (MiguResolver.TOKEN_TTL_MS * MiguResolver.PREFETCH_RATIO);
-        assertEquals(42 * 60_000L, trigger); // 42 分钟触发，尾部 18 分钟留给兜底
+        assertEquals(84 * 60_000L, trigger); // 84 分钟触发，距失效率（170~180min）仍有 86~96 分钟余量
         assertTrue("预刷新下限必须明显小于触发点，否则一解析就立即刷新",
                 MiguResolver.MIN_PREFETCH_DELAY_MS < trigger);
 
