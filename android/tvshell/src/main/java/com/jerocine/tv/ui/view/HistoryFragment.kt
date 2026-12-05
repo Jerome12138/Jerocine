@@ -19,6 +19,8 @@ import com.jerocine.shell.data.LiveLastViewed
 import com.jerocine.shell.platform.LiveLastViewedStore
 import com.jerocine.shell.data.LocalHistoryRecord
 import com.jerocine.shell.data.ServiceLocator
+import com.jerocine.shell.vm.EmptyAction
+import com.jerocine.shell.vm.ListStatePresenter
 import com.jerocine.shell.data.SkipDefaults
 import com.jerocine.shell.playback.buildNativePlayerPayload
 import com.jerocine.tv.player.launchNativePlayer
@@ -126,11 +128,14 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
         } else {
             "本地历史 · 仅当前设备 · 共 ${items.size} 条"
         }
+        // 空态统一判定：未登录 → 导向登录（history_login），登录后空 → 只给文案，都不给重试
+        val emptyRender = ListStatePresenter.history(items.size, hasLiveEntry(), ServiceLocator.isLoggedIn)
         view.findViewById<TextView>(R.id.history_message).apply {
-            // 有「直播」置顶条目时不算"没有记录"
-            text = if (items.isEmpty() && !hasLiveEntry()) "还没有观看记录" else ""
-            isVisible = items.isEmpty() && !hasLiveEntry()
+            text = emptyRender.message
+            isVisible = emptyRender.messageVisible
         }
+        view.findViewById<Button>(R.id.history_login).isVisible =
+            emptyRender.action == EmptyAction.LOGIN || (emptyRender.action == EmptyAction.NONE && !ServiceLocator.isLoggedIn)
         view.findViewById<RecyclerView>(R.id.history_list).isVisible = items.isNotEmpty()
         view.findViewById<Button>(R.id.history_manage).isVisible = items.isNotEmpty()
         // 「清空」在仅有直播条目时也要可用(否则清不掉那条本地条目)

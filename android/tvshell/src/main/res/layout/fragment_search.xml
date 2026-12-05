@@ -164,6 +164,18 @@
                 android:lineSpacingExtra="8dp"
                 android:textColor="@color/jc_text_secondary"
                 android:textSize="19sp" />
+
+            <Button
+                android:id="@+id/search_retry"
+                style="@style/JcButtonSecondary"
+                android:layout_width="140dp"
+                android:layout_height="46dp"
+                android:layout_gravity="center_horizontal|bottom"
+                android:layout_marginBottom="24dp"
+                android:focusable="true"
+                android:text="重试"
+                android:textAllCaps="false"
+                android:visibility="gone" />
         </FrameLayout>
     </LinearLayout>
 </LinearLayout>

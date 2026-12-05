@@ -21,6 +21,8 @@ import com.jerocine.tv.R
 import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.data.applySearchKeyboardKey
 import com.jerocine.shell.vm.SearchViewModel
+import com.jerocine.shell.vm.EmptyAction
+import com.jerocine.shell.vm.ListStatePresenter
 import com.jerocine.shell.vm.UiState
 import com.jerocine.shell.vm.deriveSearchTvModel
 import com.jerocine.shell.vm.searchKeyboardKeys
@@ -41,6 +43,7 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         val results = view.findViewById<RecyclerView>(R.id.search_results)
         val progress = view.findViewById<ProgressBar>(R.id.search_progress)
         val message = view.findViewById<TextView>(R.id.search_message)
+        val retry = view.findViewById<Button>(R.id.search_retry)
         val resultCount = view.findViewById<TextView>(R.id.search_result_count)
         var resultsRevealed = false
 
@@ -69,6 +72,8 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
 
         back.installTvFocusAnimation()
         clearHistory.installTvFocusAnimation()
+        retry.installTvFocusAnimation()
+        retry.setOnClickListener { viewModel.search(keyword.trim()) }
         back.setOnClickListener { requireActivity().onBackPressedDispatcher.onBackPressed() }
         clearHistory.setOnClickListener {
             ServiceLocator.tokenStore.clearSearchHistory()
@@ -89,10 +94,13 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
                             message.isVisible = false
                         }
                         is UiState.Error -> {
+                            // 错误态：文案与「无结果」不同，且有可点重试
+                            val render = ListStatePresenter.search(false, RuntimeException(state.message), 0, "", "")
                             progress.isVisible = false
-                            results.isVisible = false
-                            message.text = "搜索失败：${state.message}"
-                            message.isVisible = true
+                            results.isVisible = render.listVisible
+                            message.text = render.message
+                            message.isVisible = render.messageVisible
+                            retry.isVisible = render.action == EmptyAction.RETRY
                         }
                         is UiState.Success -> {
                             val model = deriveSearchTvModel(keyword, emptyList(), histories, state.data)
@@ -104,13 +112,14 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
                                     results.revealTvContent()
                                 }
                             }
-                            results.isVisible = model.results.isNotEmpty()
-                            message.text = if (model.results.isEmpty()) {
-                                "${model.emptyTitle}\n${model.emptyDesc}"
-                            } else {
-                                ""
-                            }
-                            message.isVisible = model.results.isEmpty()
+                            // 无结果：只给文案，不给重试入口
+                            val render = ListStatePresenter.search(
+                                false, null, model.results.size, model.emptyTitle, model.emptyDesc,
+                            )
+                            results.isVisible = render.listVisible
+                            message.text = render.message
+                            message.isVisible = render.messageVisible
+                            retry.isVisible = render.action == EmptyAction.RETRY
                         }
                     }
                 }
