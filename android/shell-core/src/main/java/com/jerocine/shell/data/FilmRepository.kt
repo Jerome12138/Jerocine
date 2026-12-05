@@ -1,5 +1,7 @@
 package com.jerocine.shell.data
 
+import com.jerocine.shell.data.cache.ResponseCache
+import com.jerocine.shell.data.cache.ResponseCaches
 import retrofit2.HttpException
 
 /** 业务异常：从 RFC7807 problem+json 提取 message */
@@ -16,11 +18,15 @@ internal inline fun <T> call(block: () -> T): T = try {
 }
 
 /** 影视数据仓库：/api/v1 无信封，直接返回；错误转 ApiException */
-class FilmRepository(private val api: JerocineApi) {
+class FilmRepository(
+    private val api: JerocineApi,
+    private val caches: ResponseCaches = ResponseCaches(),
+) {
 
-    suspend fun home(): HomeResp = call { api.home() }
+    suspend fun home(): HomeResp = cachedValue(caches.home, "home") { call { api.home() } }
 
-    suspend fun categories(): List<NavCategory> = call { api.categories() }
+    suspend fun categories(): List<NavCategory> =
+        cachedValue(caches.categories, "categories") { call { api.categories() } }
 
     suspend fun films(
         keyword: String? = null,
@@ -48,11 +54,19 @@ class FilmRepository(private val api: JerocineApi) {
         )
     }
 
-    suspend fun filters(pid: Long): FilmFilters = call { api.filters(pid) }
+    suspend fun filters(pid: Long): FilmFilters =
+        cachedValue(caches.filters, "filters:$pid") { call { api.filters(pid) } }
 
-    suspend fun classify(pid: Long): ClassifyResp = call { api.classify(pid) }
+    suspend fun classify(pid: Long): ClassifyResp =
+        cachedValue(caches.classify, "classify:$pid") { call { api.classify(pid) } }
 
-    suspend fun filmDetail(mid: Long): FilmDetailResp = call { api.filmDetail(mid) }
+    suspend fun filmDetail(mid: Long): FilmDetailResp =
+        cachedValue(caches.detail, "detail:$mid") { call { api.filmDetail(mid) } }
+
+    /**
+     * 陈旧则先返回旧值并在后台刷新；新鲜直接返回；未命中才走 loader。
+     * `playInfo` 故意**不走**这里（签名地址有时效，缓存即失效）。
+     */
 
     suspend fun playInfo(mid: Long, source: String? = null, episode: Int = 0): PlayInfoResp =
         call { api.playInfo(mid, source, episode) }
@@ -68,4 +82,18 @@ class FilmRepository(private val api: JerocineApi) {
 
     suspend fun latestVersion(channel: Int = 0): AppVersion =
         call { api.latestVersion(channel) }
+}
+
+/** 陈旧先返回旧值并后台刷新；新鲜直接返回；未命中走 loader。playInfo 不适用（签名地址有时效）。 */
+internal suspend fun <T> cachedValue(cache: ResponseCache<T>, key: String, loader: suspend () -> T): T {
+    val snap = cache.get(key)
+    if (snap != null) {
+        if (!snap.fresh) {
+            Thread { kotlinx.coroutines.runBlocking { runCatching { cache.put(key, loader()) } } }.start()
+        }
+        return snap.value
+    }
+    val v = loader()
+    cache.put(key, v)
+    return v
 }
