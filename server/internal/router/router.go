@@ -113,6 +113,9 @@ func Register(r *gin.Engine, h *handler.Handlers, us *service.UserService, cfg *
 		mg.GET("/online/daily-sessions", h.OnlineDailySessions) // 今日/近7天访问用户明细(?days=1|7)
 		mg.GET("/site-config", h.GetSiteConfig)
 		mg.POST("/site-config", h.SaveSiteConfig)
+		// 壳灰度策略（M4）: 读/写独立端点，不随站点信息表单走
+		mg.GET("/shell-policy", h.GetShellPolicy)
+		mg.PUT("/shell-policy", h.SaveShellPolicy)
 		mg.POST("/tmdb-key", h.SetTMDBKey)
 		mg.DELETE("/tmdb-key", h.ClearTMDBKey)
 		// 邮件通道与注册模式: 凭据掩码读 / 独立写 / 未保存表单值测试发送(错误原文回显)。

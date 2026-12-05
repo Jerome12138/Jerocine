@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 
+	"server/internal/domain"
 	"server/internal/domain/entity"
 )
 
@@ -39,4 +40,30 @@ func (s *ConfigService) shellPolicy(ctx context.Context) ShellPolicy {
 	}
 	out.NativePercent = p
 	return out
+}
+
+// ShellPolicyView 读接口用的视图（已归一化 + 夹值），管理端 GET /manage/shell-policy 直接返回它。
+func (s *ConfigService) ShellPolicyView(ctx context.Context) ShellPolicy { return s.shellPolicy(ctx) }
+
+// SetShellPolicy 写壳灰度策略（管理端 PUT /manage/shell-policy）。
+// 归一化**只在这里一处**（复用 Task 20 的 normalizeShellDefault），不跨包复制规则；
+// 落库走 SaveSite 的 Get→改→存，不新开 UpdateAll 直写，其它列靠它的逐列回填保住。
+func (s *ManageService) SetShellPolicy(ctx context.Context, def string, nativePercent int) error {
+	d, ok := normalizeShellDefault(def)
+	if !ok {
+		return domain.ErrInvalidArgument
+	}
+	if nativePercent < 0 {
+		nativePercent = 0
+	}
+	if nativePercent > 100 {
+		nativePercent = 100
+	}
+	cur, err := s.siteCfg.Get(ctx)
+	if err != nil {
+		return err
+	}
+	cur.ShellDefault = d
+	cur.ShellNativePercent = nativePercent
+	return s.SaveSite(ctx, cur)
 }
