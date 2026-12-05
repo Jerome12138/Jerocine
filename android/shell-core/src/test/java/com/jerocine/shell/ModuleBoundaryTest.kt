@@ -1,5 +1,6 @@
 package com.jerocine.shell
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -23,9 +24,6 @@ class ModuleBoundaryTest {
     private val r3Forbidden = listOf(
         "android.view.",
         "android.widget.",
-        "android.app.Activity",
-        "android.app.Fragment",
-        "android.app.Dialog",
         "android.animation.",
         "android.transition.",
         "android.webkit.",
@@ -38,6 +36,14 @@ class ModuleBoundaryTest {
         "com.jerocine.tv.",
         "com.jerocine.app."
     )
+
+    /**
+     * R3 的类名型禁令：`android.app.Activity / Fragment / Dialog` 按**类型名边界**匹配。
+     *
+     * <p>不能用子串 —— `android.app.ActivityManager` 合法（平台包读总内存用），
+     * 而子串会把 `Activity` 误判进去。边界保证 `android.app.Activity`（后面不接标识符字符）仍被拦。
+     */
+    private val r3ForbiddenClasses = Regex("""android\.app\.(Activity|Fragment|Dialog)(?![A-Za-z0-9_])""")
 
     /**
      * R4：只准出现在 `platform` 包的文件里。
@@ -62,6 +68,9 @@ class ModuleBoundaryTest {
                 if (text.contains(bad)) {
                     violations.add("$rel 命中 R3 `$bad`")
                 }
+            }
+            r3ForbiddenClasses.findAll(text).forEach { m ->
+                violations.add("$rel 命中 R3 `${m.value}`")
             }
         }
         if (violations.isNotEmpty()) {
@@ -100,6 +109,15 @@ class ModuleBoundaryTest {
         if (violations.isNotEmpty()) {
             fail("core 包名出现 ui/view 段（R8）:\n  - " + violations.joinToString("\n  - "))
         }
+    }
+
+
+    /** R3 类名边界：`android.app.Activity` 必须被拦，`android.app.ActivityManager` 必须放行。 */
+    @Test
+    fun activityClassBoundaryIsExact() {
+        assertTrue(r3ForbiddenClasses.containsMatchIn("import android.app.Activity;"))
+        assertTrue(r3ForbiddenClasses.containsMatchIn("android.app.Fragment f"))
+        assertFalse(r3ForbiddenClasses.containsMatchIn("import android.app.ActivityManager;"))
     }
 
     // ---------------------------------------------------------------- 扫描器

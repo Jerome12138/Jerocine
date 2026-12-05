@@ -112,7 +112,7 @@ object DeviceProbe {
     /** 真实设备能力实现 —— 仅在 resolve(context) 时构造 */
     private class RealCapabilities(private val context: Context) : DeviceCapabilities {
         override val sdkInt: Int
-            get() = android.os.Build.VERSION.SDK_INT
+            get() = com.jerocine.shell.platform.DeviceCapabilitiesReader.sdkInt()
 
         override val webViewMajorVersion: Int by lazy {
             // 与设备诊断页(**同一份**探测, 2026-10-12 修):
@@ -123,10 +123,7 @@ object DeviceProbe {
         }
 
         override val totalMemoryBytes: Long by lazy {
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-            val mi = android.app.ActivityManager.MemoryInfo()
-            am?.getMemoryInfo(mi)
-            mi?.totalMem ?: 0L
+            com.jerocine.shell.platform.DeviceCapabilitiesReader.totalMemoryBytes(context)
         }
     }
 }

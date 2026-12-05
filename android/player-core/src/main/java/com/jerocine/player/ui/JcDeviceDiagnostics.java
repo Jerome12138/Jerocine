@@ -36,7 +36,7 @@ public final class JcDeviceDiagnostics {
     // ---- 路由 / 诊断共用的设备能力阈值（单一来源，DeviceProbe 引用） ----
 
     /** 能跑 WebView 壳的最低 Android SDK（API 24 = 7.0）；低于它路由进原生壳 */
-    public static final int MIN_SDK = 24;
+    public static final int MIN_SDK = com.jerocine.shell.motion.VisualTierResolver.MIN_SDK;
 
     /**
      * Web 前端产物要求的最低 Chromium 内核主版本。
@@ -47,7 +47,7 @@ public final class JcDeviceDiagnostics {
     public static final int MIN_WEBVIEW_MAJOR = 61;
 
     /** Web 容器可接受的最低总内存(GB) */
-    public static final long MIN_MEMORY_GB = 2L;
+    public static final long MIN_MEMORY_GB = com.jerocine.shell.motion.VisualTierResolver.MIN_MEMORY_GB;
 
     /** API 21-25 上 WebView 独立更新包的常见包名(26+ 直接问系统, 见 installedWebViewMajor) */
     private static final String[] WEBVIEW_PACKAGES = {
@@ -129,7 +129,9 @@ public final class JcDeviceDiagnostics {
         /** 能否跑 Web 容器壳（内核与内存两条阈值；读不到的值不阻塞判定） */
         public boolean supportsWebShell() {
             boolean chromeOk = chromeMajor == null || chromeMajor >= MIN_WEBVIEW_MAJOR;
-            boolean ramOk = totalRamMB == 0L || totalRamMB >= MIN_MEMORY_GB * 1024L;
+            // D6（2026-12-05 已定）：读到 0 = 不达标 —— 与 VisualTierResolver 同口径；
+            // 旧写法把 0 当达标，会把读不到内存的老设备判成能跑 Web 壳。
+            boolean ramOk = totalRamMB > 0L && totalRamMB >= MIN_MEMORY_GB * 1024L;
             return chromeOk && ramOk;
         }
 
