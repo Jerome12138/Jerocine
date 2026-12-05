@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/jc_bg">
+
+    <LinearLayout
+        android:layout_width="640dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@drawable/jc_tv_panel_cyan"
+        android:orientation="vertical"
+        android:padding="28dp">
+
+        <TextView
+            android:id="@+id/guide_subtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/jc_text"
+            android:textSize="@dimen/jc_page_title_size" />
+
+        <TextView
+            android:id="@+id/guide_line_a"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:textColor="@color/jc_text"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/guide_line_b"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:textColor="@color/jc_text_secondary"
+            android:textSize="17sp" />
+
+        <TextView
+            android:id="@+id/guide_site"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:textColor="@color/jc_text_secondary"
+            android:textSize="16sp"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/guide_back"
+            style="@style/JcButtonSecondary"
+            android:layout_width="180dp"
+            android:layout_height="52dp"
+            android:layout_gravity="end"
+            android:layout_marginTop="24dp"
+            android:text="返回登录" />
+    </LinearLayout>
+</FrameLayout>

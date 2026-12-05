@@ -141,6 +141,13 @@ data class FilmFilters(
     val sortList: List<String> = emptyList(),
 )
 
+/** GET /auth/register-config → { mode: off|open|apply, smtpReady }（对齐 web `RegisterConfig`） */
+@Serializable
+data class RegisterConfigResp(
+    val mode: String = "off",
+    val smtpReady: Boolean = false,
+)
+
 /** 热榜筛选维度（GET /hotboard/filters → {boards, years, areas, languages}），对齐 web `HotBoardFilters` */
 @Serializable
 data class HotBoardFiltersResp(

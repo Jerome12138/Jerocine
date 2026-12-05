@@ -69,6 +69,10 @@ interface JerocineApi {
     @GET("hotboard/filters")
     suspend fun hotBoardFilters(): HotBoardFiltersResp
 
+    /** 注册入口配置（模式 + 邮件通道）；账号引导页只用它决定文案，不在此页发起注册 */
+    @GET("auth/register-config")
+    suspend fun registerConfig(): RegisterConfigResp
+
     @GET("films/{mid}")
     suspend fun filmDetail(@Path("mid") mid: Long): FilmDetailResp
 

@@ -37,6 +37,9 @@ class FilmRepositoryTest {
 }
 
 private class FakeJerocineApi : JerocineApi {
+    // M6 Task 37 新增注册配置接口：与本测试无关，给最小实现
+    override suspend fun registerConfig(): RegisterConfigResp = RegisterConfigResp()
+
     // M6 Task 35 新增热榜接口：与本测试无关，给最小实现
     override suspend fun hotBoard(
         board: String?,

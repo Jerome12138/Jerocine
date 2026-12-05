@@ -177,6 +177,15 @@
                     android:textAllCaps="false"
                     android:textColor="@color/jc_ctl_btn_text"
                     android:textSize="17sp" />
+
+                <!-- 账号遇到问题 → 引导页（唯一入口，M6 Task 37） -->
+                <Button
+                    android:id="@+id/login_guide"
+                    style="@style/JcButtonSecondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="18dp"
+                    android:text="账号遇到问题？" />
             </LinearLayout>
 
             <androidx.recyclerview.widget.RecyclerView

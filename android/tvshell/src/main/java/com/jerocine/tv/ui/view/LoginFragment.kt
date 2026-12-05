@@ -14,6 +14,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.jerocine.shell.vm.AccountGuideKind
+import com.jerocine.tv.NativeShellActivity
 import com.jerocine.tv.R
 import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.vm.LoginUi
@@ -37,6 +39,9 @@ class LoginFragment : Fragment(R.layout.fragment_login) {
         val passwordMode = view.findViewById<Button>(R.id.login_mode_password)
         val qrPanel = view.findViewById<View>(R.id.login_qr_panel)
         val passwordPanel = view.findViewById<View>(R.id.login_password_panel)
+        view.findViewById<Button>(R.id.login_guide).setOnClickListener {
+            (requireActivity() as NativeShellActivity).openAccountGuide(AccountGuideKind.REGISTER)
+        }
         val accountField = view.findViewById<Button>(R.id.login_account)
         val passwordField = view.findViewById<Button>(R.id.login_password)
         val keyboard = view.findViewById<RecyclerView>(R.id.login_keyboard)
