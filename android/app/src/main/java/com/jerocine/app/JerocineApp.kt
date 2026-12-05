@@ -22,6 +22,26 @@ class JerocineApp : Application() {
     /** 进程内一次性标记：前台来回切换不重复打接口。 */
     private var shellPolicyFetched = false
 
+    /** 遥测/崩溃接线只装一次（幂等）；遥测开关关闭时连崩溃处理器也不注册。 */
+    private val telemetryInstalled = mutableSetOf<String>()
+
+    private fun installTelemetryOnce() {
+        val sp = getSharedPreferences(com.jerocine.shell.settings.ShellPrefs.NAME, MODE_PRIVATE)
+        val enabled = sp.getBoolean("jc-telemetry-enabled", true)
+        com.jerocine.shell.telemetry.TelemetryWiring.installOnce(
+            telemetryInstalled, "crash", enabled,
+        ) {
+            // 链到原默认处理器：不吞异常，保证系统仍能按原逻辑处理
+            val previous = Thread.getDefaultUncaughtExceptionHandler()
+            val handler = com.jerocine.shell.telemetry.ChainedCrashHandler(
+                next = { t -> previous?.uncaughtException(Thread.currentThread(), t) },
+                executor = { r -> Thread(r, "jc-crash-async").start() },
+                enqueue = { /* 队列落地接入下一批（Task 26 剩余） */ },
+            )
+            Thread.setDefaultUncaughtExceptionHandler { _, e -> handler.handle(e) }
+        }
+    }
+
     private fun fetchShellPolicyOnce() {
         if (shellPolicyFetched) return
         shellPolicyFetched = true
@@ -53,6 +73,7 @@ class JerocineApp : Application() {
         // M4 Task 24：远端壳策略——**进程内只拉一次**（不是每次前台切换），失败静默、不提示、
         // 不热切壳：只写 ShellPolicyStore，下次启动才生效。
         fetchShellPolicyOnce()
+        installTelemetryOnce()
 
         com.jerocine.player.ui.JcVisual.init(this)
         ServiceLocatorPlatform.init(
