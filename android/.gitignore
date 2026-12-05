@@ -104,3 +104,13 @@ keystore.properties
 !app/src/main/res/**/*.png
 !tvshell/src/main/res/**/*.png
 !player-core/src/main/res/**/*.png
+
+# Gradle 用户目录 —— 正常应在 ~/.gradle（或 GRADLE_USER_HOME 指定的位置）。
+# 2026-12-05 事故：一次 `GRADLE_USER_HOME=` 空值调用让 Gradle 把用户目录落在
+# 工程内 android/ 下，`git add -A android` 因此一度把 317 个 jar/bin 纳入提交（已 reset 撤回）。
+# 这几个目录**任何情况下都不属于仓库内容**，显式忽略防止再犯。
+/wrapper/
+/caches/
+/daemon/
+/native/
+/notifications/
