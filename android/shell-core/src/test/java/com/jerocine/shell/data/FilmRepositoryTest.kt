@@ -6,6 +6,16 @@ import org.junit.Test
 
 class FilmRepositoryTest {
     @Test
+    fun sameConditionSecondReadHitsCache() = runTest {
+        val api = FakeJerocineApi()
+        val repo = FilmRepository(api)
+        repo.films(keyword = "a", current = 1)
+        val afterFirst = api.filmsCalls
+        repo.films(keyword = "a", current = 1)
+        assertEquals("同条件二次读必须命中缓存", afterFirst, api.filmsCalls)
+    }
+
+    @Test
     fun loginReturnsTokenAndUserName() = runTest {
         val repo = FilmRepository(FakeJerocineApi())
 
@@ -27,6 +37,7 @@ class FilmRepositoryTest {
 }
 
 private class FakeJerocineApi : JerocineApi {
+    var filmsCalls: Int = 0
     override suspend fun home(): HomeResp = HomeResp()
 
     override suspend fun categories(): List<NavCategory> = emptyList()
@@ -42,7 +53,10 @@ private class FakeJerocineApi : JerocineApi {
         sort: String?,
         current: Int,
         size: Int
-    ): CardPage = CardPage()
+    ): CardPage {
+        filmsCalls++
+        return CardPage()
+    }
 
     override suspend fun filters(pid: Long): FilmFilters = FilmFilters()
 

@@ -1,5 +1,6 @@
 package com.jerocine.shell.data
 
+import com.jerocine.shell.data.cache.CacheKeys
 import com.jerocine.shell.data.cache.ResponseCache
 import com.jerocine.shell.data.cache.ResponseCaches
 import retrofit2.HttpException
@@ -39,8 +40,12 @@ class FilmRepository(
         sort: String? = null,
         current: Int = 1,
         size: Int = 30,
-    ): CardPage = call {
-        api.films(
+    ): CardPage = cachedValue(
+        caches.filmsList,
+        CacheKeys.films(keyword, pid, category, plot, area, language, year, sort, current, size),
+    ) {
+        call {
+            api.films(
             keyword = keyword,
             pid = pid,
             category = category,
@@ -52,6 +57,7 @@ class FilmRepository(
             current = current,
             size = size,
         )
+        }
     }
 
     suspend fun filters(pid: Long): FilmFilters =
