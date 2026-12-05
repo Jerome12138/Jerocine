@@ -23,6 +23,7 @@ import com.jerocine.tv.R
 import com.jerocine.shell.data.HistoryItem
 import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.vm.HomeDashboard
+import com.jerocine.shell.vm.HomeStatePresenter
 import com.jerocine.shell.vm.HomeViewModel
 import com.jerocine.shell.vm.UiState
 import com.jerocine.shell.vm.deriveHomeTvDashboard
@@ -88,11 +89,13 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                             retry.isVisible = false
                         }
                         is UiState.Error -> {
-                            progress.isVisible = false
-                            sections.isVisible = false
-                            errorText.text = state.message
-                            errorText.isVisible = true
-                            retry.isVisible = true
+                            // 错误态走统一判定：文案与空态不同，且**保留可重试入口**（回调见上方 retry.setOnClickListener）
+                            val render = HomeStatePresenter.presentHome(false, RuntimeException(state.message), 0)
+                            progress.isVisible = render.progressVisible
+                            sections.isVisible = render.sectionsVisible
+                            errorText.text = render.message
+                            errorText.isVisible = render.messageVisible
+                            retry.isVisible = render.retryVisible
                         }
                         is UiState.Success -> {
                             dashboard = state.data
@@ -104,10 +107,12 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                             nav.isVisible = navItems.isNotEmpty()
                             submitHeader()
                             progress.isVisible = false
-                            errorText.isVisible = items.isEmpty()
-                            errorText.text = if (items.isEmpty()) "暂无内容" else ""
-                            retry.isVisible = items.isEmpty()
-                            sections.isVisible = items.isNotEmpty()
+                            // 空态走统一判定：**空态不出现重试按钮**（原先 items 为空时给了重试入口，已纠偏）
+                            val render = HomeStatePresenter.presentHome(false, null, items.size)
+                            errorText.isVisible = render.messageVisible
+                            errorText.text = render.message
+                            retry.isVisible = render.retryVisible
+                            sections.isVisible = render.sectionsVisible
                             sectionAdapter.submitList(items) {
                                 sections.post {
                                     if (!contentRevealed) {

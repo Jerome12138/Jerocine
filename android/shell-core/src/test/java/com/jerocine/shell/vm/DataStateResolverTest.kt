@@ -52,3 +52,37 @@ class DataStateResolverTest {
         assertEquals(EmptyReason.NOT_LOGGED_IN, v.reason)
     }
 }
+
+/** 首页三态渲染决策（M6 Task 28 第二轮）。 */
+class HomeStatePresenterTest {
+
+    @Test
+    fun `错误态与空态的展示文案不相同`() {
+        val err = HomeStatePresenter.presentHome(loading = false, error = RuntimeException("timeout"), itemCount = 0)
+        val empty = HomeStatePresenter.presentHome(loading = false, error = null, itemCount = 0)
+        assertEquals(true, err.messageVisible)
+        assertEquals(true, empty.messageVisible)
+        assertTrue("错误与空态文案不能相同", err.message != empty.message)
+        assertTrue(err.message.startsWith(HomeStatePresenter.TEXT_ERROR))
+        assertEquals(HomeStatePresenter.TEXT_EMPTY, empty.message)
+    }
+
+    @Test
+    fun `错误态可重试而空态无可重试入口`() {
+        val err = HomeStatePresenter.presentHome(loading = false, error = RuntimeException("net"), itemCount = 0)
+        val empty = HomeStatePresenter.presentHome(loading = false, error = null, itemCount = 0)
+        assertEquals(true, err.retryVisible)
+        assertEquals(false, empty.retryVisible)
+    }
+
+    @Test
+    fun contentAndLoadingDoNotShowMessage() {
+        val content = HomeStatePresenter.presentHome(false, null, 3)
+        assertEquals(true, content.sectionsVisible)
+        assertEquals(false, content.messageVisible)
+        assertEquals(false, content.retryVisible)
+        val loading = HomeStatePresenter.presentHome(true, null, 0)
+        assertEquals(true, loading.progressVisible)
+        assertEquals(false, loading.messageVisible)
+    }
+}
