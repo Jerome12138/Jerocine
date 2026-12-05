@@ -53,6 +53,22 @@ interface JerocineApi {
     @GET("films/by-actor/facets")
     suspend fun actorFacets(@Query("name") name: String): ActorFacetsResp
 
+    /** 热榜：query 由 `HotBoardQuery.of(...)` 产出（sort 必须显式传，见该类注释） */
+    @GET("hotboard")
+    suspend fun hotBoard(
+        @Query("board") board: String? = null,
+        @Query("pid") pid: Long? = null,
+        @Query("year") year: Int? = null,
+        @Query("area") area: String? = null,
+        @Query("language") language: String? = null,
+        @Query("sort") sort: String,
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 24,
+    ): CardPage
+
+    @GET("hotboard/filters")
+    suspend fun hotBoardFilters(): HotBoardFiltersResp
+
     @GET("films/{mid}")
     suspend fun filmDetail(@Path("mid") mid: Long): FilmDetailResp
 

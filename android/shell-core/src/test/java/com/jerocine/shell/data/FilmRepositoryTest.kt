@@ -37,6 +37,20 @@ class FilmRepositoryTest {
 }
 
 private class FakeJerocineApi : JerocineApi {
+    // M6 Task 35 新增热榜接口：与本测试无关，给最小实现
+    override suspend fun hotBoard(
+        board: String?,
+        pid: Long?,
+        year: Int?,
+        area: String?,
+        language: String?,
+        sort: String,
+        page: Int,
+        size: Int,
+    ): CardPage = CardPage()
+
+    override suspend fun hotBoardFilters(): HotBoardFiltersResp = HotBoardFiltersResp()
+
     // M6 Task 34 新增的演员页接口：fake 里给最小实现，避免为它改别的测试
     var byActorCalls: Int = 0
     var facetsCalls: Int = 0

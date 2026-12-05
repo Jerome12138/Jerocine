@@ -141,6 +141,18 @@ data class FilmFilters(
     val sortList: List<String> = emptyList(),
 )
 
+/** 热榜筛选维度（GET /hotboard/filters → {boards, years, areas, languages}），对齐 web `HotBoardFilters` */
+@Serializable
+data class HotBoardFiltersResp(
+    val boards: List<BoardOption> = emptyList(),
+    val years: List<Int> = emptyList(),
+    val areas: List<String> = emptyList(),
+    val languages: List<String> = emptyList(),
+)
+
+@Serializable
+data class BoardOption(val value: String = "", val label: String = "")
+
 /** 演员页筛选维度（GET /films/by-actor/facets → {years, categories}） */
 @Serializable
 data class ActorFacetsResp(
