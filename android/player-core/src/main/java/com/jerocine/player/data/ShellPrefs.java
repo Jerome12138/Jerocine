@@ -1,4 +1,4 @@
-package com.jerocine.player.data;
+package com.jerocine.shell.settings;
 
 /**
  * 单包双壳共用的"壳层 prefs"契约 —— **唯一声明处**。

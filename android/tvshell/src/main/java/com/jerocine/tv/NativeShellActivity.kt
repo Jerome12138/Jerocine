@@ -12,7 +12,7 @@ import com.jerocine.player.ui.JcServerUrlPrompt
 import com.jerocine.player.data.DoubleBackExitGate
 import com.jerocine.tv.data.HistoryReq
 import com.jerocine.tv.data.ServiceLocator
-import com.jerocine.player.data.ShellPrefs
+import com.jerocine.shell.settings.ShellPrefs
 import com.jerocine.tv.data.isPlayerHistoryEvent
 import com.jerocine.player.JerocinePlayer
 import com.jerocine.tv.ui.reduceMotionLabel

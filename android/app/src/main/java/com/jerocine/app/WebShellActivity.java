@@ -63,10 +63,10 @@ public class WebShellActivity extends BridgeActivity
         implements ServerNavigationWebViewClient.WebViewFallbackCallback,
                    JcSettingsDrawer.JcSettingsHost {
 
-    // 壳层共享 prefs 契约(文件名/键名)只在 com.jerocine.player.data.ShellPrefs 定义一次 ——
+    // 壳层共享 prefs 契约(文件名/键名)只在 com.jerocine.shell.settings.ShellPrefs 定义一次 ——
     // 合并成单包后原生壳读写的是同一份 prefs, 键名漂移会导致"切壳后设置/登录态错配"。
-    static final String PREFS = com.jerocine.player.data.ShellPrefs.NAME;
-    static final String KEY_SERVER_URL = com.jerocine.player.data.ShellPrefs.KEY_SERVER_URL;
+    static final String PREFS = com.jerocine.shell.settings.ShellPrefs.NAME;
+    static final String KEY_SERVER_URL = com.jerocine.shell.settings.ShellPrefs.KEY_SERVER_URL;
 
     // 玻璃暗色设计令牌的**唯一真源**是 player-core 的 res/values/colors.xml（library 资源合并进本模块 R），
     // 编程式 UI 一律经 col(com.jerocine.player.R.color.jc_*) 取色（公式下沉 core 的 JcUi，见 dp/col 转引）——
@@ -123,7 +123,7 @@ public class WebShellActivity extends BridgeActivity
     private String currentAccountName = "";
     /** 当前显示模式覆盖值: tv / desktop / null(=没选过, 壳内默认强制 TV) */
     private String currentDisplayMode;
-    static final String KEY_SHELL_MODE = com.jerocine.player.data.ShellPrefs.KEY_SHELL_MODE;
+    static final String KEY_SHELL_MODE = com.jerocine.shell.settings.ShellPrefs.KEY_SHELL_MODE;
     /** 断网兜底页 (原生全屏覆盖, 带重试按钮) */
     private FrameLayout offlineOverlay;
 

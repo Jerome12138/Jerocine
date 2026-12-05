@@ -1,6 +1,6 @@
 package com.jerocine.tv.ui
 
-import com.jerocine.player.ui.EpisodeSegments
+import com.jerocine.shell.epid.EpisodeSegments
 import com.jerocine.tv.data.PlaySource
 
 data class DetailPlaybackSelection(

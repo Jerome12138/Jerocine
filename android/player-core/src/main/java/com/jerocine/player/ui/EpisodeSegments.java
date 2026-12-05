@@ -1,4 +1,4 @@
-package com.jerocine.player.ui;
+package com.jerocine.shell.epid;
 
 /**
  * 选集"30 集一档"分段计算(纯逻辑, JVM 可测)。

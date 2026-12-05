@@ -1,5 +1,7 @@
 package com.jerocine.player;
 
+import com.jerocine.shell.epid.EpisodeKey;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;

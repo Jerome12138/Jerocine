@@ -1,4 +1,4 @@
-package com.jerocine.player;
+package com.jerocine.shell.epid;
 
 /**
  * 集名身份键（与 server/internal/danmu/episode_key.go v2、web/src/utils/episodeKey.ts 同规,

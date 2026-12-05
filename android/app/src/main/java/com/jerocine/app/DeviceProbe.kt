@@ -3,7 +3,7 @@ package com.jerocine.app
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.annotation.VisibleForTesting
-import com.jerocine.player.data.ShellPrefs
+import com.jerocine.shell.settings.ShellPrefs
 import com.jerocine.player.ui.JcDeviceDiagnostics
 import kotlin.jvm.JvmStatic
 

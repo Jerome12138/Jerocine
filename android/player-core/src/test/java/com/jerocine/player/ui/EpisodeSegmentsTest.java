@@ -1,5 +1,7 @@
 package com.jerocine.player.ui;
 
+import com.jerocine.shell.epid.EpisodeSegments;
+
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;

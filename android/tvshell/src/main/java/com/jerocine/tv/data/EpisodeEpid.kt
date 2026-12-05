@@ -1,6 +1,6 @@
 package com.jerocine.tv.data
 
-import com.jerocine.player.EpisodeKey
+import com.jerocine.shell.epid.EpisodeKey
 
 /**
  * P0-3c（2026-11-10）；**2026-11-16 简化**：按历史里的**集身份**（epid）在目标源里重定位集下标。

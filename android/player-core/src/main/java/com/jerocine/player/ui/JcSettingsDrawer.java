@@ -15,7 +15,7 @@ import android.widget.TextView;
 
 import com.jerocine.player.PlayerAdFilterHelper;
 import com.jerocine.player.R;
-import com.jerocine.player.data.ShellPrefs;
+import com.jerocine.shell.settings.ShellPrefs;
 
 import java.util.Locale;
 

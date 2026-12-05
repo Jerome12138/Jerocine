@@ -1,6 +1,6 @@
 package com.jerocine.tv.data
 
-import com.jerocine.player.EpisodeKey
+import com.jerocine.shell.epid.EpisodeKey
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
