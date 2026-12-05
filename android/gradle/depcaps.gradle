@@ -1,0 +1,77 @@
+// ============================================================
+// 依赖钉版上限校验（M1 Task 10）
+//
+// 谁读这里: 根 build.gradle `apply from: 'gradle/depcaps.gradle'`。
+// 目标: `:app` 的 debugRuntimeClasspath 上不允许出现超过下表的传递解析版本 ——
+//       否则 compileSdk 36 / AGP 8.13 下的传递升级会静默抬高 API 门槛。
+//
+// 用法:
+//   cd android && GRADLE_USER_HOME=C:/Users/kilim/.gradle ./gradlew checkDepCaps --offline
+// 期望: PASS（现状靠 :capacitor-android 传递已满足上限）。
+// 负向: 临时把任一上限压低 → 必须 FAIL 并指名制品 → 改回。
+// ============================================================
+
+def DEP_CAPS = [
+        'androidx.core:core'              : '1.17.0',
+        'androidx.fragment:fragment'      : '1.8.9',
+        'androidx.activity:activity'      : '1.11.0',
+        'androidx.appcompat:appcompat'    : '1.7.1',
+        'androidx.media3:media3-exoplayer': '1.4.1',
+]
+
+def versionCode = { String v ->
+    def parts = v.tokenize('.')
+    int out = 0
+    for (int i = 0; i < 3; i++) {
+        out = out * 100 + (i < parts.size() ? (parts[i].replaceAll(/[^0-9].*/, '') ?: '0').toInteger() : 0)
+    }
+    return out
+}
+
+tasks.register('checkDepCaps') {
+    group = 'verification'
+    description = '校验 :app debugRuntimeClasspath 的五个关键制品版本不超过上限'
+    doLast {
+        def app = rootProject.findProject(':app')
+        if (app == null) {
+            throw new GradleException('[depcaps] 找不到 :app 工程')
+        }
+        def cfg = app.configurations.findByName('debugRuntimeClasspath')
+        if (cfg == null) {
+            throw new GradleException('[depcaps] 找不到 :app debugRuntimeClasspath')
+        }
+        def violations = []
+        def seen = [] as Set
+        def ids = []
+        // 走 resolutionResult（只要图、不选 artifact 变体）: 直接 resolvedArtifacts 会在
+        // 根工程任务里因 :tvshell 的 android-aar-metadata / android-dex 变体二选一而失败。
+        cfg.incoming.resolutionResult.allComponents.each { c ->
+            if (!(c.id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier)) {
+                return
+            }
+            def id = (org.gradle.api.artifacts.component.ModuleComponentIdentifier) c.id
+            // GString 不能当 Map/Set 键（hashCode 与 String 不同），必须 toString()
+            def key = "${id.group}:${id.module}".toString()
+            if (!DEP_CAPS.containsKey(key)) {
+                return
+            }
+            ids << "$key=${id.version}"
+            if (!seen.add(key)) {
+                return
+            }
+            def cap = DEP_CAPS[key]
+            if (versionCode(id.version) > versionCode(cap)) {
+                violations << "${key}:${id.version} 超过上限 ${cap}"
+            }
+        }
+        def missing = DEP_CAPS.keySet().findAll { !seen.contains(it) }
+        if (!violations.isEmpty()) {
+            throw new GradleException("[depcaps] FAIL:\n  - " + violations.join('\n  - '))
+        }
+        logger.lifecycle("[depcaps] 受检制品: " + ids.sort())
+        logger.lifecycle("[depcaps] PASS —— 五个制品均在上限内: " + DEP_CAPS)
+        if (!missing.isEmpty()) {
+            logger.lifecycle("[depcaps] 提示: 本次 classpath 未出现 ${missing}")
+        }
+    }
+}

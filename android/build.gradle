@@ -58,3 +58,6 @@ subprojects {
 task clean(type: Delete) {
     delete rootProject.buildDir
 }
+
+// 依赖钉版上限校验（M1 Task 10），任务名 checkDepCaps
+apply from: 'gradle/depcaps.gradle'

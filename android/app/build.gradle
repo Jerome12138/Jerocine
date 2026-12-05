@@ -66,6 +66,13 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // core library desugaring: minSdk 21 上补齐 Java 8 API 白名单（宿主也启，
+    // 保证 Capacitor 壳路径与原生壳路径的 desugar 运行时一致）。
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+        coreLibraryDesugaringEnabled true
+    }
     buildFeatures {
         buildConfig true
     }
@@ -120,6 +127,9 @@ repositories {
 
 dependencies {
     implementation project(':player-core')
+
+    // core library desugaring 运行时（版本唯一来源 scripts/android-versions.properties）
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:${jcVersions.getProperty('dep.desugarJdkLibsVersion')}"
     // 原生 TV 壳(合并为 library): 提供 NativeShellActivity / DeviceProbe / 原生 UI 页面
     implementation project(':tvshell')
     implementation fileTree(include: ['*.jar'], dir: 'libs')

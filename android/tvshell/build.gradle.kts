@@ -65,6 +65,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // core library desugaring: minSdk 21 上补齐 Java 8 API 白名单。
+        isCoreLibraryDesugaringEnabled = true
     }
     kotlinOptions {
         jvmTarget = "17"
@@ -77,8 +79,11 @@ android {
 dependencies {
     implementation(project(":player-core"))
 
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.fragment:fragment-ktx:1.8.5")
+    // core library desugaring 运行时（与 player-core 同源版本）
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:${jcVersions.getProperty("dep.desugarJdkLibsVersion")}")
+
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.9")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
 

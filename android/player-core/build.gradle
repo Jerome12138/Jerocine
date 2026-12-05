@@ -35,6 +35,7 @@ def ver = { String key ->
 def media3Version = ver('dep.media3Version')
 def okhttpVersion = ver('dep.okhttpVersion')
 def appcompatVersion = ver('dep.appcompatVersion')
+def desugarJdkLibsVersion = ver('dep.desugarJdkLibsVersion')
 
 android {
     namespace 'com.jerocine.player'
@@ -54,6 +55,12 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+        // core library desugaring: minSdk 21 上补齐 Java 8 API
+        // (java.util.stream / java.time / java.util.function / java.util.Optional)。
+        // 注意: 只覆盖 desugar_jdk_libs 白名单 —— List.sort / String#codePoints /
+        // Map#putIfAbsent / Collection#removeIf 等**不在白名单**, 仍由
+        // Api24MethodGuardTest + lint NewApi 禁止。
+        coreLibraryDesugaringEnabled true
     }
 
     kotlinOptions {
@@ -69,7 +76,10 @@ android {
 // ============================================================
 
 dependencies {
-    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.core:core:1.17.0'
+
+    // core library desugaring 运行时（版本唯一来源 scripts/android-versions.properties）
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:${desugarJdkLibsVersion}"
 
     // api: 播放器对外暴露 AppCompatActivity 与 PlayerView, 壳层必须拿到这些类型
     api "androidx.appcompat:appcompat:${appcompatVersion}"

@@ -475,13 +475,14 @@ build_web() {
   [ -d "$a/capacitor-cordova-android-plugins/src" ] \
     || die "[apk] 缺 capacitor-cordova-android-plugins/ 源码 —— 请跑 scripts/cap-sync.sh 并提交 diff。"
 
-  # minSdk 21 无 coreLibraryDesugaring: 下列 Java 8 API 是 API 24+, Android 6 老设备上
-  # 直接 NoClassDefFoundError(2026-10-15 坚果投影实测 java.util.function)。
-  # 三层门禁: ①本脚本精确片段扫描 ②player-core/tvshell 的 lint NewApi=fatal
-  #           ③单测 com.jerocine.player.Api24MethodGuardTest。
+  # core library desugaring 已开启(2026-12-05): 白名单内的 Java 8 API(java.util.function /
+  # java.util.stream / java.time / java.util.Optional)已由 desugar_jdk_libs 在 minSdk 21 上补齐,
+  # 因此**不再禁止** java.util.function。仍未覆盖的是库方法(List.sort / Map#putIfAbsent /
+  # Collection#removeIf / String#codePoints 等), 它们不在白名单, 继续由下面片段扫描 +
+  # Api24MethodGuardTest + 两模块 lint NewApi=fatal 三层拦下。
   # 扫描范围仅 tvshell + player-core: :app(web 壳)经 EntryRouter 只跑在 API 24+, 允许现代 API。
   # 片段均为精确形态, 避免泛化 .sort( 误伤 Collections.sort / Arrays.sort 等 API 1 合法调用。
-  for ap24 in "java.util.function" \
+  for ap24 in "ConcurrentHashMap.newKeySet(" \
                 "ConcurrentHashMap.newKeySet(" \
                 ".putIfAbsent(" \
                 ".computeIfAbsent(" \
@@ -494,11 +495,15 @@ build_web() {
         "$a/tvshell/src/main/java" "$a/player-core/src/main/java" \
         --include="*.java" --include="*.kt" 2>/dev/null \
         | grep -v '^\s*[^:]*:[0-9]*:\s*\*\|^\s*[^:]*:[0-9]*:\s*//'; then
-      die "[apk] 源码出现 API 24+ 片段 [$ap24] —— minSdk 21 无 desugaring, Android 6 会 NoClassDefFoundError。改用 API 1 等价写法(先例 Collections.sort / 迭代器 remove / 手动 containsKey)。"
+      die "[apk] 源码出现 desugaring 白名单之外的 API 24+ 片段 [$ap24] —— minSdk 21 上仍会 NoClassDefFoundError。改用 API 1 等价写法(先例 Collections.sort / 迭代器 remove / 手动 containsKey)。"
     fi
   done
 
   info "[apk] cap sync 生成物已在位(入库版, 构建不跑 cap sync)"
+
+  # 依赖钉版上限（M1 Task 10）: 传递升级抬高 API 门槛前先拦下。
+  info "[apk] checkDepCaps —— 依赖钉版上限"
+  run_gradlew "$a" checkDepCaps
 
   local args=("assemble$VARIANT")
   if [ "${#EXTRA_GRADLE_ARGS[@]}" -gt 0 ]; then

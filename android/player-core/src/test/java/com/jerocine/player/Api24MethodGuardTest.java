@@ -9,36 +9,49 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * API 24+ 方法守卫：minSdk 21 且无 coreLibraryDesugaring 时，
- * {@code player-core} 与 {@code tvshell} 的 main 源码里不得出现下列 Java 8 方法。
+ * API 24+ 方法守卫（minSdk 21 + core library desugaring 口径）。
  *
- * <p>为什么：Android 6（API 23）上这些方法不存在，链接期直接
- * {@code NoClassDefFoundError}（2026-10-15 坚果投影实测 {@code java.util.function}）。
- * lint {@code NewApi} 是 fatal，但 lint 只跑 Gradle 任务；本测试把同一口径
- * 变成可被任何 JVM 单测执行的一层门禁。
+ * <p><b>2026-12-05 口径变更</b>：M1 Task 9 开启 core library desugaring 后，
+ * 判断边界从「所有 Java 8 API 都禁止」改为「<b>desugar_jdk_libs 白名单之外</b>的禁止」。
+ * <ul>
+ *   <li>白名单（{@link #ALLOWED_BY_DESUGAR}）：{@code java.util.function} /
+ *       {@code java.util.stream} / {@code java.time} / {@code java.util.Optional}
+ *       —— 由 desugar 补齐，minSdk 21 可用，<b>不再禁止</b>。</li>
+ *   <li>白名单之外（{@link #FORBIDDEN}）：{@code List#sort}、{@code Map#putIfAbsent}、
+ *       {@code Collection#removeIf}、{@code String#codePoints}、
+ *       {@code ConcurrentHashMap.newKeySet}、{@code IntStream.toArray} ——
+ *       这些是<b>库方法</b>，desugaring 不重写，minSdk 21 上仍
+ *       {@code NoClassDefFoundError}，继续禁止。</li>
+ * </ul>
+ *
+ * <p>同时校验三个模块的 build 文件确实开了 desugaring —— 否则上面那条豁免就变成
+ * 「配置没开、守卫却放行」的假绿。
  *
  * <p>为什么用精确片段而不是泛化 {@code \.sort\(}：{@code Collections.sort} /
- * {@code Arrays.sort} 是 API 1 就有的合法调用（{@code CrashLog:186/233}、
- * {@code DownloadActivity:804}、{@code DownloadQueueOrder:63}），
- * 泛化会误伤它们，把守卫变成噪声。
- *
- * <p>纯 JVM 可测，无 Android 依赖。
+ * {@code Arrays.sort} 是 API 1 就有的合法调用，泛化会误伤它们。
  */
 public final class Api24MethodGuardTest {
 
+    /** desugar_jdk_libs 白名单：这些片段<b>允许</b>出现（minSdk 21 由 desugar 补齐）。 */
+    private static final String[] ALLOWED_BY_DESUGAR = {
+            "java.util.function",
+            "java.util.stream",
+            "java.time.",
+            "java.util.Optional",
+    };
+
     /**
-     * 禁用片段（精确形态）。
+     * 白名单之外、desugaring 不覆盖的片段（精确形态）。
      *
-     * <p>{@code sorted.sort(} 与 {@code .sort(Integer::compareTo)} 对应
-     * {@code List#sort}（API 24）；{@code .putIfAbsent(} 对应
-     * {@code Map#putIfAbsent}（API 24）；{@code .computeIfAbsent(} 同；
-     * {@code .removeIf(} 对应 {@code Collection#removeIf}（API 24）；
-     * {@code .codePoints()} 对应 {@code CharSequence#codePoints}（API 24）；
-     * {@code IntStream.toArray} 同；{@code ConcurrentHashMap.newKeySet(} 同。
+     * <p>{@code .putIfAbsent(} / {@code .computeIfAbsent(} 是 {@code Map}（API 24）；
+     * {@code .removeIf(} 是 {@code Collection}（API 24）；
+     * {@code .codePoints()} 是 {@code CharSequence}（API 24）；
+     * {@code ConcurrentHashMap.newKeySet(} / {@code IntStream.toArray} / {@code List#sort} 同。
      */
     private static final String[] FORBIDDEN = {
             "ConcurrentHashMap.newKeySet(",
@@ -51,14 +64,22 @@ public final class Api24MethodGuardTest {
             "sorted.sort(",
     };
 
-    /** 扫描目录（相对 android/ 工程根）。 */
     private static final String[] SCAN_DIRS = {
             "player-core/src/main/java",
             "tvshell/src/main/java",
     };
 
+    /** 三个模块的 build 文件（desugaring 必须都开）。 */
+    private static final String[] BUILD_FILES = {
+            "player-core/build.gradle",
+            "tvshell/build.gradle.kts",
+            "app/build.gradle",
+    };
+
+    // ---------------------------------------------------------------- 主断言 1
+
     @Test
-    public void mainSourcesMustNotUseJava8ApisAboveMinSdk() throws IOException {
+    public void mainSourcesMustNotUseApisOutsideDesugarWhitelist() throws IOException {
         File androidRoot = resolveAndroidRoot();
         assertTrue("定位不到 android/ 工程根，守卫无法执行", androidRoot != null);
 
@@ -84,29 +105,94 @@ public final class Api24MethodGuardTest {
         if (!violations.isEmpty()) {
             StringBuilder sb = new StringBuilder();
             sb.append("发现 ").append(violations.size())
-                    .append(" 处 API 24+ 用法（minSdk 21 无 desugaring，Android 6 会 NoClassDefFoundError）:\n");
+                    .append(" 处 desugaring 白名单之外、minSdk 21 上仍会 NoClassDefFoundError 的用法:\n");
             for (String v : violations) {
                 sb.append("  - ").append(v).append('\n');
             }
-            sb.append("修法：改用自定义接口 / Collections.sort / 迭代器 remove / 手动 containsKey");
+            sb.append("修法：改用 API 1 等价写法（Collections.sort / 迭代器 remove / 手动 containsKey）");
             fail(sb.toString());
         }
+    }
+
+    // ---------------------------------------------------------------- 主断言 2
+
+    /**
+     * 三个模块必须真的开启 core library desugaring。
+     * 少了这一条，{@link #ALLOWED_BY_DESUGAR} 的豁免就是假绿。
+     */
+    @Test
+    public void allModulesMustEnableCoreLibraryDesugaring() throws IOException {
+        File androidRoot = resolveAndroidRoot();
+        assertTrue("定位不到 android/ 工程根", androidRoot != null);
+
+        List<String> missing = new ArrayList<>();
+        for (String rel : BUILD_FILES) {
+            File f = new File(androidRoot, rel);
+            if (!f.isFile()) {
+                missing.add(rel + " 不存在");
+                continue;
+            }
+            String text = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            boolean enabled = text.contains("coreLibraryDesugaringEnabled true")
+                    || text.contains("isCoreLibraryDesugaringEnabled = true");
+            if (!enabled) {
+                missing.add(rel + " 缺 coreLibraryDesugaringEnabled");
+            }
+            if (!text.contains("desugar_jdk_libs")) {
+                missing.add(rel + " 缺 coreLibraryDesugaring 依赖");
+            }
+        }
+        if (!missing.isEmpty()) {
+            fail("desugaring 未在全部模块开启:\n  - " + String.join("\n  - ", missing));
+        }
+    }
+
+    // ---------------------------------------------------------------- 边界（白名单/禁止）
+
+    /** 白名单内 API 必须被放行 —— 否则「已 desugar 允许」只是文档口径，不是测试口径。 */
+    @Test
+    public void desugarWhitelistedApisAreAllowed() {
+        assertTrue(scanLine("import java.util.function.Consumer;").isEmpty());
+        assertTrue(scanLine("List<String> l = s.collect(java.util.stream.Collectors.toList());").isEmpty());
+        assertTrue(scanLine("LocalDate d = java.time.LocalDate.now();").isEmpty());
+        assertTrue(scanLine("java.util.Optional<String> o = java.util.Optional.of(\"x\");").isEmpty());
+    }
+
+    /** 白名单之外仍必须被拦 —— 这条不许因为开了 desugaring 而放松。 */
+    @Test
+    public void nonWhitelistedApisAreStillForbidden() {
+        assertFalse(scanLine("done.putIfAbsent(k, v);").isEmpty());
+        assertFalse(scanLine("groups.computeIfAbsent(g, x -> new ArrayList<>());").isEmpty());
+        assertFalse(scanLine("recent.removeIf(r -> true);").isEmpty());
+        assertFalse(scanLine("int[] cps = s.codePoints().toArray();").isEmpty());
+        assertFalse(scanLine("Set<String> s = ConcurrentHashMap.newKeySet();").isEmpty());
+        assertFalse(scanLine("out.sort(Integer::compareTo);").isEmpty());
+        assertFalse(scanLine("sorted.sort((a, b) -> 0);").isEmpty());
+    }
+
+    // ---------------------------------------------------------------- 实现
+
+    /** 单行扫描：返回该行命中的禁止片段（白名单内的不算）。 */
+    private static List<String> scanLine(String raw) {
+        List<String> hits = new ArrayList<>();
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+            return hits;
+        }
+        for (String pattern : FORBIDDEN) {
+            if (raw.contains(pattern)) {
+                hits.add(pattern);
+            }
+        }
+        return hits;
     }
 
     private static void checkFile(File androidRoot, File file, List<String> violations) throws IOException {
         String rel = androidRoot.toPath().relativize(file.toPath()).toString().replace('\\', '/');
         List<String> lines = Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
         for (int i = 0; i < lines.size(); i++) {
-            String raw = lines.get(i);
-            String trimmed = raw.trim();
-            // 跳过注释行，避免注释里的历史说明被误报
-            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
-                continue;
-            }
-            for (String pattern : FORBIDDEN) {
-                if (raw.contains(pattern)) {
-                    violations.add(rel + ":" + (i + 1) + " 命中 `" + pattern + "`");
-                }
+            for (String hit : scanLine(lines.get(i))) {
+                violations.add(rel + ":" + (i + 1) + " 命中 `" + hit + "`");
             }
         }
     }
@@ -125,10 +211,6 @@ public final class Api24MethodGuardTest {
         }
     }
 
-    /**
-     * 从 user.dir 向上找含 {@code settings.gradle} 的 android 工程根。
-     * 单测工作目录可能是 android/ 或 android/player-core/，两种都覆盖。
-     */
     private static File resolveAndroidRoot() {
         File dir = new File(System.getProperty("user.dir", ".")).getAbsoluteFile();
         for (int depth = 0; dir != null && depth < 6; depth++) {
