@@ -25,6 +25,7 @@ import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.vm.HomeDashboard
 import com.jerocine.shell.vm.HomeStatePresenter
 import com.jerocine.shell.vm.HomeViewModel
+import com.jerocine.shell.focus.FocusRestorer
 import com.jerocine.shell.vm.UiState
 import com.jerocine.shell.vm.deriveHomeTvDashboard
 import kotlinx.coroutines.launch
@@ -42,7 +43,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         onAccount = ::openAccount,
         onSettings = ::openSettings,
     )
-    private var focusedMid: Long? = null
+    /** 焦点记忆统一走通用器（原 focusedMid 局部逻辑已删除，避免两套记忆并存） */
+    private val focusRestorer = FocusRestorer()
     private var dashboard: HomeDashboard? = null
     private var recent: List<HistoryItem> = emptyList()
     private var recentLoaded = false
@@ -126,13 +128,25 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                                         contentRevealed = true
                                         sections.revealTvContent()
                                     }
-                                    val mid = focusedMid
-                                    if (mid == null || !sectionAdapter.requestPosterFocus(
-                                            sections,
-                                            mid,
-                                            headerAdapter.itemCount,
-                                        )
-                                    ) {
+                                    // 扁平后的海报 mid 序列即「稳定标识列表」；恢复在本提交回调内执行
+                                    val mids = items.flatMap { pair ->
+                                        buildList {
+                                            add(pair.left)
+                                            pair.right?.let { add(it) }
+                                        }.flatMap { panel -> panel.items.map { it.mid } }
+                                    }
+                                    val outcome = focusRestorer.restore(
+                                        stableIds = mids,
+                                        scroll = { pos -> sections.scrollToPosition(pos) },
+                                        focus = { pos ->
+                                            sectionAdapter.requestPosterFocus(
+                                                sections,
+                                                mids[pos],
+                                                headerAdapter.itemCount,
+                                            )
+                                        },
+                                    )
+                                    if (outcome == null || !outcome.focusGranted) {
                                         headerAdapter.requestInitialFocus(sections)
                                     }
                                 }
@@ -145,12 +159,15 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     }
 
     override fun onDestroyView() {
-        focusedMid = view?.findFocus()?.tag as? Long ?: focusedMid
+        // 离开时记锚点：当前位置取不到就用稳定标识兜住（列表位置由决策层按标识重算）
+        val focusedView = view?.findFocus()
+        val mid = focusedView?.tag as? Long
+        if (mid != null) focusRestorer.record(position = null, stableId = mid)
         super.onDestroyView()
     }
 
     private fun openDetail(mid: Long) {
-        focusedMid = mid
+        focusRestorer.record(position = null, stableId = mid)
         (requireActivity() as NativeShellActivity).openDetail(mid)
     }
 

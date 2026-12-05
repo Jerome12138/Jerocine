@@ -20,6 +20,7 @@ import com.jerocine.tv.R
 import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.vm.CategoryLibraryViewModel
 import com.jerocine.shell.vm.LoadingPresenter
+import com.jerocine.shell.focus.FocusRestorer
 import com.jerocine.shell.vm.UiState
 import com.jerocine.shell.vm.categoryFilterGroups
 import kotlinx.coroutines.launch
@@ -29,6 +30,8 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
     private val pid by lazy { requireArguments().getLong(ARG_PID) }
     private val categoryName by lazy { requireArguments().getString(ARG_NAME).orEmpty().ifBlank { "分类" } }
     private val sort by lazy { requireArguments().getString(ARG_SORT).orEmpty() }
+    /** 焦点锚点（本页此前没有任何锚点记录，M6 Task 30 第二轮新增） */
+    private val focusRestorer = FocusRestorer()
     private val posterAdapter = PosterAdapter(::openDetail, R.layout.item_category_poster)
     private val filterAdapter = CategoryFilterAdapter(::selectFilter)
 
@@ -104,6 +107,15 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
                                     contentRevealed = true
                                     list.revealTvContent()
                                 }
+                                // 焦点恢复必须在本提交回调内执行（此时 item 数与 ViewHolder 才一致）
+                                focusRestorer.restore(
+                                    stableIds = cards.map { it.mid },
+                                    scroll = { pos -> list.scrollToPosition(pos) },
+                                    focus = { pos ->
+                                        list.findViewHolderForAdapterPosition(pos)
+                                            ?.itemView?.requestFocus() == true
+                                    },
+                                )
                             }
                             list.isVisible = cards.isNotEmpty()
                             val pageCount = page.pageCount.coerceAtLeast(1)
@@ -124,7 +136,16 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
         viewModel.load(pid, sort)
     }
 
-    private fun openDetail(mid: Long) = (requireActivity() as NativeShellActivity).openDetail(mid)
+    override fun onDestroyView() {
+        val mid = view?.findFocus()?.tag as? Long
+        if (mid != null) focusRestorer.record(position = null, stableId = mid)
+        super.onDestroyView()
+    }
+
+    private fun openDetail(mid: Long) {
+        focusRestorer.record(position = null, stableId = mid)
+        (requireActivity() as NativeShellActivity).openDetail(mid)
+    }
 
     private fun selectFilter(key: String, value: String) = viewModel.selectFilter(key, value)
 
