@@ -47,4 +47,21 @@ class SkipPolicyTest {
         assertEquals(90_000, SkipPolicy.effective(null, null).introMs)
         assertEquals(60_000, SkipPolicy.effective(null, null).outroMs)
     }
+
+    @Test
+    fun `EXTRA_AUTO_NEXT 取值只有 0 和 1，绝不传 false`() {
+        assertEquals("0", SkipPolicy.autoNextExtraValue("0"))
+        assertEquals("1", SkipPolicy.autoNextExtraValue(null))
+        assertEquals("1", SkipPolicy.autoNextExtraValue("1"))
+        // 空串/缺失都视为开
+        assertEquals("1", SkipPolicy.autoNextExtraValue(""))
+    }
+
+    @Test
+    fun `秒数夹值 0 到 300`() {
+        assertEquals(0, SkipPolicy.clampSec(-5))
+        assertEquals(0, SkipPolicy.clampSec(0))
+        assertEquals(120, SkipPolicy.clampSec(120))
+        assertEquals(300, SkipPolicy.clampSec(9999))
+    }
 }

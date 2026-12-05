@@ -5,6 +5,8 @@ import android.content.Intent
 import com.jerocine.player.LivePlayerActivity
 import com.jerocine.player.PlayerActivity
 import com.jerocine.shell.playback.NativePlayerPayload
+import com.jerocine.shell.settings.SkipPolicy
+import com.jerocine.shell.platform.SkipPrefs
 
 
 fun launchNativePlayer(context: Context, payload: NativePlayerPayload) {
@@ -28,6 +30,15 @@ fun launchNativePlayer(context: Context, payload: NativePlayerPayload) {
         putExtra(PlayerActivity.EXTRA_RESUME_MS, payload.resumeMs)
         putExtra(PlayerActivity.EXTRA_SKIP_INTRO_MS, payload.skipIntroMs)
         putExtra(PlayerActivity.EXTRA_SKIP_OUTRO_MS, payload.skipOutroMs)
+        // 自动连播：取值只经 SkipPolicy.autoNextExtraValue（唯一语义点，只认 "0" 为关）。
+        // 注意 PlayerActivity 用的是 getBooleanExtra(EXTRA_AUTO_NEXT, true)，字符串 "0" 会被
+        // Boolean.parseBoolean 判成 false —— 与 web「只有显式 "0" 才是关」同一结果，语义一致。
+        putExtra(
+            PlayerActivity.EXTRA_AUTO_NEXT,
+            SkipPolicy.autoNextExtraValue(
+                SkipPrefs.open(context).autoNextRaw(),
+            ) == "1",
+        )
         putExtra(PlayerActivity.EXTRA_FILM_ID, payload.filmId)
         putExtra(PlayerActivity.EXTRA_FILM_NAME, payload.filmName)
         putExtra(PlayerActivity.EXTRA_IS_LIVE, payload.isLive)
