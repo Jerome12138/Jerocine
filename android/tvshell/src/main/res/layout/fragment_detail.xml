@@ -79,6 +79,16 @@
                     android:textColor="@color/jc_text_secondary"
                     android:textSize="15sp" />
 
+                <!-- 演员姓名条（可聚焦/可点）：入口必须可达，否则演员页做完没人能进 -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/detail_actor_strip"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="8dp"
+                    android:nextFocusDown="@id/detail_play"
+                    android:scrollbars="none"
+                    android:visibility="gone" />
+
                 <TextView
                     android:id="@+id/detail_summary"
                     android:layout_width="match_parent"

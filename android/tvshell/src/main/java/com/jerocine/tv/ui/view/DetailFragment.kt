@@ -33,6 +33,7 @@ import com.jerocine.shell.vm.DetailPlaybackSelection
 import com.jerocine.shell.vm.DetailViewModel
 import com.jerocine.shell.vm.LoadingPresenter
 import com.jerocine.tv.NativeShellActivity
+import com.jerocine.shell.vm.ActorNames
 import com.jerocine.shell.vm.DetailRelatedPicker
 import com.jerocine.shell.vm.UiState
 import com.jerocine.shell.vm.detailEpisodeLabel
@@ -78,6 +79,11 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
      */
     private val relatedAdapter = PosterAdapter(::openRelated, R.layout.item_poster)
 
+    /** 演员姓名条：点一个名字就进演员页（入口必须可达） */
+    private val actorChipAdapter = ActorChipAdapter { name ->
+        (requireActivity() as NativeShellActivity).openActor(name)
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val content = view.findViewById<View>(R.id.detail_content)
         val progress = view.findViewById<ProgressBar>(R.id.detail_progress)
@@ -89,9 +95,15 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         val favoriteButton = view.findViewById<Button>(R.id.detail_favorite)
         val relatedTitle = view.findViewById<View>(R.id.detail_related_title)
         val relatedList = view.findViewById<RecyclerView>(R.id.detail_related)
+        val actorStrip = view.findViewById<RecyclerView>(R.id.detail_actor_strip)
         var contentRevealed = false
 
         setupPlaybackChoices(view)
+        actorStrip.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(
+            requireContext(), RecyclerView.HORIZONTAL, false,
+        )
+        actorStrip.adapter = actorChipAdapter
+        actorStrip.itemAnimator = null
         relatedList.layoutManager = LinearLayoutManager(requireContext(), RecyclerView.HORIZONTAL, false)
         relatedList.adapter = relatedAdapter
         relatedList.itemAnimator = null
@@ -160,6 +172,10 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
             value.director.ifBlank { null }?.let { "导演：$it" },
             value.actor.ifBlank { null }?.let { "主演：$it" },
         ).joinToString("\n")
+        // 演员姓名条：拆分走 ActorNames，空则整条隐藏（不显示空「演员：」标签）
+        val actorNames = ActorNames.split(value.actor)
+        view.findViewById<View>(R.id.detail_actor_strip).isVisible = actorNames.isNotEmpty()
+        actorChipAdapter.submitList(actorNames)
         view.findViewById<TextView>(R.id.detail_summary).text = model.summary.ifBlank { "暂无简介" }
         renderPlaybackChoices(view)
 
