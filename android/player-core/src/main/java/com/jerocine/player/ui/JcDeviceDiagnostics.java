@@ -238,6 +238,25 @@ public final class JcDeviceDiagnostics {
         // 诊断文本可一键复制发给维护者, 远程取证不用再让用户 adb logcat。
         String crashSummary = CrashLog.latestSummary(activity);
         String text = info.toText();
+        // M4 Task 24 shell policy diagnostic (display only, not a decision input).
+        try {
+            com.jerocine.shell.platform.KeyValueStore kv =
+                    new com.jerocine.shell.platform.SharedPrefsStore(
+                            activity.getSharedPreferences(com.jerocine.shell.settings.ShellPrefs.NAME,
+                                    android.content.Context.MODE_PRIVATE));
+            com.jerocine.shell.router.ShellPolicy sp =
+                    com.jerocine.shell.router.ShellPolicyStore.INSTANCE.load(kv);
+            boolean hasTs = kv.getString(
+                    com.jerocine.shell.settings.ShellPrefs.KEY_SHELL_POLICY_TS, null) != null;
+            boolean userSet = kv.getString(
+                    com.jerocine.shell.settings.ShellPrefs.KEY_SHELL_MODE, null) != null;
+            String src = (hasTs && !"auto".equals(sp.getDefault())) ? "remote"
+                    : (userSet ? "local" : "default");
+            int bucket = com.jerocine.shell.router.InstallId.INSTANCE.bucket("install");
+            text = text + "\n" + "policy=" + sp.getDefault() + " bucket=" + bucket + " source=" + src;
+        } catch (Throwable ignored) {
+            // diagnostic line failure must not break the rest of the report
+        }
         String web = formatWebViewport(rawWebViewSnapshot);
         if (web != null) {
             // Web 视口行紧跟物理「分辨率」行 —— 两组分辨率参数放一起方便对账
