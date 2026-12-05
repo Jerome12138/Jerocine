@@ -44,7 +44,7 @@ class DetailChoiceAdapter(
         private var key = ""
 
         init {
-            itemView.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+            itemView.installTvFocusAnimation()
             itemView.setOnClickListener { onClick(key) }
         }
 

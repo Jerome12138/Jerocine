@@ -84,7 +84,7 @@ private class FilterOptionAdapter(
         private var value = ""
 
         init {
-            label.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+            label.installTvFocusAnimation()
             label.setOnClickListener { onClick(value) }
         }
 

@@ -72,7 +72,7 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
 
         setupPlaybackChoices(view)
         listOf<View>(back, retry, play, favoriteButton).forEach { control ->
-            control.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+            control.installTvFocusAnimation()
         }
         back.setOnClickListener { requireActivity().onBackPressedDispatcher.onBackPressed() }
         retry.setOnClickListener { viewModel.load(mid) }
@@ -103,7 +103,7 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
                             bindDetail(view, state.data.detail)
                             if (!contentRevealed) {
                                 contentRevealed = true
-                                content.revealTvContent { ServiceLocator.tokenStore.reduceMotion }
+                                content.revealTvContent()
                             }
                         }
                     }

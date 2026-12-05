@@ -46,7 +46,7 @@ class LoginFragment : Fragment(R.layout.fragment_login) {
         var panelRevealed = false
 
         listOf<View>(back, qrMode, passwordMode, accountField, passwordField, retry).forEach { control ->
-            control.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+            control.installTvFocusAnimation()
         }
         back.setOnClickListener { requireActivity().onBackPressedDispatcher.onBackPressed() }
 
@@ -59,7 +59,7 @@ class LoginFragment : Fragment(R.layout.fragment_login) {
             if (!panelRevealed) {
                 panelRevealed = true
                 (if (next == MODE_QR) qrPanel else passwordPanel)
-                    .revealTvContent { ServiceLocator.tokenStore.reduceMotion }
+                    .revealTvContent()
             }
         }
 

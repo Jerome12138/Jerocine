@@ -46,9 +46,9 @@ class CategoryFragment : Fragment(R.layout.fragment_category) {
         list.layoutManager = layoutManager
         list.adapter = categoryAdapter
         list.itemAnimator = null
-        back.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
-        retry.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
-        library.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+        back.installTvFocusAnimation()
+        retry.installTvFocusAnimation()
+        library.installTvFocusAnimation()
         library.isEnabled = false
         back.setOnClickListener { requireActivity().onBackPressedDispatcher.onBackPressed() }
         retry.setOnClickListener { viewModel.load(pid) }
@@ -81,7 +81,7 @@ class CategoryFragment : Fragment(R.layout.fragment_category) {
                             categoryAdapter.submitList(rows) {
                                 if (!contentRevealed && rows.isNotEmpty()) {
                                     contentRevealed = true
-                                    list.revealTvContent { ServiceLocator.tokenStore.reduceMotion }
+                                    list.revealTvContent()
                                 }
                             }
                             list.isVisible = rows.isNotEmpty()

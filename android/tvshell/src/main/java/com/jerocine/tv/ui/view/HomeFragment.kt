@@ -66,7 +66,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         nav.adapter = navAdapter
         nav.itemAnimator = null
         listOf<View>(search, login, history, favorites, settings, retry).forEach { control ->
-            control.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+            control.installTvFocusAnimation()
         }
         retry.setOnClickListener { viewModel.refresh() }
         search.setOnClickListener { (requireActivity() as NativeShellActivity).openSearch() }
@@ -112,7 +112,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                                 sections.post {
                                     if (!contentRevealed) {
                                         contentRevealed = true
-                                        sections.revealTvContent { ServiceLocator.tokenStore.reduceMotion }
+                                        sections.revealTvContent()
                                     }
                                     val mid = focusedMid
                                     if (mid == null || !sectionAdapter.requestPosterFocus(

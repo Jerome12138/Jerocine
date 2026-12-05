@@ -1,7 +1,6 @@
 package com.jerocine.tv.ui.view
 
 import com.jerocine.shell.motion.FocusMotion
-import com.jerocine.shell.motion.focusMotion
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -49,14 +48,14 @@ class PosterAdapter(
         private var mid: Long = 0
 
         init {
-            itemView.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+            itemView.installTvFocusAnimation()
             itemView.setOnClickListener { onClick(mid) }
         }
 
         fun bind(card: Card) {
             itemView.resetTvFocusAnimation()
             if (itemView.isFocused) {
-                val scale = focusMotion(ServiceLocator.tokenStore.reduceMotion).scale
+                val scale = com.jerocine.player.ui.JcVisual.focusMotionFor(com.jerocine.player.ui.JcVisual.currentMotionMode()).scale
                 itemView.scaleX = scale
                 itemView.scaleY = scale
                 itemView.translationZ = 8f

@@ -36,7 +36,7 @@ class FavoritesFragment : Fragment(R.layout.fragment_favorites) {
         list.itemAnimator = null
 
         listOf<View>(back, login, manage).forEach { control ->
-            control.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+            control.installTvFocusAnimation()
         }
         back.setOnClickListener { requireActivity().onBackPressedDispatcher.onBackPressed() }
         login.isVisible = !ServiceLocator.isLoggedIn
@@ -92,7 +92,7 @@ class FavoritesFragment : Fragment(R.layout.fragment_favorites) {
             } else {
                 view.findViewById<View>(R.id.favorites_list)
             }
-            target.revealTvContent { ServiceLocator.tokenStore.reduceMotion }
+            target.revealTvContent()
         }
     }
 

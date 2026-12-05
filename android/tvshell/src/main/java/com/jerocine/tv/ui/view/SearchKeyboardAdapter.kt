@@ -36,7 +36,7 @@ class SearchKeyboardAdapter(
         private var key = ""
 
         init {
-            itemView.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+            itemView.installTvFocusAnimation()
             itemView.setOnClickListener { onKey(key) }
         }
 

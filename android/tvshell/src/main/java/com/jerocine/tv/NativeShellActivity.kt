@@ -273,16 +273,16 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
     // ---- 减少动效(原生壳特有; 抽屉里的唯一入口) ----
     override fun hasMotionRow(): Boolean = true
     override fun getMotionLabel(): String =
-        reduceMotionLabel(ServiceLocator.tokenStore.reduceMotion)
+        reduceMotionLabel(com.jerocine.player.ui.JcVisual.currentMotionMode())
 
     /** 三档循环: 自动 → 减少 → 完整 → 自动; 与全页设置页的三选一写的是同一个键 */
     override fun onCycleMotion() {
-        val next = when (ServiceLocator.tokenStore.reduceMotion) {
+        val next = when (com.jerocine.player.ui.JcVisual.currentMotionMode()) {
             "on" -> "off"
             "off" -> "auto"
             else -> "on"
         }
-        ServiceLocator.tokenStore.reduceMotion = next
+        com.jerocine.player.ui.JcVisual.setMotionMode(next)
         toast("动画已设为${reduceMotionLabel(next)}")
     }
 

@@ -51,7 +51,7 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
         list.itemAnimator = null
 
         listOf<View>(back, login, manage, clear).forEach { control ->
-            control.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+            control.installTvFocusAnimation()
         }
         back.setOnClickListener { requireActivity().onBackPressedDispatcher.onBackPressed() }
         login.isVisible = !ServiceLocator.isLoggedIn
@@ -118,7 +118,7 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
                 } else {
                     view.findViewById<View>(R.id.history_list)
                 }
-                target.revealTvContent { ServiceLocator.tokenStore.reduceMotion }
+                target.revealTvContent()
             }
         }
         view.findViewById<TextView>(R.id.history_subtitle).text = if (ServiceLocator.isLoggedIn) {

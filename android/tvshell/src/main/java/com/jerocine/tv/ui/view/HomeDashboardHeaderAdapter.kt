@@ -107,7 +107,7 @@ class HomeDashboardHeaderAdapter(
             recentList.adapter = recentAdapter
             recentList.itemAnimator = null
             listOf(hero, history, category, live, search, account, settings, recentAll).forEach { control ->
-                control.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+                control.installTvFocusAnimation()
             }
             hero.setOnClickListener { if (heroMid > 0) onPosterClick(heroMid) }
             history.setOnClickListener { onHistory() }

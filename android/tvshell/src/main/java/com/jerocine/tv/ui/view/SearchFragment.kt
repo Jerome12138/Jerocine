@@ -67,8 +67,8 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         results.adapter = resultAdapter
         results.itemAnimator = null
 
-        back.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
-        clearHistory.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+        back.installTvFocusAnimation()
+        clearHistory.installTvFocusAnimation()
         back.setOnClickListener { requireActivity().onBackPressedDispatcher.onBackPressed() }
         clearHistory.setOnClickListener {
             ServiceLocator.tokenStore.clearSearchHistory()
@@ -101,7 +101,7 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
                             resultAdapter.submitList(model.results) {
                                 if (!resultsRevealed && model.results.isNotEmpty()) {
                                     resultsRevealed = true
-                                    results.revealTvContent { ServiceLocator.tokenStore.reduceMotion }
+                                    results.revealTvContent()
                                 }
                             }
                             results.isVisible = model.results.isNotEmpty()
@@ -127,7 +127,7 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
                 isAllCaps = false
                 isFocusable = true
                 textSize = 14f
-                installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+                installTvFocusAnimation()
                 setOnClickListener {
                     keyword = value
                     view?.findViewById<TextView>(R.id.search_query)?.text = value

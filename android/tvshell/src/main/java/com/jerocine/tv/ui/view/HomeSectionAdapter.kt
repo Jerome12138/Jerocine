@@ -106,7 +106,7 @@ class HomeSectionAdapter(
             posters.adapter = adapter
             posters.setRecycledViewPool(pool)
             posters.itemAnimator = null
-            more.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+            more.installTvFocusAnimation()
             more.setOnClickListener { categoryId?.let(onCategoryClick) }
         }
 

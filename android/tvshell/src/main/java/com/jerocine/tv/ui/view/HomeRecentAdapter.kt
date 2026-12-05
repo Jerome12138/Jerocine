@@ -36,7 +36,7 @@ class HomeRecentAdapter(
         private var mid = 0L
 
         init {
-            itemView.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+            itemView.installTvFocusAnimation()
             itemView.setOnClickListener { onClick(mid) }
         }
 

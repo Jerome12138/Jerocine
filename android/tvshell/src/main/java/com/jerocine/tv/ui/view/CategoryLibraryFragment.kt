@@ -55,10 +55,10 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
         list.layoutManager = GridLayoutManager(requireContext(), RESULT_COLUMN_COUNT)
         list.adapter = posterAdapter
         list.itemAnimator = null
-        back.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
-        retry.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
-        previous.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
-        next.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+        back.installTvFocusAnimation()
+        retry.installTvFocusAnimation()
+        previous.installTvFocusAnimation()
+        next.installTvFocusAnimation()
         back.setOnClickListener { requireActivity().onBackPressedDispatcher.onBackPressed() }
         retry.setOnClickListener { viewModel.load(pid, sort) }
         previous.setOnClickListener { viewModel.changePage(-1) }
@@ -96,7 +96,7 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
                             posterAdapter.submitList(cards) {
                                 if (!contentRevealed && cards.isNotEmpty()) {
                                     contentRevealed = true
-                                    list.revealTvContent { ServiceLocator.tokenStore.reduceMotion }
+                                    list.revealTvContent()
                                 }
                             }
                             list.isVisible = cards.isNotEmpty()

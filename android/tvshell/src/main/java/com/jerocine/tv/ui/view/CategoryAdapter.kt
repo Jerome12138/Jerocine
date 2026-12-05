@@ -60,7 +60,7 @@ class CategoryAdapter(
         private var sort = ""
 
         init {
-            more.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+            more.installTvFocusAnimation()
             more.setOnClickListener { onMoreClick(sort) }
         }
 

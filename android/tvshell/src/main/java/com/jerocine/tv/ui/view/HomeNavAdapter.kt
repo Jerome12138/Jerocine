@@ -36,7 +36,7 @@ class HomeNavAdapter(
         private var id = 0L
 
         init {
-            itemView.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+            itemView.installTvFocusAnimation()
             itemView.setOnClickListener { onClick(id) }
         }
 

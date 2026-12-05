@@ -29,6 +29,8 @@ class JerocineApp : Application() {
         // 构建期域名注入(Harness 私有层持有真实值; 公开仓自构建落 .invalid 占位):
         //   API_BASE = 原生接口根(含 /api, 形状同前端 VITE_API_BASE) —— 接口域运行时不可变;
         //   WEB_BASE = 出厂站点地址(web 壳加载页默认, 设置抽屉仍可改)。
+        // M3 Task 19：视觉/动效门面启动时解析一次（档位 + 系统动画开关）并缓存
+        com.jerocine.player.ui.JcVisual.init(this)
         ServiceLocatorPlatform.init(
             this,
             injectedApiBase = BuildConfig.JEROCINE_API_BASE,
