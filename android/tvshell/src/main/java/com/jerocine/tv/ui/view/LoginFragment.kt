@@ -42,6 +42,9 @@ class LoginFragment : Fragment(R.layout.fragment_login) {
         view.findViewById<Button>(R.id.login_guide).setOnClickListener {
             (requireActivity() as NativeShellActivity).openAccountGuide(AccountGuideKind.REGISTER)
         }
+        view.findViewById<Button>(R.id.login_forgot).setOnClickListener {
+            (requireActivity() as NativeShellActivity).openAccountGuide(AccountGuideKind.FORGOT_PASSWORD)
+        }
         val accountField = view.findViewById<Button>(R.id.login_account)
         val passwordField = view.findViewById<Button>(R.id.login_password)
         val keyboard = view.findViewById<RecyclerView>(R.id.login_keyboard)

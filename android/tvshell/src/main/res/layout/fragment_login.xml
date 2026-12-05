@@ -186,6 +186,14 @@
                     android:layout_height="48dp"
                     android:layout_marginTop="18dp"
                     android:text="账号遇到问题？" />
+
+                <Button
+                    android:id="@+id/login_forgot"
+                    style="@style/JcButtonSecondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="10dp"
+                    android:text="忘记密码？" />
             </LinearLayout>
 
             <androidx.recyclerview.widget.RecyclerView
