@@ -176,6 +176,14 @@
                 android:text="重试"
                 android:textAllCaps="false"
                 android:visibility="gone" />
+
+            <com.jerocine.tv.ui.view.SkeletonView
+                android:id="@+id/search_skeleton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top"
+                android:layout_marginTop="@dimen/jc_page_padding_vertical"
+                android:visibility="gone" />
         </FrameLayout>
     </LinearLayout>
 </LinearLayout>

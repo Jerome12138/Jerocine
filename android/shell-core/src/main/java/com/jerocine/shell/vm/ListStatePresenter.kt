@@ -18,6 +18,8 @@ enum class EmptyAction {
 
 data class ListRender(
     val listVisible: Boolean,
+    /** 加载态：骨架与转圈互斥，由 [LoadingPresenter] 统一给值（M6 Task 29 第二轮）。 */
+    val skeletonVisible: Boolean,
     val messageVisible: Boolean,
     val message: String,
     val action: EmptyAction,
@@ -37,14 +39,22 @@ object ListStatePresenter {
         emptyTitle: String,
         emptyDesc: String,
     ): ListRender {
-        if (loading) return ListRender(listVisible = false, messageVisible = false, message = "", action = EmptyAction.NONE)
+        if (loading) {
+            return ListRender(
+                listVisible = false,
+                skeletonVisible = LoadingPresenter.present(true).skeletonVisible,
+                messageVisible = false,
+                message = "",
+                action = EmptyAction.NONE,
+            )
+        }
         if (error != null) {
             val msg = if (error.message.isNullOrBlank()) TEXT_SEARCH_ERROR else "$TEXT_SEARCH_ERROR（${error.message}）"
-            return ListRender(listVisible = false, messageVisible = true, message = msg, action = EmptyAction.RETRY)
+            return ListRender(listVisible = false, skeletonVisible = false, messageVisible = true, message = msg, action = EmptyAction.RETRY)
         }
-        if (itemCount > 0) return ListRender(listVisible = true, messageVisible = false, message = "", action = EmptyAction.NONE)
+        if (itemCount > 0) return ListRender(listVisible = true, skeletonVisible = false, messageVisible = false, message = "", action = EmptyAction.NONE)
         val msg = if (emptyDesc.isBlank()) emptyTitle else "$emptyTitle\n$emptyDesc"
-        return ListRender(listVisible = false, messageVisible = true, message = msg, action = EmptyAction.NONE)
+        return ListRender(listVisible = false, skeletonVisible = false, messageVisible = true, message = msg, action = EmptyAction.NONE)
     }
 
     /**
@@ -53,12 +63,12 @@ object ListStatePresenter {
      */
     fun history(itemCount: Int, hasLiveEntry: Boolean, loggedIn: Boolean): ListRender {
         if (itemCount > 0 || hasLiveEntry) {
-            return ListRender(listVisible = itemCount > 0, messageVisible = false, message = "", action = EmptyAction.NONE)
+            return ListRender(listVisible = itemCount > 0, skeletonVisible = false, messageVisible = false, message = "", action = EmptyAction.NONE)
         }
         return if (loggedIn) {
-            ListRender(listVisible = false, messageVisible = true, message = TEXT_HISTORY_EMPTY, action = EmptyAction.NONE)
+            ListRender(listVisible = false, skeletonVisible = false, messageVisible = true, message = TEXT_HISTORY_EMPTY, action = EmptyAction.NONE)
         } else {
-            ListRender(listVisible = false, messageVisible = true, message = TEXT_HISTORY_NEED_LOGIN, action = EmptyAction.LOGIN)
+            ListRender(listVisible = false, skeletonVisible = false, messageVisible = true, message = TEXT_HISTORY_NEED_LOGIN, action = EmptyAction.LOGIN)
         }
     }
 }

@@ -31,6 +31,7 @@ import com.jerocine.shell.playback.PlaybackCoordinator
 import com.jerocine.tv.player.launchNativePlayer
 import com.jerocine.shell.vm.DetailPlaybackSelection
 import com.jerocine.shell.vm.DetailViewModel
+import com.jerocine.shell.vm.LoadingPresenter
 import com.jerocine.shell.vm.UiState
 import com.jerocine.shell.vm.detailEpisodeLabel
 import com.jerocine.shell.vm.detailEpisodeSegments
@@ -63,6 +64,7 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val content = view.findViewById<View>(R.id.detail_content)
         val progress = view.findViewById<ProgressBar>(R.id.detail_progress)
+        val skeleton = view.findViewById<SkeletonView>(R.id.detail_skeleton)
         val error = view.findViewById<TextView>(R.id.detail_error)
         val retry = view.findViewById<Button>(R.id.detail_retry)
         val back = view.findViewById<ImageButton>(R.id.detail_back)
@@ -83,7 +85,11 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
                 viewModel.state.collect { state ->
                     when (state) {
                         UiState.Loading -> {
-                            progress.isVisible = true
+                            // 骨架替代转圈（位来自 LoadingPresenter）
+                            val loadingRender = LoadingPresenter.present(true)
+                            skeleton.setMode(SkeletonView.Mode.ROWS)
+                            skeleton.isVisible = loadingRender.skeletonVisible
+                            progress.isVisible = loadingRender.progressVisible
                             content.isVisible = false
                             error.isVisible = false
                             retry.isVisible = false

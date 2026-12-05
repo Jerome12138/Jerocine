@@ -19,6 +19,7 @@ import com.jerocine.tv.NativeShellActivity
 import com.jerocine.tv.R
 import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.vm.CategoryLibraryViewModel
+import com.jerocine.shell.vm.LoadingPresenter
 import com.jerocine.shell.vm.UiState
 import com.jerocine.shell.vm.categoryFilterGroups
 import kotlinx.coroutines.launch
@@ -43,6 +44,7 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
         val next = view.findViewById<Button>(R.id.category_library_next)
         val pageLabel = view.findViewById<TextView>(R.id.category_library_page)
         val progress = view.findViewById<ProgressBar>(R.id.category_library_progress)
+        val skeleton = view.findViewById<SkeletonView>(R.id.category_library_skeleton)
         val message = view.findViewById<TextView>(R.id.category_library_message)
         val retry = view.findViewById<Button>(R.id.category_library_retry)
         var contentRevealed = false
@@ -69,7 +71,11 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
                 viewModel.state.collect { state ->
                     when (state) {
                         UiState.Loading -> {
-                            progress.isVisible = true
+                            // 骨架替代转圈（位来自 LoadingPresenter，不在此另写判断）
+                            val loadingRender = LoadingPresenter.present(true)
+                            skeleton.setMode(SkeletonView.Mode.GRID)
+                            skeleton.isVisible = loadingRender.skeletonVisible
+                            progress.isVisible = loadingRender.progressVisible
                             list.isVisible = false
                             filters.isVisible = false
                             pager.isVisible = false

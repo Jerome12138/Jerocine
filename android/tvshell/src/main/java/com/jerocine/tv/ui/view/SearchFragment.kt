@@ -23,6 +23,7 @@ import com.jerocine.shell.data.applySearchKeyboardKey
 import com.jerocine.shell.vm.SearchViewModel
 import com.jerocine.shell.vm.EmptyAction
 import com.jerocine.shell.vm.ListStatePresenter
+import com.jerocine.shell.vm.LoadingPresenter
 import com.jerocine.shell.vm.UiState
 import com.jerocine.shell.vm.deriveSearchTvModel
 import com.jerocine.shell.vm.searchKeyboardKeys
@@ -44,6 +45,7 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         val progress = view.findViewById<ProgressBar>(R.id.search_progress)
         val message = view.findViewById<TextView>(R.id.search_message)
         val retry = view.findViewById<Button>(R.id.search_retry)
+        val skeleton = view.findViewById<SkeletonView>(R.id.search_skeleton)
         val resultCount = view.findViewById<TextView>(R.id.search_result_count)
         var resultsRevealed = false
 
@@ -89,15 +91,21 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
                 viewModel.state.collect { state ->
                     when (state) {
                         UiState.Loading -> {
-                            progress.isVisible = true
+                            // 骨架替代转圈（位来自 ListStatePresenter → LoadingPresenter）
+                            val render = ListStatePresenter.search(true, null, 0, "", "")
+                            skeleton.setMode(SkeletonView.Mode.GRID)
+                            skeleton.isVisible = render.skeletonVisible
+                            progress.isVisible = LoadingPresenter.present(true).progressVisible
                             results.isVisible = resultAdapter.itemCount > 0
-                            message.isVisible = false
+                            message.isVisible = render.messageVisible
+                            retry.isVisible = false
                         }
                         is UiState.Error -> {
                             // 错误态：文案与「无结果」不同，且有可点重试
                             val render = ListStatePresenter.search(false, RuntimeException(state.message), 0, "", "")
                             progress.isVisible = false
                             results.isVisible = render.listVisible
+                            skeleton.isVisible = render.skeletonVisible
                             message.text = render.message
                             message.isVisible = render.messageVisible
                             retry.isVisible = render.action == EmptyAction.RETRY
@@ -117,6 +125,7 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
                                 false, null, model.results.size, model.emptyTitle, model.emptyDesc,
                             )
                             results.isVisible = render.listVisible
+                            skeleton.isVisible = render.skeletonVisible
                             message.text = render.message
                             message.isVisible = render.messageVisible
                             retry.isVisible = render.action == EmptyAction.RETRY
