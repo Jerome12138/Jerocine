@@ -1762,7 +1762,16 @@ paths:
             X-Trace-Id: { $ref: '#/components/headers/XTraceId' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/AppVersion' }
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AppVersion'
+                  - type: object
+                    properties:
+                      shellPolicy:
+                        type: object
+                        properties:
+                          default: { type: string, example: auto }
+                          nativePercent: { type: integer, minimum: 0, maximum: 100, example: 0 }
 
   /m3u8/proxy:
     get:
@@ -2273,6 +2282,42 @@ paths:
               schema: { $ref: '#/components/schemas/DashboardStat' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /manage/shell-policy:
+    get:
+      tags: [admin]
+      summary: 读壳灰度策略（已归一化：空串=auto，百分数夹 0..100）
+      operationId: getShellPolicy
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  default: { type: string, example: auto }
+                  nativePercent: { type: integer, example: 0 }
+    put:
+      tags: [admin]
+      summary: 写壳灰度策略（只接受 auto / web / native；百分数夹 0..100）
+      operationId: putShellPolicy
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                default: { type: string, example: web }
+                nativePercent: { type: integer, example: 35 }
+      responses:
+        '200':
+          description: OK
 
   /manage/site-config:
     get:
