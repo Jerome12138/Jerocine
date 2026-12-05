@@ -383,12 +383,12 @@ runOnUi(() -> activity.startActivity(it));
 
     private String handleSetAuthToken(JSONObject args) throws Exception {
         String token = args.optString("token", "");
-        UpdateChecker.saveAuthToken(activity, token);
+        AuthTokenCompat.saveAuthToken(activity, token);
         return jsonOk();
     }
 
     private String handleClearAuthToken() {
-        UpdateChecker.saveAuthToken(activity, "");
+        AuthTokenCompat.saveAuthToken(activity, "");
         return jsonOk();
     }
 

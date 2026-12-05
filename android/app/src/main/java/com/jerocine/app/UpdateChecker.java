@@ -70,14 +70,13 @@ public class UpdateChecker {
      * P2.1 数据一致性: token 同时写入 ServiceLocator(→ TokenStore 加密存储, 与 tv 壳共用)
      * 和旧位置 jerocine_update(兼容老版本升级)。读时优先 ServiceLocator, 回退旧位置。
      */
+    /**
+     * @deprecated M4 Task 23 已解耦：登录 token 写入改由 {@link AuthTokenCompat#saveAuthToken} 承担，
+     * 本方法仅委托它；**待 AppUpdater 落地后随本类一并删除**，不要在新代码里调用。
+     */
+    @Deprecated
     public static void saveAuthToken(Context ctx, String token) {
-        // 统一存储: 加密 prefs, 切壳模式不丢登录态
-        com.jerocine.shell.data.ServiceLocator.saveToken(token);
-        // 兼容旧位置(老版本升级 / 回退)
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_AUTH_TOKEN, token == null ? "" : token)
-                .apply();
+        AuthTokenCompat.saveAuthToken(ctx, token);
     }
 
     /** 读 token: 优先统一存储(ServiceLocator), 回退旧位置 jerocine_update */
