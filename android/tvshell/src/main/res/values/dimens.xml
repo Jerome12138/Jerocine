@@ -12,4 +12,9 @@
     <dimen name="jc_panel_radius">8dp</dimen>
     <dimen name="jc_tv_panel_radius">20dp</dimen>
     <dimen name="jc_tv_card_radius">8dp</dimen>
+    <!-- 骨架屏尺寸与真实内容同源，避免「加载完跳一下」（M6 Task 29） -->
+    <dimen name="jc_poster_row_height">238dp</dimen>
+    <dimen name="jc_poster_card_width">130dp</dimen>
+    <dimen name="jc_poster_cover_width">122dp</dimen>
+    <dimen name="jc_poster_cover_height">163dp</dimen>
 </resources>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="130dp"
+    android:layout_width="@dimen/jc_poster_card_width"
     android:layout_height="wrap_content"
     android:layout_marginEnd="16dp"
     android:layout_marginBottom="14dp"
@@ -12,8 +12,8 @@
 
     <ImageView
         android:id="@+id/poster_cover"
-        android:layout_width="122dp"
-        android:layout_height="163dp"
+        android:layout_width="@dimen/jc_poster_cover_width"
+        android:layout_height="@dimen/jc_poster_cover_height"
         android:background="@drawable/jc_poster_cover"
         android:clipToOutline="true"
         android:duplicateParentState="true"

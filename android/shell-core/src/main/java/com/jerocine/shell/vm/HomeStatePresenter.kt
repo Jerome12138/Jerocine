@@ -7,6 +7,8 @@ package com.jerocine.shell.vm
  */
 data class HomeRender(
     val progressVisible: Boolean,
+    /** 骨架屏可见位：与 [progressVisible] **互斥**，骨架替代转圈而不是叠加（M6 Task 29）。 */
+    val skeletonVisible: Boolean,
     val sectionsVisible: Boolean,
     val messageVisible: Boolean,
     val message: String,
@@ -26,7 +28,8 @@ object HomeStatePresenter {
 
     fun present(view: DataStateView, errorMessage: String? = null): HomeRender = when (view.state) {
         DataState.LOADING -> HomeRender(
-            progressVisible = true,
+            progressVisible = false,
+            skeletonVisible = true,
             sectionsVisible = false,
             messageVisible = false,
             message = "",
@@ -34,6 +37,7 @@ object HomeStatePresenter {
         )
         DataState.ERROR -> HomeRender(
             progressVisible = false,
+            skeletonVisible = false,
             sectionsVisible = false,
             messageVisible = true,
             message = if (errorMessage.isNullOrBlank()) TEXT_ERROR else "$TEXT_ERROR（$errorMessage）",
@@ -41,6 +45,7 @@ object HomeStatePresenter {
         )
         DataState.CONTENT -> HomeRender(
             progressVisible = false,
+            skeletonVisible = false,
             sectionsVisible = true,
             messageVisible = false,
             message = "",
@@ -48,6 +53,7 @@ object HomeStatePresenter {
         )
         DataState.EMPTY -> HomeRender(
             progressVisible = false,
+            skeletonVisible = false,
             sectionsVisible = false,
             messageVisible = true,
             message = when (view.reason) {

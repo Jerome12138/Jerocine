@@ -51,6 +51,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val sections = view.findViewById<RecyclerView>(R.id.home_sections)
         val progress = view.findViewById<ProgressBar>(R.id.home_progress)
         val errorText = view.findViewById<TextView>(R.id.home_error_text)
+        val skeleton = view.findViewById<SkeletonView>(R.id.home_skeleton)
         val retry = view.findViewById<Button>(R.id.home_retry)
         val nav = view.findViewById<RecyclerView>(R.id.home_navigation)
         val search = view.findViewById<ImageButton>(R.id.home_search)
@@ -83,14 +84,19 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                 viewModel.state.collect { state ->
                     when (state) {
                         UiState.Loading -> {
-                            progress.isVisible = true
-                            sections.isVisible = false
-                            errorText.isVisible = false
-                            retry.isVisible = false
+                            // 骨架屏替代表态转圈（互斥，见 HomeRender.skeletonVisible）
+                            val render = HomeStatePresenter.presentHome(true, null, 0)
+                            skeleton.setMode(SkeletonView.Mode.ROWS)
+                            skeleton.isVisible = render.skeletonVisible
+                            progress.isVisible = render.progressVisible
+                            sections.isVisible = render.sectionsVisible
+                            errorText.isVisible = render.messageVisible
+                            retry.isVisible = render.retryVisible
                         }
                         is UiState.Error -> {
                             // 错误态走统一判定：文案与空态不同，且**保留可重试入口**（回调见上方 retry.setOnClickListener）
                             val render = HomeStatePresenter.presentHome(false, RuntimeException(state.message), 0)
+                            skeleton.isVisible = render.skeletonVisible
                             progress.isVisible = render.progressVisible
                             sections.isVisible = render.sectionsVisible
                             errorText.text = render.message
@@ -109,6 +115,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                             progress.isVisible = false
                             // 空态走统一判定：**空态不出现重试按钮**（原先 items 为空时给了重试入口，已纠偏）
                             val render = HomeStatePresenter.presentHome(false, null, items.size)
+                            skeleton.isVisible = render.skeletonVisible
                             errorText.isVisible = render.messageVisible
                             errorText.text = render.message
                             retry.isVisible = render.retryVisible

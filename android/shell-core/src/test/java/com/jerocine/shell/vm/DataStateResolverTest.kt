@@ -76,13 +76,30 @@ class HomeStatePresenterTest {
     }
 
     @Test
+    fun `LOADING 时 skeletonVisible=true 且 progressVisible=false`() {
+        val loading = HomeStatePresenter.presentHome(true, null, 0)
+        assertEquals(true, loading.skeletonVisible)
+        assertFalse("骨架替代转圈，不是叠加", loading.progressVisible)
+        assertEquals(false, loading.sectionsVisible)
+    }
+
+    @Test
+    fun `CONTENT、EMPTY、ERROR 时 skeletonVisible=false`() {
+        val content = HomeStatePresenter.presentHome(false, null, 3)
+        val empty = HomeStatePresenter.presentHome(false, null, 0)
+        val error = HomeStatePresenter.presentHome(false, RuntimeException("net"), 0)
+        assertFalse(content.skeletonVisible)
+        assertFalse(empty.skeletonVisible)
+        assertFalse(error.skeletonVisible)
+    }
+
+    @Test
     fun contentAndLoadingDoNotShowMessage() {
         val content = HomeStatePresenter.presentHome(false, null, 3)
         assertEquals(true, content.sectionsVisible)
         assertEquals(false, content.messageVisible)
         assertEquals(false, content.retryVisible)
         val loading = HomeStatePresenter.presentHome(true, null, 0)
-        assertEquals(true, loading.progressVisible)
         assertEquals(false, loading.messageVisible)
     }
 }
