@@ -24,22 +24,41 @@ class JerocineApp : Application() {
 
     /** 遥测/崩溃接线只装一次（幂等）；遥测开关关闭时连崩溃处理器也不注册。 */
     private val telemetryInstalled = mutableSetOf<String>()
+    /** 启动事件与崩溃报告共用的队列（安装时创建）。 */
+    private var telemetryClient: com.jerocine.shell.telemetry.TelemetryClient? = null
 
     private fun installTelemetryOnce() {
         val sp = getSharedPreferences(com.jerocine.shell.settings.ShellPrefs.NAME, MODE_PRIVATE)
         val enabled = sp.getBoolean("jc-telemetry-enabled", true)
+        // 共享的遥测客户端：启动事件与崩溃报告都进同一个队列（批上限 20，失败不清队列）
+        telemetryClient = com.jerocine.shell.telemetry.TelemetryClient(NoopTransport(), enabled)
+        telemetryInstalled.clear()
+        // 崩溃报告落地：写盘 + 入队；写盘失败就地吞（保崩溃交回）
+        val sink = com.jerocine.shell.telemetry.CrashTelemetrySink(
+            client = telemetryClient!!,
+            persist = { line ->
+                java.io.File(filesDir, "telemetry-crash.log").appendText(line + "\n")
+            },
+        )
         com.jerocine.shell.telemetry.TelemetryWiring.installOnce(
             telemetryInstalled, "crash", enabled,
         ) {
-            // 链到原默认处理器：不吞异常，保证系统仍能按原逻辑处理
             val previous = Thread.getDefaultUncaughtExceptionHandler()
             val handler = com.jerocine.shell.telemetry.ChainedCrashHandler(
                 next = { t -> previous?.uncaughtException(Thread.currentThread(), t) },
                 executor = { r -> Thread(r, "jc-crash-async").start() },
-                enqueue = { /* 队列落地接入下一批（Task 26 剩余） */ },
+                enqueue = { report -> sink.enqueue(report) },
             )
             Thread.setDefaultUncaughtExceptionHandler { _, e -> handler.handle(e) }
         }
+        // 启动事件：沿用 Task 25 的「每安装每本地日一条」，仅此处接线
+        if (enabled) {
+            telemetryClient?.recordStartOnce(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()))
+        }
+    }
+
+    private class NoopTransport : com.jerocine.shell.telemetry.TelemetryTransport {
+        override fun post(events: List<com.jerocine.shell.telemetry.TelemetryEvent>): Boolean = false
     }
 
     private fun fetchShellPolicyOnce() {
