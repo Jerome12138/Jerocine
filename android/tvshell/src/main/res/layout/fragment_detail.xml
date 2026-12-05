@@ -154,6 +154,7 @@
 
                     <Button
                         android:id="@+id/detail_play"
+                        android:nextFocusDown="@id/detail_related"
                         style="@style/JcButtonPrimary"
                         android:layout_width="180dp"
                         android:layout_height="56dp"
@@ -188,6 +189,27 @@
                     android:layout_marginTop="10dp"
                     android:textColor="@color/jc_danger"
                     android:textSize="17sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/detail_related_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:text="相关推荐"
+                    android:textColor="@color/jc_text_secondary"
+                    android:textSize="@dimen/jc_section_title_size"
+                    android:visibility="gone" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/detail_related"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/jc_poster_row_height"
+                    android:layout_marginTop="6dp"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:nextFocusUp="@id/detail_play"
+                    android:scrollbars="none"
                     android:visibility="gone" />
 
             </LinearLayout>

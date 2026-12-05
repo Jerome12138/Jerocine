@@ -32,6 +32,8 @@ import com.jerocine.tv.player.launchNativePlayer
 import com.jerocine.shell.vm.DetailPlaybackSelection
 import com.jerocine.shell.vm.DetailViewModel
 import com.jerocine.shell.vm.LoadingPresenter
+import com.jerocine.tv.NativeShellActivity
+import com.jerocine.shell.vm.DetailRelatedPicker
 import com.jerocine.shell.vm.UiState
 import com.jerocine.shell.vm.detailEpisodeLabel
 import com.jerocine.shell.vm.detailEpisodeSegments
@@ -59,7 +61,22 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
     private var selectionTouched = false
     private lateinit var sourceAdapter: DetailChoiceAdapter
     private lateinit var segmentAdapter: DetailChoiceAdapter
+    /** 点击相关推荐：走既有导航（`NativeShellActivity.openDetail`），不在这里新写路由 */
+    private fun openRelated(relatedMid: Long) {
+        if (relatedMid <= 0 || relatedMid == mid) return
+        (requireActivity() as NativeShellActivity).openDetail(relatedMid)
+    }
+
     private lateinit var episodeAdapter: DetailChoiceAdapter
+
+    /**
+     * 相关推荐横向行：复用 [PosterAdapter] + `item_poster`，图片走既有 TvImageLoader
+     * （失败时占位由 loadTvBackdrop 的 placeholder/error 提供，行高由 dimen 固定 → 不塌陷）。
+     * 该行**不请求初始焦点**（初始焦点仍在「播放」按钮，见 `play.requestFocus()`）；
+     * 只有用户按 ↓ 才进入（布局 `detail_play.nextFocusDown=detail_related`），
+     * ↑ 回到播放按钮（`detail_related.nextFocusUp=detail_play`）。
+     */
+    private val relatedAdapter = PosterAdapter(::openRelated, R.layout.item_poster)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val content = view.findViewById<View>(R.id.detail_content)
@@ -70,9 +87,14 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         val back = view.findViewById<ImageButton>(R.id.detail_back)
         val play = view.findViewById<Button>(R.id.detail_play)
         val favoriteButton = view.findViewById<Button>(R.id.detail_favorite)
+        val relatedTitle = view.findViewById<View>(R.id.detail_related_title)
+        val relatedList = view.findViewById<RecyclerView>(R.id.detail_related)
         var contentRevealed = false
 
         setupPlaybackChoices(view)
+        relatedList.layoutManager = LinearLayoutManager(requireContext(), RecyclerView.HORIZONTAL, false)
+        relatedList.adapter = relatedAdapter
+        relatedList.itemAnimator = null
         listOf<View>(back, retry, play, favoriteButton).forEach { control ->
             control.installTvFocusAnimation()
         }
@@ -107,6 +129,12 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
                             retry.isVisible = false
                             content.isVisible = true
                             bindDetail(view, state.data.detail)
+                            // 相关推荐：空列表整行（标题 + 行）一起隐藏，不显示空占位。
+                            // 只改 visibility，不 add/remove，避免 ScrollView 内重新布局抖动。
+                            val related = DetailRelatedPicker.pick(state.data.related, mid)
+                            relatedTitle.isVisible = related.isNotEmpty()
+                            relatedList.isVisible = related.isNotEmpty()
+                            relatedAdapter.submitList(related)
                             if (!contentRevealed) {
                                 contentRevealed = true
                                 content.revealTvContent()
