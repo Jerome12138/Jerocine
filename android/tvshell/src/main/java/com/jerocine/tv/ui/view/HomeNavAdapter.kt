@@ -13,7 +13,7 @@ import com.jerocine.tv.R
 import com.jerocine.shell.data.ServiceLocator
 
 class HomeNavAdapter(
-    private val onClick: (Long) -> Unit,
+    private val onClick: (com.jerocine.shell.vm.HomeNavItem) -> Unit,
 ) : ListAdapter<HomeNavItem, HomeNavAdapter.ViewHolder>(DiffCallback) {
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.item_home_nav, parent, false)
@@ -30,20 +30,22 @@ class HomeNavAdapter(
 
     class ViewHolder(
         itemView: View,
-        private val onClick: (Long) -> Unit,
+        private val onClick: (com.jerocine.shell.vm.HomeNavItem) -> Unit,
     ) : RecyclerView.ViewHolder(itemView) {
         private val title = itemView as TextView
         private var id = 0L
+        private var bound: HomeNavItem = HomeNavItem(0, "")
 
         init {
             itemView.installTvFocusAnimation()
-            itemView.setOnClickListener { onClick(id) }
+            itemView.setOnClickListener { onClick(bound) }
         }
 
         fun bind(item: HomeNavItem) {
+            bound = item
             id = item.id
             title.text = item.title
-            itemView.contentDescription = "打开${item.title}分类"
+            itemView.contentDescription = "打开${item.title}"
         }
     }
 

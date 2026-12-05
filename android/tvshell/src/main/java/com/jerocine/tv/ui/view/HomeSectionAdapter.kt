@@ -20,6 +20,8 @@ import com.jerocine.shell.data.ServiceLocator
 class HomeSectionAdapter(
     private val onPosterClick: (Long) -> Unit,
     private val onCategoryClick: (Long) -> Unit,
+    /** 热门榜单面板「更多」→ 热榜页（M6 Task 35） */
+    private val onHotBoardMore: () -> Unit = {},
 ) : ListAdapter<HomeSectionPair, HomeSectionAdapter.ViewHolder>(DiffCallback) {
     private val recycledViewPool = RecyclerView.RecycledViewPool()
 
@@ -34,7 +36,7 @@ class HomeSectionAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context)
             .inflate(R.layout.item_home_section, parent, false)
-        return ViewHolder(view as ViewGroup, recycledViewPool, onPosterClick, onCategoryClick)
+        return ViewHolder(view as ViewGroup, recycledViewPool, onPosterClick, onCategoryClick, onHotBoardMore)
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(getItem(position))
@@ -58,9 +60,10 @@ class HomeSectionAdapter(
         pool: RecyclerView.RecycledViewPool,
         onPosterClick: (Long) -> Unit,
         onCategoryClick: (Long) -> Unit,
+        onHotBoardMore: () -> Unit,
     ) : RecyclerView.ViewHolder(root) {
-        private val left = PanelBinding(root, "left", pool, onPosterClick, onCategoryClick)
-        private val right = PanelBinding(root, "right", pool, onPosterClick, onCategoryClick)
+        private val left = PanelBinding(root, "left", pool, onPosterClick, onCategoryClick, onHotBoardMore)
+        private val right = PanelBinding(root, "right", pool, onPosterClick, onCategoryClick, onHotBoardMore)
 
         fun bind(pair: HomeSectionPair) {
             left.bind(pair.left)
@@ -80,6 +83,7 @@ class HomeSectionAdapter(
         pool: RecyclerView.RecycledViewPool,
         onPosterClick: (Long) -> Unit,
         private val onCategoryClick: (Long) -> Unit,
+        private val onHotBoardMore: () -> Unit,
     ) {
         val root: View = parent.findViewById(
             if (prefix == "left") R.id.home_panel_left else R.id.home_panel_right,
@@ -98,6 +102,7 @@ class HomeSectionAdapter(
         )
         private val adapter = PosterAdapter(onPosterClick)
         private var categoryId: Long? = null
+        private var isHotBoard = false
 
         init {
             posters.layoutManager = LinearLayoutManager(root.context, RecyclerView.HORIZONTAL, false).apply {
@@ -107,7 +112,10 @@ class HomeSectionAdapter(
             posters.setRecycledViewPool(pool)
             posters.itemAnimator = null
             more.installTvFocusAnimation()
-            more.setOnClickListener { categoryId?.let(onCategoryClick) }
+            // 热榜面板的「更多」走热榜页；分类面板的「更多」仍进分类库（M6 Task 35）
+            more.setOnClickListener {
+                if (isHotBoard) onHotBoardMore() else categoryId?.let(onCategoryClick)
+            }
         }
 
         fun bind(panel: HomeSectionItem) {
@@ -121,7 +129,9 @@ class HomeSectionAdapter(
             title.text = panel.title
             subtitle.text = panel.subtitle
             categoryId = panel.categoryId
-            more.isVisible = panel.categoryId != null
+            isHotBoard = panel.isHotBoard
+            more.isVisible = panel.categoryId != null || panel.isHotBoard
+            more.text = if (panel.isHotBoard) "热榜" else "更多"
             adapter.submitList(panel.items)
         }
 

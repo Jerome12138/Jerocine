@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/jc_bg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
+        android:paddingTop="@dimen/jc_page_padding_vertical">
+
+        <TextView
+            android:id="@+id/hot_board_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="@color/jc_text"
+            android:textSize="@dimen/jc_page_title_size" />
+
+        <TextView
+            android:id="@+id/hot_board_count"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/jc_text_secondary"
+            android:textSize="15sp" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/hot_board_grid"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="10dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:nextFocusUp="@id/hot_board_previous"
+            android:scrollbars="none" />
+
+        <TextView
+            android:id="@+id/hot_board_message"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:textColor="@color/jc_text_secondary"
+            android:textSize="19sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/hot_board_pager"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/hot_board_previous"
+                style="@style/JcButtonSecondary"
+                android:layout_width="112dp"
+                android:layout_height="48dp"
+                android:nextFocusDown="@id/hot_board_grid"
+                android:text="上一页" />
+
+            <TextView
+                android:id="@+id/hot_board_page"
+                android:layout_width="88dp"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textColor="@color/jc_text_secondary"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/hot_board_next"
+                style="@style/JcButtonSecondary"
+                android:layout_width="112dp"
+                android:layout_height="48dp"
+                android:nextFocusDown="@id/hot_board_grid"
+                android:text="下一页" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/hot_board_progress"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:layout_gravity="center"
+        android:indeterminateTint="@color/jc_accent" />
+
+    <Button
+        android:id="@+id/hot_board_back"
+        style="@style/JcButtonSecondary"
+        android:layout_width="96dp"
+        android:layout_height="48dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="@dimen/jc_page_padding_horizontal"
+        android:text="返回" />
+</FrameLayout>

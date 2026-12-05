@@ -10,6 +10,8 @@ data class HomeSectionItem(
     val subtitle: String,
     val items: List<Card>,
     val categoryId: Long? = null,
+    /** 是否「热门榜单」面板：真时标题行右侧出现「更多」→ 进热榜页（M6 Task 35） */
+    val isHotBoard: Boolean = false,
     val tone: HomePanelTone = HomePanelTone.CYAN,
 )
 
@@ -20,10 +22,17 @@ data class HomeSectionPair(
     val right: HomeSectionItem?,
 )
 
+/** 导航条项的目标：分类页 / 热榜页（M6 Task 35 —— 不能拿 id 复用，语义会串） */
+enum class HomeNavTarget { CATEGORY, HOT_BOARD }
+
 data class HomeNavItem(
     val id: Long,
     val title: String,
+    val target: HomeNavTarget = HomeNavTarget.CATEGORY,
 )
+
+/** 导航条末尾固定的「热榜」项（规格 §5.12）。id 用 0 占位——跳转靠 target，不靠 id */
+private val HOT_BOARD_NAV = listOf(HomeNavItem(id = 0L, title = "热榜", target = HomeNavTarget.HOT_BOARD))
 
 fun mapHomeNavigation(dashboard: HomeDashboard): List<HomeNavItem> {
     // 一级分类优先：/home 的 rows[] 可能是空的（线上实测 rows=0，分类全在 categories 里），
@@ -37,7 +46,7 @@ fun mapHomeNavigation(dashboard: HomeDashboard): List<HomeNavItem> {
         .distinctBy(HomeNavItem::id)
         .take(4)
         .toList()
-    if (fromCategories.isNotEmpty()) return fromCategories
+    if (fromCategories.isNotEmpty()) return fromCategories + HOT_BOARD_NAV
     // 兼容：极老接口只返回 rows[].nav
     return dashboard.home.rows
         .asSequence()
@@ -52,7 +61,7 @@ fun mapHomeSections(dashboard: HomeDashboard): List<HomeSectionPair> {
     val model = deriveHomeTvDashboard(dashboard)
     val panels = buildList {
         if (model.hotPanel.isNotEmpty()) {
-            add(HomeSectionItem("hot", "热门榜单", "最热抢先看", model.hotPanel))
+            add(HomeSectionItem("hot", "热门榜单", "最热抢先看", model.hotPanel, isHotBoard = true))
         }
         if (model.latestPanel.isNotEmpty()) {
             add(

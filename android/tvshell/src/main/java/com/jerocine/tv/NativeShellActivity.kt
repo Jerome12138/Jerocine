@@ -17,6 +17,7 @@ import com.jerocine.shell.data.isPlayerHistoryEvent
 import com.jerocine.player.JerocinePlayer
 import com.jerocine.shell.vm.reduceMotionLabel
 import com.jerocine.tv.ui.view.ActorFragment
+import com.jerocine.tv.ui.view.HotBoardFragment
 import com.jerocine.tv.ui.view.DetailFragment
 import com.jerocine.tv.ui.view.HomeFragment
 import com.jerocine.tv.ui.view.SearchFragment
@@ -97,6 +98,13 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         supportFragmentManager.beginTransaction()
             .replace(R.id.page_container, DetailFragment.newInstance(mid))
             .addToBackStack(DetailFragment::class.java.simpleName)
+            .commit()
+    }
+
+    fun openHotBoard() {
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.page_container, HotBoardFragment.newInstance())
+            .addToBackStack(HotBoardFragment::class.java.simpleName)
             .commit()
     }
 

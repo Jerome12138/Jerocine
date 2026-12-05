@@ -23,6 +23,8 @@ import com.jerocine.tv.R
 import com.jerocine.shell.data.HistoryItem
 import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.vm.HomeDashboard
+import com.jerocine.shell.vm.HomeNavItem
+import com.jerocine.shell.vm.HomeNavTarget
 import com.jerocine.shell.vm.HomeStatePresenter
 import com.jerocine.shell.vm.LiveSourcesState
 import com.jerocine.shell.vm.HomeViewModel
@@ -33,8 +35,12 @@ import kotlinx.coroutines.launch
 
 class HomeFragment : Fragment(R.layout.fragment_home) {
     private val viewModel: HomeViewModel by viewModels()
-    private val sectionAdapter = HomeSectionAdapter(::openDetail, ::openCategory)
-    private val navAdapter = HomeNavAdapter(::openCategory)
+    private val sectionAdapter = HomeSectionAdapter(
+        onPosterClick = ::openDetail,
+        onCategoryClick = ::openCategory,
+        onHotBoardMore = { (requireActivity() as NativeShellActivity).openHotBoard() },
+    )
+    private val navAdapter = HomeNavAdapter(::openNav)
     private val headerAdapter = HomeDashboardHeaderAdapter(
         onPosterClick = ::openDetail,
         onHistory = ::openHistory,
@@ -181,6 +187,14 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     private fun openDetail(mid: Long) {
         focusRestorer.record(position = null, stableId = mid)
         (requireActivity() as NativeShellActivity).openDetail(mid)
+    }
+
+    /** 导航条：分类项进分类页、热榜项进热榜页（target 决定，不看 id） */
+    private fun openNav(item: HomeNavItem) {
+        when (item.target) {
+            HomeNavTarget.CATEGORY -> openCategory(item.id)
+            HomeNavTarget.HOT_BOARD -> (requireActivity() as NativeShellActivity).openHotBoard()
+        }
     }
 
     private fun openCategory(pid: Long) {

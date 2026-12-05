@@ -8,6 +8,9 @@ data class HotBoardPage(
     val items: List<Card>,
     val page: Int,
     val hasNext: Boolean,
+    /** 服务端给的总数/总页数；没给就是 0，UI 据此不显示「共 N 部」（不编造） */
+    val total: Long = 0,
+    val pageCount: Long = 0,
     val render: ListRender,
 )
 
@@ -28,6 +31,8 @@ object HotBoardPages {
             items = items,
             page = requestedPage,
             hasNext = hasNext,
+            total = meta.total,
+            pageCount = meta.pageCount,
             render = ListStatePresenter.search(
                 loading = false,
                 error = null,
