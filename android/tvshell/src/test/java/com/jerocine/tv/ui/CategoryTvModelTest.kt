@@ -1,5 +1,7 @@
 package com.jerocine.tv.ui
 
+import com.jerocine.shell.vm.*
+
 import com.jerocine.shell.data.Card
 import com.jerocine.shell.data.ClassifyResp
 import org.junit.Assert.assertEquals

@@ -1,4 +1,4 @@
-package com.jerocine.tv.ui
+package com.jerocine.shell.vm
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

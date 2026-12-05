@@ -9,7 +9,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.R
 import com.jerocine.shell.data.ServiceLocator
-import com.jerocine.tv.ui.CategoryRow
+import com.jerocine.shell.vm.CategoryRow
 
 class CategoryAdapter(
     private val onPosterClick: (Long) -> Unit,

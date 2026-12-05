@@ -18,9 +18,9 @@ import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.NativeShellActivity
 import com.jerocine.tv.R
 import com.jerocine.shell.data.ServiceLocator
-import com.jerocine.tv.ui.CategoryLibraryViewModel
-import com.jerocine.tv.ui.UiState
-import com.jerocine.tv.ui.categoryFilterGroups
+import com.jerocine.shell.vm.CategoryLibraryViewModel
+import com.jerocine.shell.vm.UiState
+import com.jerocine.shell.vm.categoryFilterGroups
 import kotlinx.coroutines.launch
 
 class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {

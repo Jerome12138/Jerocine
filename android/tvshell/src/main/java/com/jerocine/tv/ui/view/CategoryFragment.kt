@@ -17,10 +17,10 @@ import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.NativeShellActivity
 import com.jerocine.tv.R
 import com.jerocine.shell.data.ServiceLocator
-import com.jerocine.tv.ui.CategoryViewModel
-import com.jerocine.tv.ui.UiState
-import com.jerocine.tv.ui.deriveCategoryTvSections
-import com.jerocine.tv.ui.flattenCategoryRows
+import com.jerocine.shell.vm.CategoryViewModel
+import com.jerocine.shell.vm.UiState
+import com.jerocine.shell.vm.deriveCategoryTvSections
+import com.jerocine.shell.vm.flattenCategoryRows
 import kotlinx.coroutines.launch
 
 class CategoryFragment : Fragment(R.layout.fragment_category) {

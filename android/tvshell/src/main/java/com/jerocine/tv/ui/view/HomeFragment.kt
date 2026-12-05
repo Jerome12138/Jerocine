@@ -1,5 +1,8 @@
 package com.jerocine.tv.ui.view
 
+import com.jerocine.shell.vm.mapHomeSections
+import com.jerocine.shell.vm.mapHomeNavigation
+
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
@@ -19,10 +22,10 @@ import com.jerocine.tv.NativeShellActivity
 import com.jerocine.tv.R
 import com.jerocine.shell.data.HistoryItem
 import com.jerocine.shell.data.ServiceLocator
-import com.jerocine.tv.ui.HomeDashboard
-import com.jerocine.tv.ui.HomeViewModel
-import com.jerocine.tv.ui.UiState
-import com.jerocine.tv.ui.deriveHomeTvDashboard
+import com.jerocine.shell.vm.HomeDashboard
+import com.jerocine.shell.vm.HomeViewModel
+import com.jerocine.shell.vm.UiState
+import com.jerocine.shell.vm.deriveHomeTvDashboard
 import kotlinx.coroutines.launch
 
 class HomeFragment : Fragment(R.layout.fragment_home) {

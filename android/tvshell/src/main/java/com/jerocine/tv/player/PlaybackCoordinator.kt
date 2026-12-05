@@ -1,4 +1,4 @@
-package com.jerocine.tv.player
+package com.jerocine.shell.playback
 
 import com.jerocine.shell.data.PlayInfoResp
 

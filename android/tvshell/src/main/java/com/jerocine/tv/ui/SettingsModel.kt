@@ -1,4 +1,4 @@
-package com.jerocine.tv.ui
+package com.jerocine.shell.vm
 
 // 服务器地址归一化已下沉 core: com.jerocine.player.data.ServerUrl.normalize
 // (原 normalizeServerUrl 与 web 壳 ServerNavigationPolicy.hostOf 语义相邻、各写一份 → 合并;

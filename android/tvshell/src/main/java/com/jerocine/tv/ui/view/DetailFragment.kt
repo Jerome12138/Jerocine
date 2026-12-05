@@ -27,16 +27,16 @@ import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.data.SkipDefaults
 import com.jerocine.player.ui.JcUi
 import com.jerocine.shell.data.detailResumeHistory
-import com.jerocine.tv.player.PlaybackCoordinator
+import com.jerocine.shell.playback.PlaybackCoordinator
 import com.jerocine.tv.player.launchNativePlayer
-import com.jerocine.tv.ui.DetailPlaybackSelection
-import com.jerocine.tv.ui.DetailViewModel
-import com.jerocine.tv.ui.UiState
-import com.jerocine.tv.ui.detailEpisodeLabel
-import com.jerocine.tv.ui.detailEpisodeSegments
-import com.jerocine.tv.ui.deriveDetailTvModel
-import com.jerocine.tv.ui.initialDetailPlaybackSelection
-import com.jerocine.tv.ui.switchDetailSource
+import com.jerocine.shell.vm.DetailPlaybackSelection
+import com.jerocine.shell.vm.DetailViewModel
+import com.jerocine.shell.vm.UiState
+import com.jerocine.shell.vm.detailEpisodeLabel
+import com.jerocine.shell.vm.detailEpisodeSegments
+import com.jerocine.shell.vm.deriveDetailTvModel
+import com.jerocine.shell.vm.initialDetailPlaybackSelection
+import com.jerocine.shell.vm.switchDetailSource
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 

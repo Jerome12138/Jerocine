@@ -89,6 +89,8 @@ dependencies {
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     // platform 包：Qr 用 zxing
     implementation("com.google.zxing:core:3.5.3")
+    // vm 层：ViewModel / viewModelScope（D10 宽 core 允许 ViewModel）
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
 
     // ---- 单测 ----
     testImplementation("junit:junit:4.13.2")

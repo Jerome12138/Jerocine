@@ -20,10 +20,10 @@ import com.jerocine.tv.NativeShellActivity
 import com.jerocine.tv.R
 import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.data.applySearchKeyboardKey
-import com.jerocine.tv.ui.SearchViewModel
-import com.jerocine.tv.ui.UiState
-import com.jerocine.tv.ui.deriveSearchTvModel
-import com.jerocine.tv.ui.searchKeyboardKeys
+import com.jerocine.shell.vm.SearchViewModel
+import com.jerocine.shell.vm.UiState
+import com.jerocine.shell.vm.deriveSearchTvModel
+import com.jerocine.shell.vm.searchKeyboardKeys
 import kotlinx.coroutines.launch
 
 class SearchFragment : Fragment(R.layout.fragment_search) {

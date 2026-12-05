@@ -1,5 +1,7 @@
 package com.jerocine.tv.ui
 
+import com.jerocine.shell.vm.*
+
 import com.jerocine.shell.data.Episode
 import com.jerocine.shell.data.PlaySource
 import org.junit.Assert.assertEquals

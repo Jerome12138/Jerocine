@@ -1,5 +1,7 @@
 package com.jerocine.tv.ui
 
+import com.jerocine.shell.vm.*
+
 import com.jerocine.shell.data.Card
 import com.jerocine.shell.data.HomeResp
 import com.jerocine.shell.data.HomeRow

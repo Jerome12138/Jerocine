@@ -1,4 +1,4 @@
-package com.jerocine.tv.ui
+package com.jerocine.shell.vm
 
 /** 通用 UI 状态：加载中 / 成功 / 错误 */
 sealed interface UiState<out T> {

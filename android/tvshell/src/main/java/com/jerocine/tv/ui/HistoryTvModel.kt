@@ -1,4 +1,4 @@
-package com.jerocine.tv.ui
+package com.jerocine.shell.vm
 
 import com.jerocine.shell.data.HistoryItem
 

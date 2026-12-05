@@ -12,7 +12,7 @@ import com.jerocine.player.ui.JcUi
 import com.jerocine.tv.R
 import com.jerocine.shell.data.FilterTag
 import com.jerocine.shell.data.ServiceLocator
-import com.jerocine.tv.ui.CategoryFilterGroup
+import com.jerocine.shell.vm.CategoryFilterGroup
 
 class CategoryFilterAdapter(
     private val onSelect: (String, String) -> Unit,

@@ -1,5 +1,8 @@
 package com.jerocine.tv.player
 
+import com.jerocine.shell.playback.NativePlayerPayload
+import com.jerocine.shell.playback.buildNativePlayerPayload
+
 import com.jerocine.shell.data.Episode
 import com.jerocine.shell.data.FilmDetail
 import com.jerocine.shell.data.HistoryItem

@@ -1,8 +1,8 @@
-package com.jerocine.tv.ui.view
+package com.jerocine.shell.vm
 
 import com.jerocine.shell.data.Card
-import com.jerocine.tv.ui.HomeDashboard
-import com.jerocine.tv.ui.deriveHomeTvDashboard
+import com.jerocine.shell.vm.HomeDashboard
+import com.jerocine.shell.vm.deriveHomeTvDashboard
 
 data class HomeSectionItem(
     val stableKey: String,

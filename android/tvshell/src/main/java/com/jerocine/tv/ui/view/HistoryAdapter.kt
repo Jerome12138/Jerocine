@@ -14,8 +14,8 @@ import coil.dispose
 import com.jerocine.tv.R
 import com.jerocine.shell.data.LiveLastViewed
 import com.jerocine.shell.data.ServiceLocator
-import com.jerocine.tv.ui.HistoryRow
-import com.jerocine.tv.ui.historyUpdatedLabel
+import com.jerocine.shell.vm.HistoryRow
+import com.jerocine.shell.vm.historyUpdatedLabel
 
 class HistoryAdapter(
     private val onItemClick: (com.jerocine.shell.data.HistoryItem) -> Unit,

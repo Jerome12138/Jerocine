@@ -20,10 +20,10 @@ import com.jerocine.shell.platform.LiveLastViewedStore
 import com.jerocine.shell.data.LocalHistoryRecord
 import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.data.SkipDefaults
-import com.jerocine.tv.player.buildNativePlayerPayload
+import com.jerocine.shell.playback.buildNativePlayerPayload
 import com.jerocine.tv.player.launchNativePlayer
-import com.jerocine.tv.ui.groupHistoryForTv
-import com.jerocine.tv.ui.flattenHistoryRows
+import com.jerocine.shell.vm.groupHistoryForTv
+import com.jerocine.shell.vm.flattenHistoryRows
 import kotlinx.coroutines.launch
 
 class HistoryFragment : Fragment(R.layout.fragment_history) {

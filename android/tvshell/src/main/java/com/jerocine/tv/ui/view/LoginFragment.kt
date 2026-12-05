@@ -16,11 +16,11 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.R
 import com.jerocine.shell.data.ServiceLocator
-import com.jerocine.tv.ui.LoginUi
-import com.jerocine.tv.ui.LoginViewModel
-import com.jerocine.tv.ui.applyLoginKeyboardKey
+import com.jerocine.shell.vm.LoginUi
+import com.jerocine.shell.vm.LoginViewModel
+import com.jerocine.shell.vm.applyLoginKeyboardKey
 import com.jerocine.shell.platform.generateQr
-import com.jerocine.tv.ui.loginKeyboardKeys
+import com.jerocine.shell.vm.loginKeyboardKeys
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

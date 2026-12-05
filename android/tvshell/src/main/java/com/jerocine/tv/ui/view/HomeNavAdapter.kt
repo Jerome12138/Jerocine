@@ -1,5 +1,7 @@
 package com.jerocine.tv.ui.view
 
+import com.jerocine.shell.vm.HomeNavItem
+
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup

@@ -15,7 +15,7 @@ import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.settings.ShellPrefs
 import com.jerocine.shell.data.isPlayerHistoryEvent
 import com.jerocine.player.JerocinePlayer
-import com.jerocine.tv.ui.reduceMotionLabel
+import com.jerocine.shell.vm.reduceMotionLabel
 import com.jerocine.tv.ui.view.DetailFragment
 import com.jerocine.tv.ui.view.HomeFragment
 import com.jerocine.tv.ui.view.SearchFragment

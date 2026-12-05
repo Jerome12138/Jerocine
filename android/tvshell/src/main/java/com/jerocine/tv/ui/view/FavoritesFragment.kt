@@ -15,8 +15,8 @@ import com.jerocine.tv.NativeShellActivity
 import com.jerocine.tv.R
 import com.jerocine.shell.data.FavoriteItem
 import com.jerocine.shell.data.ServiceLocator
-import com.jerocine.tv.ui.deriveFavoritesTvModel
-import com.jerocine.tv.ui.favoriteCards
+import com.jerocine.shell.vm.deriveFavoritesTvModel
+import com.jerocine.shell.vm.favoriteCards
 import kotlinx.coroutines.launch
 
 class FavoritesFragment : Fragment(R.layout.fragment_favorites) {

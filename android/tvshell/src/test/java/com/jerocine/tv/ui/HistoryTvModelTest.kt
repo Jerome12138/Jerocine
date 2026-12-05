@@ -1,5 +1,7 @@
 package com.jerocine.tv.ui
 
+import com.jerocine.shell.vm.*
+
 import com.jerocine.shell.data.HistoryItem
 import org.junit.Assert.assertEquals
 import org.junit.Test

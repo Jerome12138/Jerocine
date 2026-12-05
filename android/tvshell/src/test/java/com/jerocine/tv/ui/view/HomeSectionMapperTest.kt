@@ -1,10 +1,13 @@
 package com.jerocine.tv.ui.view
 
 import com.jerocine.shell.data.Card
+import com.jerocine.shell.vm.mapHomeSections
+import com.jerocine.shell.vm.mapHomeNavigation
+import com.jerocine.shell.vm.HomePanelTone
 import com.jerocine.shell.data.HomeResp
 import com.jerocine.shell.data.HomeRow
 import com.jerocine.shell.data.NavCategory
-import com.jerocine.tv.ui.HomeDashboard
+import com.jerocine.shell.vm.HomeDashboard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
