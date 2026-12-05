@@ -35,6 +35,24 @@ interface JerocineApi {
     @GET("films/classify")
     suspend fun classify(@Query("pid") pid: Long): ClassifyResp
 
+    /**
+     * 演员参演影片（M6 Task 34）。**姓名原样传**（`@Query` 由 Retrofit 编码一次，这里不再动手）；
+     * `yearFrom`/`yearTo`/`pid` 为 null 时 Retrofit 不会拼进 query（未设置字段不出现）。
+     */
+    @GET("films/by-actor")
+    suspend fun byActor(
+        @Query("name") name: String,
+        @Query("yearFrom") yearFrom: Int? = null,
+        @Query("yearTo") yearTo: Int? = null,
+        @Query("pid") pid: Long? = null,
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 24,
+    ): CardPage
+
+    /** 演员页筛选维度（年份/分类计数）；首次进入取一次，翻页不重复取 */
+    @GET("films/by-actor/facets")
+    suspend fun actorFacets(@Query("name") name: String): ActorFacetsResp
+
     @GET("films/{mid}")
     suspend fun filmDetail(@Path("mid") mid: Long): FilmDetailResp
 

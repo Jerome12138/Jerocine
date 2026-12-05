@@ -142,6 +142,8 @@ object ServiceLocator {
     }
 
     @Volatile
+    lateinit var api: JerocineApi
+
     lateinit var repository: FilmRepository
         private set
 
@@ -170,7 +172,8 @@ object ServiceLocator {
         httpClient = ApiClient.okhttp { token }
         mediaClient = ApiClient.mediaOkhttp()
         val retrofit = ApiClient.retrofit(apiBase(), httpClient)
-        repository = FilmRepository(retrofit.create(JerocineApi::class.java))
+        api = retrofit.create(JerocineApi::class.java)
+        repository = FilmRepository(api)
         userRepository = UserRepository(retrofit.create(UserApi::class.java))
         liveRepository = LiveRepository(retrofit.create(JerocineApi::class.java))
     }

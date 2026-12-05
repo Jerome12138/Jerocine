@@ -37,6 +37,27 @@ class FilmRepositoryTest {
 }
 
 private class FakeJerocineApi : JerocineApi {
+    // M6 Task 34 新增的演员页接口：fake 里给最小实现，避免为它改别的测试
+    var byActorCalls: Int = 0
+    var facetsCalls: Int = 0
+
+    override suspend fun byActor(
+        name: String,
+        yearFrom: Int?,
+        yearTo: Int?,
+        pid: Long?,
+        page: Int,
+        size: Int,
+    ): CardPage {
+        byActorCalls++
+        return CardPage()
+    }
+
+    override suspend fun actorFacets(name: String): ActorFacetsResp {
+        facetsCalls++
+        return ActorFacetsResp()
+    }
+
     var filmsCalls: Int = 0
     override suspend fun home(): HomeResp = HomeResp()
 

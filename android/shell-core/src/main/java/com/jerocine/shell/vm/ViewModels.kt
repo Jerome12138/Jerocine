@@ -2,6 +2,8 @@ package com.jerocine.shell.vm
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.jerocine.shell.data.ActorFacetsResp
+import com.jerocine.shell.data.CardPage
 import com.jerocine.shell.data.FilmDetailResp
 import com.jerocine.shell.data.HistoryItem
 import com.jerocine.shell.data.HomeResp
@@ -65,6 +67,49 @@ class HomeViewModel : ViewModel() {
                     ServiceLocator.tokenStore.localHistories().take(3).map { it.toHistoryItem() }
                 }
                 HomeDashboard(home = home, histories = histories)
+            }
+        }
+    }
+}
+
+class ActorViewModel : ViewModel() {
+
+    private val _state = MutableStateFlow<UiState<ActorPage>>(UiState.Loading)
+    val state: StateFlow<UiState<ActorPage>> = _state.asStateFlow()
+
+    private val _facets = MutableStateFlow<ActorFacetsResp?>(null)
+    val facets: StateFlow<ActorFacetsResp?> = _facets.asStateFlow()
+
+    var actorName: String = ""
+        private set
+
+    fun load(name: String, yearFrom: Int? = null, yearTo: Int? = null, pid: Long? = null, page: Int = 1) {
+        actorName = name
+        val query = ActorQuery.of(name = name, yearFrom = yearFrom, yearTo = yearTo, pid = pid, page = page)
+        if (query == null) {
+            _state.value = UiState.Success(ActorPages.fromSuccess(CardPage(), page, ActorQuery.PAGE_SIZE))
+            return
+        }
+        _state.value = UiState.Loading
+        viewModelScope.launch {
+            // facets 只在首次进入取一次，翻页不重复取
+            if (_facets.value == null) {
+                _facets.value = runCatching { ServiceLocator.api.actorFacets(name) }.getOrNull()
+            }
+            _state.value = load {
+                runCatching {
+                    ServiceLocator.api.byActor(
+                        name = name,
+                        yearFrom = query["yearFrom"]?.toIntOrNull(),
+                        yearTo = query["yearTo"]?.toIntOrNull(),
+                        pid = query["pid"]?.toLongOrNull(),
+                        page = query["page"]?.toIntOrNull() ?: 1,
+                        size = ActorQuery.PAGE_SIZE,
+                    )
+                }.fold(
+                    onSuccess = { resp -> ActorPages.fromSuccess(resp, page, ActorQuery.PAGE_SIZE) },
+                    onFailure = { error -> ActorPages.fromFailure(error, page) },
+                )
             }
         }
     }

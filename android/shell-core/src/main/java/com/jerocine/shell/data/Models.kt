@@ -141,6 +141,19 @@ data class FilmFilters(
     val sortList: List<String> = emptyList(),
 )
 
+/** 演员页筛选维度（GET /films/by-actor/facets → {years, categories}） */
+@Serializable
+data class ActorFacetsResp(
+    val years: List<YearFacet> = emptyList(),
+    val categories: List<CatFacet> = emptyList(),
+)
+
+@Serializable
+data class YearFacet(val year: Int = 0, val count: Int = 0)
+
+@Serializable
+data class CatFacet(val pid: Long = 0, val count: Int = 0)
+
 /** 分页 {list, page} */
 @Serializable
 data class PageMeta(

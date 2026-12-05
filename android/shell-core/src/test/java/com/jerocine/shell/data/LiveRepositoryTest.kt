@@ -20,6 +20,18 @@ class LiveRepositoryTest {
         private val failId: Long? = null,
         private val overlapSeen: AtomicBoolean? = null,
     ) : StubJerocineApi() {
+    // M6 Task 34 新增接口：与本测试无关，给最小实现
+    override suspend fun byActor(
+        name: String,
+        yearFrom: Int?,
+        yearTo: Int?,
+        pid: Long?,
+        page: Int,
+        size: Int,
+    ): CardPage = CardPage()
+
+    override suspend fun actorFacets(name: String): ActorFacetsResp = ActorFacetsResp()
+
         private val inFlight = AtomicInteger(0)
 
         override suspend fun liveSources(): LiveSourcesResp = LiveSourcesResp(
