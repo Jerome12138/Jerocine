@@ -17,6 +17,12 @@ class ResponseCache<V>(private val ttlMs: Long) {
      */
     private val entries = java.util.HashMap<String, Pair<V, Long>>()
 
+    /**
+     * 本缓存专用的在途合并（见 `FilmRepository.cachedValue`）。放在缓存里而不是做成全局单例：
+     * 它按 key 合并，而不同缓存的 V 类型不同，共用一份会需要强制转型。
+     */
+    internal val singleFlight = SingleFlight<String, V>()
+
     fun put(key: String, value: V, nowMs: Long = System.currentTimeMillis()) {
         synchronized(entries) { entries[key] = value to nowMs }
     }

@@ -99,9 +99,9 @@ class FilmRepository(
  * - 不同 key 最多 2 路并发刷新，其余排队（不阻塞任何读路径，读仍立即返回旧值）；
  * - 同一个 key 正在刷新时不再重复提交，避免陈旧期内被多次读到就发多次请求。
  *
- * 注：`SingleFlight`（在途合并）仍未接线 —— 它的等待语义是阻塞式 `wait()`，
- * 接到主线程调用路径上会卡 UI，接进这里又和本执行器职责重叠，故暂不接；
- * 记录在评审报告，等有明确并发压测需求时再一体化改造。
+ * 刷新走 [ResponseCache.singleFlight] 合并：同一 key 若此刻已经有一次装载在跑
+ * （无论是"未命中首次装载"还是"陈旧后台刷新"），第二次调用不会另发请求，
+ * 而是挂起等同一个结果 —— 这就是"陈旧期连点两次刷新"只打一次接口的保证。
  */
 internal object CacheRefresh {
     private val executor = java.util.concurrent.Executors.newFixedThreadPool(2) { r ->
@@ -131,13 +131,17 @@ internal suspend fun <T> cachedValue(cache: ResponseCache<T>, key: String, loade
     val snap = cache.get(key)
     if (snap != null) {
         if (!snap.fresh) {
+            // 后台刷新同样经在途合并：若此刻已有一次装载在跑，这里直接放弃（不排第二个）
             CacheRefresh.submit(key) {
-                kotlinx.coroutines.runBlocking { runCatching { cache.put(key, loader()) } }
+                kotlinx.coroutines.runBlocking {
+                    runCatching { cache.put(key, cache.singleFlight.run(key) { loader() }) }
+                }
             }
         }
         return snap.value
     }
-    val v = loader()
+    // 未命中：并发同一 key 只真打一次接口，其余等待者挂起拿同一结果
+    val v = cache.singleFlight.run(key) { loader() }
     cache.put(key, v)
     return v
 }

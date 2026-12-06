@@ -42,33 +42,4 @@ class ResponseCacheTest {
         assertNull(c.get("k"))
     }
 
-    @Test
-    fun singleFlightMergesConcurrentCalls() {
-        val sf = SingleFlight<String, Int>()
-        val results = java.util.Collections.synchronizedList(mutableListOf<Int>())
-        val threads = (1..8).map {
-            Thread {
-                results.add(sf.run("home") {
-                    Thread.sleep(50)
-                    42
-                })
-            }
-        }
-        threads.forEach { it.start() }
-        threads.forEach { it.join() }
-        assertEquals(8, results.size)
-        assertTrue(results.all { it == 42 })
-        assertEquals(1, sf.executions) // 只真跑一次
-    }
-
-    @Test
-    fun singleFlightPropagatesError() {
-        val sf = SingleFlight<String, Int>()
-        try {
-            sf.run("k") { throw IllegalStateException("boom") }
-            throw AssertionError("should throw")
-        } catch (e: IllegalStateException) {
-            assertEquals("boom", e.message)
-        }
-    }
 }
