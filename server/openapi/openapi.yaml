@@ -2317,7 +2317,17 @@ paths:
                 nativePercent: { type: integer, example: 35 }
       responses:
         '200':
-          description: OK
+          description: OK（返回**归一化后**的最新策略，即本次实际生效值）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  default: { type: string, enum: [auto, web, native], example: native }
+                  nativePercent: { type: integer, minimum: 0, maximum: 100, example: 35 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
 
   /manage/site-config:
     get:

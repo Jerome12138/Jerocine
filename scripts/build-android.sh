@@ -480,19 +480,21 @@ build_web() {
   # 因此**不再禁止** java.util.function。仍未覆盖的是库方法(List.sort / Map#putIfAbsent /
   # Collection#removeIf / String#codePoints 等), 它们不在白名单, 继续由下面片段扫描 +
   # Api24MethodGuardTest + 两模块 lint NewApi=fatal 三层拦下。
-  # 扫描范围仅 tvshell + player-core: :app(web 壳)经 EntryRouter 只跑在 API 24+, 允许现代 API。
+  # 扫描范围: tvshell + player-core + shell-core（三者都在 minSdk 21 设备上执行——老设备走 LITE 原生壳，Web 壳进程同样会跑 shell-core 的遥测/路由/数据层）。例外只有 :app：经 EntryRouter 只跑在 API 24+，允许现代 API。
   # 片段均为精确形态, 避免泛化 .sort( 误伤 Collections.sort / Arrays.sort 等 API 1 合法调用。
+  # 边界说明: `List#sort` 这类**实例方法**无法在不误伤的前提下 grep（任何 `xxx.sort(` 都可能是
+  # 合法调用），故本层不列它 —— 由 Api24MethodGuardTest（白名单比对）与两模块 lint NewApi
+  # 把关。本层只负责"出现即必错"的确定形态：宁可少列，也不列一条永远命中不了的假规则
+  # （那只会给人"已覆盖"的错觉，比不写更糟）。
   for ap24 in "ConcurrentHashMap.newKeySet(" \
-                "ConcurrentHashMap.newKeySet(" \
                 ".putIfAbsent(" \
+                ".computeIfPresent(" \
                 ".computeIfAbsent(" \
                 ".removeIf(" \
                 ".codePoints()" \
-                "IntStream.toArray" \
-                ".sort(Integer::compareTo)" \
-                "sorted.sort("; do
+                "IntStream.toArray"; do
     if grep -rnF "$ap24" \
-        "$a/tvshell/src/main/java" "$a/player-core/src/main/java" \
+        "$a/tvshell/src/main/java" "$a/player-core/src/main/java" "$a/shell-core/src/main/java" \
         --include="*.java" --include="*.kt" 2>/dev/null \
         | grep -v '^\s*[^:]*:[0-9]*:\s*\*\|^\s*[^:]*:[0-9]*:\s*//'; then
       die "[apk] 源码出现 desugaring 白名单之外的 API 24+ 片段 [$ap24] —— minSdk 21 上仍会 NoClassDefFoundError。改用 API 1 等价写法(先例 Collections.sort / 迭代器 remove / 手动 containsKey)。"
