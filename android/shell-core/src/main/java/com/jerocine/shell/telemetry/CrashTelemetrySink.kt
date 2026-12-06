@@ -38,12 +38,19 @@ class CrashTelemetrySink(
             // 那比丢一条崩溃报告严重得多。别处的"不许吞"规则不适用于此处。
         }
         // 4) 入遥测队列（字段已在 ChainedCrashHandler 内脱敏）
-        client.record(
-            TelemetryEvent(
-                category = "crash",
-                label = report.exceptionClass,
-                extra = mapOf("message" to report.message),
-            ),
-        )
+        //    这里同样必须吞：本方法跑在崩溃线程上，入队若抛（队列满时的裁剪、投递层异常）
+        //    会一路顶掉 ChainedCrashHandler 末尾的 next(t)，让系统收不到这次崩溃 ——
+        //    与上面写盘同一个理由，不是"漏了个 try"。
+        try {
+            client.record(
+                TelemetryEvent(
+                    category = "crash",
+                    label = report.exceptionClass,
+                    extra = mapOf("message" to report.message),
+                ),
+            )
+        } catch (t: Throwable) {
+            // 有意吞（见上）
+        }
     }
 }

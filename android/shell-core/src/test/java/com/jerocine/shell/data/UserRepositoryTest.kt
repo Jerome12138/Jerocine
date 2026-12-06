@@ -67,6 +67,47 @@ class UserRepositoryTest {
         assertTrue(api.listCalls > before)
     }
 
+    // ---- 复审补：用户维度 key 与换账号清理（跨用户串数据的回归保护）----
+
+    @Test
+    fun tokenKeyIsStableAndDistinguishesUsers() {
+        val a1 = UserRepository.tokenKey("token-A")
+        val a2 = UserRepository.tokenKey("token-A")
+        val b = UserRepository.tokenKey("token-B")
+        assertEquals("同一 token 必须恒定，否则每次读都 miss", a1, a2)
+        assertTrue("不同 token 必须不同 key，否则会跨用户命中", a1 != b)
+        assertEquals("未登录固定 anon", "anon", UserRepository.tokenKey(null))
+        assertEquals("空串也按未登录", "anon", UserRepository.tokenKey("  "))
+    }
+
+    @Test
+    fun anotherUserNeverHitsPreviousUserCache() = runTest {
+        val shared = com.jerocine.shell.data.cache.ResponseCaches()
+        val apiA = FakeUserApi(mutableSetOf(1L))
+        val apiB = FakeUserApi(mutableSetOf(2L))
+        val repoA = UserRepository(apiA, shared, userKey = { "userA" })
+        val repoB = UserRepository(apiB, shared, userKey = { "userB" })
+
+        // A 读一次 → 进缓存
+        assertEquals(listOf(1L), repoA.favoriteList().map { it.mid })
+        assertEquals(1, apiA.listCalls)
+
+        // B 读 → 必须重新请求（不得命中 A 的 key），且看到自己的数据
+        assertEquals(listOf(2L), repoB.favoriteList().map { it.mid })
+        assertEquals("B 读了上一个人的缓存就会泄露隐私", 1, apiB.listCalls)
+    }
+
+    @Test
+    fun clearUserCacheForcesRefetch() = runTest {
+        val api = FakeUserApi(mutableSetOf(9L))
+        val repo = UserRepository(api, com.jerocine.shell.data.cache.ResponseCaches(), userKey = { "userA" })
+        repo.favoriteList()
+        val afterFirst = api.listCalls
+        repo.clearUserCache()
+        repo.favoriteList()
+        assertEquals("退出/换账号后必须重打接口", afterFirst + 1, api.listCalls)
+    }
+
     @Test
     fun cacheHitSecondReadWithoutWrite() = runTest {
         val api = FakeUserApi()

@@ -90,12 +90,50 @@ class FilmRepository(
         call { api.latestVersion(channel) }
 }
 
+/**
+ * 陈旧刷新的执行器（M5 复审补）——原实现是「每次陈旧命中就 new 一个裸 Thread」：
+ * 无池化、无上限、不可取消。慢网下翻几页就能堆出十几个线程，低配电视（2GB）上
+ * 线程创建本身就贵；页面已退出时这些线程还会继续发请求并写缓存。
+ *
+ * 现在改为**固定 2 线程的守护线程池** + **同 key 在途去重**：
+ * - 不同 key 最多 2 路并发刷新，其余排队（不阻塞任何读路径，读仍立即返回旧值）；
+ * - 同一个 key 正在刷新时不再重复提交，避免陈旧期内被多次读到就发多次请求。
+ *
+ * 注：`SingleFlight`（在途合并）仍未接线 —— 它的等待语义是阻塞式 `wait()`，
+ * 接到主线程调用路径上会卡 UI，接进这里又和本执行器职责重叠，故暂不接；
+ * 记录在评审报告，等有明确并发压测需求时再一体化改造。
+ */
+internal object CacheRefresh {
+    private val executor = java.util.concurrent.Executors.newFixedThreadPool(2) { r ->
+        Thread(r, "jc-cache-refresh").apply { isDaemon = true }
+    }
+    // `Set.add` 返回 false 即「已在途中」，语义与 putIfAbsent 相同；
+    // 用 newSetFromMap 而非 Map.putIfAbsent —— 后者是 API 24+，不在 desugar 白名单里
+    // （Api24MethodGuardTest 会拦，minSdk 21 上真会 NoClassDefFoundError）
+    private val inFlight: MutableSet<String> = java.util.Collections.newSetFromMap(
+        java.util.concurrent.ConcurrentHashMap<String, Boolean>(),
+    )
+
+    fun submit(key: String, task: () -> Unit) {
+        if (!inFlight.add(key)) return
+        executor.execute {
+            try {
+                task()
+            } finally {
+                inFlight.remove(key)
+            }
+        }
+    }
+}
+
 /** 陈旧先返回旧值并后台刷新；新鲜直接返回；未命中走 loader。playInfo 不适用（签名地址有时效）。 */
 internal suspend fun <T> cachedValue(cache: ResponseCache<T>, key: String, loader: suspend () -> T): T {
     val snap = cache.get(key)
     if (snap != null) {
         if (!snap.fresh) {
-            Thread { kotlinx.coroutines.runBlocking { runCatching { cache.put(key, loader()) } } }.start()
+            CacheRefresh.submit(key) {
+                kotlinx.coroutines.runBlocking { runCatching { cache.put(key, loader()) } }
+            }
         }
         return snap.value
     }

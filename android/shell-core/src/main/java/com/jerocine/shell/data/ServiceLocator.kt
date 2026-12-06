@@ -128,8 +128,11 @@ object ServiceLocator {
      */
     @JvmStatic
     fun saveToken(token: String?) {
+        // 换账号（token 变化）时清掉用户私有缓存：per-write 失效管不到"上一个人留下的列表"
+        val previous = this.token
         this.token = token
         if (::tokenStore.isInitialized) tokenStore.token = token
+        if (previous != token && ::userRepository.isInitialized) userRepository.clearUserCache()
     }
 
     /** 当前 token(Java 侧可读); 未登录返回 null */
@@ -139,6 +142,8 @@ object ServiceLocator {
     fun logout() {
         token = null
         if (::tokenStore.isInitialized) tokenStore.clear()
+        // 退出即清用户私有缓存，避免下一个登录账号在本进程里看到上一个人的收藏/历史
+        if (::userRepository.isInitialized) userRepository.clearUserCache()
     }
 
     @Volatile
@@ -174,7 +179,12 @@ object ServiceLocator {
         val retrofit = ApiClient.retrofit(apiBase(), httpClient)
         api = retrofit.create(JerocineApi::class.java)
         repository = FilmRepository(api)
-        userRepository = UserRepository(retrofit.create(UserApi::class.java))
+        // userKey 由 token 派生（不是常量）：退出→换账号后必须错过上一个人的缓存，
+        // 否则收藏/历史列表会把前一个用户的数据直接展示给后一个用户（隐私级）
+        userRepository = UserRepository(
+            retrofit.create(UserApi::class.java),
+            userKey = { UserRepository.tokenKey(token) },
+        )
         liveRepository = LiveRepository(retrofit.create(JerocineApi::class.java))
     }
 }
