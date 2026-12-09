@@ -68,6 +68,12 @@ deploy/runtime/
 # Playwright MCP 临时目录
 .playwright-mcp/
 
+# 本机截图/相册素材(真机 screencap / 相册 pull 下来的核对图) — 属验证材料, 不入库
+/.shots/
+
+# 构建签名的临时环境脚本(内含 keystore 口令) — 严禁 commit
+.tmp_release_env.sh
+
 # Local Git worktrees
 .worktrees/
 

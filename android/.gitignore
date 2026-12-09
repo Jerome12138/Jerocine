@@ -114,3 +114,6 @@ keystore.properties
 /daemon/
 /native/
 /notifications/
+# 2026-12-08 同类事故：GRADLE_USER_HOME=x（占位值）让 Gradle 在工程内建了 android/x/。
+# 忽略规则是相对 android/ 的，所以单列一条；目录本体保留在本机（未删）。
+/x/

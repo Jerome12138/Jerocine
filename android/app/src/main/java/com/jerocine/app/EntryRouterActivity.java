@@ -61,20 +61,12 @@ public class EntryRouterActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        DeviceProbe.ShellTarget target = DeviceProbe.resolve(this);
-        // M4 Task 24：优先按壳策略路由；任何异常/超时都落回 DeviceProbe 既有结果（启动卡死比走错壳严重）
-        try {
-            target = routeByShellPolicy(target);
-        } catch (Throwable ignored) {
-            // 读策略/算分桶/判定设备任一处抛异常 -> 保持 DeviceProbe 结果
-        }
-
-        Intent intent;
-        if (target == DeviceProbe.ShellTarget.WEB) {
-            intent = new Intent(this, WebShellActivity.class);
-        } else {
-            intent = new Intent(this, NativeShellActivity.class);
-        }
+        // M6 Task 40：路由已切断 Web 壳，唯一的壳 = 原生壳
+        // （原生壳内部按设备能力分 LITE / FULL 两档，见 VisualTierResolver）
+        // 注意：WebShellActivity.java 本体尚未物理删除（用户指示「暂时先不删」），
+        // 只保证再无任何入口能路由到它；routeByShellPolicy / waitForRemotePolicy 因此已无调用点，
+        // 暂留待与 939 行类一并清理。
+        Intent intent = new Intent(this, NativeShellActivity.class);
         // 保留可能的 extras(如外部 deep link 传入的参数)
         if (getIntent().getExtras() != null) {
             intent.putExtras(getIntent().getExtras());
