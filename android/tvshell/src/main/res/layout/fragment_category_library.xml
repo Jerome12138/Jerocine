@@ -47,37 +47,15 @@
                 android:paddingTop="4dp"
                 android:scrollbars="none" />
 
-            <LinearLayout
-                android:id="@+id/category_library_pager"
+            <TextView
+                android:id="@+id/category_library_footer"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="wrap_content"
                 android:gravity="center"
-                android:orientation="horizontal"
-                android:visibility="gone">
-
-                <Button
-                    android:id="@+id/category_library_previous"
-                    style="@style/JcButtonSecondary"
-                    android:layout_width="112dp"
-                    android:layout_height="48dp"
-                    android:text="上一页" />
-
-                <TextView
-                    android:id="@+id/category_library_page"
-                    android:layout_width="88dp"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:textColor="@color/jc_text_secondary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <Button
-                    android:id="@+id/category_library_next"
-                    style="@style/JcButtonSecondary"
-                    android:layout_width="112dp"
-                    android:layout_height="48dp"
-                    android:text="下一页" />
-            </LinearLayout>
+                android:paddingVertical="12dp"
+                android:textColor="@color/jc_text_secondary"
+                android:textSize="15sp"
+                android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 

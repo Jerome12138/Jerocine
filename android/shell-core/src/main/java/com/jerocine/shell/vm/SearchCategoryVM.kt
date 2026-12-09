@@ -62,62 +62,102 @@ class CategoryLibraryViewModel : ViewModel() {
     private var filters = FilmFilters()
     private var selections: Map<String, String> = emptyMap()
     private var loadJob: Job? = null
+    /** 是否还有下一页（滚动加载的闸门）；由上一页返回的 page 元信息算出 */
+    private var hasNext = false
+    /** 是否已有在途加载（防滚动抖动重复请求） */
+    private var inFlight = false
+
+    /** 下拉加载状态：true 表示正在追加下一页（footer 显示「加载中…」） */
+    private val _loadingMore = MutableStateFlow(false)
+    val loadingMore: StateFlow<Boolean> = _loadingMore.asStateFlow()
 
     fun load(pid: Long, sort: String) {
         currentPid = pid
         currentPage = 1
         selections = if (sort.isBlank()) emptyMap() else mapOf("Sort" to sort)
-        refresh(loadFilters = true)
+        refresh(loadFilters = true, append = false)
     }
 
     fun selectFilter(key: String, value: String) {
         if (key !in FILTER_KEYS || selections[key].orEmpty() == value) return
         selections = selections + (key to value)
         currentPage = 1
-        refresh(loadFilters = false)
+        refresh(loadFilters = false, append = false)
     }
 
-    fun changePage(delta: Int) {
+    /** 之前的分页按钮已移除，列表滚到底自动续页 */
+    fun loadMore() {
         val content = (_state.value as? UiState.Success)?.data ?: return
-        val next = currentPage + delta
-        if (next !in 1..content.page.pageCount.coerceAtLeast(1).toInt()) return
-        currentPage = next
-        refresh(loadFilters = false)
+        if (!hasNext || inFlight) return
+        currentPage += 1
+        refresh(loadFilters = false, append = true)
     }
 
-    private fun refresh(loadFilters: Boolean) {
-        loadJob?.cancel()
-        if (_state.value !is UiState.Success) _state.value = UiState.Loading
+    fun canLoadMore(): Boolean = hasNext && !inFlight
+
+    private fun setLoadingMore(value: Boolean) {
+        inFlight = value
+        _loadingMore.value = value
+    }
+
+    private fun refresh(loadFilters: Boolean, append: Boolean) {
+        // 追加时不能取消在途请求后的旧 state；重置时才取消
+        if (!append) loadJob?.cancel()
+        if (!append && _state.value !is UiState.Success) _state.value = UiState.Loading
         val pid = currentPid
         val pageNumber = currentPage
         val selected = selections
+        val base = if (append) (_state.value as? UiState.Success)?.data else null
         loadJob = viewModelScope.launch {
-            _state.value = try {
-                if (loadFilters) {
-                    filters = try {
-                        repo.filters(pid)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        FilmFilters()
+            if (append) setLoadingMore(true)
+            try {
+                val next = try {
+                    if (loadFilters) {
+                        filters = try {
+                            repo.filters(pid)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            FilmFilters()
+                        }
                     }
+                    repo.films(
+                        pid = pid,
+                        category = selected["Category"]?.toLongOrNull(),
+                        plot = selected["Plot"].nullIfBlank(),
+                        area = selected["Area"].nullIfBlank(),
+                        language = selected["Language"].nullIfBlank(),
+                        year = selected["Year"]?.toIntOrNull(),
+                        sort = selected["Sort"].nullIfBlank(),
+                        current = pageNumber,
+                        size = 48,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (append) {
+                        // 追加失败不能把已展示的列表清空：只回退页码，保留原内容
+                        currentPage = pageNumber - 1
+                        _state.value = UiState.Success(base ?: CategoryLibraryContent(filters))
+                    } else {
+                        _state.value = UiState.Error(e.message ?: "加载失败")
+                    }
+                    return@launch
                 }
-                val page = repo.films(
-                    pid = pid,
-                    category = selected["Category"]?.toLongOrNull(),
-                    plot = selected["Plot"].nullIfBlank(),
-                    area = selected["Area"].nullIfBlank(),
-                    language = selected["Language"].nullIfBlank(),
-                    year = selected["Year"]?.toIntOrNull(),
-                    sort = selected["Sort"].nullIfBlank(),
-                    current = pageNumber,
-                    size = 48,
+                val merged = if (append) {
+                    InfinitePages.append(base?.films.orEmpty(), next.list)
+                } else {
+                    next.list
+                }
+                hasNext = when {
+                    next.page.pageCount > 0 -> pageNumber < next.page.pageCount
+                    else -> next.list.size >= 48
+                }
+                _state.value = UiState.Success(
+                    CategoryLibraryContent(filters, merged, next.page, selected),
                 )
-                UiState.Success(CategoryLibraryContent(filters, page.list, page.page, selected))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                UiState.Error(e.message ?: "加载失败")
+            } finally {
+                if (append) setLoadingMore(false)
             }
         }
     }

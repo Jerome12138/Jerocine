@@ -47,6 +47,13 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         window.navigationBarColor =
             androidx.core.content.ContextCompat.getColor(this, com.jerocine.player.R.color.jc_bg)
         setContentView(R.layout.activity_native_shell)
+        // 状态栏/系统导航栏安全区：全页面统一在根容器加内边距，避免内容与系统栏重叠
+        val root = findViewById<android.view.View>(R.id.page_container)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
         JerocinePlayer.config().setCallback(::handlePlayerEvent)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {

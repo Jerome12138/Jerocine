@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.shell.vm.HotBoardPage
 import com.jerocine.shell.vm.HotBoardViewModel
+import com.jerocine.shell.vm.InfinitePages
 import com.jerocine.shell.vm.UiState
 import com.jerocine.tv.NativeShellActivity
 import com.jerocine.tv.R
@@ -33,7 +34,7 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
 
     private val viewModel: HotBoardViewModel by viewModels()
     private val board by lazy { requireArguments().getString(ARG_BOARD) }
-    private val posterAdapter = PosterAdapter(::openDetail, R.layout.item_poster)
+    private val posterAdapter = PosterAdapter(::openDetail, R.layout.item_poster, spanCount = 4)
     private var currentPageIndex = 1
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -42,11 +43,9 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
         val progress = view.findViewById<ProgressBar>(R.id.hot_board_progress)
         val count = view.findViewById<TextView>(R.id.hot_board_count)
         val message = view.findViewById<TextView>(R.id.hot_board_message)
-        val pager = view.findViewById<View>(R.id.hot_board_pager)
-        val previous = view.findViewById<Button>(R.id.hot_board_previous)
-        val next = view.findViewById<Button>(R.id.hot_board_next)
-        val pageLabel = view.findViewById<TextView>(R.id.hot_board_page)
+        val footer = view.findViewById<TextView>(R.id.hot_board_footer)
         val grid = view.findViewById<RecyclerView>(R.id.hot_board_grid)
+        var lastHasNext = true
 
         grid.layoutManager = GridLayoutManager(requireContext(), 4)
         grid.adapter = posterAdapter
@@ -55,9 +54,27 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
         view.findViewById<Button>(R.id.hot_board_back).setOnClickListener {
             requireActivity().onBackPressedDispatcher.onBackPressed()
         }
-        previous.setOnClickListener { load(currentPageIndex - 1) }
-        next.setOnClickListener { load(currentPageIndex + 1) }
+        // 下拉加载：滚到底部自动续页（本页没有分页按钮）
+        grid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (dy <= 0) return
+                val last = (rv.layoutManager as GridLayoutManager).findLastVisibleItemPosition()
+                if (InfinitePages.shouldLoadMore(last, posterAdapter.itemCount, viewModel.canLoadMore(), false)) {
+                    viewModel.loadMore()
+                }
+            }
+        })
         load(1)
+
+        // 底部「加载中…」/「没有更多了」——随下拉加载状态更新（本页没有分页按钮）
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.loadingMoreState.collect { loading ->
+                    footer.text = InfinitePages.footerText(lastHasNext, loading)
+                    footer.isVisible = footer.text.isNotEmpty()
+                }
+            }
+        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -66,13 +83,11 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
                         UiState.Loading -> {
                             progress.isVisible = true
                             grid.isVisible = false
-                            pager.isVisible = false
                             message.isVisible = false
                         }
                         is UiState.Error -> {
                             progress.isVisible = false
                             grid.isVisible = false
-                            pager.isVisible = false
                             message.text = state.message
                             message.isVisible = true
                         }
@@ -83,19 +98,11 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
                             message.text = page.render.message
                             message.isVisible = page.render.messageVisible
                             posterAdapter.submitList(page.items)
-                            pager.isVisible = page.items.isNotEmpty()
-                            pageLabel.text = "第 " + page.page + " 页"
+                            lastHasNext = page.hasNext
                             // 计数行：服务端真给了总数才显示「共 N 部」，拿不到不编造
-                            count.text = if (page.total > 0) {
-                                "共 " + page.total + " 部影片 · 第 " + page.page + " / " +
-                                    page.pageCount.coerceAtLeast(1) + " 页"
-                            } else {
-                                "第 " + page.page + " 页"
-                            }
-                            previous.isEnabled = page.page > 1
-                            previous.alpha = if (previous.isEnabled) 1f else 0.4f
-                            next.isEnabled = page.hasNext
-                            next.alpha = if (next.isEnabled) 1f else 0.4f
+                            count.text = if (page.total > 0) "共 " + page.total + " 部影片" else ""
+                            footer.text = if (page.items.isNotEmpty()) InfinitePages.footerText(page.hasNext, false) else ""
+                            footer.isVisible = footer.text.isNotEmpty()
                         }
                     }
                 }

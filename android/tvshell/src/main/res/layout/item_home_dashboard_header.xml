@@ -90,6 +90,13 @@
 
             <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/jc_title_scrim" />
 
+            <!-- 底部可读性遮罩：标题在底部，需从下往上的渐变压暗（见 jc_hero_bottom_scrim） -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="148dp"
+                android:layout_gravity="bottom"
+                android:background="@drawable/jc_hero_bottom_scrim" />
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

@@ -100,7 +100,7 @@ class HomeSectionAdapter(
         private val posters: RecyclerView = root.findViewById(
             if (prefix == "left") R.id.home_panel_left_posters else R.id.home_panel_right_posters,
         )
-        private val adapter = PosterAdapter(onPosterClick)
+        private val adapter = PosterAdapter(onPosterClick, spanCount = 3)
         private var categoryId: Long? = null
         private var isHotBoard = false
 
@@ -131,7 +131,8 @@ class HomeSectionAdapter(
             categoryId = panel.categoryId
             isHotBoard = panel.isHotBoard
             more.isVisible = panel.categoryId != null || panel.isHotBoard
-            more.text = if (panel.isHotBoard) "热榜" else "更多"
+            // 统一叫「更多」：导航条已有「热榜」入口，面板按钮再叫「热榜」会与导航重名（用户已指出）
+            more.text = "更多"
             adapter.submitList(panel.items)
         }
 

@@ -84,20 +84,51 @@ class ActorViewModel : ViewModel() {
     var actorName: String = ""
         private set
 
+    private var lastYearFrom: Int? = null
+    private var lastYearTo: Int? = null
+    private var lastPid: Long? = null
+    private var currentPage = 1
+    private var hasNext = false
+    private var loadingMore = false
+
+    /** 追加中的状态（列表底部显示「加载中…」） */
+    private val _loadingMoreState = MutableStateFlow(false)
+    val loadingMoreState: StateFlow<Boolean> = _loadingMoreState.asStateFlow()
+
     fun load(name: String, yearFrom: Int? = null, yearTo: Int? = null, pid: Long? = null, page: Int = 1) {
         actorName = name
+        lastYearFrom = yearFrom
+        lastYearTo = yearTo
+        lastPid = pid
+        currentPage = 1
+        fetch(name = name, yearFrom = yearFrom, yearTo = yearTo, pid = pid, page = 1, append = false)
+    }
+
+    /** 列表滚到底自动续页（分页按钮已移除） */
+    fun loadMore() {
+        if (actorName.isBlank() || !hasNext || loadingMore) return
+        fetch(name = actorName, yearFrom = lastYearFrom, yearTo = lastYearTo, pid = lastPid, page = currentPage + 1, append = true)
+    }
+
+    fun canLoadMore(): Boolean = hasNext && !loadingMore
+
+    private fun fetch(name: String, yearFrom: Int?, yearTo: Int?, pid: Long?, page: Int, append: Boolean) {
         val query = ActorQuery.of(name = name, yearFrom = yearFrom, yearTo = yearTo, pid = pid, page = page)
         if (query == null) {
-            _state.value = UiState.Success(ActorPages.fromSuccess(CardPage(), page, ActorQuery.PAGE_SIZE))
+            if (!append) _state.value = UiState.Success(ActorPages.fromSuccess(CardPage(), page, ActorQuery.PAGE_SIZE))
             return
         }
-        _state.value = UiState.Loading
+        if (!append) _state.value = UiState.Loading
         viewModelScope.launch {
-            // facets 只在首次进入取一次，翻页不重复取
+            // facets 只在首次进入取一次，续页不重复取
             if (_facets.value == null) {
                 _facets.value = runCatching { ServiceLocator.api.actorFacets(name) }.getOrNull()
             }
-            _state.value = load {
+            if (append) {
+                loadingMore = true
+                _loadingMoreState.value = true
+            }
+            val result = load {
                 runCatching {
                     ServiceLocator.api.byActor(
                         name = name,
@@ -111,6 +142,36 @@ class ActorViewModel : ViewModel() {
                     onSuccess = { resp -> ActorPages.fromSuccess(resp, page, ActorQuery.PAGE_SIZE) },
                     onFailure = { error -> ActorPages.fromFailure(error, page) },
                 )
+            }
+            when (result) {
+                is UiState.Success -> {
+                    val pageData = result.data
+                    hasNext = pageData.hasNext
+                    currentPage = page
+                    _state.value = if (append) {
+                        val base = (_state.value as? UiState.Success)?.data
+                        UiState.Success(
+                            pageData.copy(
+                                items = InfinitePages.append(base?.items.orEmpty(), pageData.items),
+                            ),
+                        )
+                    } else {
+                        UiState.Success(pageData)
+                    }
+                }
+                is UiState.Error -> {
+                    // 追加失败不清空已展示列表：只把「还有下一页」关掉，避免无限重试
+                    if (append) {
+                        hasNext = false
+                    } else {
+                        _state.value = result
+                    }
+                }
+                UiState.Loading -> Unit
+            }
+            if (append) {
+                loadingMore = false
+                _loadingMoreState.value = false
             }
         }
     }
@@ -141,14 +202,62 @@ class HotBoardViewModel : ViewModel() {
         sort: String? = null,
         page: Int = 1,
     ) {
+        lastBoard = board
+        lastPid = pid
+        lastYear = year
+        lastArea = area
+        lastLanguage = language
+        lastSort = sort
+        currentPage = 1
+        fetch(board = board, pid = pid, year = year, area = area, language = language, sort = sort, page = 1, append = false)
+    }
+
+    private var lastBoard: String? = null
+    private var lastPid: Long? = null
+    private var lastYear: Int? = null
+    private var lastArea: String? = null
+    private var lastLanguage: String? = null
+    private var lastSort: String? = null
+    private var currentPage = 1
+    private var hasNext = false
+    private var loadingMore = false
+
+    private val _loadingMoreState = MutableStateFlow(false)
+    val loadingMoreState: StateFlow<Boolean> = _loadingMoreState.asStateFlow()
+
+    /** 列表滚到底自动续页（分页按钮已移除，与分类库/演员页同口径） */
+    fun loadMore() {
+        if (!hasNext || loadingMore) return
+        fetch(
+            board = lastBoard, pid = lastPid, year = lastYear, area = lastArea,
+            language = lastLanguage, sort = lastSort, page = currentPage + 1, append = true,
+        )
+    }
+
+    fun canLoadMore(): Boolean = hasNext && !loadingMore
+
+    private fun fetch(
+        board: String?,
+        pid: Long?,
+        year: Int?,
+        area: String?,
+        language: String?,
+        sort: String?,
+        page: Int,
+        append: Boolean,
+    ) {
         val query = HotBoardQuery.of(board, pid, year, area, language, sort, page)
-        _state.value = UiState.Loading
+        if (!append) _state.value = UiState.Loading
         viewModelScope.launch {
-            // facets 只在首次进入取一次，翻页/筛选都不重复取
+            // facets 只在首次进入取一次，续页/筛选都不重复取
             if (_facets.value == null) {
                 _facets.value = runCatching { ServiceLocator.api.hotBoardFilters() }.getOrNull()
             }
-            _state.value = load {
+            if (append) {
+                loadingMore = true
+                _loadingMoreState.value = true
+            }
+            val result = load {
                 runCatching {
                     ServiceLocator.api.hotBoard(
                         board = query["board"],
@@ -165,6 +274,35 @@ class HotBoardViewModel : ViewModel() {
                     onSuccess = { resp -> HotBoardPages.fromSuccess(resp, page, HotBoardQuery.PAGE_SIZE) },
                     onFailure = { error -> HotBoardPages.fromFailure(error, page) },
                 )
+            }
+            when (result) {
+                is UiState.Success -> {
+                    val pageData = result.data
+                    hasNext = pageData.hasNext
+                    currentPage = page
+                    _state.value = if (append) {
+                        val base = (_state.value as? UiState.Success)?.data
+                        UiState.Success(
+                            pageData.copy(
+                                items = InfinitePages.append(base?.items.orEmpty(), pageData.items),
+                            ),
+                        )
+                    } else {
+                        UiState.Success(pageData)
+                    }
+                }
+                is UiState.Error -> {
+                    if (append) {
+                        hasNext = false
+                    } else {
+                        _state.value = result
+                    }
+                }
+                UiState.Loading -> Unit
+            }
+            if (append) {
+                loadingMore = false
+                _loadingMoreState.value = false
             }
         }
     }

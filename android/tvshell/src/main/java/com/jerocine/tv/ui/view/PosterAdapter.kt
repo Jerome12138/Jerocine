@@ -18,16 +18,45 @@ import com.jerocine.shell.data.ServiceLocator
 class PosterAdapter(
     private val onClick: (Long) -> Unit,
     @LayoutRes private val layoutRes: Int = R.layout.item_poster,
+    /**
+     * >0：按网格列数自适应每列宽（每列 = (列表可用宽 - 列数×间距) / 列数），
+     * 保证列数不溢出（首页面板 3 列 / 演员 4 列 / 热榜 4 列 / 搜索 4 列）。
+     * 0：沿用 XML 固定宽（详情相关推荐横向行）。
+     */
+    private val spanCount: Int = 0,
 ) : ListAdapter<Card, PosterAdapter.ViewHolder>(DiffCallback) {
+    /** 自适应算出的每列像素宽；0 = 尚未测量，沿用 XML */
+    private var itemWidthPx = 0
+    private var gapPx = 0
+
     init {
         setHasStableIds(true)
+    }
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        if (spanCount <= 0) return
+        gapPx = recyclerView.resources.getDimensionPixelSize(R.dimen.jc_poster_card_gap)
+        // 列宽只在「列表实测宽」可知时算得准；宽变了（旋屏/换设备）重算一次
+        recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> recalc(recyclerView) }
+        recyclerView.post { recalc(recyclerView) }
+    }
+
+    private fun recalc(rv: RecyclerView) {
+        val w = rv.width - rv.paddingLeft - rv.paddingRight
+        if (w <= 0) return
+        val next = (w - spanCount * gapPx) / spanCount
+        if (next <= 0 || next == itemWidthPx) return
+        itemWidthPx = next
+        // 已显示的卡片立即套用（首次 recalc 时 bind 已跑过，用的是旧宽）
+        for (i in 0 until rv.childCount) applyItemSizing(rv.getChildAt(i), next)
     }
 
     override fun getItemId(position: Int): Long = getItem(position).mid
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(layoutRes, parent, false)
-        return ViewHolder(view, onClick)
+        return ViewHolder(view, onClick) { itemWidthPx }
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
@@ -41,6 +70,7 @@ class PosterAdapter(
     class ViewHolder(
         itemView: View,
         private val onClick: (Long) -> Unit,
+        private val itemWidthPx: () -> Int = { 0 },
     ) : RecyclerView.ViewHolder(itemView) {
         private val cover = itemView.findViewById<ImageView>(R.id.poster_cover)
         private val title = itemView.findViewById<TextView>(R.id.poster_title)
@@ -53,6 +83,7 @@ class PosterAdapter(
         }
 
         fun bind(card: Card) {
+            applyItemSizing(itemView, itemWidthPx())
             itemView.resetTvFocusAnimation()
             if (itemView.isFocused) {
                 val scale = com.jerocine.player.ui.JcVisual.focusMotionFor(com.jerocine.player.ui.JcVisual.currentMotionMode()).scale
@@ -75,6 +106,37 @@ class PosterAdapter(
             itemView.resetTvFocusAnimation()
             cover.dispose()
             cover.setImageDrawable(null)
+        }
+    }
+
+    companion object {
+        /**
+         * 按给定列宽调整一张海报卡：卡片宽度 = [widthPx]；封面改为同宽并保持
+         * `jc_poster_cover_width : jc_poster_cover_height` 的原比例（不硬编码尺寸，径取 dimen）。
+         *
+         * 为什么不在 XML 里直接 match_parent：item_poster 是分类库 / 详情 / 搜索共用的，
+         * 那些页面要固定宽（4 列 / 6 列），只有首页面板需要 3 等分自适应。
+         */
+        fun applyItemSizing(itemView: View, widthPx: Int) {
+            if (widthPx <= 0) return
+            val lp = itemView.layoutParams ?: return
+            if (lp.width != widthPx) {
+                lp.width = widthPx
+                itemView.layoutParams = lp
+            }
+            val cover = itemView.findViewById<ImageView>(R.id.poster_cover) ?: return
+            val res = itemView.resources
+            val baseW = res.getDimension(R.dimen.jc_poster_cover_width)
+            val baseH = res.getDimension(R.dimen.jc_poster_cover_height)
+            val inner = widthPx - itemView.paddingLeft - itemView.paddingRight
+            if (baseW <= 0f || inner <= 0) return
+            val targetH = (inner * baseH / baseW).toInt()
+            val clp = cover.layoutParams ?: return
+            if (clp.width != ViewGroup.LayoutParams.MATCH_PARENT || clp.height != targetH) {
+                clp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                clp.height = targetH
+                cover.layoutParams = clp
+            }
         }
     }
 

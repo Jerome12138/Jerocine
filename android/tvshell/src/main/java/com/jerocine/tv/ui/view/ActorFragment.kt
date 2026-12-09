@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.vm.ActorViewModel
+import com.jerocine.shell.vm.InfinitePages
 import com.jerocine.shell.vm.UiState
 import com.jerocine.tv.NativeShellActivity
 import com.jerocine.tv.R
@@ -32,7 +33,7 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
 
     private val viewModel: ActorViewModel by viewModels()
     private val actorName by lazy { requireArguments().getString(ARG_NAME).orEmpty() }
-    private val posterAdapter = PosterAdapter(::openDetail, R.layout.item_poster)
+    private val posterAdapter = PosterAdapter(::openDetail, R.layout.item_poster, spanCount = 4)
     private var selectedYear: Int? = null
     private var selectedPid: Long? = null
     private var currentPage = 1
@@ -41,14 +42,12 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
         view.findViewById<TextView>(R.id.actor_title).text = "$actorName · 参演影片"
         val progress = view.findViewById<ProgressBar>(R.id.actor_progress)
         val message = view.findViewById<TextView>(R.id.actor_message)
-        val pager = view.findViewById<View>(R.id.actor_pager)
-        val previous = view.findViewById<Button>(R.id.actor_previous)
-        val next = view.findViewById<Button>(R.id.actor_next)
-        val pageLabel = view.findViewById<TextView>(R.id.actor_page)
+        val footer = view.findViewById<TextView>(R.id.actor_footer)
         val filters = view.findViewById<View>(R.id.actor_filters)
         val yearList = view.findViewById<RecyclerView>(R.id.actor_year_list)
         val categoryList = view.findViewById<RecyclerView>(R.id.actor_category_list)
         val grid = view.findViewById<RecyclerView>(R.id.actor_grid)
+        var lastHasNext = true
 
         grid.layoutManager = GridLayoutManager(requireContext(), 4)
         grid.adapter = posterAdapter
@@ -59,9 +58,27 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
         view.findViewById<Button>(R.id.actor_back).setOnClickListener {
             requireActivity().onBackPressedDispatcher.onBackPressed()
         }
-        previous.setOnClickListener { load(currentPage - 1) }
-        next.setOnClickListener { load(currentPage + 1) }
+        // 下拉加载：滚到底部自动续页（本页没有分页按钮）
+        grid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (dy <= 0) return
+                val last = (rv.layoutManager as GridLayoutManager).findLastVisibleItemPosition()
+                if (InfinitePages.shouldLoadMore(last, posterAdapter.itemCount, viewModel.canLoadMore(), false)) {
+                    viewModel.loadMore()
+                }
+            }
+        })
         load(1)
+
+        // 底部「加载中…」/「没有更多了」——随下拉加载状态更新（本页没有分页按钮）
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.loadingMoreState.collect { loading ->
+                    footer.text = InfinitePages.footerText(lastHasNext, loading)
+                    footer.isVisible = footer.text.isNotEmpty()
+                }
+            }
+        }
 
         // facets 只取一次（ViewModel 内保证），空则整个筛选区隐藏
         viewLifecycleOwner.lifecycleScope.launch {
@@ -83,13 +100,11 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
                         UiState.Loading -> {
                             progress.isVisible = true
                             grid.isVisible = false
-                            pager.isVisible = false
                             message.isVisible = false
                         }
                         is UiState.Error -> {
                             progress.isVisible = false
                             grid.isVisible = false
-                            pager.isVisible = false
                             message.text = state.message
                             message.isVisible = true
                         }
@@ -100,13 +115,9 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
                             message.text = page.render.message
                             message.isVisible = page.render.messageVisible
                             posterAdapter.submitList(page.items)
-                            pager.isVisible = page.items.isNotEmpty()
-                            pageLabel.text = "第 ${page.page} 页"
-                            // 首/末页按钮置灰并禁用：点了没反应比不可点更让人困惑
-                            previous.isEnabled = page.page > 1
-                            previous.alpha = if (previous.isEnabled) 1f else 0.4f
-                            next.isEnabled = page.hasNext
-                            next.alpha = if (next.isEnabled) 1f else 0.4f
+                            lastHasNext = page.hasNext
+                            footer.text = if (page.items.isNotEmpty()) InfinitePages.footerText(page.hasNext, false) else ""
+                            footer.isVisible = footer.text.isNotEmpty()
                         }
                     }
                 }

@@ -19,6 +19,7 @@ import com.jerocine.tv.NativeShellActivity
 import com.jerocine.tv.R
 import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.vm.CategoryLibraryViewModel
+import com.jerocine.shell.vm.InfinitePages
 import com.jerocine.shell.vm.LoadingPresenter
 import com.jerocine.shell.focus.FocusRestorer
 import com.jerocine.shell.vm.UiState
@@ -42,15 +43,13 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
         val count = view.findViewById<TextView>(R.id.category_library_count)
         val filters = view.findViewById<RecyclerView>(R.id.category_library_filters)
         val list = view.findViewById<RecyclerView>(R.id.category_library_list)
-        val pager = view.findViewById<View>(R.id.category_library_pager)
-        val previous = view.findViewById<Button>(R.id.category_library_previous)
-        val next = view.findViewById<Button>(R.id.category_library_next)
-        val pageLabel = view.findViewById<TextView>(R.id.category_library_page)
+        val footer = view.findViewById<TextView>(R.id.category_library_footer)
         val progress = view.findViewById<ProgressBar>(R.id.category_library_progress)
         val skeleton = view.findViewById<SkeletonView>(R.id.category_library_skeleton)
         val message = view.findViewById<TextView>(R.id.category_library_message)
         val retry = view.findViewById<Button>(R.id.category_library_retry)
         var contentRevealed = false
+        var lastHasNext = true
 
         title.text = categoryName
         subtitle.text = "| ${categoryName}库"
@@ -62,12 +61,18 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
         list.itemAnimator = null
         back.installTvFocusAnimation()
         retry.installTvFocusAnimation()
-        previous.installTvFocusAnimation()
-        next.installTvFocusAnimation()
         back.setOnClickListener { requireActivity().onBackPressedDispatcher.onBackPressed() }
         retry.setOnClickListener { viewModel.load(pid, sort) }
-        previous.setOnClickListener { viewModel.changePage(-1) }
-        next.setOnClickListener { viewModel.changePage(1) }
+        // 下拉加载：滚到底部自动续页（本页没有分页按钮）
+        list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (dy <= 0) return
+                val last = (rv.layoutManager as GridLayoutManager).findLastVisibleItemPosition()
+                if (InfinitePages.shouldLoadMore(last, posterAdapter.itemCount, viewModel.canLoadMore(), false)) {
+                    viewModel.loadMore()
+                }
+            }
+        })
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -81,7 +86,6 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
                             progress.isVisible = loadingRender.progressVisible
                             list.isVisible = false
                             filters.isVisible = false
-                            pager.isVisible = false
                             message.isVisible = false
                             retry.isVisible = false
                         }
@@ -89,7 +93,6 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
                             progress.isVisible = false
                             list.isVisible = false
                             filters.isVisible = false
-                            pager.isVisible = false
                             message.text = "加载失败：${state.message}"
                             message.isVisible = true
                             retry.isVisible = true
@@ -98,7 +101,7 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
                             val cards = state.data.films
                             val page = state.data.page
                             progress.isVisible = false
-                            count.text = "共 ${page.total} 部影片 · 第 ${page.current} / ${page.pageCount.coerceAtLeast(1)} 页"
+                            count.text = if (page.total > 0) "共 ${page.total} 部影片" else ""
                             val groups = categoryFilterGroups(state.data)
                             filterAdapter.submitList(groups)
                             filters.isVisible = groups.isNotEmpty()
@@ -118,13 +121,14 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
                                 )
                             }
                             list.isVisible = cards.isNotEmpty()
-                            val pageCount = page.pageCount.coerceAtLeast(1)
-                            pager.isVisible = pageCount > 1
-                            pageLabel.text = "${page.current} / $pageCount"
-                            previous.isEnabled = page.current > 1
-                            previous.alpha = if (previous.isEnabled) 1f else 0.4f
-                            next.isEnabled = page.current.toLong() < pageCount
-                            next.alpha = if (next.isEnabled) 1f else 0.4f
+                            val hasMore = if (page.pageCount > 0) {
+                                page.current.toLong() < page.pageCount
+                            } else {
+                                page.size > 0 && cards.size >= page.size
+                            }
+                            lastHasNext = hasMore
+                            footer.text = if (cards.isNotEmpty()) InfinitePages.footerText(hasMore, false) else ""
+                            footer.isVisible = footer.text.isNotEmpty()
                             message.text = if (cards.isEmpty()) "该分类暂无影片" else ""
                             message.isVisible = cards.isEmpty()
                             retry.isVisible = cards.isEmpty()
@@ -134,6 +138,16 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
             }
         }
         viewModel.load(pid, sort)
+
+        // 底部「加载中…」/「没有更多了」——随下拉加载状态更新（本页没有分页按钮）
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.loadingMore.collect { loading ->
+                    footer.text = InfinitePages.footerText(lastHasNext, loading)
+                    footer.isVisible = footer.text.isNotEmpty()
+                }
+            }
+        }
     }
 
     override fun onDestroyView() {

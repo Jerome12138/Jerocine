@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  首页 hero 底部可读性遮罩：底部深 → 顶部透明的竖向渐变。
+  为什么需要它：hero 标题/副标题在底部，而共用的 jc_title_scrim 是「顶部深→底部透明」，
+  会把底部标题压在高亮海报上，文字读不清（真机截图已确认）。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:type="linear"
+        android:angle="90"
+        android:startColor="#E60B0B0F"
+        android:centerColor="#800B0B0F"
+        android:endColor="@android:color/transparent" />
+</shape>
