@@ -1,4 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  详情页版式（2026-12-08 重构，A 方案详情页）：
+  全屏剧照底 → 横向渐变（左深右透）+ 底部渐变压暗 → 左竖版海报 184×276（12dp 圆角）
+  → 右信息块：片名 → 标签(meta) → 演职人员 → 演员条 → 播放/收藏 → 简介两行
+  → 播放源面板（源/分段/选集）→ 相关推荐（首屏以下，滚动可见）。
+
+  与旧版差异（只是版式，不动任何 id 与可见性契约）：
+  1. 海报 210×302 → 184×276（严格 2:3）+ 圆角描边；
+  2. 播放/收藏按钮从「播放源面板之后」上移到「简介之前」——电视上首屏就要能按到「播放」；
+  3. 简介 3 行 → 2 行；页面左右边距 42dp → 48dp（与全站 jc_page_padding_horizontal 同源）；
+  4. backdrop 0.18 → 0.42，并叠横向/底部两层渐变（旧版是一层平铺 #E60C0D10，画面全被压灰）；
+  5. 焦点链随之调整：演员条↓播放 → 播放→(右)收藏 / (下)播放源 → 选集↑相关推荐。
+-->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -9,13 +22,21 @@
         android:id="@+id/detail_backdrop"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:alpha="0.18"
+        android:alpha="0.42"
         android:scaleType="centerCrop" />
 
+    <!-- 左侧压深保文字可读，右侧留透露出剧照 -->
     <View
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#E60C0D10" />
+        android:background="@drawable/jc_detail_scrim" />
+
+    <!-- 底部压深，让滚动到末尾的内容不糊在剧照上 -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="150dp"
+        android:layout_gravity="bottom"
+        android:background="@drawable/jc_hero_bottom_scrim" />
 
     <ScrollView
         android:id="@+id/detail_content"
@@ -31,21 +52,23 @@
             android:clipChildren="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="42dp"
+            android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
             android:paddingTop="76dp"
             android:paddingBottom="28dp">
 
             <ImageView
                 android:id="@+id/detail_poster"
-                android:layout_width="210dp"
-                android:layout_height="302dp"
-                android:background="@color/jc_surface_2"
+                android:layout_width="184dp"
+                android:layout_height="276dp"
+                android:background="@drawable/jc_detail_poster_frame"
+                android:clipToOutline="true"
+                android:outlineProvider="background"
                 android:scaleType="centerCrop" />
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="34dp"
+                android:layout_marginStart="28dp"
                 android:layout_weight="1"
                 android:clipChildren="false"
                 android:orientation="vertical">
@@ -55,10 +78,10 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
+                    android:includeFontPadding="false"
                     android:maxLines="2"
                     android:textColor="@color/jc_text"
-                    android:includeFontPadding="false"
-                    android:textSize="32sp"
+                    android:textSize="@dimen/jc_page_title_size"
                     android:textStyle="bold" />
 
                 <TextView
@@ -67,13 +90,13 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:textColor="@color/jc_text_secondary"
-                    android:textSize="16sp" />
+                    android:textSize="14sp" />
 
                 <TextView
                     android:id="@+id/detail_people"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="10dp"
                     android:ellipsize="end"
                     android:maxLines="2"
                     android:textColor="@color/jc_text_secondary"
@@ -89,14 +112,65 @@
                     android:scrollbars="none"
                     android:visibility="gone" />
 
+                <!-- 播放/收藏提到简介之前：首屏必须按得到「播放」 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:clipChildren="false"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/detail_play"
+                        style="@style/JcButtonPrimary"
+                        android:layout_width="176dp"
+                        android:layout_height="56dp"
+                        android:focusable="true"
+                        android:nextFocusDown="@id/detail_source_list"
+                        android:nextFocusRight="@id/detail_favorite"
+                        android:text="播放"
+                        android:textAllCaps="false" />
+
+                    <Button
+                        android:id="@+id/detail_favorite"
+                        style="@style/JcButtonSecondary"
+                        android:layout_width="148dp"
+                        android:layout_height="56dp"
+                        android:layout_marginStart="14dp"
+                        android:focusable="true"
+                        android:nextFocusDown="@id/detail_source_list"
+                        android:nextFocusLeft="@id/detail_play"
+                        android:text="收藏"
+                        android:textAllCaps="false" />
+
+                    <ProgressBar
+                        android:id="@+id/detail_play_progress"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:layout_marginStart="16dp"
+                        android:indeterminateTint="@color/jc_accent"
+                        android:visibility="gone" />
+
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/detail_play_error"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:textColor="@color/jc_danger"
+                    android:textSize="17sp"
+                    android:visibility="gone" />
+
                 <TextView
                     android:id="@+id/detail_summary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="16dp"
                     android:ellipsize="end"
                     android:lineSpacingExtra="3dp"
-                    android:maxLines="3"
+                    android:maxLines="2"
                     android:textColor="@color/jc_text_secondary"
                     android:textSize="16sp" />
 
@@ -104,7 +178,7 @@
                     android:id="@+id/detail_playback_choices"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="16dp"
                     android:background="@drawable/jc_surface_panel"
                     android:orientation="vertical"
                     android:paddingHorizontal="14dp"
@@ -153,59 +227,11 @@
                         android:scrollbars="none" />
                 </LinearLayout>
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="22dp"
-                    android:clipChildren="false"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:padding="6dp">
-
-                    <Button
-                        android:id="@+id/detail_play"
-                        android:nextFocusDown="@id/detail_related"
-                        style="@style/JcButtonPrimary"
-                        android:layout_width="180dp"
-                        android:layout_height="56dp"
-                        android:focusable="true"
-                        android:text="播放"
-                        android:textAllCaps="false" />
-
-                    <Button
-                        android:id="@+id/detail_favorite"
-                        style="@style/JcButtonSecondary"
-                        android:layout_width="150dp"
-                        android:layout_height="56dp"
-                        android:layout_marginStart="14dp"
-                        android:focusable="true"
-                        android:text="收藏"
-                        android:textAllCaps="false" />
-
-                    <ProgressBar
-                        android:id="@+id/detail_play_progress"
-                        android:layout_width="42dp"
-                        android:layout_height="42dp"
-                        android:layout_marginStart="16dp"
-                        android:indeterminateTint="@color/jc_accent"
-                        android:visibility="gone" />
-
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/detail_play_error"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:textColor="@color/jc_danger"
-                    android:textSize="17sp"
-                    android:visibility="gone" />
-
                 <TextView
                     android:id="@+id/detail_related_title"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
+                    android:layout_marginTop="20dp"
                     android:text="相关推荐"
                     android:textColor="@color/jc_text_secondary"
                     android:textSize="@dimen/jc_section_title_size"
@@ -218,7 +244,7 @@
                     android:layout_marginTop="6dp"
                     android:clipChildren="false"
                     android:clipToPadding="false"
-                    android:nextFocusUp="@id/detail_play"
+                    android:nextFocusUp="@id/detail_episode_list"
                     android:scrollbars="none"
                     android:visibility="gone" />
 
@@ -232,8 +258,8 @@
         android:id="@+id/detail_back"
         style="@style/JcIconButton"
         android:layout_gravity="top|start"
-        android:layout_marginStart="36dp"
-        android:layout_marginTop="18dp"
+        android:layout_marginStart="@dimen/jc_page_padding_horizontal"
+        android:layout_marginTop="24dp"
         android:contentDescription="返回"
         android:src="@drawable/ic_back" />
 
@@ -243,16 +269,16 @@
         android:layout_height="56dp"
         android:layout_gravity="center"
         android:indeterminateTint="@color/jc_accent" />
-            <com.jerocine.tv.ui.view.SkeletonView
-                android:id="@+id/detail_skeleton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top"
-                android:layout_marginStart="@dimen/jc_page_padding_horizontal"
-                android:layout_marginTop="@dimen/jc_page_padding_vertical"
-                android:layout_marginEnd="@dimen/jc_page_padding_horizontal"
-                android:visibility="gone" />
 
+    <com.jerocine.tv.ui.view.SkeletonView
+        android:id="@+id/detail_skeleton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:layout_marginStart="@dimen/jc_page_padding_horizontal"
+        android:layout_marginTop="@dimen/jc_page_padding_vertical"
+        android:layout_marginEnd="@dimen/jc_page_padding_horizontal"
+        android:visibility="gone" />
 
     <LinearLayout
         android:layout_width="420dp"

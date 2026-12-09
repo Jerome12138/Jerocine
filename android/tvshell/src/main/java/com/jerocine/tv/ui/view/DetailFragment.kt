@@ -74,8 +74,12 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
      * 相关推荐横向行：复用 [PosterAdapter] + `item_poster`，图片走既有 TvImageLoader
      * （失败时占位由 loadTvBackdrop 的 placeholder/error 提供，行高由 dimen 固定 → 不塌陷）。
      * 该行**不请求初始焦点**（初始焦点仍在「播放」按钮，见 `play.requestFocus()`）；
-     * 只有用户按 ↓ 才进入（布局 `detail_play.nextFocusDown=detail_related`），
-     * ↑ 回到播放按钮（`detail_related.nextFocusUp=detail_play`）。
+     * 只有用户按 ↓ 才进入（布局 `detail_episode_list` 之后才轮到它，
+     * `detail_related.nextFocusUp=detail_episode_list`）。
+     *
+     * 注意：2026-12-08 详情页版式重排后，「播放」按钮上移到简介之前，
+     * 焦点链变成 演员条↓播放 →(下)播放源 → 选集 → ↑回选集、↓进相关推荐，
+     * 原注释里的 `detail_play.nextFocusDown=detail_related` 已不再成立。
      */
     private val relatedAdapter = PosterAdapter(::openRelated, R.layout.item_poster)
 
