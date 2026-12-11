@@ -131,8 +131,12 @@ export interface UseSkipSettings {
   get: (filmId: string | number) => SkipConfig
   /** 存某剧的配置. intro/outro 都 0 等于关闭跳过; enabled=false 等于本剧不跳 */
   save: (filmId: string | number, cfg: SkipConfig) => void
+  /** 按分类取配置（剧集默认开，电影/综艺/动漫默认关；单影片配置优先） */
+  getFor: (filmId: string | number, cName: string) => SkipConfig
   /** 取实际生效的秒数: enabled=false → 全 0(不跳), 秒数原值仍保留在配置里 */
   effective: (filmId: string | number) => { intro: number; outro: number }
+  /** 按分类取生效秒数（播放页用这个） */
+  effectiveFor: (filmId: string | number, cName: string) => { intro: number; outro: number }
   /** 清除某剧的配置 (回归用户级默认/内置默认) */
   reset: (filmId: string | number) => void
   /** 是否走默认 (无自定义) */
@@ -149,6 +153,24 @@ export interface UseSkipSettings {
   DEFAULT_OUTRO: number
 }
 
+/**
+ * 该分类是否**默认**启用「跳过片头片尾」（2026-12-11 用户要求按分类）。
+ *
+ * 规则：剧集类（短剧 / 国产剧 / 欧美剧 / 日韩剧…）默认开；电影、综艺、动漫、体育、
+ * 纪录片默认关 —— 需要时在播放器设置里对该片单独打开。
+ *
+ * 排除项必须**先判**（线上真实分类里有两个坑）：
+ *   - 「剧情片」「喜剧片」含「剧」但属电影 ⇒ 用 `片$` 排除
+ *   - 「AI漫剧」含「剧」但属动漫   ⇒ 用 `漫剧` 排除
+ * 其余含「剧」的一律算剧集。实测全量分类：13 个含「剧」，这套规则正好分开。
+ */
+export function defaultSkipEnabledFor(cName: string): boolean {
+  const n = (cName || '').trim()
+  if (!n) return false
+  if (/电影|解说|综艺|动漫|动画|记录片|纪录片|漫剧|片$/.test(n)) return false
+  return n.includes('剧')
+}
+
 export function useSkipSettings(): UseSkipSettings {
   // 作用域销毁（离开播放页/组件卸载）时把挂起的回写发出去，避免防抖窗口内丢掉最后一次改动。
   // getCurrentScope() 兜底：本 composable 也会在组件作用域外被调用（如 nativePlay 的工具函数），
@@ -156,6 +178,27 @@ export function useSkipSettings(): UseSkipSettings {
   if (getCurrentScope()) onScopeDispose(flushSkipSaves)
   const get = (filmId: string | number): SkipConfig =>
     getRaw(filmId) ?? getGlobalRaw() ?? { intro: DEFAULT_INTRO_SEC, outro: DEFAULT_OUTRO_SEC, enabled: true }
+
+  /**
+   * 按分类取配置（播放页用这个）。
+   *
+   * 与 `get` 的差别（2026-12-11 用户要求「全局开关只对剧集生效」）：
+   *   1. 单影片配置仍最高优先 —— 用户对某部电影单独开过，就一直按它；
+   *   2. **用户级全局默认只作用于剧集**：给电视剧设的 60/30 不该让电影也自动跳；
+   *   3. 都没有时，内置默认的 enabled 由分类决定（剧集开、其余关），秒数仍用 90/60。
+   */
+  const getFor = (filmId: string | number, cName: string): SkipConfig => {
+    const per = getRaw(filmId)
+    if (per) return per
+    const isEpisodeDrama = defaultSkipEnabledFor(cName)
+    const g = getGlobalRaw()
+    if (g && isEpisodeDrama) return g
+    return {
+      intro: DEFAULT_INTRO_SEC,
+      outro: DEFAULT_OUTRO_SEC,
+      enabled: isEpisodeDrama
+    }
+  }
   return {
     get,
     save(filmId, cfg) {
@@ -172,6 +215,11 @@ export function useSkipSettings(): UseSkipSettings {
       }
       // 已登录: 防抖 2s 回写账号(跨设备), 失败静默不影响本地
       scheduleSkipSave(Number(filmId), safe)
+    },
+    getFor,
+    effectiveFor(filmId, cName) {
+      const cfg = getFor(filmId, cName)
+      return cfg.enabled ? { intro: cfg.intro, outro: cfg.outro } : { intro: 0, outro: 0 }
     },
     effective(filmId) {
       const cfg = get(filmId)

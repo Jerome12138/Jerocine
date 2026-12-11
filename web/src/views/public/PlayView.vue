@@ -32,6 +32,7 @@ import { usePlayer, resolutionLabel, isHlsSupported, NEXTTV_AD_SVG, NEXTTV_AUTOP
 import type Artplayer from 'artplayer'
 import { setWebWatching } from '@/utils/onlineHeartbeat'
 import { epidFor, derivedNumFor, indexByServerEpid, derivedNumSourceFor } from '@/utils/episodeKey'
+import { pickEpisodeForMeasure } from '@/utils/measurePick'
 import { usePlayerGestures } from '@/composables/usePlayerGestures'
 import { useFilmHistory, buildPlayLink } from '@/composables/useFilmHistory'
 import { useSkipSettings, normalizeSkipSec } from '@/composables/useSkipSettings'
@@ -623,8 +624,14 @@ async function resolvePlaySrc(originalUrl: string): Promise<void> {
  * 测速实现在公共模块 usePlaySpeedTest(与后台采集页「测播放」共用), 这里只管结果展示。 */
 const lineSpeeds = ref<Record<string, number>>({}) // ms; -1=失败/无 m3u8
 const testingLines = ref(false)
-/** 已静默测过速的影片 id: 每片只测一次, 换集不重测(排名按当前集才有意义, 但同片重测收益低) */
-let speedTestedForFilm: number | string | null = null
+/**
+ * 已静默测过速的键：`mid:epid`（无 epid 时退 `mid:index`）。
+ *
+ * 为什么带集（2026-12-11 用户要求「按当前集测」）：线路快慢是**分片级**的，
+ * 不同集的 CDN 节点/切片可能完全不同。旧实现每片只测一次，换集后展示的仍是
+ * 首集那次的排名 —— 用户看到「最快线路」与实际当前集的表现对不上。
+ */
+let speedTestedKey: string | null = null
 
 const fastestLineId = computed(() => {
   let id = ''
@@ -646,12 +653,14 @@ async function testLines(quiet = false): Promise<void> {
   if (!sources.length) return
   testingLines.value = true
   const epIdx = currentEpisodeIndex.value
+  // 当前集 epid：跨源选「同一集」的唯一可靠依据（各源集数/起始不同，下标会错位）
+  const curEpid = danmakuEpid.value
   try {
     // 限并发 2 逐线路测: 全并行时各线路争抢用户带宽, 计时互相拖慢, 排名失真。
     const results = await pMap(
       sources,
       async (s) => {
-        const ep = s.episodes[epIdx] ?? s.episodes[0]
+        const ep = pickEpisodeForMeasure(s.episodes, epIdx, curEpid)
         if (!ep) return { id: s.id, ms: -1 }
         return { id: s.id, ms: await measureLine(ep.link) }
       },
@@ -1184,9 +1193,12 @@ async function loadPlayInfo(): Promise<void> {
     }
     // 高峰慢源预案: 进播放页后台静默测一轮线路(限并发 2), 结果供「一键切最快」
     // 与卡顿看门狗选目标用; 不自动换源不打扰。每部片只测一次(换集不重测)。
-    if (data.detail.sources.length > 1 && speedTestedForFilm !== data.detail.mid) {
-      speedTestedForFilm = data.detail.mid
-      void testLines(true)
+    {
+      const key = `${data.detail.mid}:${danmakuEpid.value || `i${currentEpisodeIndex.value}`}`
+      if (data.detail.sources.length > 1 && speedTestedKey !== key) {
+        speedTestedKey = key
+        void testLines(true)
+      }
     }
     // 续播进度优先级：URL query.currentTime > history store（严格按 影片::源::集 取该集独立进度）
     let resumeAt = Number(route.query.currentTime) || 0
@@ -1235,7 +1247,8 @@ function currentSkipConfig(): { intro: number; outro: number } {
   if (id === undefined || id === null) {
     return { intro: skipSettings.DEFAULT_INTRO, outro: skipSettings.DEFAULT_OUTRO }
   }
-  return skipSettings.effective(id)
+  // 按分类决定默认是否跳（剧集默认开，电影/综艺/动漫默认关）
+  return skipSettings.effectiveFor(id, detail.value?.cName ?? '')
 }
 
 /** 防止 timeupdate 每秒多次触发 playNext, 用 sourceId/episodeIndex 联合键去抖 */
@@ -1254,7 +1267,9 @@ const outroPromptKey = ref('')
 /** 当前影片的跳过配置（未设置过 → 用户级全局默认 / 内置 90/60） */
 function skipCfgOf(): SkipConfig {
   const id = detail.value?.mid
-  return id === undefined || id === null ? skipSettings.getDefault() : skipSettings.get(id)
+  return id === undefined || id === null
+    ? skipSettings.getDefault()
+    : skipSettings.getFor(id, detail.value?.cName ?? '')
 }
 
 /** 写回当前影片配置并即时生效（开关关 → 按 0/0 生效，秒数保留） */

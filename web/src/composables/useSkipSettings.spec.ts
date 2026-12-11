@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import * as skipApi from '@/api/skip'
 import {
   useSkipSettings,
+  defaultSkipEnabledFor,
   DEFAULT_SKIP_KEY,
   normalizeSkipSec,
   flushSkipSaves,
@@ -120,5 +121,63 @@ describe('useSkipSettings', () => {
 
   it('DEFAULT_SKIP_KEY 键名正确（与设置页/播放页共用契约）', () => {
     expect(DEFAULT_SKIP_KEY).toBe('jc-skip-default')
+  })
+})
+
+/**
+ * 按分类的默认跳片规则（2026-12-11 用户要求）：
+ * 剧集类默认开；电影/综艺/动漫/体育/纪录片默认关，需要时对该片单独开。
+ *
+ * 排除项必须先判 —— 线上真实分类里有两个坑：
+ * 「剧情片」「喜剧片」含「剧」但属电影；「AI漫剧」含「剧」但属动漫。
+ */
+describe('defaultSkipEnabledFor', () => {
+  const yes = ['短剧', '国产剧', '欧美剧', '日本剧', '香港剧', '韩国剧', '台湾剧', '海外剧', '连续剧']
+  const no = [
+    '电影', '电影解说', 'AI漫剧', '剧情片', '喜剧片', '动作片',
+    '大陆综艺', '日韩动漫', '国产动漫', '记录片', '足球', '斯诺克', ''
+  ]
+
+  it.each(yes)('剧集类「%s」默认开', (c) => {
+    expect(defaultSkipEnabledFor(c)).toBe(true)
+  })
+  it.each(no)('非剧集类「%s」默认关', (c) => {
+    expect(defaultSkipEnabledFor(c)).toBe(false)
+  })
+})
+
+/**
+ * getFor / effectiveFor：全局默认**只对剧集生效**。
+ * 电影若因「设置页的全局默认」而被自动跳过，就是这条规则要防的事。
+ */
+describe('useSkipSettings.getFor / effectiveFor', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('无任何配置：剧集默认开（90/60），电影默认关（0/0 生效）', () => {
+    const s = useSkipSettings()
+    expect(s.getFor(1, '国产剧')).toEqual({ intro: 90, outro: 60, enabled: true })
+    expect(s.getFor(2, '电影').enabled).toBe(false)
+    expect(s.effectiveFor(2, '电影')).toEqual({ intro: 0, outro: 0 })
+  })
+
+  it('全局默认存在：只作用于剧集，不影响电影', () => {
+    const s = useSkipSettings()
+    s.saveDefault({ intro: 45, outro: 20, enabled: true })
+    expect(s.getFor(1, '短剧')).toEqual({ intro: 45, outro: 20, enabled: true })
+    expect(s.getFor(2, '电影').enabled).toBe(false)
+    expect(s.effectiveFor(2, '电影')).toEqual({ intro: 0, outro: 0 })
+  })
+
+  it('单影片配置优先：电影可单独打开', () => {
+    const s = useSkipSettings()
+    s.save(3, { intro: 30, outro: 10, enabled: true })
+    expect(s.getFor(3, '电影')).toEqual({ intro: 30, outro: 10, enabled: true })
+    expect(s.effectiveFor(3, '电影')).toEqual({ intro: 30, outro: 10 })
+  })
+
+  it('单影片显式关闭优先于剧集默认开', () => {
+    const s = useSkipSettings()
+    s.save(4, { intro: 90, outro: 60, enabled: false })
+    expect(s.effectiveFor(4, '国产剧')).toEqual({ intro: 0, outro: 0 })
   })
 })
