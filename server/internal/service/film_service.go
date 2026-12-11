@@ -471,9 +471,15 @@ func (s *FilmService) TagOptions(ctx context.Context, pid int64) (*repository.Fi
 }
 
 // playLine 带源标识的播放线路(供按播放延时排序)。
+//
+// 除出参外还留着**择优判据**用到的行级字段（MatchKey / DupCopy / UpdatedAt）：
+// 同一 (站点, playFrom) 可能对应多行源，出参只能留一条，得能判断该留哪条。
 type playLine struct {
-	View   PlaySourceView
-	SiteId string
+	View      PlaySourceView
+	SiteId    string
+	MatchKey  string
+	DupCopy   int8
+	UpdatedAt int64
 }
 
 // assembleSources 组合多源播放: 主站(按 mid) + 各附属站(按 match_key 命中), 按 (siteId, playFrom) 去重,
@@ -493,25 +499,38 @@ func (s *FilmService) assembleSources(ctx context.Context, m *entity.Movie) ([]P
 		return nil, err
 	}
 	nameMap := s.sourceNameMap(ctx)
-	seen := make(map[string]struct{})
-	var lines []playLine
+	// selfKeys = 本片自身的键（hash(片名) / hash(豆瓣ID)）：match_key 落在其中的行才是「真身」。
+	selfKeys := make(map[string]struct{}, len(keys))
+	for _, k := range keys {
+		selfKeys[k] = struct{}{}
+	}
+	slot := make(map[string]int) // dedup(site+playFrom) → lines 下标
+	lines := make([]playLine, 0, len(rows)+len(matched))
 	add := func(ps entity.MoviePlaySource) {
 		dedup := ps.SiteId + "\x00" + ps.PlayFrom
-		if _, ok := seen[dedup]; ok {
-			return
-		}
-		seen[dedup] = struct{}{}
 		// tab 名优先用采集源维护的 name(按 siteId), 缺省回退到 play_from 原始标识
 		name := ps.PlayFrom
 		if nm := nameMap[ps.SiteId]; nm != "" {
 			name = nm
 		}
-		lines = append(lines, playLine{
+		line := playLine{
 			View: PlaySourceView{
 				Id: ps.SiteId + ":" + ps.PlayFrom, Name: name, Episodes: ps.Episodes,
 			},
-			SiteId: ps.SiteId,
-		})
+			SiteId:    ps.SiteId,
+			MatchKey:  ps.MatchKey,
+			DupCopy:   ps.DupCopy,
+			UpdatedAt: ps.UpdatedAt,
+		}
+		if i, ok := slot[dedup]; ok {
+			// 同 (站点, playFrom) 多行**必须择优**，见 playLineBetter 的长注释。
+			if playLineBetter(line, lines[i], selfKeys) {
+				lines[i] = line
+			}
+			return
+		}
+		slot[dedup] = len(lines)
+		lines = append(lines, line)
 	}
 	for _, r := range rows {
 		add(r)
@@ -521,17 +540,15 @@ func (s *FilmService) assembleSources(ctx context.Context, m *entity.Movie) ([]P
 	}
 	// P1-1b（2026-11-10）：给每个源挂上"每集 epid"（来自派生表 movie_episode_epid）。
 	// 未装配 / 未派生 / 查库失败 ⇒ 留空 ⇒ 出参不带 epid ⇒ 端侧回退实时解析（与改动前一致）。
-	epKeys := make([]string, 0, len(rows)+len(matched))
-	seenKey := make(map[string]struct{}, cap(epKeys))
-	for _, r := range append(append([]entity.MoviePlaySource{}, rows...), matched...) {
-		if r.MatchKey == "" {
-			continue
+	//
+	// 只取**被采纳行**的 match_key：此前取 rows+matched 全部（含被去重丢弃的孤儿行），
+	// 而 epids 以 `Id = 站点:playFrom` 为键 ⇒ 孤儿行（集数少）会覆盖真身的 epid 列表，
+	// 与出参 episodes 长度不齐 ⇒ 挂 epid 时越界即丢（回退实时解析，内容本身仍正确但白查一次）。
+	epKeys := make([]string, 0, len(lines))
+	for _, l := range lines {
+		if l.MatchKey != "" {
+			epKeys = append(epKeys, l.MatchKey)
 		}
-		if _, ok := seenKey[r.MatchKey]; ok {
-			continue
-		}
-		seenKey[r.MatchKey] = struct{}{}
-		epKeys = append(epKeys, r.MatchKey)
 	}
 	epids := lookupEpidsBatched(ctx, epKeys)
 	sortPlayLines(lines, s.playLatencyMap(ctx))
@@ -565,6 +582,42 @@ func (s *FilmService) playLatencyMap(ctx context.Context) map[string]int64 {
 		}
 	}
 	return m
+}
+
+// playLineBetter 同 (站点, playFrom) 有多行时，判断 a 是否该顶替 b。
+//
+// 为什么必须择优：movie_play_source 的唯一键是 `(site_id, match_key, play_from)`，
+// 含 match_key ⇒ 同一站的同一部片因**上游标题变体**可留下多行，而它们共享同一个
+// (站点, playFrom) 去重键。此前是「先到先得」，而 `ListByMid` 无 ORDER BY、走 idx_mid
+// 按 id 升序返回 ⇒ **老行稳定先到并占位**，新行被判重复丢弃。
+//
+// 实测（2026-12-10，mid=155858 现在就出发第4季）：src_lz 有两条 lzm3u8 行——
+// 一条 2 集（match_key=hash(「现在就出发第四季」)，上游早期标题，停在 11-25）、
+// 一条 92 集（match_key=hash(「现在就出发第4季」)=片名键，更新到 12-10）。
+// 出参只剩 2 集，而其它 8 个源都是 70~103 集。
+//
+// 判据优先级（越靠前越可靠）：
+//  1. **match_key 是否本片自身键**（hash(片名) / hash(豆瓣ID)）—— 最可靠：
+//     它同时覆盖「标题变体孤儿」与「同站被错误关联进来的另一部片」（后者两条 dup_copy
+//     都是 0，靠 dup_copy 区分不了；例如 mid=166550「文武」下挂着「文武2026」8 集）。
+//  2. `dup_copy` 小者优先（0=片名键主份、1=豆瓣键副本）—— 与 ① 一致但覆盖面更广。
+//  3. 集数多者优先 —— 覆盖「键都对但一方是残缺快照」。
+//  4. 更新时间新者优先 —— 兜底。
+//
+// 不做「按集数最大」单判据：那会把「文武2026」的 8 集挂到「文武」下（串片）。
+func playLineBetter(a, b playLine, selfKeys map[string]struct{}) bool {
+	_, aSelf := selfKeys[a.MatchKey]
+	_, bSelf := selfKeys[b.MatchKey]
+	if aSelf != bSelf {
+		return aSelf
+	}
+	if a.DupCopy != b.DupCopy {
+		return a.DupCopy < b.DupCopy
+	}
+	if len(a.View.Episodes) != len(b.View.Episodes) {
+		return len(a.View.Episodes) > len(b.View.Episodes)
+	}
+	return a.UpdatedAt > b.UpdatedAt
 }
 
 // sortPlayLines 按抽样播放延时升序稳定排序(并列保留主站在前的原序, 未测的源排末尾)。纯函数, 便于单测。
