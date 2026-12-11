@@ -81,7 +81,17 @@ export function dispatchNativePlaylist(
     /* 历史建条失败不阻断播放 */
   }
 
-  const skip = useSkipSettings().get(id)
+  // 跳片配置必须**按分类**取（2026-12-11 用户要求「全局开关只对剧集生效」）。
+  // 这里原先用 `get(id)`（旧 API，无分类）⇒ 原生端电影/综艺/动漫也会默认跳片头，
+  // 与 web 播放器（走 effectiveFor）行为不一致。
+  //
+  // 另：端侧只认秒数（`skipIntroSec`/`skipOutroSec`，契约见 jerocineNative.ts），
+  // 没有 enabled 字段 —— 所以「不跳」必须用 **0/0** 表达。只传秒数不做 enabled 判断
+  // 会让 `enabled:false` 的配置照样跳（这是本次审查发现的第二处）。
+  const skipCfg = useSkipSettings().getFor(id, detail.cName ?? '')
+  const skip = skipCfg.enabled
+    ? { intro: skipCfg.intro, outro: skipCfg.outro }
+    : { intro: 0, outro: 0 }
   jerocine.playPlaylist({
     sources: mapped,
     currentSourceId: src.id,

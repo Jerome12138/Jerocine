@@ -1003,8 +1003,9 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
       if (tempRateActive) return
       try {
         const r = art.playbackRate
-        // 只认面板提供的档位：1.3 之类的非档位值（第三方插件/系统级倍速）不参与持久化，
+        // 只认面板提供的档位：第三方插件/系统级倍速设的非档位值（如 3x）不参与持久化，
         // 也不改期望值 —— 否则它会被当成「用户的选择」，每次切集都被强制套回去。
+        // （注：1.3 现在的**是**档位值，勿据此判断非档位。）
         if (typeof r !== 'number' || !Number.isFinite(r) || !rateOptions.includes(r)) return
         desiredRate = r
         // 回到 1 倍速 = 恢复默认，必须**清除**缓存。
