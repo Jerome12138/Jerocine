@@ -28,6 +28,25 @@ var (
 	// 刻意**不**截「最终季」之后的尾巴：「进击的巨人 最终季 Part.2」与
 	// 「最终季完结篇前篇/后篇」是三部不同作品，截断会把它们合成一个键。
 	reHashSeason = regexp.MustCompile(`(第[0-9零一二三四五六七八九十百]+季).*`)
+
+	// 序号数字归一：把「第1季 / 第2部」的阿拉伯序号转成中文（→「第一季 / 第二部」）。
+	//
+	// 为什么需要（2026-12-11）：库内同一部剧存在两种写法 —— 「现在就出发第4季」（284 部）
+	// 与「现在就出发第四季」（11,680 部）。两种写法算出两个 match_key，于是**一边写阿拉伯
+	// 一边写中文时挂不上线**，跨源匹配直接失灵。
+	//
+	// **规范形态为什么选中文**（按各源 source_name 全量实测）：
+	// 中文序号 40,627 条 vs 阿拉伯 678 条（98.4% 中文），14 个站点无一例外以中文为主。
+	// 两个方向的收敛效果相同（归一后「同键多 mid」974 vs 973，差 1 组是「第0季」边角），
+	// 但**迁移成本差 15 倍**：中→阿要改 12,440 部影片的 match_key，阿→中只需改 842 部。
+	// 选多数派当规范，将来新增源大多不用改键。详见 Harness
+	// docs/03-采集与任务中心/方案-影片名称归一化草案-2026-12-11.md §14。
+	//
+	// 只做「季 / 部」，**刻意不碰「期 / 集 / 话 / 回」**：
+	//   - 期在动画里是季级（第2期）、在综艺里是集级（第20261210期），无法用一个规则判别；
+	//   - 集/话/回 已被 reHashNoise 按「集数标记」剔除（且只认阿拉伯，故转换它们会
+	//     改变剔除行为）；跨越这两套规则的边界不值得，收益也接近零（第N期仅 8 部）。
+	reSeasonNum = regexp.MustCompile(`第\s*(\d+)\s*([季部])`)
 )
 
 // reHashNoise 片名噪声词 —— 采集源普遍把发行标记直接拼进片名, 这些标记与"作品本体"无关,
@@ -81,10 +100,102 @@ func SplitSeason(name string) (base, season string) {
 	return name, ""
 }
 
-// NormalizeName 片名归一化: 去空白/尾部别名 → 剔噪声词 → 去首尾标点 → 季后缀截断为"季"。
+// arabicToCn 阿拉伯数字（1-999）转中文数字串；非数字或超范围返回空串（调用方原样保留）。
+//
+// 为什么上限 999：季数/部数不会更大。0 也返回空串 —— 「第0季」这种写法罕见且无意义，
+// 原样保留比转成「第零季」更保守（宁缺勿错）。
+func arabicToCn(s string) string {
+	if s == "" {
+		return ""
+	}
+	n := 0
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return ""
+		}
+		n = n*10 + int(r-'0')
+		if n > 999 {
+			return ""
+		}
+	}
+	d := [...]string{"零", "一", "二", "三", "四", "五", "六", "七", "八", "九"}
+	switch {
+	case n <= 0:
+		return ""
+	case n < 10:
+		return d[n]
+	case n < 20:
+		if n == 10 {
+			return "十"
+		}
+		return "十" + d[n%10]
+	case n < 100:
+		out := d[n/10] + "十"
+		if r := n % 10; r > 0 {
+			out += d[r]
+		}
+		return out
+	default:
+		out := d[n/100] + "百"
+		rem := n % 100
+		switch {
+		case rem == 0:
+			return out
+		case rem < 10:
+			return out + "零" + d[rem]
+		case rem < 20:
+			out += "一十"
+			if r := rem % 10; r > 0 {
+				out += d[r]
+			}
+			return out
+		default:
+			out += d[rem/10] + "十"
+			if r := rem % 10; r > 0 {
+				out += d[r]
+			}
+			return out
+		}
+	}
+}
+
+// normalizeSeasonNum 把「第N季 / 第N部」的阿拉伯序号转成中文；解析不了就原样返回。
+func normalizeSeasonNum(name string) string {
+	return reSeasonNum.ReplaceAllStringFunc(name, func(m string) string {
+		sub := reSeasonNum.FindStringSubmatch(m)
+		if len(sub) < 3 {
+			return m
+		}
+		if cn := arabicToCn(sub[1]); cn != "" {
+			return "第" + cn + sub[2]
+		}
+		return m
+	})
+}
+
+// NormalizeName 片名归一化: 去空白/尾部别名 → 剔噪声词 → 去首尾标点 → 序号转中文 → 季后缀截断。
 // 即匹配键的归一化部分, 不含哈希。按片名采集时用它作为上游 wd 搜索关键字,
 // 保证"搜索口径"与"匹配口径"一致。
 func NormalizeName(name string) string {
+	name = reHashSpace.ReplaceAllString(name, "")
+	name = reHashAlias.ReplaceAllString(name, "")
+	name = stripNoise(name)
+	name = reHashPunct.ReplaceAllString(name, "")
+	name = normalizeSeasonNum(name)
+	name = reHashSeason.ReplaceAllString(name, "$1")
+	return name
+}
+
+// SearchKeyword 归一化后**保留上游原文的序号写法**，只用于「向上游发起搜索」的关键字。
+//
+// 为什么不能用 NormalizeName：它的序号归一（阿→中）是为「键收敛」服务的，
+// 而搜索要的是「在那个站上搜得到」。某个站把该片写作「第4季」，拿「第四季」去搜
+// 就搜不到 —— 搜索词必须贴着上游原文。所以：匹配键用 NormalizeName（已收敛），
+// 搜索词用本函数（不动序号写法）。
+//
+// 精确过滤（spider_service.pickExactHits）两侧都用 NormalizeName，
+// 所以中文/阿拉伯写法不会因此对不上。
+func SearchKeyword(name string) string {
 	name = reHashSpace.ReplaceAllString(name, "")
 	name = reHashAlias.ReplaceAllString(name, "")
 	name = stripNoise(name)

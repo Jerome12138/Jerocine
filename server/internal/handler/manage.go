@@ -1253,7 +1253,9 @@ func (h *Handlers) CollectFilm(c *gin.Context) {
 			dto.Fail(c, err)
 			return
 		}
-		keyword = domain.NormalizeName(m.Name)
+		// 搜索词保留中文序号（见 domain.SearchKeyword 注释）：上游以中文写法为主，
+		// 用归一后的阿拉伯写法去搜会降低召回。匹配侧仍走 NormalizeName。
+		keyword = domain.SearchKeyword(m.Name)
 	}
 	// 单源: 智能采集(支持 vodId 精确采)。vodId>0 时无需 keyword(前端已选定具体片)。
 	if req.SourceId != "" {
