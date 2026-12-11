@@ -316,3 +316,22 @@ func (r *playRepo) ListSlimByMidsOrKeys(ctx context.Context, mids []int64, match
 	}
 	return out, nil
 }
+
+// GetByID 按主键取一条源行（后台「重复源行」展示/删除前校验归属）。
+func (r *playRepo) GetByID(ctx context.Context, id int64) (*entity.MoviePlaySource, error) {
+	var out entity.MoviePlaySource
+	err := dbFrom(ctx, r.db).Where("id = ?", id).First(&out).Error
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteByID 按主键删一条源行。
+//
+// ⚠ 派生表 `movie_episode_epid` 的清理由调用方先做（`DeleteEpidByRowIDs`）——
+// 本方法只负责源行本身，保持"一次只干一件事"，避免误以为删源行会级联。
+func (r *playRepo) DeleteByID(ctx context.Context, id int64) (int64, error) {
+	res := dbFrom(ctx, r.db).Where("id = ?", id).Delete(&entity.MoviePlaySource{})
+	return res.RowsAffected, res.Error
+}

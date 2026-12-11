@@ -1107,12 +1107,32 @@ func (s *ManageService) GetFilm(ctx context.Context, mid int64) (*entity.Movie, 
 }
 
 // ManageFilmSource 后台影片详情的单个播放源(按 siteId+playFrom 去重后的一条线路)。
+// ManageSourceRow 一条源行的行级视图（后台「重复源行」排障用）。
+//
+// 为什么需要它：同一 (站点, playFrom) 可能有**多行**源行（唯一键含 match_key，
+// 上游改名/双写副本都会留下多行），而装配只采纳其中一条。此前后台与前台共用
+// 「先到先得」，被丢弃的行在后台**完全不可见** —— 排障时看不到那条 92 集的真身，
+// 也就无从判断该删哪条。
+type ManageSourceRow struct {
+	RowId        int64  `json:"rowId"`
+	MatchKey     string `json:"matchKey"`
+	DupCopy      int8   `json:"dupCopy"` // 0=片名键(主份) 1=豆瓣键(副本)；注意存量有误标，见文档
+	SourceVodId  int64  `json:"sourceVodId"`
+	EpisodeCount int    `json:"episodeCount"`
+	UpdatedAt    int64  `json:"updatedAt"`
+	// Chosen 该行是否被采纳（= 前台装配会用到的那条）。一组里恒有且仅有一条为 true。
+	Chosen bool `json:"chosen"`
+}
+
 type ManageFilmSource struct {
 	SiteId   string           `json:"siteId"`
 	SiteName string           `json:"siteName"` // 采集源维护名(缺省回退 siteId)
 	PlayFrom string           `json:"playFrom"`
 	Master   bool             `json:"master"` // 该源是否主站
 	Episodes []entity.Episode `json:"episodes"`
+	// Rows 仅在**该 (站点, playFrom) 有多行**时下发（单行不占体积）；
+	// 顺序按「采纳行在前，其余按 id 升序」，前端据此渲染「重复源行」区块。
+	Rows []ManageSourceRow `json:"rows,omitempty"`
 }
 
 // ManageFilmDetail 后台影片详情: 影片主体 + 全部源与集(实时读库, 不走公开缓存)。
@@ -1147,14 +1167,39 @@ func (s *ManageService) FilmDetail(ctx context.Context, mid int64) (*ManageFilmD
 			srcMeta[c.Id] = c
 		}
 	}
-	seen := map[string]struct{}{}
-	out := make([]ManageFilmSource, 0, len(rows)+len(matched))
+
+	// 先按 (站点, playFrom) 分组收集**全部**行，再每组择优 —— 与前台 assembleSources 同口径。
+	// 排序选择逻辑单点复用 playLineBetter（见 film_service.go），避免后台/前台各行一套。
+	selfKeys := make(map[string]struct{}, len(keys))
+	for _, k := range keys {
+		selfKeys[k] = struct{}{}
+	}
+	groups := make(map[string][]entity.MoviePlaySource, len(rows)+len(matched))
+	order := make([]string, 0, len(rows)+len(matched))
 	add := func(ps entity.MoviePlaySource) {
 		dedup := ps.SiteId + "\x00" + ps.PlayFrom
-		if _, ok := seen[dedup]; ok {
-			return
+		if _, ok := groups[dedup]; !ok {
+			order = append(order, dedup)
 		}
-		seen[dedup] = struct{}{}
+		groups[dedup] = append(groups[dedup], ps)
+	}
+	for _, r := range rows {
+		add(r)
+	}
+	for _, r := range matched {
+		add(r)
+	}
+
+	out := make([]ManageFilmSource, 0, len(order))
+	for _, dedup := range order {
+		g := groups[dedup]
+		best := 0
+		for i := 1; i < len(g); i++ {
+			if playLineBetter(srcRowLine(g[i]), srcRowLine(g[best]), selfKeys) {
+				best = i
+			}
+		}
+		ps := g[best]
 		meta, ok := srcMeta[ps.SiteId]
 		name := ps.SiteId
 		master := false
@@ -1164,17 +1209,120 @@ func (s *ManageService) FilmDetail(ctx context.Context, mid int64) (*ManageFilmD
 			}
 			master = meta.Grade == entity.GradeMaster
 		}
-		out = append(out, ManageFilmSource{
+		src := ManageFilmSource{
 			SiteId: ps.SiteId, SiteName: name, PlayFrom: ps.PlayFrom, Master: master, Episodes: ps.Episodes,
-		})
-	}
-	for _, r := range rows {
-		add(r)
-	}
-	for _, r := range matched {
-		add(r)
+		}
+		if len(g) > 1 {
+			// 多行才带明细：采纳行排最前，其余按 id 升序（id 升序 = 库里"先到"的自然顺序，便于对照现象）。
+			src.Rows = make([]ManageSourceRow, 0, len(g))
+			src.Rows = append(src.Rows, manageRowOf(ps, true))
+			rest := make([]entity.MoviePlaySource, 0, len(g)-1)
+			for i, x := range g {
+				if i != best {
+					rest = append(rest, x)
+				}
+			}
+			sort.Slice(rest, func(i, j int) bool { return rest[i].Id < rest[j].Id })
+			for _, x := range rest {
+				src.Rows = append(src.Rows, manageRowOf(x, false))
+			}
+		}
+		out = append(out, src)
 	}
 	return &ManageFilmDetail{Movie: *m, Sources: out}, nil
+}
+
+// srcRowLine 把源行包成 playLine，供 playLineBetter 复用（只需判据用到的四个字段）。
+func srcRowLine(ps entity.MoviePlaySource) playLine {
+	return playLine{
+		View:      PlaySourceView{Episodes: ps.Episodes},
+		MatchKey:  ps.MatchKey,
+		DupCopy:   ps.DupCopy,
+		UpdatedAt: ps.UpdatedAt,
+	}
+}
+
+func manageRowOf(ps entity.MoviePlaySource, chosen bool) ManageSourceRow {
+	return ManageSourceRow{
+		RowId:        ps.Id,
+		MatchKey:     ps.MatchKey,
+		DupCopy:      ps.DupCopy,
+		SourceVodId:  ps.SourceVodID,
+		EpisodeCount: len(ps.Episodes),
+		UpdatedAt:    ps.UpdatedAt,
+		Chosen:       chosen,
+	}
+}
+
+// DeletePlaySourceRow 删一条「重复源行」。仅允许删**同组多行中未被采纳**的那条。
+//
+// 为什么限制这么死：这些行不是垃圾，而是「同一站点同一线路的历史键行」——
+// 上游改名/换片都会留下一条。删错就是把该片唯一的播放源删掉。
+// 故服务端重新算一遍组内最优：单行组拒绝、采纳行拒绝，只放行冗余行。
+//
+// 删除顺序：先删派生表（epid），再删源行，最后失效详情/播放缓存 ——
+// 反过来的话，删完源行但派生表残留会留下孤儿行（派生表按 src_row_id 挂）。
+func (s *ManageService) DeletePlaySourceRow(ctx context.Context, mid, rowId int64) error {
+	if mid <= 0 || rowId <= 0 {
+		return domain.ErrInvalidArgument
+	}
+	m, err := s.movie.GetByMidIncludingDeleted(ctx, mid)
+	if err != nil {
+		return err
+	}
+	rows, err := s.play.ListByMid(ctx, mid)
+	if err != nil {
+		return err
+	}
+	var group []entity.MoviePlaySource
+	var target *entity.MoviePlaySource
+	for i := range rows {
+		if rows[i].Id == rowId {
+			target = &rows[i]
+			group = nil
+			for j := range rows {
+				if rows[j].SiteId == rows[i].SiteId && rows[j].PlayFrom == rows[i].PlayFrom {
+					group = append(group, rows[j])
+				}
+			}
+			break
+		}
+	}
+	if target == nil {
+		return fmt.Errorf("源行 %d 不属于影片 %d: %w", rowId, mid, domain.ErrInvalidArgument)
+	}
+	if len(group) <= 1 {
+		return fmt.Errorf("该源只有这一条源行，删除会让影片失去该源: %w", domain.ErrInvalidArgument)
+	}
+	keys := []string{domain.GenerateHashKey(m.Name)}
+	if m.DbId > 0 {
+		keys = append(keys, domain.GenerateHashKey(m.DbId))
+	}
+	selfKeys := make(map[string]struct{}, len(keys))
+	for _, k := range keys {
+		selfKeys[k] = struct{}{}
+	}
+	best := 0
+	for i := 1; i < len(group); i++ {
+		if playLineBetter(srcRowLine(group[i]), srcRowLine(group[best]), selfKeys) {
+			best = i
+		}
+	}
+	if group[best].Id == rowId {
+		return fmt.Errorf("该行是当前生效行（前台正在用它），不能删；要删请先删同组里被丢弃的那条: %w", domain.ErrInvalidArgument)
+	}
+	if _, err := s.play.DeleteEpidByRowIDs(ctx, []int64{rowId}); err != nil {
+		return err
+	}
+	n, err := s.play.DeleteByID(ctx, rowId)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return domain.ErrNotFound
+	}
+	cache.InvalidateMovie(ctx, mid)
+	return nil
 }
 
 // AddFilm 手动新增/编辑影片: 事务双写 movie + movie_search(mid 缺省用毫秒时间戳), 失效相关缓存。

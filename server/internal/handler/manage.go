@@ -1197,6 +1197,22 @@ func (h *Handlers) ManageFilmDetail(c *gin.Context) {
 	respond(c, d, err)
 }
 
+// ManageDeleteFilmSourceRow DELETE /manage/films/:mid/sources/:rowId
+// 删一条「重复源行」：仅允许删同组多行中未被采纳的那条（服务端重新算择优）。
+func (h *Handlers) ManageDeleteFilmSourceRow(c *gin.Context) {
+	mid, ok := pathInt64(c, "mid")
+	if !ok {
+		dto.Error(c, http.StatusBadRequest, "invalid mid")
+		return
+	}
+	rowId, ok := pathInt64(c, "rowId")
+	if !ok {
+		dto.Error(c, http.StatusBadRequest, "invalid rowId")
+		return
+	}
+	respond(c, nil, h.Manage.DeletePlaySourceRow(c.Request.Context(), mid, rowId))
+}
+
 // SpiderSearch POST /manage/spider/search {keyword, sources[]} 按片名搜索各源影片信息(只读, 不落库)。
 func (h *Handlers) SpiderSearch(c *gin.Context) {
 	var req struct {

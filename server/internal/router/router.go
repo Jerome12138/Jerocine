@@ -233,9 +233,10 @@ func Register(r *gin.Engine, h *handler.Handlers, us *service.UserService, cfg *
 		mg.GET("/films/:mid/douban/candidates", h.FilmDoubanCandidates) // 豆瓣候选（可改片名）
 		mg.POST("/films/:mid/douban", h.FilmDoubanRefresh)              // 取豆瓣 ID/评分（可指定候选）
 		mg.GET("/films/:mid", h.ManageGetFilm)
-		mg.GET("/films/:mid/detail", h.ManageFilmDetail) // 影片 + 全部源与集(实时)
-		mg.DELETE("/films/:mid", h.DeleteFilm)           // 软删(可在回收站恢复)
-		mg.POST("/films/:mid/restore", h.RestoreFilm)    // 从回收站恢复
+		mg.GET("/films/:mid/detail", h.ManageFilmDetail)                     // 影片 + 全部源与集(实时)
+		mg.DELETE("/films/:mid/sources/:rowId", h.ManageDeleteFilmSourceRow) // 删重复源行(仅冗余行)
+		mg.DELETE("/films/:mid", h.DeleteFilm)                               // 软删(可在回收站恢复)
+		mg.POST("/films/:mid/restore", h.RestoreFilm)                        // 从回收站恢复
 
 		mg.GET("/spider/jobs", h.SpiderJobs)
 		mg.POST("/spider/jobs", h.SpiderStart)

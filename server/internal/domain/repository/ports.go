@@ -213,6 +213,10 @@ type PlaySourceRepository interface {
 	DeleteEpidByRowIDs(ctx context.Context, rowIDs []int64) (int64, error)
 	// DeletePlayBySiteUpTo 删该源 <= maxID 的源行（同步，走 site 索引）。
 	DeletePlayBySiteUpTo(ctx context.Context, siteId string, maxID int64) (int64, error)
+	// GetByID 按主键取一条源行（后台「重复源行」删除前校验归属用）。
+	GetByID(ctx context.Context, id int64) (*entity.MoviePlaySource, error)
+	// DeleteByID 按主键删一条源行；调用方负责先删派生表与清缓存。返回删除行数。
+	DeleteByID(ctx context.Context, id int64) (int64, error)
 	// CountBySite 各采集源已采集播放源行数(已采集片数), 一次 GROUP BY site_id。
 	CountBySite(ctx context.Context) (map[string]int64, error)
 	// ListSlimByMidsOrKeys 一批影片的源行瘦身投影: 主源行(mid 命中) + 补充源行(match_key 命中),
