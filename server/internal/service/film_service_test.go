@@ -380,3 +380,126 @@ func TestActorFilms_PaginationAndOrder(t *testing.T) {
 		t.Fatalf("空名应短路返回空表: %+v / %v", empty, err)
 	}
 }
+
+// ---- 同 (站点, playFrom) 多行源的去重择优（2026-12-10 线上缺陷回归） ----
+//
+// 现象：mid=155858「现在就出发第4季」在 src_lz 只剩 2 集，而库里该站另有一行 92 集。
+// 根因：唯一键含 match_key（上游标题变体「第四季」→「第4季」会留孤儿行），
+// 而 assembleSources 当时按「先到先得」去重、ListByMid 又无 ORDER BY（idx_mid 按 id 升序）
+// ⇒ 老孤儿行稳定先到占位，新行被判重复丢弃。
+
+func epsN(n int) entity.EpisodeList {
+	out := make(entity.EpisodeList, 0, n)
+	for i := 0; i < n; i++ {
+		out = append(out, entity.Episode{Episode: "e", Link: "u"})
+	}
+	return out
+}
+
+func TestPlayLineBetter_priority(t *testing.T) {
+	nameKey := domain.GenerateHashKey("现在就出发第4季")
+	oldKey := domain.GenerateHashKey("现在就出发第四季")
+	self := map[string]struct{}{nameKey: {}}
+
+	mk := func(key string, dup int8, n int, upd int64) playLine {
+		return playLine{
+			View:      PlaySourceView{Episodes: epsN(n)},
+			MatchKey:  key,
+			DupCopy:   dup,
+			UpdatedAt: upd,
+		}
+	}
+
+	// ① 本片自身键优先于「集数多」：孤儿 99 集也压不过真身 2 集（防串片）。
+	if !playLineBetter(mk(nameKey, 0, 2, 1), mk(oldKey, 1, 99, 999), self) {
+		t.Fatal("本片键的行必须优先（即使对方集数更多）")
+	}
+	// ② 都非自身键时，dup_copy 小者优先。
+	other := map[string]struct{}{}
+	if !playLineBetter(mk("x", 0, 2, 1), mk("y", 1, 99, 999), other) {
+		t.Fatal("非自身键时应按 dup_copy 主份优先")
+	}
+	// ③ 键与 dup_copy 都相同 → 集数多者优先。
+	if !playLineBetter(mk("x", 0, 92, 1), mk("x", 0, 2, 999), other) {
+		t.Fatal("同键同 dup_copy 时应选集数多的")
+	}
+	// ④ 集数相同 → 更新时间新者优先。
+	if !playLineBetter(mk("x", 0, 5, 200), mk("x", 0, 5, 100), other) {
+		t.Fatal("集数相同时应选更新更晚的")
+	}
+	// ⑤ 完全等价 → 保留先到（返回 false）。
+	if playLineBetter(mk("x", 0, 5, 100), mk("x", 0, 5, 100), other) {
+		t.Fatal("完全等价时应保留先到的")
+	}
+}
+
+// 端到端：孤儿行先到、真身行后到 → 出参必须是真身的 92 集，且 epid 只按真身键查。
+func TestAssembleSources_prefersSelfKeyOverOrphan(t *testing.T) {
+	m := &entity.Movie{Mid: 155858, Name: "现在就出发第4季", DbId: 37816990}
+	nameKey := domain.GenerateHashKey(m.Name)
+	oldKey := domain.GenerateHashKey("现在就出发第四季")
+
+	var asked []string
+	prev := epidLookupFn
+	epidLookupFn = func(_ context.Context, keys []string) (map[string]map[int]string, error) {
+		asked = append(asked, keys...)
+		return nil, nil
+	}
+	t.Cleanup(func() { epidLookupFn = prev })
+
+	orphan := entity.MoviePlaySource{
+		Id: 1, SiteId: "src_lz", PlayFrom: "lzm3u8", MatchKey: oldKey,
+		DupCopy: 1, Episodes: epsN(2), UpdatedAt: 100,
+	}
+	real := entity.MoviePlaySource{
+		Id: 2, SiteId: "src_lz", PlayFrom: "lzm3u8", MatchKey: nameKey,
+		DupCopy: 0, Episodes: epsN(92), UpdatedAt: 200,
+	}
+	// 故意让孤儿行排在前面 —— 复现 idx_mid 的 id 升序。
+	p := &fakePlay{byMid: []entity.MoviePlaySource{orphan, real}}
+
+	svc := newFilmService(&fakeSearch{}, &fakeMovie{}, p, &fakeCategory{})
+	got, err := svc.assembleSources(context.Background(), m)
+	if err != nil {
+		t.Fatalf("assembleSources: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("同 (站, from) 应只出一个源, got %d 个: %+v", len(got), got)
+	}
+	if n := len(got[0].Episodes); n != 92 {
+		t.Fatalf("应选真身行的 92 集, got %d 集（孤儿行 2 集被选中 = 线上缺陷复现）", n)
+	}
+	if len(asked) != 1 || asked[0] != nameKey {
+		t.Fatalf("epid 只应按被采纳行的键查, got %v（期望 [%s]）", asked, nameKey)
+	}
+}
+
+// 同 mid 挂了两部不同片时（两条 dup_copy 都是 0），本片键仍应选中正确那条。
+// 实例：mid=166550「文武」下另挂着「文武2026」8 集 —— 靠集数择优会串片。
+func TestAssembleSources_selfKeyWinsOverBiggerSibling(t *testing.T) {
+	m := &entity.Movie{Mid: 166550, Name: "文武"}
+	nameKey := domain.GenerateHashKey("文武")
+	siblingKey := domain.GenerateHashKey("文武2026")
+	prev := epidLookupFn
+	epidLookupFn = func(context.Context, []string) (map[string]map[int]string, error) { return nil, nil }
+	t.Cleanup(func() { epidLookupFn = prev })
+
+	mk := func(id int64, key string, n int) entity.MoviePlaySource {
+		return entity.MoviePlaySource{
+			Id: id, SiteId: "src_lz", PlayFrom: "lzm3u8", MatchKey: key,
+			DupCopy: 0, Episodes: epsN(n),
+		}
+	}
+	p := &fakePlay{byMid: []entity.MoviePlaySource{
+		mk(4213044, nameKey, 2),    // 文武（本片真身）
+		mk(4699733, siblingKey, 8), // 文武2026（被错误关联进来）
+	}}
+	svc := newFilmService(&fakeSearch{}, &fakeMovie{}, p, &fakeCategory{})
+	got, err := svc.assembleSources(context.Background(), m)
+	if err != nil {
+		t.Fatalf("assembleSources: %v", err)
+	}
+	if len(got) != 1 || len(got[0].Episodes) != 2 {
+		t.Fatalf("应选本片真身的 2 集（选了 8 集就是串片）, got %+v", got)
+	}
+}
