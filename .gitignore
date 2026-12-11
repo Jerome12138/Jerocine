@@ -99,3 +99,16 @@ deploy/pkg/
 # 本机 Go 构建缓存(GOCACHE 未定义时用仓库内目录, 属验证产物非源码; server/ 下已单独忽略)
 /.gocache/
 /.gotmp/
+
+# 本机截图/相册素材(真机 screencap / 相册 pull 下来的核对图) — 属验证材料, 不入库
+# （策略同步自 refactor/single-pack-view-m0）
+/.shots/
+
+# 构建签名的临时环境脚本(内含 keystore 口令) — 严禁 commit
+.tmp_release_env.sh
+
+# 误落工程内的 Gradle 目录(GRADLE_USER_HOME 未显式指定时, gradle 会在工程根下生成):
+#   wrapper/dists = 发行版分发缓存; x/ = 手滑 `--gradle-user-home x` 留下的完整用户目录
+# 两者均 140M+ 且与源码无关, 不入库
+/android/wrapper/
+/android/x/
