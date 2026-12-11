@@ -1266,8 +1266,9 @@ func (s *ManageService) DeletePlaySourceRow(ctx context.Context, mid, rowId int6
 	if mid <= 0 || rowId <= 0 {
 		return domain.ErrInvalidArgument
 	}
-	m, err := s.movie.GetByMidIncludingDeleted(ctx, mid)
-	if err != nil {
+	// 先确认影片存在（含回收站）—— 不存在时不该继续，否则「源行不属于该 mid」的
+	// 报错会掩盖真正原因。
+	if _, err := s.movie.GetByMidIncludingDeleted(ctx, mid); err != nil {
 		return err
 	}
 	rows, err := s.play.ListByMid(ctx, mid)
@@ -1294,23 +1295,11 @@ func (s *ManageService) DeletePlaySourceRow(ctx context.Context, mid, rowId int6
 	if len(group) <= 1 {
 		return fmt.Errorf("该源只有这一条源行，删除会让影片失去该源: %w", domain.ErrInvalidArgument)
 	}
-	keys := []string{domain.GenerateHashKey(m.Name)}
-	if m.DbId > 0 {
-		keys = append(keys, domain.GenerateHashKey(m.DbId))
-	}
-	selfKeys := make(map[string]struct{}, len(keys))
-	for _, k := range keys {
-		selfKeys[k] = struct{}{}
-	}
-	best := 0
-	for i := 1; i < len(group); i++ {
-		if playLineBetter(srcRowLine(group[i]), srcRowLine(group[best]), selfKeys) {
-			best = i
-		}
-	}
-	if group[best].Id == rowId {
-		return fmt.Errorf("该行是当前生效行（前台正在用它），不能删；要删请先删同组里被丢弃的那条: %w", domain.ErrInvalidArgument)
-	}
+	// 允许删「当前生效行」：择优只是**算法判断**，不代表内容正确 ——
+	// 实测里有「上游同一 vodId 换片」（文武 → 文武2026）的情况，被选中的那条
+	// 未必是运营想要的那条。删掉后同组剩下那条自动接管，故这里只守「不能删空组」
+	// （上一条 len(group) <= 1），不限制删哪一条。
+	// 前端会据此在确认框里点明「删除后将改用剩余的 X 集那条」。
 	if _, err := s.play.DeleteEpidByRowIDs(ctx, []int64{rowId}); err != nil {
 		return err
 	}

@@ -308,7 +308,7 @@ describe('FilmDetailView 影片详情', () => {
     })
   }
 
-  it('多行源: 显示「重复源行」角标, 展开后列出每条(当前生效/未采用)', async () => {
+  it('多行源: 显示「重复源行」角标, 展开后列出每条(当前生效/未采纳)', async () => {
     h.detail.mockResolvedValue(dupResp())
     const w = await mountView()
     expect(w.text()).toContain('重复源行 2')
@@ -320,7 +320,7 @@ describe('FilmDetailView 影片详情', () => {
     await flushPromises()
     const t = w.text()
     expect(t).toContain('当前生效')
-    expect(t).toContain('未采用')
+    expect(t).toContain('未采纳')
     expect(t).toContain('92 集')
     expect(t).toContain('2 集')
     expect(t).toContain('key=oldkey')
@@ -332,25 +332,47 @@ describe('FilmDetailView 影片详情', () => {
     expect(w.findAll('button').some((b) => b.text().includes('查看明细'))).toBe(false)
   })
 
-  it('删未采用行: 确认后调 deleteSourceRow 并重新拉详情', async () => {
+  it('删未采纳行: 确认后调 deleteSourceRow 并重新拉详情', async () => {
     h.detail.mockResolvedValue(dupResp())
     h.confirm.mockResolvedValue(true)
     h.deleteSourceRow.mockResolvedValue(undefined)
     const w = await mountView()
     await w.findAll('button').find((b) => b.text().includes('查看明细'))!.trigger('click')
     await flushPromises()
-    // 展开后只有「未采用」那条有删除按钮
+    // 组内两条都能删（择优只是算法判断，采纳行也允许删）
     const del = w.findAll('button').filter((b) => b.text().trim() === '删除')
-    expect(del).toHaveLength(1)
+    expect(del).toHaveLength(2)
+    // 第 0 条是「当前生效」那条；这里点它验证「采纳行也可删」的路径
     await del[0].trigger('click')
     await flushPromises()
     expect(h.confirm).toHaveBeenCalledTimes(1)
-    expect(h.deleteSourceRow).toHaveBeenCalledWith('123', 1909192)
+    expect(h.deleteSourceRow).toHaveBeenCalledWith('123', 1995900)
+    // 删生效行时确认框必须点明「这是前台正在用的」+ 剩余接管那条的集数
+    const dlg = h.confirm.mock.calls[0]![0] as { title: string; desc: string }
+    expect(dlg.title).toContain('当前生效')
+    expect(dlg.desc).toContain('这条是当前前台正在用的')
+    expect(dlg.desc).toContain('2 集')
     // 删除后重新加载（detail 初载 1 次 + 删除后 1 次）
     expect(h.detail).toHaveBeenCalledTimes(2)
   })
 
-  it('删未采用行: 确认框取消则不发请求', async () => {
+  it('删未采纳行: 确认框文案是「前台不受影响」口径', async () => {
+    h.detail.mockResolvedValue(dupResp())
+    h.confirm.mockResolvedValue(true)
+    h.deleteSourceRow.mockResolvedValue(undefined)
+    const w = await mountView()
+    await w.findAll('button').find((b) => b.text().includes('查看明细'))!.trigger('click')
+    await flushPromises()
+    // 第 1 条是「未采纳」那条
+    await w.findAll('button').filter((b) => b.text().trim() === '删除')[1].trigger('click')
+    await flushPromises()
+    expect(h.deleteSourceRow).toHaveBeenCalledWith('123', 1909192)
+    const dlg = h.confirm.mock.calls[0]![0] as { title: string; desc: string }
+    expect(dlg.title).not.toContain('当前生效')
+    expect(dlg.desc).toContain('前台不受影响')
+  })
+
+  it('删未采纳行: 确认框取消则不发请求', async () => {
     h.detail.mockResolvedValue(dupResp())
     h.confirm.mockResolvedValue(false)
     const w = await mountView()

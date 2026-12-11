@@ -154,16 +154,33 @@ function fmtTs(ms: number): string {
 }
 
 /**
- * 删一条重复源行（只有「未被采纳」的行可删 —— 服务端会重新算择优并拒绝删采纳行/唯一行）。
- * 危险操作：一次点击确认（不要求手输），与站内其它删除一致。
+ * 删一条重复源行 —— **组内任意一条都能删**，包括「当前生效」那条。
+ *
+ * 为什么不禁着删采纳行：择优是算法判断（本片键 > dup_copy > 集数 > 时间），
+ * 不代表内容正确。实测有「上游同一 vodId 换片」（文武 → 文武2026）的情况，
+ * 被选中的那条未必是运营想要的。删掉后同组剩下那条自动接管。
+ *
+ * 服务端只守一条边界：不能删空组（该源只有这一条时拒绝）。
+ * 前端把「删的是当前生效行」这个后果在确认框里点明，避免误删后内容降级不知情。
  */
 async function removeSourceRow(group: DupGroup, r: ManageSourceRow): Promise<void> {
+  const rest = group.rows.filter((x) => x.rowId !== r.rowId)
+  // 剩下那条会接管；只有一条可提示它的集数，多条则只说条数
+  const restDesc =
+    rest.length === 1
+      ? `剩下的 1 条（${rest[0]!.episodeCount} 集）将接管该源`
+      : `剩下的 ${rest.length} 条会重新择优`
   const ok = await confirm({
-    title: '删除这条重复源行？',
-    desc:
-      `${group.playFrom} · ${r.episodeCount} 集 · 匹配键 ${r.matchKey}
+    title: r.chosen ? '删除「当前生效」这条源行？' : '删除这条重复源行？',
+    desc: r.chosen
+      ? `${group.playFrom} · ${r.episodeCount} 集 · 匹配键 ${r.matchKey}
 ` +
-      '该行连同它的集身份派生行一并删除；当前生效的是同组另一条，前台不受影响。',
+        `**这条是当前前台正在用的**，删除后${restDesc} —— 若它集数更少，前台可播集数会变少。
+` +
+        '该行连同它的集身份派生行一并删除。'
+      : `${group.playFrom} · ${r.episodeCount} 集 · 匹配键 ${r.matchKey}
+` +
+        '该行连同它的集身份派生行一并删除；当前生效的是同组另一条，前台不受影响。',
     okText: '删除',
     danger: true
   })
@@ -496,14 +513,13 @@ onMounted(async () => {
                     class="flex items-center gap-[var(--jc-space-2)] flex-wrap text-sm py-1"
                   >
                     <BaseTag v-if="r.chosen" variant="success" size="xs">当前生效</BaseTag>
-                    <BaseTag v-else variant="default" size="xs">未采用</BaseTag>
+                    <BaseTag v-else variant="default" size="xs">未采纳</BaseTag>
                     <span class="text-secondary">{{ r.episodeCount }} 集</span>
                     <span class="text-muted text-xs">dup_copy={{ r.dupCopy }}</span>
                     <span class="text-muted text-xs">更新 {{ fmtTs(r.updatedAt) }}</span>
                     <span class="text-muted text-xs font-mono">key={{ r.matchKey }}</span>
                     <div class="flex-1" />
                     <ManageButton
-                      v-if="!r.chosen"
                       variant="ghost"
                       size="sm"
                       :loading="deletingRow === r.rowId"

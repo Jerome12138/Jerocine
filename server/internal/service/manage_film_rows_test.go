@@ -47,7 +47,18 @@ func (f *fakePlayRows) DeleteEpidByRowIDs(_ context.Context, ids []int64) (int64
 }
 func (f *fakePlayRows) DeleteByID(_ context.Context, id int64) (int64, error) {
 	f.deletedIDs = append(f.deletedIDs, id)
-	return 1, nil
+	// 真实删除：Tests 会断言「删完后同组剩下的那条接管」，所以假仓储不能只记账。
+	out := f.rows[:0]
+	n := int64(0)
+	for _, r := range f.rows {
+		if r.Id == id {
+			n++
+			continue
+		}
+		out = append(out, r)
+	}
+	f.rows = out
+	return n, nil
 }
 func (f *fakePlayRows) GetByID(_ context.Context, id int64) (*entity.MoviePlaySource, error) {
 	for i := range f.rows {
@@ -139,7 +150,12 @@ func TestDeletePlaySourceRow_deletesRedundantRow(t *testing.T) {
 }
 
 // 采纳行不可删（否则该源失去生效数据）。
-func TestDeletePlaySourceRow_refusesChosenRow(t *testing.T) {
+// 允许删「当前生效行」：择优只是算法判断，不代表内容正确。
+//
+// 真实场景：上游同一 vodId 换片（文武 → 文武2026），被选中的是 2026 版，
+// 但运营可能认为该保留旧版；此时必须能删掉被选中的那条，剩下的自动接管。
+// 唯一仍守的边界是「不能删空组」（见 refusesLastRow）。
+func TestDeletePlaySourceRow_allowsChosenRow(t *testing.T) {
 	setupCache(t)
 	m := &entity.Movie{Mid: 155858, Name: "现在就出发第4季"}
 	nameKey := domain.GenerateHashKey(m.Name)
@@ -149,11 +165,15 @@ func TestDeletePlaySourceRow_refusesChosenRow(t *testing.T) {
 		row(1995900, nameKey, 0, 92, 200),
 	}}
 	svc := newManageForRows(m, p)
-	if err := svc.DeletePlaySourceRow(context.Background(), m.Mid, 1995900); err == nil {
-		t.Fatal("删采纳行必须被拒绝")
+	if err := svc.DeletePlaySourceRow(context.Background(), m.Mid, 1995900); err != nil {
+		t.Fatalf("删采纳行应被允许, got %v", err)
 	}
-	if len(p.deletedIDs) != 0 {
-		t.Fatalf("拒绝时不得落库, got %v", p.deletedIDs)
+	if len(p.deletedIDs) != 1 || p.deletedIDs[0] != 1995900 {
+		t.Fatalf("应删掉 1995900, got %v", p.deletedIDs)
+	}
+	// 剩下那条接管（组内仍有 1 条，源不会消失）
+	if len(p.rows) != 1 || p.rows[0].Id != 1909192 {
+		t.Fatalf("剩余行应只剩 1909192, got %+v", p.rows)
 	}
 }
 
