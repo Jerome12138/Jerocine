@@ -48,16 +48,27 @@ func (f *fakePlayRows) DeleteEpidByRowIDs(_ context.Context, ids []int64) (int64
 func (f *fakePlayRows) DeleteByID(_ context.Context, id int64) (int64, error) {
 	f.deletedIDs = append(f.deletedIDs, id)
 	// 真实删除：Tests 会断言「删完后同组剩下的那条接管」，所以假仓储不能只记账。
-	out := f.rows[:0]
+	// rows 与 matched 都要扫 —— 生产 `DeleteByID` 按主键删，不区分行来自哪个查询；
+	// 只扫 rows 会让「附属行（mid NULL，只在 matched 里）」的用例假失败。
 	n := int64(0)
+	outRows := make([]entity.MoviePlaySource, 0, len(f.rows))
 	for _, r := range f.rows {
 		if r.Id == id {
 			n++
 			continue
 		}
-		out = append(out, r)
+		outRows = append(outRows, r)
 	}
-	f.rows = out
+	f.rows = outRows
+	outMatched := make([]entity.MoviePlaySource, 0, len(f.matched))
+	for _, r := range f.matched {
+		if r.Id == id {
+			n++
+			continue
+		}
+		outMatched = append(outMatched, r)
+	}
+	f.matched = outMatched
 	return n, nil
 }
 func (f *fakePlayRows) GetByID(_ context.Context, id int64) (*entity.MoviePlaySource, error) {
@@ -200,5 +211,86 @@ func TestDeletePlaySourceRow_refusesForeignRow(t *testing.T) {
 	svc := newManageForRows(m, p)
 	if err := svc.DeletePlaySourceRow(context.Background(), m.Mid, 999); err == nil {
 		t.Fatal("不属于本片的 rowId 必须被拒绝")
+	}
+}
+
+// 附属站行（mid 为 NULL，靠 match_key 挂片）的重复组也必须能删。
+//
+// 2026-12-11 审查缺陷：DeletePlaySourceRow 原先只用 `ListByMid` 找目标行，而
+// 后台详情页的 sources 是 `ListByMid` **加上** `GetByMatchKeys`（附属行 mid 为 NULL）
+// ⇒ 附属行的重复组在后台看得见、点删除却报「源行不属于影片」，看得见删不掉。
+func TestDeletePlaySourceRow_deletesAffiliateRow(t *testing.T) {
+	setupCache(t)
+	m := &entity.Movie{Mid: 1, Name: "某片"}
+	nameKey := domain.GenerateHashKey(m.Name)
+	p := &fakePlayRows{
+		rows: nil, // 主站行一条都没有
+		matched: []entity.MoviePlaySource{
+			row(100, nameKey, 0, 8, 200),
+			row(101, nameKey, 0, 6, 100),
+		},
+	}
+	svc := newManageForRows(m, p)
+	if err := svc.DeletePlaySourceRow(context.Background(), m.Mid, 100); err != nil {
+		t.Fatalf("删附属站重复行应成功, got %v", err)
+	}
+	if len(p.deletedIDs) != 1 || p.deletedIDs[0] != 100 {
+		t.Fatalf("应删 row 100, got %v", p.deletedIDs)
+	}
+	if len(p.epidDeleted) != 1 || p.epidDeleted[0] != 100 {
+		t.Fatalf("派生行应同步删除, got %v", p.epidDeleted)
+	}
+}
+
+// 「只有一条附属行」时仍必须拒绝（删掉会让影片彻底失去该源）。
+func TestDeletePlaySourceRow_refusesLastAffiliateRow(t *testing.T) {
+	setupCache(t)
+	m := &entity.Movie{Mid: 1, Name: "某片"}
+	nameKey := domain.GenerateHashKey(m.Name)
+	p := &fakePlayRows{
+		matched: []entity.MoviePlaySource{row(100, nameKey, 0, 8, 200)},
+	}
+	svc := newManageForRows(m, p)
+	if err := svc.DeletePlaySourceRow(context.Background(), m.Mid, 100); err == nil {
+		t.Fatal("唯一一条附属行必须拒绝删除")
+	}
+	if len(p.deletedIDs) != 0 {
+		t.Fatalf("拒绝时不得落库, got %v", p.deletedIDs)
+	}
+}
+
+// 别的影片的行不得借本片的删除入口删掉。
+//
+// match_key 是片名哈希，同名不同片会共享 ⇒ GetByMatchKeys 会把别的片的行也返回来。
+// 若不按 `mid` 过滤，攻击面就是「打开 A 片的详情，删掉 B 片同名的源行」。
+func TestDeletePlaySourceRow_refusesOtherMoviesRow(t *testing.T) {
+	setupCache(t)
+	m := &entity.Movie{Mid: 1, Name: "同名片"}
+	nameKey := domain.GenerateHashKey(m.Name)
+	other := int64(999)
+	own := int64(1)
+	p := &fakePlayRows{
+		// 本片只有一条（不构成重复组）
+		rows: []entity.MoviePlaySource{row(10, nameKey, 0, 5, 100)},
+		matched: []entity.MoviePlaySource{
+			// 本片自己的附属行（mid NULL）
+			row(11, nameKey, 0, 5, 100),
+			// 同名但属于 mid=999 的另一部片。**必须与另一条同 (site, playFrom) 共存**，
+			// 否则会被「不能删空组」先拦掉 —— 那样测不到跨片过滤本身。
+			{Id: 12, Mid: &other, SiteId: "src_x", PlayFrom: "x", MatchKey: nameKey, Episodes: make(entity.EpisodeList, 5)},
+			{Id: 14, Mid: &other, SiteId: "src_x", PlayFrom: "x", MatchKey: "k2", Episodes: make(entity.EpisodeList, 3)},
+			// 本片主站行
+			{Id: 13, Mid: &own, SiteId: "src_y", PlayFrom: "y", MatchKey: nameKey, Episodes: make(entity.EpisodeList, 5)},
+		},
+	}
+	svc := newManageForRows(m, p)
+	err := svc.DeletePlaySourceRow(context.Background(), m.Mid, 12)
+	if err == nil {
+		t.Fatal("属于别的影片的源行必须被拒绝")
+	}
+	for _, id := range p.deletedIDs {
+		if id == 12 {
+			t.Fatal("不得落库删除 row 12")
+		}
 	}
 }

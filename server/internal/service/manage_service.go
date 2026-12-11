@@ -1266,24 +1266,56 @@ func (s *ManageService) DeletePlaySourceRow(ctx context.Context, mid, rowId int6
 	if mid <= 0 || rowId <= 0 {
 		return domain.ErrInvalidArgument
 	}
-	// 先确认影片存在（含回收站）—— 不存在时不该继续，否则「源行不属于该 mid」的
-	// 报错会掩盖真正原因。
-	if _, err := s.movie.GetByMidIncludingDeleted(ctx, mid); err != nil {
+	m, err := s.movie.GetByMidIncludingDeleted(ctx, mid)
+	if err != nil {
 		return err
 	}
+	// 候选集必须与后台**展示**的集一致：详情页的 sources 来自 ListByMid（mid 有值）
+	// **加上** GetByMatchKeys（附属站行 mid 为 NULL）。只用 ListByMid 的话，
+	// 后台能看到附属行的重复组、点删除却报「源行不属于影片」—— 看得见删不掉。
 	rows, err := s.play.ListByMid(ctx, mid)
 	if err != nil {
 		return err
 	}
+	keys := []string{domain.GenerateHashKey(m.Name)}
+	if m.DbId > 0 {
+		keys = append(keys, domain.GenerateHashKey(m.DbId))
+	}
+	matched, err := s.play.GetByMatchKeys(ctx, "", keys)
+	if err != nil {
+		return err
+	}
+	all := make([]entity.MoviePlaySource, 0, len(rows)+len(matched))
+	all = append(all, rows...)
+	// 去重：主站行与 matched 可能重叠（同 id 已出现过就不再追加）
+	seenID := make(map[int64]struct{}, len(rows))
+	for _, r := range rows {
+		seenID[r.Id] = struct{}{}
+	}
+	for _, r := range matched {
+		if _, ok := seenID[r.Id]; ok {
+			continue
+		}
+		// match_key 是**片名哈希**，同名不同片会共享它 ⇒ 这里可能混进**别的影片**的行。
+		// 删除是破坏性操作，只认「本片拥有的行」：
+		//   - mid 等于本片：本片自己的行；
+		//   - mid 为 NULL：附属站行，靠 match_key 挂到本片（后台也把它当本片的源展示）——
+		//     它是共享的，删了会影响所有挂到同一键的影片，故前端确认框会提示这一点。
+		// mid 有值且不等于本片 → 明确属于别的片，绝不纳入候选（否则能借本片删别人的源）。
+		if r.Mid != nil && *r.Mid != mid {
+			continue
+		}
+		all = append(all, r)
+	}
 	var group []entity.MoviePlaySource
 	var target *entity.MoviePlaySource
-	for i := range rows {
-		if rows[i].Id == rowId {
-			target = &rows[i]
+	for i := range all {
+		if all[i].Id == rowId {
+			target = &all[i]
 			group = nil
-			for j := range rows {
-				if rows[j].SiteId == rows[i].SiteId && rows[j].PlayFrom == rows[i].PlayFrom {
-					group = append(group, rows[j])
+			for j := range all {
+				if all[j].SiteId == all[i].SiteId && all[j].PlayFrom == all[i].PlayFrom {
+					group = append(group, all[j])
 				}
 			}
 			break
