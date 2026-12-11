@@ -180,13 +180,21 @@ function unwrap<T>(v: Ref<T> | T): T {
 
 const PLAYBACK_RATE_LS_KEY = 'jc-playback-rate'
 
-/** 读取上次保存的倍速; 仅接受当前播放器支持的档位, 非法/隐私模式返回 null。 */
+/**
+ * 读取上次保存的倍速; 仅接受当前播放器支持的档位, 非法/隐私模式返回 null。
+ *
+ * 1.25 → 1.3 的一次性迁移：档位表里原本是 1.25（面板显示成「1.3」），现在统一成真 1.3。
+ * 老用户存的 1.25 不在新档位表里，若不迁移会被判非法、倍速**突然掉回 1 倍速**，
+ * 用户会以为自己的设置丢了。他当初看到的就是 1.3，映射到 1.3 才符合预期。
+ */
 function readSavedPlaybackRate(validRates: number[]): number | null {
   try {
     const raw = localStorage.getItem(PLAYBACK_RATE_LS_KEY)
     if (!raw) return null
-    const v = Number(raw)
-    return Number.isFinite(v) && validRates.includes(v) ? v : null
+    let v = Number(raw)
+    if (!Number.isFinite(v)) return null
+    if (v === 1.25 && validRates.includes(1.3)) v = 1.3
+    return validRates.includes(v) ? v : null
   } catch {
     return null
   }
@@ -818,8 +826,10 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
     // 档位用 1.3 而不是 1.25（2026-12-11 用户反馈「面板显示 1.3，实际却是 1.25」）：
     // ArtPlayer 渲染倍速标签用的是 `rate.toFixed(1)`（dist 内 `t === 1 ? '正常' : t.toFixed(1)`），
     // 1.25 会被**四舍五入显示成 "1.3"** —— 于是「看到的 1.3」与「实际的 1.25」对不上。
-    // 改库不现实，把档位换成真 1.3 让显示与实际一致；1.25 是行业标准档，若要保留标准值
-    // 得自建 setting 面板（cost > 收益，用户在 1.3/1.25 之间无偏好）。
+    // 改库不现实（`settings` 数组无渲染钩子，要改只能自建 setting 面板 = 接手选中态、
+    // tooltip、ratechange 同步那一整套，且耦合其内部 API），故用真 1.3 让显示与实际一致。
+    // 与安卓的差异：安卓 PlayerDialogHelper 硬编码 "1.25×" 且自己渲染标签，无四舍五入问题；
+    // web 受 ArtPlayer 限制，选「显示准确」优先于「档位与安卓完全相同」（差 0.05，体感无差别）。
     const rateOptions = opts.playbackRates ?? [0.5, 1.0, 1.3, 1.5, 2.0]
     // 跟随用户最后一次选择（声明在组件作用域，见 applyDesiredRate 上方注释）
     desiredRate = readSavedPlaybackRate(rateOptions) ?? 1

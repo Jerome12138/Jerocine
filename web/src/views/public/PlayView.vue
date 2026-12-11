@@ -827,7 +827,10 @@ const {
   poster: ref<string | undefined>(posterFallback),
   autoplay: false,
   volume: 0.6,
-  playbackRates: [0.5, 1.0, 1.25, 1.5, 2.0],
+  // 档位含真 1.3 而非 1.25：ArtPlayer 渲染倍速标签是 `rate.toFixed(1)`，
+  // 1.25 会显示成 "1.3"（看到的 1.3 ≠ 实际的 1.25）。改库/自建面板都要耦合
+  // 它的内部 setting 实现，故用真 1.3 让显示与实际一致（2026-12-11 定）。
+  playbackRates: [0.5, 1.0, 1.3, 1.5, 2.0],
   // 弱网友好默认: preload metadata 而非 auto, 起播更快; 弱网时启用 hls.js 低带宽预设
   preload: bufferPreset.value.preload,
   lowBandwidth: isSlowNetwork.value,

@@ -596,6 +596,26 @@ describe('usePlayer — 倍速', () => {
   })
 
   /**
+   * 1.25 → 1.3 档位迁移：老用户存的是 1.25（旧档位，面板当时显示成「1.3」），
+   * 现在档位表统一为真 1.3。若不迁移会被判非法 ⇒ 倍速突然掉回 1，用户以为设置丢了。
+   */
+  it('旧缓存 1.25 迁移为 1.3（而不是判非法掉回 1 倍速）', () => {
+    localStorage.setItem('jc-playback-rate', '1.25')
+    const { api } = mountHost({ src: MP4, playbackRates: [0.5, 1, 1.3, 1.5, 2] })
+    api.init(document.createElement('div'))
+    const art = lastArt()
+    art.emit('ready')
+    expect(art.playbackRate).toBe(1.3)
+    // 档位表里没有 1.3 时（调用方自定义档位），1.25 仍判非法
+    localStorage.setItem('jc-playback-rate', '1.25')
+    const h2 = mountHost({ src: MP4, playbackRates: [0.5, 1, 2] })
+    h2.api.init(document.createElement('div'))
+    const art2 = lastArt()
+    art2.emit('ready')
+    expect(art2.playbackRate).toBe(1)
+  })
+
+  /**
    * 2026-12-11 缺陷回归：用户改倍速后切集，倍速会被「进页面时的旧快照」拉回去。
    * 根因是 savedRate 是 init 内的一次性 const，而 loadedmetadata 用它强制覆盖。
    */
