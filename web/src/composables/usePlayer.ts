@@ -192,6 +192,15 @@ function readSavedPlaybackRate(validRates: number[]): number | null {
   }
 }
 
+/** 清除倍速记录（回到 1 倍速 = 恢复默认，必须忘掉旧值，否则下次进页面又被恢复）。 */
+function clearPlaybackRate(): void {
+  try {
+    localStorage.removeItem(PLAYBACK_RATE_LS_KEY)
+  } catch {
+    /* 隐私模式忽略 */
+  }
+}
+
 /** 持久化倍速(隐私模式静默忽略)。 */
 function savePlaybackRate(v: number): void {
   try {
@@ -588,7 +597,29 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
       // 评审：hls 有多条销毁路径（本文件 hooks、loadInternal 的 staleHls、错误恢复等），
       // 逐条手挂必漏。挂到 hls 自身的 DESTROYING 事件上，一次覆盖所有路径
       //（dist 确认：Events.DESTROYING = "hlsDestroying"）。
-      hls.on(Hls.Events.DESTROYING, () => prefetcher.destroy())
+      // 缓冲/卡顿时暂停预取（2026-12-11 用户反馈「加了并发预取反而更慢」）：
+      // 预取是「为将来提速」，一旦当前分片正在等，它就是在抢用户当下的带宽 ——
+      // 弱网下 3 路预取 + 1 路正载 = 4 路争抢，起播/续播都被拖慢。
+      // 用 waiting/playing 切换暂停位，不销毁（恢复播放后自动接着预取）。
+      // 单测里 video 是精简 mock（可能没有 addEventListener），生产环境必然有 —— 防御一下
+      const canListen = typeof video.addEventListener === 'function'
+      const pausePrefetch = (): void => prefetcher.setPaused(true)
+      const resumePrefetch = (): void => prefetcher.setPaused(false)
+      if (canListen) {
+        video.addEventListener('waiting', pausePrefetch)
+        video.addEventListener('playing', resumePrefetch)
+        video.addEventListener('canplay', resumePrefetch)
+      }
+      const detachPrefetchPause = (): void => {
+        if (!canListen) return
+        video.removeEventListener('waiting', pausePrefetch)
+        video.removeEventListener('playing', resumePrefetch)
+        video.removeEventListener('canplay', resumePrefetch)
+      }
+      hls.on(Hls.Events.DESTROYING, () => {
+        detachPrefetchPause()
+        prefetcher.destroy()
+      })
 
       // 档位切换即时生效：hls.js 每个分片都会读最新 config，无需重建实例
       watch(bufferTier, () => {
@@ -753,6 +784,28 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
     art.url = url
   }
 
+  /**
+   * 用户当前期望倍速（1 = 默认）。
+   *
+   * 为什么是可变状态而不是「init 时读一次的快照」（2026-12-11 缺陷修复）：
+   * 旧实现把进页面时读到的缓存值存成 const，用户之后改倍速它不更新；
+   * 而 loadedmetadata（切集/切源/seek）拿这个**旧快照**强制覆盖回去
+   * ⇒ 表现是「改成 1.5 后一切集又变回上次那个值，怎么也改不回来」。
+   * 现在它随 ratechange 更新，切集只负责恢复它。
+   */
+  let desiredRate = 1
+
+  /** 把播放器倍速对齐到用户当前选择（ready / loadedmetadata 共用）。 */
+  function applyDesiredRate(art: Artplayer): void {
+    try {
+      if (Math.abs(art.playbackRate - desiredRate) > 1e-6) {
+        art.playbackRate = desiredRate
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   function init(el: HTMLElement): void {
     if (player.value) {
       return
@@ -762,8 +815,14 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
     const initialPoster = unwrap(opts.poster)
 
     // I-019: 倍速本地缓存 —— 记住用户选的倍速, 切源/切集/刷新后自动恢复
-    const rateOptions = opts.playbackRates ?? [0.5, 1.0, 1.25, 1.5, 2.0]
-    const savedRate = readSavedPlaybackRate(rateOptions)
+    // 档位用 1.3 而不是 1.25（2026-12-11 用户反馈「面板显示 1.3，实际却是 1.25」）：
+    // ArtPlayer 渲染倍速标签用的是 `rate.toFixed(1)`（dist 内 `t === 1 ? '正常' : t.toFixed(1)`），
+    // 1.25 会被**四舍五入显示成 "1.3"** —— 于是「看到的 1.3」与「实际的 1.25」对不上。
+    // 改库不现实，把档位换成真 1.3 让显示与实际一致；1.25 是行业标准档，若要保留标准值
+    // 得自建 setting 面板（cost > 收益，用户在 1.3/1.25 之间无偏好）。
+    const rateOptions = opts.playbackRates ?? [0.5, 1.0, 1.3, 1.5, 2.0]
+    // 跟随用户最后一次选择（声明在组件作用域，见 applyDesiredRate 上方注释）
+    desiredRate = readSavedPlaybackRate(rateOptions) ?? 1
     // 倍速面板档位交给调用方配置(不随 ArtPlayer 静态默认漂移), 保证与持久化校验一致
     Artplayer.PLAYBACK_RATE = rateOptions.slice()
 
@@ -877,13 +936,7 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
     art.on('ready', () => {
       ready.value = true
       // I-019: ready 时恢复上次倍速
-      if (savedRate !== null) {
-        try {
-          art.playbackRate = savedRate
-        } catch {
-          // ignore
-        }
-      }
+      applyDesiredRate(art)
       // ready 时同步一次 paused，避免 autoplay 早于 'play' 事件挂载导致 UI 反向
       try {
         paused.value = art.video.paused
@@ -907,16 +960,8 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
         duration.value = d
       }
       readVideoSize(art)
-      // I-019: 切源/切集后新源可能重置倍速, 就绪时重新套用缓存
-      if (savedRate !== null) {
-        try {
-          if (Math.abs(art.playbackRate - savedRate) > 1e-6) {
-            art.playbackRate = savedRate
-          }
-        } catch {
-          // ignore
-        }
-      }
+      // I-019: 切源/切集后新源可能重置倍速, 就绪时重新套用用户**当前**的选择
+      applyDesiredRate(art)
     })
     art.on('video:durationchange', () => {
       const d = art.duration
@@ -943,16 +988,19 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
     })
     // 窗口/容器尺寸变化后重读分辨率
     art.on('resize', () => readVideoSize(art))
-    // 倍速持久化: 用户主动选非默认倍速时保存(手势临时倍速不落盘)
+    // 倍速持久化: 用户主动选档位时更新「期望值 + 缓存」(手势临时倍速不落盘)
     art.on('video:ratechange', () => {
       if (tempRateActive) return
       try {
         const r = art.playbackRate
-        // 切源/换流时底层会把倍速重置回 1 并触发 ratechange,
-        // 若无差别保存会把缓存覆盖回 1; 1 即默认值无需记忆, 故只记非 1 倍速。
-        if (typeof r === 'number' && r !== 1 && rateOptions.includes(r)) {
-          savePlaybackRate(r)
-        }
+        // 只认面板提供的档位：1.3 之类的非档位值（第三方插件/系统级倍速）不参与持久化，
+        // 也不改期望值 —— 否则它会被当成「用户的选择」，每次切集都被强制套回去。
+        if (typeof r !== 'number' || !Number.isFinite(r) || !rateOptions.includes(r)) return
+        desiredRate = r
+        // 回到 1 倍速 = 恢复默认，必须**清除**缓存。
+        // 旧实现 r === 1 时什么都不做 ⇒ localStorage 残留旧值 ⇒ 下次进页面又被恢复成旧倍速。
+        if (r === 1) clearPlaybackRate()
+        else savePlaybackRate(r)
       } catch {
         // ignore
       }
@@ -1130,6 +1178,7 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
     tempRateActive = false
     try {
       p.playbackRate = tempRateBefore
+      desiredRate = tempRateBefore
     } catch {
       // ignore
     }

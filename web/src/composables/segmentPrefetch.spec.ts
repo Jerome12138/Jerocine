@@ -4,7 +4,8 @@ import { createSegmentPrefetcher } from './segmentPrefetch'
 /**
  * 预取的三个关键契约（2026-11-25 线上问题回归）：
  *  1. 锚点 = **hls 正在加载的分片**，预取它后面的 N 个（不能锚在"正在播放"，否则全打在已缓冲区间）；
- *  2. `no-cache` 不禁用（浏览器仍会存，最多多一次 304）；只有 `no-store` 才禁用；
+ *  2. 自检口径（2026-12-11 加严）：`no-store` 禁用；`no-cache` **且无 ETag/Last-Modified** 也禁用
+ *     （没有校验器时 hls 会重新下完整个 body，预取等于白下 ⇒ 比不开还慢）；
  *  3. 连续加载不重复预取同一个后续分片（水位 prefetchedUpTo）。
  */
 
@@ -12,9 +13,17 @@ const frags = (n: number): { url: string }[] =>
   Array.from({ length: n }, (_, i) => ({ url: `https://cdn.test/s${i}.ts` }))
 const url = (i: number): string => `https://cdn.test/s${i}.ts`
 
-function resp(cacheControl: string): Response {
+function resp(cacheControl: string, etag: string | null = '"v1"'): Response {
   return {
-    headers: { get: (k: string) => (k.toLowerCase() === 'cache-control' ? cacheControl : null) },
+    headers: {
+      get: (k: string) => {
+        const n = k.toLowerCase()
+        if (n === 'cache-control') return cacheControl
+        if (n === 'etag') return etag
+        if (n === 'last-modified') return null
+        return null
+      }
+    },
     arrayBuffer: async () => new ArrayBuffer(0)
   } as unknown as Response
 }
@@ -200,6 +209,58 @@ describe('segmentPrefetch', () => {
 
     p.setAhead(0)
     expect(p.active).toBe(false)
+    p.destroy()
+  })
+  it('no-cache 但没有 ETag/Last-Modified ⇒ 禁用（预取会被 hls 重新下完，纯浪费）', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => resp('no-cache', null))
+    )
+    const p = createSegmentPrefetcher({ ahead: 2 })
+    p.onLevel(frags(6))
+    p.onLoading(0)
+    await tick()
+    expect(p.active).toBe(false)
+    p.destroy()
+  })
+
+  it('setPaused(true) 期间不发起预取，恢复后按水位补上', async () => {
+    const calls: string[] = []
+    let release: (() => void) | null = null
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((u: string) => {
+        calls.push(u)
+        return new Promise<Response>((resolve) => {
+          release = () => resolve(resp('no-cache'))
+        })
+      })
+    )
+    const p = createSegmentPrefetcher({ ahead: 2, maxInflight: 1 })
+    p.onLevel(frags(10))
+    p.setPaused(true) // 进缓冲：不应该发任何请求
+    p.onLoading(0)
+    await tick()
+    expect(calls).toEqual([])
+
+    p.setPaused(false) // 恢复播放：补上 s1（maxInflight=1，s2 等 s1 完成）
+    await tick()
+    expect(calls).toEqual([url(1)])
+    release?.()
+    await tick()
+    p.destroy()
+  })
+
+  it('setPaused 幂等：重复设同一值不重复触发', async () => {
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => { calls.push(u); return resp('no-cache') }))
+    const p = createSegmentPrefetcher({ ahead: 2 })
+    p.onLevel(frags(10))
+    p.setPaused(true)
+    p.setPaused(true)
+    p.onLoading(0)
+    await tick()
+    expect(calls).toEqual([])
     p.destroy()
   })
 })

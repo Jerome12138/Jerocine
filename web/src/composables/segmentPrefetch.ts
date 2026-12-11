@@ -39,6 +39,13 @@ export interface SegmentPrefetcher {
   onLoading(index: number): void
   /** 档位变化时调整预取深度（0 = 清空并关闭） */
   setAhead(n: number): void
+  /**
+   * 暂停/恢复预取（不取消在途、不重置水位）。
+   *
+   * 用途：播放进入缓冲（waiting）时暂停 —— 此刻用户正在等当前分片，预取只是抢带宽。
+   * 恢复播放（playing/canplay）后自动接着预取原来该取的那几个。
+   */
+  setPaused(paused: boolean): void
   /** 该会话是否仍在预取（自检未禁用） */
   readonly active: boolean
   destroy(): void
@@ -58,7 +65,9 @@ const PREFETCH_TIMEOUT_MS = 30000
 
 export function createSegmentPrefetcher(opts: Opts): SegmentPrefetcher {
   let ahead = Math.max(0, opts.ahead)
-  const maxInflight = opts.maxInflight ?? 3
+  // 默认并发 2（原 3）：弱网下 3 路预取 + 1 路正载 = 4 路争抢，
+  // 实测比不开预取还慢（2026-12-11 用户反馈）。2 路足够把下一个分片提前备好。
+  const maxInflight = opts.maxInflight ?? 2
   const maxEntries = opts.maxEntries ?? 12
 
   let fragments: PrefetchFragment[] = []
@@ -66,6 +75,8 @@ export function createSegmentPrefetcher(opts: Opts): SegmentPrefetcher {
   /** 已经预取到的最远分片下标：避免连续加载时把同一个后续分片重复预取 */
   let prefetchedUpTo = -1
   let disabled = false
+  /** 暂停位：缓冲中为 true（不发起新预取，已有在途让它自然结束） */
+  let paused = false
   let inflight = 0
   const pending = new Map<string, Promise<void>>()
   const controllers = new Map<string, AbortController>()
@@ -100,7 +111,7 @@ export function createSegmentPrefetcher(opts: Opts): SegmentPrefetcher {
    *   false = 因禁用/并发上限没发起 —— 调用方**不能**推进水位，否则这个分片永远补不上。
    */
   function prefetch(url: string): boolean {
-    if (disabled) return false
+    if (disabled || paused) return false
     if (pending.has(url)) return true
     if (inflight >= maxInflight) return false
     const ctrl = new AbortController()
@@ -109,9 +120,17 @@ export function createSegmentPrefetcher(opts: Opts): SegmentPrefetcher {
     const timer = window.setTimeout(() => ctrl.abort(), PREFETCH_TIMEOUT_MS)
     const p = fetch(url, { credentials: 'omit', signal: ctrl.signal })
       .then((res) => {
-        // 自检：只有 no-store 才值得禁用（no-cache/private 浏览器仍会存，最多多一次 304 校验）
+        // 自检（2026-12-11 加严）：判「预取是否真能被 hls 复用」。
+        //
+        // 旧实现只拦 no-store，认为 no-cache「最多多一次 304」—— 但 304 的前提是源站
+        // 带 ETag / Last-Modified。盗版 CDN 大多**不带校验器**，此时 hls 重新请求会拿到
+        // 完整 200（不是 304）⇒ 预取下载的 body 白费，总流量翻倍 ⇒ 比不开还慢。
+        // 这条正是「加了并发预取反而更慢」的主要成因之一。
         const cc = (res.headers.get('cache-control') || '').toLowerCase()
-        if (cc.includes('no-store')) {
+        const hasValidator = !!(res.headers.get('etag') || res.headers.get('last-modified'))
+        const noStore = cc.includes('no-store')
+        const noCacheNoValidator = cc.includes('no-cache') && !hasValidator
+        if (noStore || noCacheNoValidator) {
           disabled = true
           abortAll()
           return
@@ -133,7 +152,7 @@ export function createSegmentPrefetcher(opts: Opts): SegmentPrefetcher {
   }
 
   function pump(): void {
-    if (disabled || ahead <= 0 || playing < 0 || fragments.length === 0) return
+    if (disabled || paused || ahead <= 0 || playing < 0 || fragments.length === 0) return
     for (let k = 1; k <= ahead; k += 1) {
       const idx = playing + k
       const f = fragments[idx]
@@ -172,6 +191,12 @@ export function createSegmentPrefetcher(opts: Opts): SegmentPrefetcher {
         return
       }
       pump()
+    },
+    setPaused(next: boolean): void {
+      if (paused === next) return
+      paused = next
+      // 恢复时立刻补上暂停期间该取的（pump 内部会按水位跳过已取过的）
+      if (!paused) pump()
     },
     get active(): boolean {
       return !disabled && ahead > 0

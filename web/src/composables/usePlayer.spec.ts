@@ -559,11 +559,12 @@ describe('usePlayer — 倍速', () => {
     art.playbackRate = 1.5
     art.emit('video:ratechange')
     expect(localStorage.getItem('jc-playback-rate')).toBe('1.5')
-    // 1 倍速是默认值不记
+    // 1 倍速 = 恢复默认：必须**清除**记录（旧实现什么都不做 ⇒ 缓存残留 ⇒ 下次进页面又被恢复）
     art.playbackRate = 1
     art.emit('video:ratechange')
-    expect(localStorage.getItem('jc-playback-rate')).toBe('1.5')
+    expect(localStorage.getItem('jc-playback-rate')).toBeNull()
     // 非 support 档位不记
+    localStorage.setItem('jc-playback-rate', '1.5') // 复位，验证 3x 不改它
     art.playbackRate = 3
     art.emit('video:ratechange')
     expect(localStorage.getItem('jc-playback-rate')).toBe('1.5')
@@ -592,6 +593,39 @@ describe('usePlayer — 倍速', () => {
     const art2 = lastArt()
     art2.emit('ready')
     expect(art2.playbackRate).toBe(1) // 默认值
+  })
+
+  /**
+   * 2026-12-11 缺陷回归：用户改倍速后切集，倍速会被「进页面时的旧快照」拉回去。
+   * 根因是 savedRate 是 init 内的一次性 const，而 loadedmetadata 用它强制覆盖。
+   */
+  it('切集(loadedmetadata)保持用户最后一次选择，不被旧快照覆盖', () => {
+    localStorage.setItem('jc-playback-rate', '1.3')
+    const { api } = mountHost({ src: MP4 })
+    api.init(document.createElement('div'))
+    const art = lastArt()
+    art.emit('ready')
+    expect(art.playbackRate).toBe(1.3) // 初始按缓存恢复
+    art.playbackRate = 1.5 // 用户改成 1.5
+    art.emit('video:ratechange')
+    expect(localStorage.getItem('jc-playback-rate')).toBe('1.5')
+    art.playbackRate = 1 // 切集：底层把倍速重置回 1
+    art.emit('video:loadedmetadata')
+    expect(art.playbackRate).toBe(1.5) // 恢复的是用户当前选择，不是 1.25
+  })
+
+  it('回到 1 倍速后切集保持 1（不再被旧值拉回）', () => {
+    localStorage.setItem('jc-playback-rate', '1.3')
+    const { api } = mountHost({ src: MP4 })
+    api.init(document.createElement('div'))
+    const art = lastArt()
+    art.emit('ready')
+    art.playbackRate = 1
+    art.emit('video:ratechange') // 用户主动回默认
+    expect(localStorage.getItem('jc-playback-rate')).toBeNull()
+    art.playbackRate = 1.5 // 底层乱跳
+    art.emit('video:loadedmetadata')
+    expect(art.playbackRate).toBe(1)
   })
 })
 
