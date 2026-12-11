@@ -21,9 +21,10 @@ type MovieEpisodeEpid struct {
 	FromSrc   string `gorm:"column:from_src" json:"fromSrc"`
 	RawName   string `gorm:"column:raw_name" json:"rawName"`
 	SrcEpHash string `gorm:"column:src_ep_hash" json:"srcEpHash"`
-	// DupCopy 双写副本标记（2026-11-13）—— 与源行一致（0 = 片名键主份 / 1 = 豆瓣键副本）。
-	// 对齐率系列指标按 `dup_copy = 0` **排除双写副本**（口径见
-	// docs/epid-集身份/分析-采集侧键口径与匹配度-2026-11-13.md §10.5）。
+	// DupCopy 重复行标记（冗余继承自源行，语义 2026-12-11 放宽）：0 = 当前片名键 / 1 = 非当前片名键
+	// （豆瓣键副本 或 上游改名留下的历史键）。**只用于指标统计排除重复行**
+	// （`WHERE dup_copy = 0`），不用于判断该采纳哪条源行 —— 后者见
+	// `service.playLineBetter`。完整说明见 `entity.MoviePlaySource.DupCopy`。
 	DupCopy    int8  `gorm:"column:dup_copy" json:"dupCopy"`
 	ComputedAt int64 `gorm:"column:computed_at" json:"computedAt"`
 }

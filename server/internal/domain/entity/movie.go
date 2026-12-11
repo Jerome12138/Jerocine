@@ -149,11 +149,26 @@ type MoviePlaySource struct {
 	// 避免无谓写入撑大 binlog（2026-11-13）。
 	ContentHash string `gorm:"column:content_hash" json:"contentHash"`
 
-	// DupCopy 双写副本标记（2026-11-13）：补充源同片按 `hash(片名)/hash(豆瓣ID)` 双键各存一行，
-	// 本字段标记哪一份是**副本** —— **0 = 片名键（`hash(VodName)`）主份**、**1 = 豆瓣键（`hash(VodDouBanID)`）副本**。
-	// **写侧零判断**：`spider.buildPlaySources` 生成 `keys` 时就知道每个键的来源 ⇒ 顺手落库即可。
-	// 口径用途：对齐率指标按"排除副本"（派生表同名列为**冗余**，由派生继承）⇒
-	// 详见 docs/epid-集身份/分析-采集侧键口径与匹配度-2026-11-13.md §10.5。
+	// DupCopy 重复行标记（2026-11-13 引入，2026-12-11 **放宽语义**）。
+	//
+	// 含义：**0 = 该行的键是「当前片名键」**（`hash(NormalizeName(movie.name))`，或该片本体的主份键）；
+	// **1 = 非当前片名键** —— 包含两类：
+	//   a) 豆瓣键副本（写侧 `mid == nil` 时 `keys[1] = hash(VodDouBanID)`，设计内双写）；
+	//   b) **上游改名留下的历史片名键**（唯一键含 match_key ⇒ 改名会插入新键行、旧键行留痕）。
+	//
+	// 为什么放宽：旧定义把 b) 算成「豆瓣键」，但 b) 的 match_key 既不是豆瓣 id 也不是当前片名，
+	// 旧定义会把它标成 1 却解释不通；反过来，改名发生在回填脚本之后的行又全是 0（漏标）。
+	// 线上实测：`mid IS NOT NULL AND dup_copy = 1` 曾有 60 行，全部是 b) 被误标。
+	// 2026-12-11 已把 343 组同 (mid, 站点, 线路) 的重复行清成每组 1 条（备份表
+	// `movie_play_source_bak_dup20261211`），该形态归零。
+	//
+	// **不要拿它判断「该采纳哪一条」** —— 那是运行时判据的职责
+	// （`service.playLineBetter`：本片键 > dup_copy 小 > 集数多 > 更新时间新）。
+	// 本字段的用途只有一处：对齐率系列**指标统计时排除重复行**（`WHERE dup_copy = 0`），
+	// 避免同一部片的重复行把分母抬高。详见
+	// docs/epid-集身份/分析-采集侧键口径与匹配度-2026-11-13.md §10.5。
+	//
+	// **写侧零判断**：`spider.buildPlaySources` 生成 `keys` 时就知道每个键的来源 ⇒ 顺手落库。
 	DupCopy int8 `gorm:"column:dup_copy" json:"dupCopy"`
 
 	// SourceName 上游片名原文（VodName，000052/2026-11-14）：**可空**——存量行不回填（不触发全库重采）。
