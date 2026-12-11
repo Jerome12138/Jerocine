@@ -15,9 +15,19 @@ var (
 	reHashAlias = regexp.MustCompile(`～.*～$`)
 	// 首尾标点/括号: 半角标点 + 中文常用成对符号。
 	reHashPunct = regexp.MustCompile(`^[\s[:punct:]【】《》「」『』〔〕（）［］｛｝、，。；：·…—]+|[\s[:punct:]【】《》「」『』〔〕（）［］｛｝、，。；：·…—]+$`)
-	// 季后缀截断: "季"之后的内容(如各季副标题)不再参与匹配, 保留"季"这个分季区分位。
-	// ⚠ 与 reHashNoise 的分工: 这里**刻意不看管季**, 见 reHashNoise 注释。
-	reHashSeason = regexp.MustCompile(`季.*`)
+	// 季后缀截断: 只截「第N季」之后的尾巴(如 "僵尸道长第1季粤语" → "僵尸道长第1季"),
+	// 保留季数这个分季区分位。
+	//
+	// ⚠ 2026-12-11 修正：原实现是 `季.*`（**任意**「季」都截断），把「季节与城堡」
+	// 截成「季」、「雨季来临」截成「雨季」、「四季商人」截成「四季」，进而让
+	// 完全不同的影片算出同一个 match_key（线上实测路径见 Harness
+	// docs/03-采集与任务中心/方案-影片名称归一化草案-2026-12-11.md）。
+	// 全量实测：168,283 部影片里 544 部的归一结果会变，958 组同键多 mid 中 46 组是
+	// 这类误截断造成的（修后消失）。
+	//
+	// 刻意**不**截「最终季」之后的尾巴：「进击的巨人 最终季 Part.2」与
+	// 「最终季完结篇前篇/后篇」是三部不同作品，截断会把它们合成一个键。
+	reHashSeason = regexp.MustCompile(`(第[0-9零一二三四五六七八九十百]+季).*`)
 )
 
 // reHashNoise 片名噪声词 —— 采集源普遍把发行标记直接拼进片名, 这些标记与"作品本体"无关,
@@ -53,6 +63,24 @@ var reHashNoise = regexp.MustCompile(`(?i)` +
 	`(?:更新至\d+[话話集]?|全集|合集|连载)`,
 )
 
+// reSeasonToken 季数标记（供 SplitSeason 用；须与 reHashSeason 的字符类保持一致）。
+var reSeasonToken = regexp.MustCompile(`第[0-9零一二三四五六七八九十百]+季`)
+
+// SplitSeason 把片名拆成「季数之外的主体」与「季数标记」；没有季数标记则第二返回值为空。
+//
+// 用途：跨源核对时处理「一侧不带季、一侧带季」的情形 —— 豆瓣条目常是**不分季的整体名**
+// 而源站条目带「第N季」。调用方必须先确认**至多一侧**带季数才允许按主体比较：
+// 两侧都带季（第一季 vs 第二季）说明是不同季，比了就是错配。
+//
+// 为什么不在 NormalizeName 里做：那里是 match_key 的口径，把季数整个删掉会让
+// 「第1季」与「第2季」同键 —— 季是区分位，必须保留（见 reHashNoise 注释）。
+func SplitSeason(name string) (base, season string) {
+	if m := reSeasonToken.FindString(name); m != "" {
+		return reSeasonToken.ReplaceAllString(name, ""), m
+	}
+	return name, ""
+}
+
 // NormalizeName 片名归一化: 去空白/尾部别名 → 剔噪声词 → 去首尾标点 → 季后缀截断为"季"。
 // 即匹配键的归一化部分, 不含哈希。按片名采集时用它作为上游 wd 搜索关键字,
 // 保证"搜索口径"与"匹配口径"一致。
@@ -61,7 +89,7 @@ func NormalizeName(name string) string {
 	name = reHashAlias.ReplaceAllString(name, "")
 	name = stripNoise(name)
 	name = reHashPunct.ReplaceAllString(name, "")
-	name = reHashSeason.ReplaceAllString(name, "季")
+	name = reHashSeason.ReplaceAllString(name, "$1")
 	return name
 }
 

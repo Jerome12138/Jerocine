@@ -343,7 +343,11 @@ func TestPickNameMatch(t *testing.T) {
 		{"年份差 1 可接受", item, []repository.HotCandidate{{Mid: 1, Name: "漫长的季节", Year: 2022, Actor: "范伟"}}, true},
 		{"年份差 2 拒绝", item, []repository.HotCandidate{{Mid: 1, Name: "漫长的季节", Year: 2021, Actor: "范伟"}}, false},
 		{"同名两行(歧义)拒绝", item, []repository.HotCandidate{ok, {Mid: 2, Name: "漫长的季节", Year: 2023, Actor: "范伟"}}, false},
-		{"季后缀归一化后同名 → 命中", item, []repository.HotCandidate{{Mid: 1, Name: "漫长的季节 第一季", Year: 2023, Actor: "范伟"}}, true},
+		// 「一侧带季、一侧不带季」→ 按主体比较命中（豆瓣条目常不分季）
+		{"仅本地带季名 → 按主体命中", item, []repository.HotCandidate{{Mid: 1, Name: "漫长的季节 第一季", Year: 2023, Actor: "范伟"}}, true},
+		// 「两侧都带季」→ 不同季，必须拒绝（否则第一季会匹配到第二季）
+		{"两侧都带季(不同季) → 拒绝", douban.Item{Title: "漫长第二季", Year: "2023", Actors: json.RawMessage(`["范伟"]`)},
+			[]repository.HotCandidate{{Mid: 1, Name: "漫长第一季", Year: 2023, Actor: "范伟"}}, false},
 		{"片名归一化后仍不同 → 拒绝", item, []repository.HotCandidate{{Mid: 1, Name: "漫长四季", Year: 2023, Actor: "范伟"}}, false},
 		{"编导无交集拒绝(同名不同片)", item, []repository.HotCandidate{{Mid: 1, Name: "漫长的季节", Year: 2023, Actor: "张三"}}, false},
 		{"本地无编导信息拒绝", item, []repository.HotCandidate{{Mid: 1, Name: "漫长的季节", Year: 2023}}, false},

@@ -538,8 +538,19 @@ func pickNameMatch(it douban.Item, cands []repository.HotCandidate) (repository.
 		return repository.HotCandidate{}, false
 	}
 	var hits []repository.HotCandidate
+	wantBase, wantSeason := domain.SplitSeason(want)
 	for _, c := range cands {
-		if domain.NormalizeName(c.Name) == want {
+		norm := domain.NormalizeName(c.Name)
+		if norm == want {
+			hits = append(hits, c)
+			continue
+		}
+		// 兜底：**至多一侧**带季数时，按「季数之外的主体」比较。
+		// 豆瓣条目常常不分季（整体名），而源站条目带「第N季」——2026-12-11 修
+		// 「季」截断缺陷后，这类不能再靠「任意季截断」蒙对，改用这条精确规则。
+		// 两侧都带季（第一季 vs 第二季）说明是不同季，**不**参与比较（否则错配）。
+		cBase, cSeason := domain.SplitSeason(norm)
+		if (cSeason == "") != (wantSeason == "") && cBase != "" && cBase == wantBase {
 			hits = append(hits, c)
 		}
 	}
