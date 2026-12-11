@@ -93,6 +93,14 @@ export const refreshDouban = (mid: number | string, dbId = 0): Promise<DoubanRef
 export const detail = (mid: number | string): Promise<ManageFilmDetailResp> =>
   http.get<unknown, ManageFilmDetailResp>(`/manage/films/${mid}/detail`)
 
+/**
+ * DELETE /manage/films/:mid/sources/:rowId —— 删一条「重复源行」。
+ * 服务端只放行同组多行中未被采纳的那条（唯一行/采纳行会被拒绝），
+ * 故调用方无需自行判断安全性，按返回的错误提示展示即可。
+ */
+export const deleteSourceRow = (mid: number | string, rowId: number): Promise<void> =>
+  http.delete<unknown, void>(`/manage/films/${mid}/sources/${rowId}`)
+
 /** POST /manage/spider/search 按片名搜各源(预览不落库; sources 空=全部启用源) */
 export const searchSources = (
   keyword: string,

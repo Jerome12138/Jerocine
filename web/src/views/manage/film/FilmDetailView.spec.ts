@@ -12,6 +12,8 @@ import type {
 
 const h = vi.hoisted(() => ({
   detail: vi.fn(),
+  deleteSourceRow: vi.fn(),
+  confirm: vi.fn(),
   collectFilm: vi.fn(),
   list: vi.fn(),
   toast: vi.fn(),
@@ -33,8 +35,10 @@ vi.mock('@/api', () => ({
 vi.mock('@/api/manage/film', () => ({
   // 与真实实现同构: 单个/数组归一为数组
   normalizeCollectResult: (res: SourceFilmResult | SourceFilmResult[]) =>
-    Array.isArray(res) ? res : [res]
+    Array.isArray(res) ? res : [res],
+  deleteSourceRow: h.deleteSourceRow
 }))
+vi.mock('@/composables/useConfirm', () => ({ confirm: h.confirm }))
 vi.mock('@/api/http', () => ({ toast: h.toast }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: { id: '123' } }),
@@ -262,5 +266,98 @@ describe('FilmDetailView 影片详情', () => {
     await rowByName(w, '源A').find('button').trigger('click')
     await flushPromises()
     expect(h.collectFilm).toHaveBeenCalledTimes(2)
+  })
+
+  // ---- 重复源行（同一 站点+线路 多行）----
+  //
+  // 背景：源表唯一键含 match_key，上游改片名会插新行、旧行留痕，两条共享
+  // (站点, playFrom)。装配只采纳一条，被丢弃的那条以前在后台完全不可见。
+
+  /** 构造一个「lz 有两条源行」的详情响应 */
+  function dupResp() {
+    return detailResp({
+      sources: [
+        {
+          siteId: 'src_lz',
+          siteName: 'lz',
+          playFrom: 'lzm3u8',
+          master: true,
+          episodes: [{ episode: 'e', link: 'u' }],
+          rows: [
+            {
+              rowId: 1995900,
+              matchKey: 'namekey',
+              dupCopy: 0,
+              sourceVodId: 155858,
+              episodeCount: 92,
+              updatedAt: 1765000000000,
+              chosen: true
+            },
+            {
+              rowId: 1909192,
+              matchKey: 'oldkey',
+              dupCopy: 1,
+              sourceVodId: 155858,
+              episodeCount: 2,
+              updatedAt: 1764000000000,
+              chosen: false
+            }
+          ]
+        }
+      ]
+    })
+  }
+
+  it('多行源: 显示「重复源行」角标, 展开后列出每条(当前生效/未采用)', async () => {
+    h.detail.mockResolvedValue(dupResp())
+    const w = await mountView()
+    expect(w.text()).toContain('重复源行 2')
+    // 默认收起：明细里的「未采用」不应出现
+    expect(w.text()).not.toContain('未采用')
+    const toggle = w.findAll('button').find((b) => b.text().includes('查看明细'))
+    expect(toggle).toBeTruthy()
+    await toggle!.trigger('click')
+    await flushPromises()
+    const t = w.text()
+    expect(t).toContain('当前生效')
+    expect(t).toContain('未采用')
+    expect(t).toContain('92 集')
+    expect(t).toContain('2 集')
+    expect(t).toContain('key=oldkey')
+  })
+
+  it('单行源: 不显示重复角标/明细入口', async () => {
+    const w = await mountView()
+    expect(w.text()).not.toContain('重复源行')
+    expect(w.findAll('button').some((b) => b.text().includes('查看明细'))).toBe(false)
+  })
+
+  it('删未采用行: 确认后调 deleteSourceRow 并重新拉详情', async () => {
+    h.detail.mockResolvedValue(dupResp())
+    h.confirm.mockResolvedValue(true)
+    h.deleteSourceRow.mockResolvedValue(undefined)
+    const w = await mountView()
+    await w.findAll('button').find((b) => b.text().includes('查看明细'))!.trigger('click')
+    await flushPromises()
+    // 展开后只有「未采用」那条有删除按钮
+    const del = w.findAll('button').filter((b) => b.text().trim() === '删除')
+    expect(del).toHaveLength(1)
+    await del[0].trigger('click')
+    await flushPromises()
+    expect(h.confirm).toHaveBeenCalledTimes(1)
+    expect(h.deleteSourceRow).toHaveBeenCalledWith('123', 1909192)
+    // 删除后重新加载（detail 初载 1 次 + 删除后 1 次）
+    expect(h.detail).toHaveBeenCalledTimes(2)
+  })
+
+  it('删未采用行: 确认框取消则不发请求', async () => {
+    h.detail.mockResolvedValue(dupResp())
+    h.confirm.mockResolvedValue(false)
+    const w = await mountView()
+    await w.findAll('button').find((b) => b.text().includes('查看明细'))!.trigger('click')
+    await flushPromises()
+    await w.findAll('button').filter((b) => b.text().trim() === '删除')[0].trigger('click')
+    await flushPromises()
+    expect(h.deleteSourceRow).not.toHaveBeenCalled()
   })
 })

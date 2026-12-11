@@ -3,11 +3,12 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { manageApi } from '@/api'
 import { toast } from '@/api/http'
-import { normalizeCollectResult } from '@/api/manage/film'
+import { deleteSourceRow, normalizeCollectResult } from '@/api/manage/film'
 import type {
   CollectSource,
   ManageFilmDetailResp,
   ManageFilmSource,
+  ManageSourceRow,
   SourceFilmResult,
   SourceSearchHit
 } from '@/types/manage'
@@ -20,6 +21,7 @@ import BaseIcon from '@/components/base/BaseIcon.vue'
 import SourceCandidateDialog from '@/components/manage/SourceCandidateDialog.vue'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 import { openManageDialog } from '@/composables/useManageDialog'
+import { confirm } from '@/composables/useConfirm'
 import DoubanMatchDialog from './DoubanMatchDialog.vue'
 
 const route = useRoute()
@@ -58,6 +60,11 @@ const isDeletedMovie = computed(() => (movie.value?.deletedAt ?? 0) > 0)
  * - collected: episodes > 0;
  * - disabled: 源已停用(服务端仍允许单源手动采, 但要标出来避免误判可用状态)。
  */
+interface DupGroup {
+  playFrom: string
+  rows: ManageSourceRow[]
+}
+
 interface MergedSource {
   siteId: string
   siteName: string
@@ -65,18 +72,28 @@ interface MergedSource {
   episodes: number
   collected: boolean
   disabled: boolean
+  /** 该站下存在多行源的组（按 playFrom 分组；空 = 无重复，正常态） */
+  dupGroups: DupGroup[]
 }
 
 const mergedSources = computed<MergedSource[]>(() => {
-  // 1) 按 siteId 聚合详情里各源的集数
-  const detailBySite = new Map<string, { name: string; master: boolean; episodes: number }>()
+  // 1) 按 siteId 聚合详情里各源的集数；同时收集「多行组」（同一 playFrom 有多条源行）
+  const detailBySite = new Map<
+    string,
+    { name: string; master: boolean; episodes: number; dupGroups: DupGroup[] }
+  >()
   for (const s of sources.value) {
     const prev = detailBySite.get(s.siteId)
     const eps = (prev?.episodes ?? 0) + s.episodes.length
+    const dupGroups = prev?.dupGroups ?? []
+    if (s.rows && s.rows.length > 1) {
+      dupGroups.push({ playFrom: s.playFrom, rows: s.rows })
+    }
     detailBySite.set(s.siteId, {
       name: prev?.name || s.siteName,
       master: prev?.master || s.master,
-      episodes: eps
+      episodes: eps,
+      dupGroups
     })
   }
 
@@ -93,7 +110,8 @@ const mergedSources = computed<MergedSource[]>(() => {
       master: c.grade === 0,
       episodes: d?.episodes ?? 0,
       collected: (d?.episodes ?? 0) > 0,
-      disabled: !c.state
+      disabled: !c.state,
+      dupGroups: d?.dupGroups ?? []
     })
   }
 
@@ -106,12 +124,59 @@ const mergedSources = computed<MergedSource[]>(() => {
       master: d.master,
       episodes: d.episodes,
       collected: d.episodes > 0,
-      disabled: false
+      disabled: false,
+      dupGroups: d.dupGroups
     })
   }
 
   return rows
 })
+
+/**
+ * 「重复源行」展开状态（按 siteId）。
+ *
+ * 这里的内容是**排障视图**，不是常规操作：同一 (站点, 线路) 有多条源行属异常态
+ * （上游改片名留下历史键行），平时不占版面、有才显示。
+ */
+const expandedDup = ref<Record<string, boolean>>({})
+const deletingRow = ref<number | null>(null)
+
+/** 该站下重复行的总条数（含被采纳那条） */
+function totalDupRows(row: MergedSource): number {
+  return row.dupGroups.reduce((n, g) => n + g.rows.length, 0)
+}
+
+function fmtTs(ms: number): string {
+  if (!ms) return '—'
+  const d = new Date(ms)
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+/**
+ * 删一条重复源行（只有「未被采纳」的行可删 —— 服务端会重新算择优并拒绝删采纳行/唯一行）。
+ * 危险操作：一次点击确认（不要求手输），与站内其它删除一致。
+ */
+async function removeSourceRow(group: DupGroup, r: ManageSourceRow): Promise<void> {
+  const ok = await confirm({
+    title: '删除这条重复源行？',
+    desc:
+      `${group.playFrom} · ${r.episodeCount} 集 · 匹配键 ${r.matchKey}
+` +
+      '该行连同它的集身份派生行一并删除；当前生效的是同组另一条，前台不受影响。',
+    okText: '删除',
+    danger: true
+  })
+  if (!ok) return
+  deletingRow.value = r.rowId
+  try {
+    await deleteSourceRow(mid.value, r.rowId)
+    toast('success', '已删除该重复源行')
+    await load()
+  } finally {
+    deletingRow.value = null
+  }
+}
 
 async function load(): Promise<void> {
   if (!mid.value) {
@@ -376,27 +441,81 @@ onMounted(async () => {
         <BaseEmpty v-if="!mergedSources.length" description="暂无采集源" />
 
         <div v-else class="flex flex-col gap-[var(--jc-space-2)]">
-          <div
-            v-for="row in mergedSources"
-            :key="row.siteId"
-            class="flex items-center gap-[var(--jc-space-3)] p-[var(--jc-space-3)] flex-wrap border border-default rounded-[var(--jc-radius-md)] bg-elevated"
-          >
-            <span class="font-[var(--jc-fw-medium)] text-primary">{{ row.siteName }}</span>
-            <BaseTag v-if="row.master" variant="brand" size="xs">主站</BaseTag>
-            <BaseTag v-if="row.disabled" variant="warning" size="xs">已停用</BaseTag>
-            <BaseTag v-if="row.collected" variant="success" size="xs">{{ row.episodes }} 集</BaseTag>
-            <BaseTag v-else variant="default" size="xs">未采集</BaseTag>
-            <div class="flex-1" />
-            <ManageButton
-              :variant="row.collected ? 'outline' : 'primary'"
-              size="sm"
-              :loading="collecting[row.siteId]"
-              :disabled="busy"
-              :title="row.disabled ? '该源已停用，仅此处可手动采集' : ''"
-              @click="collectOne(row)"
+          <div v-for="row in mergedSources" :key="row.siteId" class="flex flex-col">
+            <div
+              class="flex items-center gap-[var(--jc-space-3)] p-[var(--jc-space-3)] flex-wrap border border-default rounded-[var(--jc-radius-md)] bg-elevated"
             >
-              <BaseIcon name="magic" size="16px" /> {{ row.collected ? '重采' : '采集' }}
-            </ManageButton>
+              <span class="font-[var(--jc-fw-medium)] text-primary">{{ row.siteName }}</span>
+              <BaseTag v-if="row.master" variant="brand" size="xs">主站</BaseTag>
+              <BaseTag v-if="row.disabled" variant="warning" size="xs">已停用</BaseTag>
+              <BaseTag v-if="row.collected" variant="success" size="xs">{{ row.episodes }} 集</BaseTag>
+              <BaseTag v-else variant="default" size="xs">未采集</BaseTag>
+              <!-- 同一 (站点, 线路) 有多条源行: 平时隐藏, 只给一个角标 -->
+              <BaseTag v-if="row.dupGroups.length" variant="warning" size="xs">
+                重复源行 {{ totalDupRows(row) }}
+              </BaseTag>
+              <div class="flex-1" />
+              <ManageButton
+                v-if="row.dupGroups.length"
+                variant="ghost"
+                size="sm"
+                @click="expandedDup[row.siteId] = !expandedDup[row.siteId]"
+              >
+                <BaseIcon name="info" size="14px" />
+                {{ expandedDup[row.siteId] ? '收起明细' : '查看明细' }}
+              </ManageButton>
+              <ManageButton
+                :variant="row.collected ? 'outline' : 'primary'"
+                size="sm"
+                :loading="collecting[row.siteId]"
+                :disabled="busy"
+                :title="row.disabled ? '该源已停用，仅此处可手动采集' : ''"
+                @click="collectOne(row)"
+              >
+                <BaseIcon name="magic" size="16px" /> {{ row.collected ? '重采' : '采集' }}
+              </ManageButton>
+            </div>
+
+            <div
+              v-if="row.dupGroups.length && expandedDup[row.siteId]"
+              class="mt-[var(--jc-space-2)] flex flex-col gap-[var(--jc-space-2)]"
+            >
+              <div
+                v-for="g in row.dupGroups"
+                :key="g.playFrom"
+                class="p-[var(--jc-space-3)] border border-dashed border-[var(--jc-warning)] rounded-[var(--jc-radius-md)]"
+              >
+                <div class="text-xs text-muted mb-[var(--jc-space-2)]">
+                  线路 <span class="text-secondary">{{ g.playFrom }}</span> ·
+                  {{ g.rows.length }} 条源行（上游改名会留下历史键行；前台只采用「当前」那条）
+                </div>
+                <div class="flex flex-col gap-[var(--jc-space-1)]">
+                  <div
+                    v-for="r in g.rows"
+                    :key="r.rowId"
+                    class="flex items-center gap-[var(--jc-space-2)] flex-wrap text-sm py-1"
+                  >
+                    <BaseTag v-if="r.chosen" variant="success" size="xs">当前生效</BaseTag>
+                    <BaseTag v-else variant="default" size="xs">未采用</BaseTag>
+                    <span class="text-secondary">{{ r.episodeCount }} 集</span>
+                    <span class="text-muted text-xs">dup_copy={{ r.dupCopy }}</span>
+                    <span class="text-muted text-xs">更新 {{ fmtTs(r.updatedAt) }}</span>
+                    <span class="text-muted text-xs font-mono">key={{ r.matchKey }}</span>
+                    <div class="flex-1" />
+                    <ManageButton
+                      v-if="!r.chosen"
+                      variant="ghost"
+                      size="sm"
+                      :loading="deletingRow === r.rowId"
+                      :disabled="deletingRow !== null"
+                      @click="removeSourceRow(g, r)"
+                    >
+                      删除
+                    </ManageButton>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>

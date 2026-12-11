@@ -1,6 +1,25 @@
 import type { Card, Episode } from './film'
 import type { PageMeta } from './api'
 
+/**
+ * 一条源行的行级视图（后台「重复源行」排障用）。
+ *
+ * 同一 (站点, playFrom) 可能有多行源行：源表唯一键含 match_key，上游改片名
+ * （「第四季」→「第4季」）会插入新键行、旧键行留痕，两条共享同一 (站点, playFrom)。
+ * 装配只采纳其中一条，被丢弃的那条以前在后台完全看不到。
+ */
+export interface ManageSourceRow {
+  rowId: number
+  matchKey: string
+  /** 0=片名键(主份) 1=豆瓣键(副本)；存量有回填误标，仅供参考，判据以「是否采纳」为准 */
+  dupCopy: number
+  sourceVodId: number
+  episodeCount: number
+  updatedAt: number
+  /** 该行是否被采纳（前台装配用的就是这条）；一组里恒有且仅有一条 true */
+  chosen: boolean
+}
+
 /** 后台影片详情的单个播放源(GET /manage/films/:mid/detail) */
 export interface ManageFilmSource {
   siteId: string
@@ -8,6 +27,8 @@ export interface ManageFilmSource {
   playFrom: string
   master: boolean
   episodes: Episode[]
+  /** 仅当该 (站点, playFrom) 有多行时下发；顺序 = 采纳行在前、其余按 id 升序 */
+  rows?: ManageSourceRow[]
 }
 
 /** 后台影片详情影片主体(entity.Movie 子集, 仅取后台要展示的字段) */
