@@ -176,22 +176,34 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                                             pair.right?.let { add(it) }
                                         }.flatMap { panel -> panel.items.map { it.mid } }
                                     }
-                                    val outcome = focusRestorer.restore(
-                                        stableIds = mids,
-                                        scroll = { pos, off ->
-                                            (sections.layoutManager as LinearLayoutManager)
-                                                .scrollToPositionWithOffset(pos, off)
-                                        },
-                                        focus = { pos ->
-                                            sectionAdapter.requestPosterFocus(
-                                                sections,
-                                                mids[pos],
-                                                headerAdapter.itemCount,
-                                            )
-                                        },
-                                    )
-                                    if (outcome == null || !outcome.focusGranted) {
+                                    // 首次进入（没有锚点）**不能**跑恢复：
+                                    // 决策层会把「无锚点」判成 FIRST_ITEM → 焦点给到第 0 个海报，
+                                    // 而第 0 个海报在头部之下，RecyclerView 为了露出它会把整个头部
+                                    // （近期历史 + hero + 金刚区）滚出视口 —— 真机首屏直接从卡片中间开始。
+                                    // 首次进入的正确行为：滚回顶部、焦点交给头部（hero / 金刚区）。
+                                    if (focusRestorer.anchor == null) {
+                                        (sections.layoutManager as LinearLayoutManager)
+                                            .scrollToPositionWithOffset(0, 0)
                                         headerAdapter.requestInitialFocus(sections)
+                                    } else {
+                                        val outcome = focusRestorer.restore(
+                                            stableIds = mids,
+                                            scroll = { pos, off ->
+                                                (sections.layoutManager as LinearLayoutManager)
+                                                    .scrollToPositionWithOffset(pos, off)
+                                            },
+                                            focus = { pos ->
+                                                sectionAdapter.requestPosterFocus(
+                                                    sections,
+                                                    mids[pos],
+                                                    headerAdapter.itemCount,
+                                                )
+                                            },
+                                        )
+                                        // 恢复失败（锚点项已消失等）：同样回到头部，不要停在异处
+                                        if (outcome == null || !outcome.focusGranted) {
+                                            headerAdapter.requestInitialFocus(sections)
+                                        }
                                     }
                                 }
                             }

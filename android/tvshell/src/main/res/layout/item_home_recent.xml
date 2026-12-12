@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="130dp"
-    android:layout_height="188dp"
+    android:layout_width="@dimen/jc_poster_card_width"
+    android:layout_height="wrap_content"
     android:layout_marginEnd="12dp"
     android:background="@drawable/jc_poster_item"
     android:clickable="true"
@@ -10,12 +10,13 @@
     android:padding="4dp">
 
     <FrameLayout
-        android:layout_width="122dp"
-        android:layout_height="138dp">
-        <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <!-- 3:4 自撑：卡宽是按面板内宽反算的，封面高不能写死，否则会被拉变形 -->
+        <com.jerocine.tv.ui.view.PosterRatioImageView
             android:id="@+id/home_recent_cover"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
             android:background="@drawable/jc_poster_cover"
             android:clipToOutline="true"
             android:outlineProvider="background"
