@@ -58,6 +58,9 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     private var recent: List<HistoryItem> = emptyList()
     private var recentLoaded = false
 
+    /** onDestroyView 里 view 已不可靠，锚点计算靠这个引用 */
+    private var sectionsRef: RecyclerView? = null
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val sections = view.findViewById<RecyclerView>(R.id.home_sections)
         val progress = view.findViewById<ProgressBar>(R.id.home_progress)
@@ -85,6 +88,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val favorites = view.findViewById<ImageButton>(R.id.home_favorites)
         val settings = view.findViewById<ImageButton>(R.id.home_settings)
         var contentRevealed = false
+        sectionsRef = sections
 
         sections.layoutManager = LinearLayoutManager(requireContext())
         sections.adapter = ConcatAdapter(headerAdapter, sectionAdapter)
@@ -169,7 +173,10 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                                     }
                                     val outcome = focusRestorer.restore(
                                         stableIds = mids,
-                                        scroll = { pos -> sections.scrollToPosition(pos) },
+                                        scroll = { pos, off ->
+                                            (sections.layoutManager as LinearLayoutManager)
+                                                .scrollToPositionWithOffset(pos, off)
+                                        },
                                         focus = { pos ->
                                             sectionAdapter.requestPosterFocus(
                                                 sections,
@@ -191,10 +198,23 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     }
 
     override fun onDestroyView() {
-        // 离开时记锚点：当前位置取不到就用稳定标识兜住（列表位置由决策层按标识重算）
+        // 离开时记锚点：稳定标识 + **该项顶边相对可视区顶部的偏移**。
+        // 只记标识是不够的 —— 返回时若用 scrollToPosition，会把该项对齐到视口顶部，
+        // 即使回到同一部影片，可视区域也跳到别处（这就是 item7 的现象）。
+        val rv = sectionsRef
         val focusedView = view?.findFocus()
         val mid = focusedView?.tag as? Long
-        if (mid != null) focusRestorer.record(position = null, stableId = mid)
+        if (rv != null && mid != null) {
+            val lm = rv.layoutManager as? LinearLayoutManager
+            val anchorView = focusedView ?: lm?.findViewByPosition(lm.findFirstVisibleItemPosition())
+            val pos = if (anchorView != null) lm?.getPosition(anchorView) ?: -1 else -1
+            val anchorId = (anchorView?.tag as? Long) ?: mid
+            val offset = if (anchorView != null) anchorView.top - rv.paddingTop else 0
+            focusRestorer.record(position = pos.takeIf { it >= 0 }, stableId = anchorId, offset = offset)
+        } else if (mid != null) {
+            focusRestorer.record(position = null, stableId = mid)
+        }
+        sectionsRef = null
         super.onDestroyView()
     }
 

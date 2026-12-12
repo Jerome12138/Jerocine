@@ -96,7 +96,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:textColor="@color/jc_text_secondary"
-                    android:textSize="14sp" />
+                    android:textSize="@dimen/jc_fs_xs" />
 
                 <TextView
                     android:id="@+id/detail_people"
@@ -106,7 +106,7 @@
                     android:ellipsize="end"
                     android:maxLines="2"
                     android:textColor="@color/jc_text_secondary"
-                    android:textSize="15sp" />
+                    android:textSize="@dimen/jc_fs_sm" />
 
                 <!-- 演员姓名条（可聚焦/可点）：入口必须可达，否则演员页做完没人能进 -->
                 <androidx.recyclerview.widget.RecyclerView
@@ -166,7 +166,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:textColor="@color/jc_danger"
-                    android:textSize="17sp"
+                    android:textSize="@dimen/jc_fs_base"
                     android:visibility="gone" />
 
                 <TextView
@@ -178,7 +178,7 @@
                     android:lineSpacingExtra="3dp"
                     android:maxLines="2"
                     android:textColor="@color/jc_text_secondary"
-                    android:textSize="16sp" />
+                    android:textSize="@dimen/jc_fs_sm" />
 
                 <LinearLayout
                     android:id="@+id/detail_playback_choices"
@@ -195,7 +195,7 @@
                         android:layout_height="wrap_content"
                         android:text="播放源"
                         android:textColor="@color/jc_text_tertiary"
-                        android:textSize="13sp" />
+                        android:textSize="@dimen/jc_fs_xs" />
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/detail_source_list"
@@ -221,7 +221,7 @@
                         android:layout_marginTop="6dp"
                         android:text="选集"
                         android:textColor="@color/jc_text_tertiary"
-                        android:textSize="13sp" />
+                        android:textSize="@dimen/jc_fs_xs" />
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/detail_episode_list"
@@ -299,7 +299,7 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:textColor="@color/jc_text_secondary"
-            android:textSize="20sp"
+            android:textSize="@dimen/jc_fs_md"
             android:visibility="gone" />
 
         <Button

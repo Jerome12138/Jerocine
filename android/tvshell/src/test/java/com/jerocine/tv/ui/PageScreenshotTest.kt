@@ -157,7 +157,7 @@ class PageScreenshotTest {
     fun `海报卡`() = renderItem("20-海报卡", R.layout.item_poster, 232)
 
     @Test
-    fun `分类库卡片`() = renderItem("21-分类库卡片", R.layout.item_category_poster, 448)
+    fun `分类库卡片`() = renderItem("21-分类库卡片", R.layout.item_poster, 448)
 
     /**
      * 带真实数据的影片卡 —— 用来目检 web 三处角标是否落位：
@@ -200,6 +200,9 @@ class PageScreenshotTest {
     fun `骨架屏首页`() {
         val v = com.jerocine.tv.ui.view.SkeletonView(context)
         v.setMode(com.jerocine.tv.ui.view.SkeletonView.Mode.ROWS)
+        // SkeletonView init 里 visibility = GONE（真实场景由 fragment 控制显隐），
+        // 测试若不给 VISIBLE，画出来就是一片纯黑 —— 等于没测。
+        v.visibility = View.VISIBLE
         v.measure(
             View.MeasureSpec.makeMeasureSpec(screenW - 96, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(screenH, View.MeasureSpec.AT_MOST),
@@ -217,5 +220,33 @@ class PageScreenshotTest {
         wrapper.layout(0, 0, wrapper.measuredWidth, wrapper.measuredHeight)
         capture(wrapper, "22-骨架屏")
         assertTrue("骨架屏应有非零高度", v.measuredHeight > 0)
+    }
+
+    /**
+     * 网格骨架（分类库 / 搜索）：验证 item5 的「占位卡尺寸与位置要和真实卡片对齐」。
+     * 4 列，每列宽由自身实测宽反算，卡片整高走 PosterMetrics —— 与真实列表同源。
+     */
+    @Test
+    fun `骨架屏网格`() {
+        val v = com.jerocine.tv.ui.view.SkeletonView(context)
+        v.gridColumns = 4
+        v.setMode(com.jerocine.tv.ui.view.SkeletonView.Mode.GRID)
+        v.visibility = View.VISIBLE
+        v.measure(
+            View.MeasureSpec.makeMeasureSpec(screenW - 96, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(screenH, View.MeasureSpec.AT_MOST),
+        )
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        assertTrue("网格骨架应有非零高度", v.measuredHeight > 0)
+
+        val wrapper = android.widget.FrameLayout(context)
+        wrapper.setBackgroundColor(0xFF0B0B0F.toInt())
+        wrapper.addView(v)
+        wrapper.measure(
+            View.MeasureSpec.makeMeasureSpec(v.measuredWidth, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(v.measuredHeight, View.MeasureSpec.EXACTLY),
+        )
+        wrapper.layout(0, 0, wrapper.measuredWidth, wrapper.measuredHeight)
+        capture(wrapper, "24-骨架屏网格")
     }
 }

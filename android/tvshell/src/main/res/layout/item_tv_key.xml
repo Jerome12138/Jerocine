@@ -15,6 +15,6 @@
         android:gravity="center"
         android:maxLines="1"
         android:textColor="@color/jc_chip_text"
-        android:textSize="14sp"
+        android:textSize="@dimen/jc_fs_xs"
         android:textStyle="bold" />
 </FrameLayout>

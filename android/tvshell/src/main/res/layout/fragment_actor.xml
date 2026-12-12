@@ -64,7 +64,7 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:textColor="@color/jc_text_secondary"
-            android:textSize="19sp"
+            android:textSize="@dimen/jc_fs_base"
             android:visibility="gone" />
 
         <TextView
@@ -74,7 +74,7 @@
             android:gravity="center"
             android:paddingVertical="12dp"
             android:textColor="@color/jc_text_secondary"
-            android:textSize="15sp"
+            android:textSize="@dimen/jc_fs_sm"
             android:visibility="gone" />
     </LinearLayout>
 

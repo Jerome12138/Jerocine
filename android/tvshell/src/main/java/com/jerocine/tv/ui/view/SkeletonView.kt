@@ -42,6 +42,28 @@ class SkeletonView @JvmOverloads constructor(
             if (mode == Mode.ROWS) setMode(Mode.ROWS)
         }
 
+    /**
+     * GRID 模式的列数。-1 = 用默认 4 列。
+     * 必须与真实列表的 spanCount 一致，否则占位格与内容格错位（2026-12-12 item5）。
+     */
+    var gridColumns: Int = -1
+        set(value) {
+            field = value
+            if (mode == Mode.GRID) setMode(Mode.GRID)
+        }
+
+    /**
+     * GRID 模式的每列宽（px）。-1 = 用 dimen 的 `jc_poster_card_width`。
+     *
+     * 真实卡片宽是「(列表可用宽 − 列数×间距) / 列数」算出来的（PosterMetrics），
+     * 占位格若用固定 130dp 就对不齐 —— 这正是用户看到的「灰色占位卡尺寸和位置不对」。
+     */
+    var gridCardWidthOverridePx: Int = -1
+        set(value) {
+            field = value
+            if (mode == Mode.GRID) setMode(Mode.GRID)
+        }
+
     private var mode: Mode? = null
 
     /**
@@ -50,7 +72,16 @@ class SkeletonView @JvmOverloads constructor(
      */
     private val placeholderColor: Int = Color.argb(46, 255, 255, 255)
 
+    /** 上一帧用于计算的宽度；变了才重建，避免布局抖动 */
+    private var laidOutWidth = -1
+
     init {
+        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (mode == Mode.GRID && width > 0 && width != laidOutWidth) {
+                laidOutWidth = width
+                setMode(Mode.GRID)
+            }
+        }
         orientation = VERTICAL
         isFocusable = false
         isClickable = false
@@ -71,15 +102,22 @@ class SkeletonView @JvmOverloads constructor(
                 }
             }
             Mode.GRID -> {
-                // 两行 × 四列：卡片宽高与 item_poster 同源
+                // 两行 × N 列：卡片宽高**与 item_poster 完全同源**（同一套 PosterMetrics 算式）
+                val perRow = if (gridColumns > 0) gridColumns else 4
+                // 宽度优先用自身实测宽反算（骨架自己就是列表的内容区宽度，不必各页各算一遍）；
+                // 首帧还没布局时退回 dimen，布局完成后 onLayout 会重算一次。
+                val measured = width
+                val cardW = when {
+                    gridCardWidthOverridePx > 0 -> gridCardWidthOverridePx
+                    measured > 0 -> com.jerocine.shell.vm.PosterMetrics.columnWidthPx(
+                        measured, perRow, dimenPx(R.dimen.jc_poster_card_gap),
+                    ).takeIf { it > 0 } ?: dimenPx(R.dimen.jc_poster_card_width)
+                    else -> dimenPx(R.dimen.jc_poster_card_width)
+                }
+                val cardH = com.jerocine.shell.vm.PosterMetrics.cardHeightPx(cardW)
+                    .takeIf { it > 0 } ?: dimenPx(R.dimen.jc_poster_cover_height)
                 repeat(2) {
-                    addView(
-                        gridRow(
-                            cardWidth = dimenPx(R.dimen.jc_poster_card_width),
-                            cardHeight = dimenPx(R.dimen.jc_poster_cover_height),
-                            perRow = 4,
-                        ),
-                    )
+                    addView(gridRow(cardWidth = cardW, cardHeight = cardH, perRow = perRow))
                 }
             }
         }
@@ -91,13 +129,30 @@ class SkeletonView @JvmOverloads constructor(
         addView(block(LayoutParams.MATCH_PARENT, heightPx))
     }
 
+    /**
+     * 一行占位格。每个格子的内部结构与真实卡片一致：
+     * 封面块（宽 = 列宽，高按 3:4 反算）+ 标题行 + 副信息行，
+     * 整高 = PosterMetrics.cardHeightPx(列宽)，所以「加载完」不会跳，位置也对得上。
+     */
     private fun gridRow(cardWidth: Int, cardHeight: Int, perRow: Int): View = LinearLayout(context).apply {
         orientation = HORIZONTAL
         layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+        val gap = dimenPx(R.dimen.jc_poster_card_gap)
+        val padding = dimenPx(R.dimen.jc_poster_card_padding)
+        val coverH = com.jerocine.shell.vm.PosterMetrics.coverHeightPx(cardWidth)
         repeat(perRow) {
-            addView(block(cardWidth, cardHeight).also { b ->
-                (b.layoutParams as LayoutParams).marginEnd = dimenPx(R.dimen.jc_caption_size)
-            })
+            val cell = LinearLayout(context).apply {
+                orientation = VERTICAL
+                layoutParams = LayoutParams(cardWidth, cardHeight).also { it.marginEnd = gap }
+                setPadding(padding, padding, padding, padding)
+                addView(block(cardWidth - padding * 2, if (coverH > 0) coverH else cardHeight - padding * 2))
+                addView(
+                    block(cardWidth - padding * 2, dimenPx(R.dimen.jc_poster_title_height)).also { b ->
+                        (b.layoutParams as LayoutParams).topMargin = dimenPx(R.dimen.jc_poster_title_gap)
+                    },
+                )
+            }
+            addView(cell)
         }
     }
 

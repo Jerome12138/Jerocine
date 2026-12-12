@@ -12,15 +12,15 @@
         android:clipChildren="false"
         android:clipToPadding="true"
         android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
-        android:paddingTop="@dimen/jc_page_top_padding"
+        android:paddingTop="@dimen/jc_home_content_top"
         android:paddingBottom="32dp"
         android:scrollbars="none" />
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="@dimen/jc_toolbar_height"
+        android:layout_height="@dimen/jc_home_content_top"
         android:background="@color/jc_bg"
-        android:gravity="center"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="@dimen/jc_page_padding_horizontal">
 
@@ -33,17 +33,17 @@
             android:maxLines="1"
             android:text="Jerocine影视"
             android:textColor="@color/jc_text"
-            android:textSize="24sp"
+            android:textSize="@dimen/jc_fs_lg"
             android:textStyle="bold"
             android:visibility="gone" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/home_navigation"
             android:layout_width="wrap_content"
-            android:layout_height="52dp"
+            android:layout_height="@dimen/jc_home_nav_height"
             android:background="@drawable/jc_tv_nav_bar"
             android:gravity="center_vertical"
-            android:padding="5dp"
+            android:padding="@dimen/jc_home_nav_padding"
             android:scrollbars="none" />
 
         <ImageButton
@@ -124,7 +124,7 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:textColor="@color/jc_text_secondary"
-            android:textSize="20sp"
+            android:textSize="@dimen/jc_fs_md"
             android:visibility="gone" />
 
         <Button

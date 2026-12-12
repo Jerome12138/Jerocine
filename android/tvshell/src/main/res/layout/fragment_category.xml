@@ -78,7 +78,7 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:textColor="@color/jc_text_secondary"
-            android:textSize="20sp"
+            android:textSize="@dimen/jc_fs_md"
             android:visibility="gone" />
 
         <Button

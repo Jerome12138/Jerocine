@@ -20,6 +20,14 @@ enum class FocusReason {
 data class FocusAnchor(
     val position: Int?,
     val stableId: Long?,
+    /**
+     * 锚点项顶边相对列表可视区顶部的像素偏移（2026-12-12 item7）。
+     *
+     * 为什么必须有它：只按 position 恢复时只能用 `scrollToPosition`，那是把该项
+     * **对齐到视口顶部**——即使回到同一部影片，整个可视区域也会跳到别处，用户看到的现象
+     * 就是「从二级页返回后首页滚动位置总是不一样」。带上 offset 才能回到同一视觉位置。
+     */
+    val offset: Int = 0,
 )
 
 data class FocusResolution(

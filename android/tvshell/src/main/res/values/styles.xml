@@ -22,7 +22,7 @@
         <item name="android:paddingLeft">16dp</item>
         <item name="android:paddingRight">16dp</item>
         <item name="android:textAllCaps">false</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">@dimen/jc_ctrl_fs</item>
     </style>
 
     <style name="JcButtonPrimary" parent="JcButtonBase">
@@ -42,14 +42,14 @@
     </style>
 
     <style name="JcChip" parent="JcButtonBase">
-        <item name="android:layout_height">42dp</item>
+        <item name="android:layout_height">@dimen/jc_ctrl_h_sm</item>
         <item name="android:background">@drawable/jc_chip</item>
         <item name="android:textColor">@color/jc_chip_text</item>
-        <item name="android:textSize">15sp</item>
+        <item name="android:textSize">@dimen/jc_fs_sm</item>
     </style>
 
     <style name="JcIconButton" parent="JcButtonSecondary">
-        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_width">@dimen/jc_ctrl_h_sm</item>
         <item name="android:paddingLeft">12dp</item>
         <item name="android:paddingRight">12dp</item>
     </style>

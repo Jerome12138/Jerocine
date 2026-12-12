@@ -40,7 +40,7 @@
         android:includeFontPadding="false"
         android:maxLines="1"
         android:textColor="@color/jc_text"
-        android:textSize="14sp"
+        android:textSize="@dimen/jc_fs_xs"
         android:textStyle="bold" />
 
     <TextView
@@ -52,5 +52,5 @@
         android:includeFontPadding="false"
         android:maxLines="1"
         android:textColor="@color/jc_text_secondary"
-        android:textSize="12sp" />
+        android:textSize="@dimen/jc_fs_xs" />
 </LinearLayout>

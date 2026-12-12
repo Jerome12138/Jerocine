@@ -1,209 +1,96 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+  登录弹层（2026-12-12 item6：由整页登录改为弹窗/抽屉形态，且只保留扫码）
+
+  形态选择：电视遥控器只有方向键 + 确认/返回，整页三个分区（模式切换 / 扫码 / 密码键盘）
+  需要多次 Tab 级跳转才能找到二维码；改成「压暗背景 + 居中卡片」后一进页面就落在二维码上，
+  按返回即关。这也是 web TV 端 LoginTv 的做法（只有扫码）。
+
+  已移除：账号/密码输入、软键盘、忘记密码、模式切换 —— 密码登录在电视上依赖遥控器逐字输入，
+  TV 端不再提供（如需找回密码请用手机端）。注册入口保留（唯一入口，见 Task 37）。
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/jc_bg"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
-    android:paddingVertical="@dimen/jc_page_padding_vertical">
+    android:background="#CC000000">
 
     <LinearLayout
-        android:layout_width="300dp"
-        android:layout_height="match_parent"
+        android:layout_width="480dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@drawable/jc_tv_dialog_bg"
+        android:gravity="center_horizontal"
         android:orientation="vertical"
-        android:paddingEnd="22dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <ImageButton
-                android:id="@+id/login_back"
-                style="@style/JcIconButton"
-                android:contentDescription="返回"
-                android:src="@drawable/ic_back" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="14dp"
-                android:text="Jerocine影视"
-                android:textColor="@color/jc_text"
-                android:textSize="26sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+        android:padding="@dimen/jc_space_6">
 
         <TextView
-            android:layout_width="match_parent"
+            android:id="@+id/login_title"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:gravity="start"
-            android:text="同步观看历史和收藏"
-            android:textColor="@color/jc_text_secondary"
-            android:textSize="17sp" />
-
-        <Button
-            android:id="@+id/login_mode_qr"
-            style="@style/JcButtonSecondary"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="36dp"
-            android:focusable="true"
-            android:gravity="center_vertical|start"
+            android:includeFontPadding="false"
             android:text="扫码登录"
-            android:textAllCaps="false" />
-
-        <Button
-            android:id="@+id/login_mode_password"
-            style="@style/JcButtonSecondary"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="12dp"
-            android:focusable="true"
-            android:gravity="center_vertical|start"
-            android:text="密码登录"
-            android:textAllCaps="false" />
+            android:textColor="@color/jc_text"
+            android:textSize="@dimen/jc_fs_lg"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/login_status"
             android:layout_width="match_parent"
-            android:layout_height="58dp"
-            android:layout_marginTop="32dp"
-            android:gravity="top|start"
-            android:lineSpacingExtra="5dp"
-            android:textColor="@color/jc_text_secondary"
-            android:textSize="16sp" />
-
-        <Button
-            android:id="@+id/login_retry"
-            style="@style/JcButtonSecondary"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="14dp"
-            android:focusable="true"
-            android:text="重新获取二维码"
-            android:textAllCaps="false"
-            android:visibility="gone" />
-    </LinearLayout>
-
-    <FrameLayout
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:background="@drawable/jc_surface_panel"
-        android:padding="28dp">
-
-        <LinearLayout
-            android:id="@+id/login_qr_panel"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/jc_space_1"
             android:gravity="center"
-            android:orientation="vertical">
+            android:includeFontPadding="false"
+            android:text="正在获取配对码..."
+            android:textColor="@color/jc_text_secondary"
+            android:textSize="@dimen/jc_fs_sm" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="扫码登录"
-                android:textColor="@color/jc_text"
-                android:textSize="24sp"
-                android:textStyle="bold" />
+        <ImageView
+            android:id="@+id/login_qr"
+            android:layout_width="220dp"
+            android:layout_height="220dp"
+            android:layout_marginTop="@dimen/jc_space_4"
+            android:background="@drawable/jc_qr_bg"
+            android:contentDescription="登录二维码"
+            android:padding="@dimen/jc_space_2"
+            android:scaleType="fitCenter" />
 
-            <ImageView
-                android:id="@+id/login_qr"
-                android:layout_width="230dp"
-                android:layout_height="230dp"
-                android:layout_marginTop="18dp"
-                android:background="#FFFFFFFF"
-                android:contentDescription="登录二维码"
-                android:padding="12dp"
-                android:scaleType="fitCenter" />
-
-            <TextView
-                android:id="@+id/login_code"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:textColor="@color/jc_accent"
-                android:textSize="28sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+        <TextView
+            android:id="@+id/login_code"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/jc_space_3"
+            android:includeFontPadding="false"
+            android:letterSpacing="0.12"
+            android:textColor="@color/jc_text"
+            android:textSize="@dimen/jc_fs_lg"
+            android:textStyle="bold" />
 
         <LinearLayout
-            android:id="@+id/login_password_panel"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="horizontal"
-            android:visibility="gone">
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/jc_space_4"
+            android:gravity="center"
+            android:orientation="horizontal">
 
-            <LinearLayout
-                android:layout_width="300dp"
-                android:layout_height="match_parent"
-                android:gravity="center_vertical"
-                android:orientation="vertical"
-                android:paddingEnd="24dp">
+            <Button
+                android:id="@+id/login_retry"
+                style="@style/JcButtonSecondary"
+                android:layout_width="wrap_content"
+                android:text="刷新二维码" />
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="密码登录"
-                    android:textColor="@color/jc_text"
-                    android:textSize="24sp"
-                    android:textStyle="bold" />
+            <Button
+                android:id="@+id/login_guide"
+                style="@style/JcButtonSecondary"
+                android:layout_width="wrap_content"
+                android:layout_marginStart="@dimen/jc_space_3"
+                android:text="还没有账号？" />
 
-                <Button
-                    android:id="@+id/login_account"
-                    android:layout_width="match_parent"
-                    android:layout_height="58dp"
-                    android:layout_marginTop="28dp"
-                    android:background="@drawable/jc_input"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:paddingHorizontal="16dp"
-                    android:textAllCaps="false"
-                    android:textColor="@color/jc_ctl_btn_text"
-                    android:textSize="17sp" />
-
-                <Button
-                    android:id="@+id/login_password"
-                    android:layout_width="match_parent"
-                    android:layout_height="58dp"
-                    android:layout_marginTop="14dp"
-                    android:background="@drawable/jc_input"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:paddingHorizontal="16dp"
-                    android:textAllCaps="false"
-                    android:textColor="@color/jc_ctl_btn_text"
-                    android:textSize="17sp" />
-
-                <!-- 账号遇到问题 → 引导页（唯一入口，M6 Task 37） -->
-                <Button
-                    android:id="@+id/login_guide"
-                    style="@style/JcButtonSecondary"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="18dp"
-                    android:text="账号遇到问题？" />
-
-                <Button
-                    android:id="@+id/login_forgot"
-                    style="@style/JcButtonSecondary"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="10dp"
-                    android:text="忘记密码？" />
-            </LinearLayout>
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/login_keyboard"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:paddingTop="54dp"
-                android:scrollbars="none" />
+            <Button
+                android:id="@+id/login_back"
+                style="@style/JcButtonPrimary"
+                android:layout_width="wrap_content"
+                android:layout_marginStart="@dimen/jc_space_3"
+                android:text="关闭" />
         </LinearLayout>
-    </FrameLayout>
-</LinearLayout>
+    </LinearLayout>
+</FrameLayout>

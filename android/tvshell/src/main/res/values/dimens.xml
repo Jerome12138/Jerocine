@@ -152,12 +152,20 @@
     <dimen name="jc_toolbar_height">68dp</dimen>
     <dimen name="jc_toolbar_button_inset">10dp</dimen>
 
-    <dimen name="jc_page_title_size">@dimen/jc_fs_xl</dimen>
-    <dimen name="jc_section_title_size">@dimen/jc_fs_lg</dimen>
+    <dimen name="jc_page_title_size">@dimen/jc_fs_lg</dimen>
+    <dimen name="jc_section_title_size">@dimen/jc_fs_md</dimen>
     <dimen name="jc_body_size">@dimen/jc_fs_base</dimen>
     <dimen name="jc_caption_size">@dimen/jc_fs_xs</dimen>
 
     <dimen name="jc_control_height">@dimen/jc_chip_height</dimen>
+
+    <!-- 控件三档（对齐 web 的 ctrl 令牌：ctrl-h 48 / ctrl-h-sm 40 / ctrl-h-lg 56）
+         注：web TV 档 ctrl-fs 是 18px，这里取 fs_sm(15) —— 用户明确反馈「顶部按钮太大」，
+         真机视口 853×394dp 比设计基准 960×540dp 矮 27%，18px 控件在该视口里明显偏胖。 -->
+    <dimen name="jc_ctrl_h">@dimen/jc_chip_height</dimen>
+    <dimen name="jc_ctrl_h_sm">40dp</dimen>
+    <dimen name="jc_ctrl_h_lg">56dp</dimen>
+    <dimen name="jc_ctrl_fs">@dimen/jc_fs_sm</dimen>
     <dimen name="jc_control_radius">@dimen/jc_radius_md</dimen>
     <dimen name="jc_panel_radius">@dimen/jc_radius_md</dimen>
     <dimen name="jc_tv_panel_radius">@dimen/jc_radius_xl</dimen>
@@ -165,10 +173,24 @@
 
     <!-- 首页双面板 -->
     <dimen name="jc_panel_gap">@dimen/jc_space_4</dimen>
+
+    <!-- 首页顶部导航胶囊（2026-12-12 item1）
+         原：52dp 高 + 5dp 内距 + 96dp 宽项 + 15sp，而 3 字标签只用得到一半宽度，胶囊偏胖；
+         且内容从 84dp 起，胶囊（4+52=56）下方还空 24dp。
+         现：44 高 / 4 内距 / 76 宽 / 14sp；内容起点 52dp，金刚区因此进首屏。 -->
+    <dimen name="jc_home_nav_height">44dp</dimen>
+    <dimen name="jc_home_nav_padding">4dp</dimen>
+    <dimen name="jc_nav_item_width">76dp</dimen>
+    <dimen name="jc_nav_item_height">36dp</dimen>
+    <dimen name="jc_nav_item_text">14sp</dimen>
+    <dimen name="jc_nav_item_radius">18dp</dimen>
+    <dimen name="jc_home_content_top">52dp</dimen>
     <dimen name="jc_panel_header_height">42dp</dimen>
 
     <!-- 卡片竖向结构（PosterMetrics 的常量必须与此一致，已由 UiTokenGuardTest 锁住） -->
     <dimen name="jc_poster_card_margin_bottom">14dp</dimen>
+    <!-- 卡片内距：与 PosterMetrics.CARD_PADDING_DP(4) 同源，占位格与真实卡共用 -->
+    <dimen name="jc_poster_card_padding">4dp</dimen>
     <dimen name="jc_poster_card_width">130dp</dimen>
     <dimen name="jc_poster_cover_width">120dp</dimen>
     <dimen name="jc_poster_cover_height">160dp</dimen>

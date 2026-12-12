@@ -54,7 +54,7 @@
                 android:gravity="center"
                 android:paddingVertical="12dp"
                 android:textColor="@color/jc_text_secondary"
-                android:textSize="15sp"
+                android:textSize="@dimen/jc_fs_sm"
                 android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
@@ -79,7 +79,7 @@
             android:layout_marginStart="16dp"
             android:includeFontPadding="false"
             android:textColor="@color/jc_text_secondary"
-            android:textSize="26sp"
+            android:textSize="@dimen/jc_fs_lg"
             android:textStyle="bold" />
 
         <TextView
@@ -89,7 +89,7 @@
             android:layout_marginStart="12dp"
             android:includeFontPadding="false"
             android:textColor="@color/jc_accent"
-            android:textSize="26sp"
+            android:textSize="@dimen/jc_fs_lg"
             android:textStyle="bold" />
 
         <TextView
@@ -131,7 +131,7 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:textColor="@color/jc_text_secondary"
-            android:textSize="20sp"
+            android:textSize="@dimen/jc_fs_md"
             android:visibility="gone" />
 
         <Button

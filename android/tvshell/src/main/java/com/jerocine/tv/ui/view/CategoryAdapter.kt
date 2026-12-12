@@ -14,9 +14,31 @@ import com.jerocine.shell.vm.CategoryRow
 class CategoryAdapter(
     private val onPosterClick: (Long) -> Unit,
     private val onMoreClick: (String) -> Unit,
+    /** 栅格列数（分类页 6 列）；用于把卡片宽反算成「可用宽 - 列数×间距」/ 列数 */
+    private val spanCount: Int = 6,
 ) : ListAdapter<CategoryRow, RecyclerView.ViewHolder>(DiffCallback) {
+    /** 算好的每列宽（px）；0 = 尚未测量 */
+    private var itemWidthPx = 0
+    private var gapPx = 0
+
     init {
         setHasStableIds(true)
+    }
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        gapPx = recyclerView.resources.getDimensionPixelSize(R.dimen.jc_poster_card_gap)
+        recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> recalc(recyclerView) }
+        recyclerView.post { recalc(recyclerView) }
+    }
+
+    private fun recalc(rv: RecyclerView) {
+        val w = rv.width - rv.paddingLeft - rv.paddingRight
+        if (w <= 0) return
+        val next = com.jerocine.shell.vm.PosterMetrics.columnWidthPx(w, spanCount, gapPx)
+        if (next <= 0 || next == itemWidthPx) return
+        itemWidthPx = next
+        notifyItemRangeChanged(0, itemCount)
     }
 
     override fun getItemViewType(position: Int): Int = when (getItem(position)) {
@@ -35,8 +57,9 @@ class CategoryAdapter(
             HeaderHolder(inflater.inflate(R.layout.item_category_header, parent, false), onMoreClick)
         } else {
             PosterAdapter.ViewHolder(
-                inflater.inflate(R.layout.item_category_poster, parent, false),
+                inflater.inflate(R.layout.item_poster, parent, false),
                 onPosterClick,
+                { itemWidthPx },
             )
         }
     }

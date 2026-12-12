@@ -31,7 +31,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/jc_text"
-                android:textSize="21sp"
+                android:textSize="@dimen/jc_fs_md"
                 android:textStyle="bold" />
 
             <TextView
@@ -43,7 +43,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="@color/jc_text_secondary"
-                android:textSize="13sp" />
+                android:textSize="@dimen/jc_fs_xs" />
 
             <Button
                 android:id="@+id/home_panel_left_more"
@@ -52,7 +52,7 @@
                 android:layout_width="82dp"
                 android:layout_height="38dp"
                 android:text="更多"
-                android:textSize="14sp" />
+                android:textSize="@dimen/jc_fs_xs" />
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
@@ -90,7 +90,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/jc_text"
-                android:textSize="21sp"
+                android:textSize="@dimen/jc_fs_md"
                 android:textStyle="bold" />
 
             <TextView
@@ -102,7 +102,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="@color/jc_text_secondary"
-                android:textSize="13sp" />
+                android:textSize="@dimen/jc_fs_xs" />
 
             <Button
                 android:id="@+id/home_panel_right_more"
@@ -111,7 +111,7 @@
                 android:layout_width="82dp"
                 android:layout_height="38dp"
                 android:text="更多"
-                android:textSize="14sp" />
+                android:textSize="@dimen/jc_fs_xs" />
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView

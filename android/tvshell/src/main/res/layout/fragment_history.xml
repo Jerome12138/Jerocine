@@ -47,7 +47,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/jc_text_secondary"
-                android:textSize="14sp" />
+                android:textSize="@dimen/jc_fs_xs" />
         </LinearLayout>
 
         <Button
@@ -94,7 +94,7 @@
         android:layout_gravity="center"
         android:gravity="center"
         android:textColor="@color/jc_text_secondary"
-        android:textSize="20sp"
+        android:textSize="@dimen/jc_fs_md"
         android:visibility="gone" />
 
     <TextView
@@ -107,6 +107,6 @@
         android:paddingHorizontal="20dp"
         android:paddingVertical="12dp"
         android:textColor="@color/jc_text"
-        android:textSize="16sp"
+        android:textSize="@dimen/jc_fs_sm"
         android:visibility="gone" />
 </FrameLayout>

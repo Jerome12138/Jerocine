@@ -25,8 +25,8 @@ class FocusRestorer {
     var anchor: FocusAnchor? = null
         private set
 
-    fun record(position: Int?, stableId: Long?) {
-        anchor = FocusAnchor(position = position, stableId = stableId)
+    fun record(position: Int?, stableId: Long?, offset: Int = 0) {
+        anchor = FocusAnchor(position = position, stableId = stableId, offset = offset)
     }
 
     fun clear() {
@@ -38,12 +38,14 @@ class FocusRestorer {
      */
     fun restore(
         stableIds: List<Long>,
-        scroll: (Int) -> Unit,
+        scroll: (Int, Int) -> Unit,
         focus: (Int) -> Boolean,
     ): RestoreOutcome? {
         val resolution = FocusTarget.resolve(anchor, stableIds) ?: return null
         // 滚动与请求焦点都吞掉异常：这是「恢复体验」而不是「业务必须成功」
-        runCatching { scroll(resolution.position) }
+        // 带 offset：`scroll(position, offset)` 才能回到离开时的同一视觉位置；
+        // 只给 position 的实现（scrollToPosition）会把该项对齐到视口顶部，位置就变了。
+        runCatching { scroll(resolution.position, anchor?.offset ?: 0) }
         val granted = runCatching { focus(resolution.position) }.getOrDefault(false)
         return RestoreOutcome(resolution.position, resolution.reason, granted)
     }

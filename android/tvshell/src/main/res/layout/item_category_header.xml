@@ -32,6 +32,6 @@
         android:background="@drawable/jc_tv_more"
         android:focusable="true"
         android:text="更多 ›"
-        android:textSize="14sp"
+        android:textSize="@dimen/jc_fs_xs"
         android:visibility="gone" />
 </LinearLayout>

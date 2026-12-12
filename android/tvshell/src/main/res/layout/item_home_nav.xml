@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="96dp"
-    android:layout_height="42dp"
+    android:layout_width="@dimen/jc_nav_item_width"
+    android:layout_height="@dimen/jc_nav_item_height"
     android:background="@drawable/jc_tv_nav_item"
     android:clickable="true"
     android:ellipsize="end"
@@ -9,4 +9,4 @@
     android:gravity="center"
     android:maxLines="1"
     android:textColor="@color/jc_text_secondary"
-    android:textSize="15sp" />
+    android:textSize="@dimen/jc_nav_item_text" />
