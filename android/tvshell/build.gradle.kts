@@ -65,6 +65,13 @@ android {
     buildFeatures {
         buildConfig = true
     }
+
+    testOptions {
+        unitTests {
+            // Robolectric 要读真实 res（layout/dimen），否则 inflate 会拿不到我们的布局。
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
@@ -104,6 +111,10 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+
+    // Robolectric：JVM 内真实 measure/layout（截图替代方案，见进度文档第十二节）
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("androidx.test:core:1.6.1")
 }
 
 // Android Lint 守卫(同 player-core): NewApi 提为 fatal, 出包时强制拦 API 误用。
