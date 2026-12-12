@@ -24,9 +24,13 @@
         android:orientation="horizontal"
         android:paddingHorizontal="@dimen/jc_page_padding_horizontal">
 
+        <!-- 24sp 下 "Jerocine影视" 实测约 152dp，132dp 会把它挤成两行
+             （截图上「视」单独掉到第二行）。加宽到 160dp 并强制单行。 -->
         <TextView
-            android:layout_width="132dp"
+            android:layout_width="160dp"
             android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:text="Jerocine影视"
             android:textColor="@color/jc_text"
             android:textSize="24sp"

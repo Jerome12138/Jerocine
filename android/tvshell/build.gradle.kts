@@ -112,9 +112,14 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 
-    // Robolectric：JVM 内真实 measure/layout（截图替代方案，见进度文档第十二节）
+    // Robolectric：JVM 内真实 measure/layout（几何断言层）
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.test:core:1.6.1")
+
+    // Roborazzi：在 Robolectric 之上把 View 真渲染成 PNG（像素层截图）
+    // 版本与上面 Robolectric 4.18.1 配套；1.81.0 的 kotlin-stdlib 是 2.0.21，与本工程一致。
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.30.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-core:1.30.0")
 }
 
 // Android Lint 守卫(同 player-core): NewApi 提为 fatal, 出包时强制拦 API 误用。
@@ -128,3 +133,6 @@ android {
         disable.add("RestrictedApi")
     }
 }
+
+// Roborazzi 截图任务（recordRoborazziDebug / verifyRoborazziDebug）
+apply(plugin = "io.github.takahirom.roborazzi")
