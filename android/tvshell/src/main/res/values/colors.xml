@@ -31,6 +31,8 @@
 
     <!-- ===== TV 面板专用描边与渐变 ===== -->
     <color name="jc_tv_stroke">#21FFFFFF</color>
+    <!-- 评分/榜位角标金色：对齐 web `.jc-film-card__score-badge { color: #ffc107 }` -->
+    <color name="jc_tv_gold">#FFC107</color>
     <color name="jc_tv_panel_cyan_start">#294AD1E5</color>
     <color name="jc_tv_panel_cyan_end">#800F2027</color>
     <color name="jc_tv_panel_amber_start">#2EF5963C</color>

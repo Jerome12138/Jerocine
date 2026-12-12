@@ -15,11 +15,11 @@ object PosterMetrics {
     /** 卡片内部 padding（item_poster.xml 的 android:padding，四边相同） */
     const val CARD_PADDING_DP = 4
 
-    /** 封面宽高比 122:163（与 dimen 里 jc_poster_cover_width/height 同源） */
-    const val COVER_RATIO = 163.0 / 122.0
+    /** 封面宽高比 3:4（对齐 web .jc-tv-card .poster aspect-ratio:3/4） */
+    const val COVER_RATIO = 4.0 / 3.0
 
-    /** 标题上间距（dimen jc_poster_title_gap） */
-    const val TITLE_GAP_DP = 5
+    /** 标题上间距（dimen jc_poster_title_gap，web .name margin-top 8px） */
+    const val TITLE_GAP_DP = 8
 
     /** 标题行高度（dimen jc_poster_title_height，固定值 —— 文本高度不可预测就算不准行高） */
     const val TITLE_HEIGHT_DP = 22

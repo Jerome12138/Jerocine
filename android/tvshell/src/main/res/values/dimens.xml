@@ -1,35 +1,179 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  设计令牌（2026-12-12 标准化）
+
+  命名与取值**逐个对齐 web 的 `[data-mode='tv']` 档**，取证见
+  Harness `docs/09-架构-单包合并/核对-WebTV-UI基线-2026-12-12.md`：
+    web 令牌 `·jc-fs-*` / `·jc-space-*` / `·jc-radius-*`
+    → 本文件 `jc_fs_*` / `jc_space_*` / `jc_radius_*`
+  1 web TV px = 1 Android dp（960×540dp 基准视口）。
+
+  规矩（新代码必须遵守，UiTokenGuardTest 会抽查）：
+  1. 新尺寸/字号一律用本文件的 jc_fs_* / jc_space_* / jc_radius_* 令牌，
+     不再往布局里写 14dp / 23sp 这类字面量；
+  2. 布局禁止写「页面级」padding（横向/顶部），必须引用 jc_page_* 令牌；
+  3. 旧名（jc_page_padding_horizontal 等）保留为**别名**，值指向新令牌，
+     这样已有布局不用一次性全改，也不会出现两套数值并存。
+-->
 <resources>
-    <dimen name="jc_page_padding_horizontal">48dp</dimen>
-    <dimen name="jc_page_padding_vertical">28dp</dimen>
-    <!-- 页面内容起始 y（工具栏 68dp + 16dp 间距）—— 所有「列表类页面」共用，
-         不再各写 80/84dp，否则跨页面内容起点会差 4dp 以上（UiTokenGuardTest 会卡） -->
-    <dimen name="jc_page_top_padding">84dp</dimen>
-    <!-- 工具栏里 48dp 按钮在 68dp 工具栏内垂直居中的顶部偏移 -->
-    <dimen name="jc_toolbar_button_inset">10dp</dimen>
-    <dimen name="jc_toolbar_height">68dp</dimen>
-    <dimen name="jc_page_title_size">28sp</dimen>
-    <dimen name="jc_section_title_size">23sp</dimen>
-    <dimen name="jc_body_size">17sp</dimen>
-    <dimen name="jc_caption_size">14sp</dimen>
-    <dimen name="jc_control_height">48dp</dimen>
-    <dimen name="jc_control_radius">8dp</dimen>
-    <dimen name="jc_panel_radius">8dp</dimen>
-    <dimen name="jc_tv_panel_radius">20dp</dimen>
-    <dimen name="jc_tv_card_radius">8dp</dimen>
-    <!-- 骨架屏尺寸与真实内容同源，避免「加载完跳一下」（M6 Task 29） -->
-    <dimen name="jc_poster_row_height">238dp</dimen>
-    <dimen name="jc_poster_card_gap">16dp</dimen>
-    <!-- 卡片内部竖向结构：这四项必须与 PosterMetrics 的常量一致（UiTokenGuardTest 会卡） -->
-    <dimen name="jc_poster_title_gap">5dp</dimen>
+
+    <!-- ============================================================
+         一、字号（web ·jc-fs-* 的 TV 档）
+         ============================================================ -->
+    <dimen name="jc_fs_badge">11sp</dimen>
+    <dimen name="jc_fs_xs">13sp</dimen>
+    <dimen name="jc_fs_sm">15sp</dimen>
+    <dimen name="jc_fs_base">18sp</dimen>
+    <dimen name="jc_fs_md">22sp</dimen>
+    <dimen name="jc_fs_lg">24sp</dimen>
+    <dimen name="jc_fs_xl">28sp</dimen>
+    <dimen name="jc_fs_2xl">36sp</dimen>
+    <!-- 影片卡片片名（web ·jc-fs-card-title，TV 档 15px） -->
+    <dimen name="jc_fs_card_title">15sp</dimen>
+
+    <!-- ============================================================
+         二、间距（web ·jc-space-* 的 TV 档：4=20 6=28 8=40 12=64）
+         ============================================================ -->
+    <dimen name="jc_space_1">4dp</dimen>
+    <dimen name="jc_space_2">8dp</dimen>
+    <dimen name="jc_space_3">12dp</dimen>
+    <dimen name="jc_space_4">20dp</dimen>
+    <dimen name="jc_space_5">24dp</dimen>
+    <dimen name="jc_space_6">28dp</dimen>
+    <dimen name="jc_space_8">40dp</dimen>
+    <dimen name="jc_space_10">56dp</dimen>
+    <dimen name="jc_space_12">64dp</dimen>
+
+    <!-- ============================================================
+         三、圆角（web ·jc-radius-*）
+         ============================================================ -->
+    <dimen name="jc_radius_sm">4dp</dimen>
+    <dimen name="jc_radius_md">8dp</dimen>
+    <dimen name="jc_radius_lg">12dp</dimen>
+    <dimen name="jc_radius_xl">20dp</dimen>
+    <dimen name="jc_radius_2xl">28dp</dimen>
+    <dimen name="jc_radius_full">999dp</dimen>
+
+    <!-- ============================================================
+         四、安全区（web ·jc-tv-safe / ·jc-tv-safe-y）
+         960 视口下 clamp(48,5vw,96) ≈ 48dp
+         ============================================================ -->
+    <dimen name="jc_tv_safe">48dp</dimen>
+    <dimen name="jc_tv_safe_y">28dp</dimen>
+
+    <!-- ============================================================
+         五、TV 组件度量（web tv-cards.css 的 jc-tv-* 词汇类）
+         ============================================================ -->
+
+    <!-- .jc-tv-more 更多胶囊：高 32 / padding 0 14 / radius full -->
+    <dimen name="jc_more_height">32dp</dimen>
+    <dimen name="jc_more_padding_h">14dp</dimen>
+
+    <!-- .jc-tv-fc 功能卡（金刚区）：min-height 72 / padding 10 44 10 16 -->
+    <dimen name="jc_func_card_min_height">72dp</dimen>
+    <dimen name="jc_func_card_padding_start">16dp</dimen>
+    <dimen name="jc_func_card_padding_end">44dp</dimen>
+    <dimen name="jc_func_card_padding_v">10dp</dimen>
+
+    <!-- .jc-tv-panel 面板：radius xl / border 1 / padding 16 18 -->
+    <dimen name="jc_panel_padding_v">16dp</dimen>
+    <dimen name="jc_panel_padding_h">18dp</dimen>
+    <!-- 兼容别名：原代码用单一值算面板内宽，web 横向 padding 是 18 → 指向 h -->
+    <dimen name="jc_panel_padding">@dimen/jc_panel_padding_h</dimen>
+
+    <!-- .jc-tv-cat 分类卡：min-height 84 / padding 16 18 -->
+    <dimen name="jc_cat_card_min_height">84dp</dimen>
+
+    <!-- .jc-tv-carousel 轮播/hero：min-height 170 / padding 18 -->
+    <dimen name="jc_carousel_min_height">170dp</dimen>
+    <dimen name="jc_carousel_padding">18dp</dimen>
+
+    <!-- .jc-tv-chip 筛选 chip：高 44 / padding 0 16 -->
+    <dimen name="jc_chip_height">44dp</dimen>
+    <dimen name="jc_chip_padding_h">16dp</dimen>
+
+    <!-- .jc-tv-btn 按钮：高 56 / padding 0 28 / radius 16 -->
+    <dimen name="jc_button_height">56dp</dimen>
+    <dimen name="jc_button_padding_h">28dp</dimen>
+    <dimen name="jc_button_radius">16dp</dimen>
+
+    <!-- .jc-tv-ep 选集格：高 60 / radius 12 -->
+    <dimen name="jc_episode_height">60dp</dimen>
+
+    <!-- .jc-tv-key 字母键：34×34 正方形 / gap 6 / 6 列 -->
+    <dimen name="jc_key_size">34dp</dimen>
+    <dimen name="jc_key_gap">6dp</dimen>
+
+    <!-- .jc-tv-glass-card 玻璃卡：radius 24 / padding 36 40 -->
+    <dimen name="jc_glass_card_radius">24dp</dimen>
+    <dimen name="jc_glass_card_padding_v">36dp</dimen>
+    <dimen name="jc_glass_card_padding_h">40dp</dimen>
+
+    <!-- ============================================================
+         六、影片卡片（FilmCard 真源：3:4 海报 + 三处角标）
+         ============================================================ -->
+
+    <!-- 海报 3:4（web .jc-tv-card .poster aspect-ratio:3/4） -->
+    <dimen name="jc_poster_ratio_w">3dp</dimen>
+    <dimen name="jc_poster_ratio_h">4dp</dimen>
+
+    <!-- 面板内 3 列栅格 gap（web .jc-tv-p3 gap: ·jc-space-3 = 12px） -->
+    <dimen name="jc_poster_grid_gap">12dp</dimen>
+
+    <!-- 卡片角标：评分在右上、榜位在左上，均 top/right/left = 6，padding 1 4，radius sm -->
+    <dimen name="jc_badge_inset">6dp</dimen>
+    <dimen name="jc_badge_padding_h">4dp</dimen>
+    <dimen name="jc_badge_padding_v">1dp</dimen>
+
+    <!-- 封面底部集数信息条（web .jc-film-card__epinfo padding 12 8 6） -->
+    <dimen name="jc_epinfo_padding_top">12dp</dimen>
+    <dimen name="jc_epinfo_padding_bottom">6dp</dimen>
+    <dimen name="jc_epinfo_padding_h">8dp</dimen>
+
+    <!-- 卡片片名上间距（web .jc-tv-card .name margin-top:7px / FilmCard:8px） -->
+    <dimen name="jc_poster_title_gap">8dp</dimen>
+    <!-- 片名行高（15sp 单行，固定以让行高可算） -->
     <dimen name="jc_poster_title_height">22dp</dimen>
+    <!-- 副信息行高（13sp 单行） -->
     <dimen name="jc_poster_meta_height">18dp</dimen>
-    <dimen name="jc_poster_card_margin_bottom">14dp</dimen>
-    <!-- 首页双面板：左右对称靠这三个令牌保证（UiTokenGuardTest 会卡对称性） -->
-    <dimen name="jc_panel_gap">8dp</dimen>
-    <dimen name="jc_panel_padding">14dp</dimen>
+
+    <!-- ============================================================
+         七、页面级（所有页面共用，禁止在布局里各写数字）
+         ============================================================ -->
+    <!-- 横向页面边距 = web ·jc-tv-safe -->
+    <dimen name="jc_page_padding_horizontal">@dimen/jc_tv_safe</dimen>
+    <dimen name="jc_page_padding_vertical">@dimen/jc_tv_safe_y</dimen>
+    <!-- 页面内容起始 y = 工具栏(68) + 间距(16) -->
+    <dimen name="jc_page_top_padding">84dp</dimen>
+
+    <!-- ============================================================
+         八、旧名别名（保持既有布局可用；新代码请直接用上面的一级令牌）
+         ============================================================ -->
+    <dimen name="jc_toolbar_height">68dp</dimen>
+    <dimen name="jc_toolbar_button_inset">10dp</dimen>
+
+    <dimen name="jc_page_title_size">@dimen/jc_fs_xl</dimen>
+    <dimen name="jc_section_title_size">@dimen/jc_fs_lg</dimen>
+    <dimen name="jc_body_size">@dimen/jc_fs_base</dimen>
+    <dimen name="jc_caption_size">@dimen/jc_fs_xs</dimen>
+
+    <dimen name="jc_control_height">@dimen/jc_chip_height</dimen>
+    <dimen name="jc_control_radius">@dimen/jc_radius_md</dimen>
+    <dimen name="jc_panel_radius">@dimen/jc_radius_md</dimen>
+    <dimen name="jc_tv_panel_radius">@dimen/jc_radius_xl</dimen>
+    <dimen name="jc_tv_card_radius">@dimen/jc_radius_md</dimen>
+
+    <!-- 首页双面板 -->
+    <dimen name="jc_panel_gap">@dimen/jc_space_4</dimen>
     <dimen name="jc_panel_header_height">42dp</dimen>
+
+    <!-- 卡片竖向结构（PosterMetrics 的常量必须与此一致，已由 UiTokenGuardTest 锁住） -->
+    <dimen name="jc_poster_card_margin_bottom">14dp</dimen>
     <dimen name="jc_poster_card_width">130dp</dimen>
-    <dimen name="jc_poster_cover_width">122dp</dimen>
-    <dimen name="jc_poster_cover_height">163dp</dimen>
+    <dimen name="jc_poster_cover_width">120dp</dimen>
+    <dimen name="jc_poster_cover_height">160dp</dimen>
+    <dimen name="jc_poster_card_gap">@dimen/jc_poster_grid_gap</dimen>
+    <!-- 固定行高仅作「算不出来时的回退」；正常由 PosterAdapter 按列宽推导 -->
+    <dimen name="jc_poster_row_height">238dp</dimen>
+
 </resources>

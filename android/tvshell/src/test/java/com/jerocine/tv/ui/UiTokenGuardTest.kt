@@ -83,7 +83,7 @@ class UiTokenGuardTest {
     fun `封面比例与 dimen 宽高同源`() {
         val w = dimen("jc_poster_cover_width")!!.toDouble()
         val h = dimen("jc_poster_cover_height")!!.toDouble()
-        assertEquals("封面应为 122:163", 163.0 / 122.0, w.let { h / it }, 1e-9)
+        assertEquals("封面应为 3:4（web .jc-tv-card .poster aspect-ratio）", 4.0 / 3.0, h / w, 1e-4)
         assertEquals("PosterMetrics.COVER_RATIO 必须与 dimen 一致", h / w, PosterMetrics.COVER_RATIO, 1e-9)
     }
 
@@ -139,10 +139,17 @@ class UiTokenGuardTest {
     @Test
     fun `左右面板内边距与标题行高一致`() {
         val root = parse(homeSectionFile)
-        val leftPad = attrOfId(root, "home_panel_left", "android:padding")
-        val rightPad = attrOfId(root, "home_panel_right", "android:padding")
-        assertEquals("左右面板 padding 必须相同，否则卡片起点会差几个 dp", leftPad, rightPad)
-        assertTrue("面板 padding 应为 dimen 引用", leftPad?.startsWith("@dimen/") == true)
+        // web .jc-tv-panel 的 padding 是「16 上下 / 18 左右」，所以检查四个方向而不是单一 padding
+        val attrs = listOf(
+            "android:paddingTop", "android:paddingBottom",
+            "android:paddingStart", "android:paddingEnd",
+        )
+        for (a in attrs) {
+            val l = attrOfId(root, "home_panel_left", a)
+            val r = attrOfId(root, "home_panel_right", a)
+            assertEquals("左右面板 $a 必须相同，否则卡片起点会差几个 dp", l, r)
+            assertTrue("面板 $a 应为 dimen 引用，实际=$l", l?.startsWith("@dimen/") == true)
+        }
     }
 
     @Test
@@ -167,6 +174,38 @@ class UiTokenGuardTest {
         )
     }
 
+
+    // ------------------------------------------------------------------
+    // 四之二、XML 注释里不得出现双横线
+    //
+    // 这条是拿真实事故换来的：2026-12-12 在 dimens.xml 与新 drawable 的注释里写了
+    // web 的 CSS 变量名（形如 横线横线jc-radius-sm），XML 规范禁止注释内出现连续两个横线，
+    // 于是 **aapt 静默丢弃该文件之后的所有资源** —— 表现是 R.drawable 少 26 项、
+    // Kotlin 报「Unresolved reference」，但构建日志里一个字都不提。
+    // 这个坑一天踩了两次，必须用断言挡住。
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `XML 注释里不得出现连续两个横线`() {
+        val bad = mutableListOf<String>()
+        val resDir = File(moduleDir, "src/main/res")
+        val xmls = resDir.walkTopDown().filter { it.isFile && it.extension == "xml" }.toList()
+        assertTrue("没扫到任何 XML，路径假设有误", xmls.size > 10)
+        val comment = Regex("<!--(.*?)-->", RegexOption.DOT_MATCHES_ALL)
+        for (f in xmls) {
+            for (m in comment.findAll(f.readText())) {
+                if (m.groupValues[1].contains("--")) {
+                    val snippet = m.groupValues[1].trim().replace(Regex("[ ]{2,}"), " ").take(50)
+                    bad += "${f.name}: $snippet"
+                }
+            }
+        }
+        assertTrue(
+            "XML 注释内禁止出现双横线，否则 aapt 会静默丢弃后续资源：" +
+                bad.joinToString(" / "),
+            bad.isEmpty(),
+        )
+    }
 
     // ------------------------------------------------------------------
     // 五、跨页面一致性（2026-12-08 全页面体检的产物）

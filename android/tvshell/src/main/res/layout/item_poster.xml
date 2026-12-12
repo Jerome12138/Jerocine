@@ -1,4 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  影片卡（2026-12-12 组件化，对齐 web FilmCard 真源）
+
+  DOM 顺序完全照 web `src/components/film/FilmCard.vue`：
+    海报盒（3:4）
+      ├ 封面图
+      ├ 左上：热度榜位角标（🔥 No.N）      只有 hotRank > 0 时显示
+      ├ 右上：评分角标（★ 8.1）            只有 dbScore > 0 时显示
+      └ 底部：集数信息条（更新至 20 集）   remarks 非空时显示，带黑渐变底
+    片名（15sp 单行）
+    副信息（13sp 单行）
+
+  度量全部走令牌（dimens.xml 的 jc_* 段），不在此写数字：
+    角标 top/left/right = jc_badge_inset(6)、padding 1/4、radius sm(4)、字号 fs_badge(11)
+    集数条 padding 12/8/6、字号 fs_xs(13)
+    片名 15sp、上间距 8
+
+  宽高由 PosterAdapter.applyItemSizing 按列宽反算（海报 3:4），XML 里的宽度只是设计基准。
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="@dimen/jc_poster_card_width"
     android:layout_height="wrap_content"
@@ -8,17 +27,77 @@
     android:clickable="true"
     android:focusable="true"
     android:orientation="vertical"
-    android:padding="4dp">
+    android:padding="@dimen/jc_space_1">
 
-    <ImageView
-        android:id="@+id/poster_cover"
-        android:layout_width="@dimen/jc_poster_cover_width"
-        android:layout_height="@dimen/jc_poster_cover_height"
-        android:background="@drawable/jc_poster_cover"
-        android:clipToOutline="true"
-        android:duplicateParentState="true"
-        android:outlineProvider="background"
-        android:scaleType="centerCrop" />
+    <!-- 海报盒：封面 + 三处角标都叠在这里，裁剪交给它，角标才不会被裁 -->
+    <FrameLayout
+        android:id="@+id/poster_frame"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <com.jerocine.tv.ui.view.PosterRatioImageView
+            android:id="@+id/poster_cover"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/jc_poster_cover"
+            android:clipToOutline="true"
+            android:duplicateParentState="true"
+            android:outlineProvider="background"
+            android:scaleType="centerCrop" />
+
+        <!-- 左上：热度榜位。web 用「🔥 No.N」，这里用文字角标避免依赖 emoji 字体 -->
+        <TextView
+            android:id="@+id/poster_hot_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="@dimen/jc_badge_inset"
+            android:layout_marginTop="@dimen/jc_badge_inset"
+            android:background="@drawable/jc_poster_badge_bg"
+            android:includeFontPadding="false"
+            android:paddingHorizontal="@dimen/jc_badge_padding_h"
+            android:paddingVertical="@dimen/jc_badge_padding_v"
+            android:textColor="@color/jc_tv_gold"
+            android:textSize="@dimen/jc_fs_badge"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <!-- 右上：评分。web .jc-film-card__score-badge -->
+        <TextView
+            android:id="@+id/poster_score_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="@dimen/jc_badge_inset"
+            android:layout_marginEnd="@dimen/jc_badge_inset"
+            android:background="@drawable/jc_poster_badge_bg"
+            android:includeFontPadding="false"
+            android:paddingHorizontal="@dimen/jc_badge_padding_h"
+            android:paddingVertical="@dimen/jc_badge_padding_v"
+            android:textColor="@color/jc_tv_gold"
+            android:textSize="@dimen/jc_fs_badge"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <!-- 底部：集数信息（remarks）。web .jc-film-card__epinfo -->
+        <TextView
+            android:id="@+id/poster_epinfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:background="@drawable/jc_epinfo_scrim"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:paddingStart="@dimen/jc_epinfo_padding_h"
+            android:paddingTop="@dimen/jc_epinfo_padding_top"
+            android:paddingEnd="@dimen/jc_epinfo_padding_h"
+            android:paddingBottom="@dimen/jc_epinfo_padding_bottom"
+            android:textColor="@color/jc_text"
+            android:textSize="@dimen/jc_fs_xs"
+            android:visibility="gone" />
+
+    </FrameLayout>
 
     <TextView
         android:id="@+id/poster_title"
@@ -30,7 +109,7 @@
         android:includeFontPadding="false"
         android:maxLines="1"
         android:textColor="@color/jc_poster_text"
-        android:textSize="15sp"
+        android:textSize="@dimen/jc_fs_card_title"
         android:textStyle="bold" />
 
     <TextView
@@ -42,6 +121,6 @@
         android:includeFontPadding="false"
         android:maxLines="1"
         android:textColor="@color/jc_text_secondary"
-        android:textSize="12sp" />
+        android:textSize="@dimen/jc_fs_xs" />
 
 </LinearLayout>
