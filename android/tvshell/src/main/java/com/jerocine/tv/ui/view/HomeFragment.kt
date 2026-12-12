@@ -81,14 +81,12 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             com.jerocine.shell.vm.PosterMetrics.rowHeightPx(col, 0, fallback)
         }
         val retry = view.findViewById<Button>(R.id.home_retry)
-        // 顶部状态栏是一个组件：导航、登录、4 个图标都从它上面取，宿主不再各自 findViewById
+        // 顶部状态栏是一个组件：导航、登录、收藏都从它上面取，宿主不再各自 findViewById
+        // （搜索/历史/设置已从顶栏移除 —— 金刚区已有入口，用户要求不要重复）
         val topBar = view.findViewById<JcTopBar>(R.id.home_top_bar)
         val nav = topBar.navigation
-        val search = topBar.search
         val login = topBar.login
-        val history = topBar.history
         val favorites = topBar.favorites
-        val settings = topBar.settings
         var contentRevealed = false
         sectionsRef = sections
 
@@ -101,7 +99,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         // 顶栏按钮的焦点动画由 JcTopBar 自己装；retry 不在组件里，这里单独装
         retry.installTvFocusAnimation()
         retry.setOnClickListener { viewModel.refresh() }
-        search.setOnClickListener { (requireActivity() as NativeShellActivity).openSearch() }
         // 顶部工具条恢复后，登录入口随登录态切换文案：
         // 未登录「登录」→ 弹扫码层；已登录显示「我的」→ 进设置抽屉（账号/退出都在里面）
         refreshLoginEntry()
@@ -109,9 +106,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             if (ServiceLocator.isLoggedIn) openSettings() else
                 (requireActivity() as NativeShellActivity).openLogin()
         }
-        history.setOnClickListener { (requireActivity() as NativeShellActivity).openHistory() }
         favorites.setOnClickListener { (requireActivity() as NativeShellActivity).openFavorites() }
-        settings.setOnClickListener { (requireActivity() as NativeShellActivity).openSettings() }
         loadRecentOnce()
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -248,6 +243,13 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     /** 导航条：分类项进分类页、热榜项进热榜页（target 决定，不看 id） */
     private fun openNav(item: HomeNavItem) {
         when (item.target) {
+            // 「首页」＝回到列表顶部并把焦点交给头部（不重建页面，避免丢滚动位置与状态）
+            HomeNavTarget.HOME -> {
+                view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.home_sections)
+                    ?.scrollToPosition(0)
+                view?.findViewById<com.jerocine.tv.ui.view.JcTopBar>(R.id.home_top_bar)?.brand
+                    ?.requestFocus()
+            }
             HomeNavTarget.CATEGORY -> openCategory(item.id)
             HomeNavTarget.HOT_BOARD -> (requireActivity() as NativeShellActivity).openHotBoard()
         }

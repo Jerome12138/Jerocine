@@ -91,6 +91,9 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
                             retry.isVisible = false
                         }
                         is UiState.Error -> {
+                            // 骨架必须显式关：Loading 分支把它打开了，只关 progress 会让
+                            // 灰色占位卡一直盖在错误提示上（用户反馈「占位卡片背景没有隐藏」）
+                            skeleton.isVisible = LoadingPresenter.present(false).skeletonVisible
                             progress.isVisible = false
                             list.isVisible = false
                             filters.isVisible = false

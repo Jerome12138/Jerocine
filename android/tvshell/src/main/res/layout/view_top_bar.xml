@@ -22,6 +22,7 @@
         android:id="@+id/top_bar_nav"
         android:layout_width="wrap_content"
         android:layout_height="@dimen/jc_home_nav_height"
+        android:layout_marginStart="@dimen/jc_space_4"
         android:background="@drawable/jc_tv_nav_bar"
         android:gravity="center_vertical"
         android:padding="@dimen/jc_home_nav_padding"
@@ -42,28 +43,12 @@
         android:text="登录"
         android:textAllCaps="false" />
 
-    <ImageButton
-        android:id="@+id/top_bar_search"
-        style="@style/JcIconButton"
-        android:contentDescription="搜索"
-        android:src="@drawable/ic_search" />
-
-    <ImageButton
-        android:id="@+id/top_bar_history"
-        style="@style/JcIconButton"
-        android:contentDescription="观看历史"
-        android:src="@drawable/ic_history" />
-
+    <!-- 只保留「收藏」：搜索 / 历史 / 设置 在下方金刚区已有入口，顶栏重复会挤占宽度
+         （用户：右边的工具按钮有点多了，搜索、历史、设置在底下都已经有了） -->
     <ImageButton
         android:id="@+id/top_bar_favorites"
         style="@style/JcIconButton"
         android:contentDescription="收藏"
         android:src="@drawable/ic_favorite" />
-
-    <ImageButton
-        android:id="@+id/top_bar_settings"
-        style="@style/JcIconButton"
-        android:contentDescription="设置"
-        android:src="@drawable/ic_settings" />
 
 </merge>

@@ -46,6 +46,8 @@ class JcFilmCard @JvmOverloads constructor(
     var onCardClick: ((Long) -> Unit)? = null
 
     private var mid: Long = 0
+    /** 当前列宽（px）；0 = 还没被 setColumnWidth 设置过（此时不裁剪角标） */
+    private var columnWidthPx: Int = 0
 
     init {
         orientation = VERTICAL
@@ -96,12 +98,15 @@ class JcFilmCard @JvmOverloads constructor(
         ).joinToString(" · ")
 
         // 热度榜位：图标 + No.N（与评分同一套图标位，光学重量才一致）
-        val hasHot = card.hotRank > 0
+        //
+        // 用户口径（2026-12-12）：**展示不下就整个不显示**。
+        // 早先为了在 95dp 窄卡上塞进两个角标，把文案退化成裸数字（"3"），
+        // 但那会被读成评分或集数 —— 语义是错的。改成：完整 "No.N" 放得下才显示，
+        // 放不下宁可不显示这个角标。
+        val hasHot = card.hotRank > 0 && hotBadgeFits(card.dbScore > 0.0)
         hot.isVisible = hasHot
         if (hasHot) {
-            // 只显示名次数字（图标已表达「热度榜」语义）。
-            // 真机 853×394dp 下 3 列卡宽只有 ~95dp，加 "No." 前缀会让两个角标在窄卡上重叠。
-            hot.text = card.hotRank.toString()
+            hot.text = "No.${card.hotRank}"
             // 必须用 setCompoundDrawablesRelative（**不带** Intrinsic）：
             // 带 Intrinsic 的版本会忽略我们在 tintedIcon 里设的 bounds、改用矢量固有尺寸，
             // 图标就永远不跟随 textSize —— 这正是用户反馈「图标不能跟随字体大小」的原因。
@@ -139,6 +144,7 @@ class JcFilmCard @JvmOverloads constructor(
      */
     fun setColumnWidth(widthPx: Int) {
         if (widthPx <= 0) return
+        columnWidthPx = widthPx
         val lp = layoutParams
         if (lp != null && lp.width != widthPx) {
             lp.width = widthPx
@@ -158,6 +164,33 @@ class JcFilmCard @JvmOverloads constructor(
     fun recycle() {
         cover.dispose()
         cover.setImageDrawable(null)
+    }
+
+    /**
+     * 热度角标在当前列宽下是否放得下（放不下则整个不绘制）。
+     *
+     * 判据：热量角标宽 + 评分角标宽 + 两者之间的最小间隙 <= 卡片内宽。
+     * 用 Paint 实测两段文案宽度（"No.99" 取两位名次的上界），不靠常数猜。
+     * 返回 false 时不显示热度角标 —— 宁可缺，也不要长出会被误读的裸数字。
+     */
+    private fun hotBadgeFits(showScore: Boolean): Boolean {
+        if (columnWidthPx <= 0) return true
+        val inner = columnWidthPx -
+            dimen(R.dimen.jc_poster_card_padding) * 2 -
+            dimen(R.dimen.jc_badge_inset) * 2
+        if (inner <= 0) return false
+        val hotW = badgeWidth(hot, "No.99", R.drawable.jc_ic_fire)
+        val scoreW = if (showScore) badgeWidth(score, "8.6", R.drawable.jc_ic_star) else 0
+        return hotW + scoreW <= inner
+    }
+
+    /** 角标宽度估算：左右内距 + 图标 + 图文间距 + 文本宽 */
+    private fun badgeWidth(host: android.widget.TextView, sample: String, iconRes: Int): Int {
+        val icon = (host.textSize * ICON_EM_RATIO).toInt()
+        val text = host.paint.measureText(sample).toInt()
+        @Suppress("DEPRECATION")
+        val padding = host.paddingLeft + host.paddingRight
+        return padding + icon + dimen(R.dimen.jc_badge_drawable_padding) + text
     }
 
     /** 图标尺寸 = 字号（web 的 `width:1em`），颜色跟文字一致的角标金色 */

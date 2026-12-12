@@ -22,14 +22,23 @@ data class HomeSectionPair(
     val right: HomeSectionItem?,
 )
 
-/** 导航条项的目标：分类页 / 热榜页（M6 Task 35 —— 不能拿 id 复用，语义会串） */
-enum class HomeNavTarget { CATEGORY, HOT_BOARD }
+/**
+ * 导航条项的目标：回首页顶部 / 分类页 / 热榜页
+ * （M6 Task 35 —— 不能拿 id 复用，语义会串）
+ */
+enum class HomeNavTarget { HOME, CATEGORY, HOT_BOARD }
 
 data class HomeNavItem(
     val id: Long,
     val title: String,
     val target: HomeNavTarget = HomeNavTarget.CATEGORY,
 )
+
+/**
+ * 导航条首项「首页」：2026-12-12 用户要求补上（此前胶囊里没有回首页的入口）。
+ * id 用 -1 占位，跳转靠 target。
+ */
+private val HOME_NAV = listOf(HomeNavItem(id = -1L, title = "首页", target = HomeNavTarget.HOME))
 
 /** 导航条末尾固定的「热榜」项（规格 §5.12）。id 用 0 占位——跳转靠 target，不靠 id */
 private val HOT_BOARD_NAV = listOf(HomeNavItem(id = 0L, title = "热榜", target = HomeNavTarget.HOT_BOARD))
@@ -46,15 +55,15 @@ fun mapHomeNavigation(dashboard: HomeDashboard): List<HomeNavItem> {
         .distinctBy(HomeNavItem::id)
         .take(4)
         .toList()
-    if (fromCategories.isNotEmpty()) return fromCategories + HOT_BOARD_NAV
+    if (fromCategories.isNotEmpty()) return HOME_NAV + fromCategories + HOT_BOARD_NAV
     // 兼容：极老接口只返回 rows[].nav
-    return dashboard.home.rows
+    return HOME_NAV + dashboard.home.rows
         .asSequence()
         .filter { it.nav.show }
         .map { HomeNavItem(it.nav.id, it.nav.name.ifBlank { "分类" }) }
         .distinctBy(HomeNavItem::id)
         .take(4)
-        .toList()
+        .toList() + HOT_BOARD_NAV
 }
 
 fun mapHomeSections(dashboard: HomeDashboard): List<HomeSectionPair> {

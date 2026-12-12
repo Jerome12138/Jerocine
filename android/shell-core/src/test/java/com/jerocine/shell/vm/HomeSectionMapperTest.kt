@@ -60,10 +60,17 @@ class HomeSectionMapperTest {
             ),
         )
 
-        // 顶栏导航只有一级分类（最多 4 个）；「直播」已改为金刚区卡片，不再占导航位
+        // 顶栏导航结构（2026-12-12 起）：首项「首页」 + 最多 4 个一级分类 + 末项「热榜」。
+        // 「直播」已改为金刚区卡片，不再占导航位。
         val nav = mapHomeNavigation(dashboard)
-        assertEquals(listOf(1L, 2L, 3L, 4L), nav.map { it.id })
-        assertTrue(nav.all { it.id > 0 })
+        assertEquals(
+            listOf(HomeNavTarget.HOME, HomeNavTarget.CATEGORY, HomeNavTarget.CATEGORY,
+                HomeNavTarget.CATEGORY, HomeNavTarget.CATEGORY, HomeNavTarget.HOT_BOARD),
+            nav.map { it.target },
+        )
+        // 中间四项才是一级分类，必须是真实 id（> 0）；首尾两项是占位 id
+        assertEquals(listOf(1L, 2L, 3L, 4L), nav.filter { it.target == HomeNavTarget.CATEGORY }.map { it.id })
+        assertTrue("首页/热榜项 id 是占位，不得为正", nav.first().id < 0 && nav.last().id == 0L)
     }
     // 000037: show=false 的分类不出现在顶栏导航(旧 server 默认 true, 兼容).
     @Test
@@ -80,7 +87,13 @@ class HomeSectionMapperTest {
             ),
         )
 
-        assertEquals(listOf(1L, 3L), mapHomeNavigation(dashboard).map { it.id })
+        // show=false 的分类不出现；首尾的「首页」「热榜」仍在
+        assertEquals(
+            listOf(1L, 3L),
+            mapHomeNavigation(dashboard)
+                .filter { it.target == HomeNavTarget.CATEGORY }
+                .map { it.id },
+        )
     }
 
     private fun row(id: Long, name: String, hot: List<Card>, latest: List<Card>) = HomeRow(

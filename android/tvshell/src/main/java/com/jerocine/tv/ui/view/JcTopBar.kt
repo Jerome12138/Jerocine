@@ -21,7 +21,7 @@ import com.jerocine.tv.R
  * val topBar = view.findViewById<JcTopBar>(R.id.home_top_bar)
  * topBar.navigation.adapter = navAdapter
  * topBar.login.text = if (loggedIn) "我的" else "登录"
- * topBar.search.setOnClickListener { ... }
+ * topBar.favorites.setOnClickListener { ... }
  * ```
  *
  * 尺寸口径（真机 853dp 视口下尺寸吃紧，所以都走令牌、可整体调）：
@@ -37,10 +37,8 @@ class JcTopBar @JvmOverloads constructor(
     /** 导航胶囊列表（由宿主注入 adapter/数据） */
     val navigation: RecyclerView
     val login: Button
-    val search: ImageButton
-    val history: ImageButton
+    /** 顶栏只留「收藏」——搜索/历史/设置在金刚区已有入口，避免重复占宽 */
     val favorites: ImageButton
-    val settings: ImageButton
 
     init {
         orientation = HORIZONTAL
@@ -49,11 +47,8 @@ class JcTopBar @JvmOverloads constructor(
         brand = findViewById(R.id.top_bar_brand)
         navigation = findViewById(R.id.top_bar_nav)
         login = findViewById(R.id.top_bar_login)
-        search = findViewById(R.id.top_bar_search)
-        history = findViewById(R.id.top_bar_history)
         favorites = findViewById(R.id.top_bar_favorites)
-        settings = findViewById(R.id.top_bar_settings)
         // 图标按钮与文字按钮的聚焦动画统一在这里装，宿主不再逐个 install
-        listOf(login, search, history, favorites, settings).forEach { it.installTvFocusAnimation() }
+        listOf(login, favorites).forEach { it.installTvFocusAnimation() }
     }
 }

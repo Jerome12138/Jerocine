@@ -153,8 +153,8 @@ class HomeDashboardHeaderAdapter(
             }
             // 金刚区内容：静态部分只 bind 一次；「我的」副标题在 bind() 里随登录态刷新。
             // 抽成组件后原先的 installTvFocusAnimation 已由 JcQuickCard 自己做，这里不再重复。
-            history.bind(R.drawable.ic_favorite, "历史 · 收藏", "记录您的热爱")
-            category.bind(R.drawable.ic_film, "分类", "剧 / 影 / 综 / 漫")
+            history.bind(R.drawable.ic_favorite, "收藏", "记录您的热爱")
+            category.bind(R.drawable.ic_film, "分类", "剧/影/综/漫")
             live.bind(R.drawable.ic_live, "直播", "电视频道在线看")
             search.bind(R.drawable.ic_search, "搜索", "找片更快")
             account.bind(R.drawable.ic_user, "我的", "点击登录")
