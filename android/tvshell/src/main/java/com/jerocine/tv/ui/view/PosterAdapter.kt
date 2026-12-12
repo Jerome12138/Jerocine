@@ -14,6 +14,7 @@ import coil.dispose
 import com.jerocine.tv.R
 import com.jerocine.shell.data.Card
 import com.jerocine.shell.data.ServiceLocator
+import com.jerocine.shell.vm.PosterMetrics
 
 class PosterAdapter(
     private val onClick: (Long) -> Unit,
@@ -45,9 +46,19 @@ class PosterAdapter(
     private fun recalc(rv: RecyclerView) {
         val w = rv.width - rv.paddingLeft - rv.paddingRight
         if (w <= 0) return
-        val next = (w - spanCount * gapPx) / spanCount
+        val next = PosterMetrics.columnWidthPx(w, spanCount, gapPx)
         if (next <= 0 || next == itemWidthPx) return
         itemWidthPx = next
+        // 行高跟随列宽：固定 238dp 配 3 列卡片会在色块底部空出 35dp（见 PosterMetricsTest）。
+        // 骨架屏与真实内容用同一个数，加载完不会跳一下。
+        val fallback = rv.resources.getDimensionPixelSize(R.dimen.jc_poster_row_height)
+        val rowH = PosterMetrics.rowHeightPx(next, rv.paddingTop, fallback)
+        rv.layoutParams?.let { lp ->
+            if (rowH > 0 && lp.height != rowH) {
+                lp.height = rowH
+                rv.layoutParams = lp
+            }
+        }
         // 已显示的卡片立即套用（首次 recalc 时 bind 已跑过，用的是旧宽）
         for (i in 0 until rv.childCount) applyItemSizing(rv.getChildAt(i), next)
     }

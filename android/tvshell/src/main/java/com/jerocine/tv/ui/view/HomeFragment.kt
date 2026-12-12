@@ -63,6 +63,20 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val progress = view.findViewById<ProgressBar>(R.id.home_progress)
         val errorText = view.findViewById<TextView>(R.id.home_error_text)
         val skeleton = view.findViewById<SkeletonView>(R.id.home_skeleton)
+        // 骨架行高与真实内容同源：真实卡片宽是按面板列数反算的，行高跟着列宽走，
+        // 固定 238dp 会让「加载完缩一下」。这里用与 PosterAdapter 同一个算式，只算不支持
+        // 布局变化的固定在屏幕宽上（骨架本身就是示意，不必等面板实测）。
+        skeleton.rowHeightOverridePx = run {
+            val res = resources
+            val pagePadding = res.getDimensionPixelSize(R.dimen.jc_page_padding_horizontal)
+            val panelGap = res.getDimensionPixelSize(R.dimen.jc_panel_gap)
+            val panelPadding = res.getDimensionPixelSize(R.dimen.jc_panel_padding)
+            val cardGap = res.getDimensionPixelSize(R.dimen.jc_poster_card_gap)
+            val fallback = res.getDimensionPixelSize(R.dimen.jc_poster_row_height)
+            val panelInner = (res.displayMetrics.widthPixels - pagePadding * 2 - panelGap * 2) / 2 - panelPadding * 2
+            val col = com.jerocine.shell.vm.PosterMetrics.columnWidthPx(panelInner, 3, cardGap)
+            com.jerocine.shell.vm.PosterMetrics.rowHeightPx(col, 0, fallback)
+        }
         val retry = view.findViewById<Button>(R.id.home_retry)
         val nav = view.findViewById<RecyclerView>(R.id.home_navigation)
         val search = view.findViewById<ImageButton>(R.id.home_search)

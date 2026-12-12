@@ -3,7 +3,7 @@
     android:layout_width="@dimen/jc_poster_card_width"
     android:layout_height="wrap_content"
     android:layout_marginEnd="@dimen/jc_poster_card_gap"
-    android:layout_marginBottom="14dp"
+    android:layout_marginBottom="@dimen/jc_poster_card_margin_bottom"
     android:background="@drawable/jc_poster_item"
     android:clickable="true"
     android:focusable="true"
@@ -23,8 +23,8 @@
     <TextView
         android:id="@+id/poster_title"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
+        android:layout_height="@dimen/jc_poster_title_height"
+        android:layout_marginTop="@dimen/jc_poster_title_gap"
         android:duplicateParentState="true"
         android:ellipsize="end"
         android:includeFontPadding="false"
@@ -36,7 +36,7 @@
     <TextView
         android:id="@+id/poster_meta"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="@dimen/jc_poster_meta_height"
         android:duplicateParentState="true"
         android:ellipsize="end"
         android:includeFontPadding="false"

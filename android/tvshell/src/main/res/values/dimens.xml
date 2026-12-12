@@ -15,6 +15,15 @@
     <!-- 骨架屏尺寸与真实内容同源，避免「加载完跳一下」（M6 Task 29） -->
     <dimen name="jc_poster_row_height">238dp</dimen>
     <dimen name="jc_poster_card_gap">16dp</dimen>
+    <!-- 卡片内部竖向结构：这四项必须与 PosterMetrics 的常量一致（UiTokenGuardTest 会卡） -->
+    <dimen name="jc_poster_title_gap">5dp</dimen>
+    <dimen name="jc_poster_title_height">22dp</dimen>
+    <dimen name="jc_poster_meta_height">18dp</dimen>
+    <dimen name="jc_poster_card_margin_bottom">14dp</dimen>
+    <!-- 首页双面板：左右对称靠这三个令牌保证（UiTokenGuardTest 会卡对称性） -->
+    <dimen name="jc_panel_gap">8dp</dimen>
+    <dimen name="jc_panel_padding">14dp</dimen>
+    <dimen name="jc_panel_header_height">42dp</dimen>
     <dimen name="jc_poster_card_width">130dp</dimen>
     <dimen name="jc_poster_cover_width">122dp</dimen>
     <dimen name="jc_poster_cover_height">163dp</dimen>

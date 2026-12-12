@@ -30,6 +30,21 @@ class SkeletonView @JvmOverloads constructor(
     enum class Mode { ROWS, GRID }
 
     /**
+     * ROWS 模式的行高覆盖（px）。-1 = 用 dimen 里的 `jc_poster_row_height`。
+     *
+     * 为什么要可覆盖：卡片宽度是「按列数反算」的，行高也跟着列宽走（见 PosterMetrics），
+     * 固定 238dp 只在 130dp 卡宽下才对。首页面板 3 列后真实行高约 203dp，
+     * 骨架若仍画 238dp，加载完就会缩一下。调用方算好传进来即可同高。
+     */
+    var rowHeightOverridePx: Int = -1
+        set(value) {
+            field = value
+            if (mode == Mode.ROWS) setMode(Mode.ROWS)
+        }
+
+    private var mode: Mode? = null
+
+    /**
      * 占位块颜色：白色 18% 不透明（`jc_text_secondary`=#B3FFFFFF 的同族更淡版本）。
      * 不取 `R.color` 是因为该色定义在 `player-core` 模块，tvshell 侧只按常量用。
      */
@@ -44,12 +59,15 @@ class SkeletonView @JvmOverloads constructor(
     }
 
     fun setMode(mode: Mode) {
+        this.mode = mode
         removeAllViews()
         when (mode) {
             Mode.ROWS -> {
-                // 两行海报条带：行高与真实列表项同源
+                // 两行海报条带：行高与真实列表项同源（外部给了推导值就用它）
+                val rowH = if (rowHeightOverridePx > 0) rowHeightOverridePx
+                else dimenPx(R.dimen.jc_poster_row_height)
                 repeat(2) {
-                    addView(row(dimenPx(R.dimen.jc_poster_row_height)))
+                    addView(row(rowH))
                 }
             }
             Mode.GRID -> {

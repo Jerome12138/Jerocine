@@ -10,16 +10,16 @@
         android:id="@+id/home_panel_left"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="8dp"
+        android:layout_marginEnd="@dimen/jc_panel_gap"
         android:layout_weight="1"
         android:background="@drawable/jc_tv_panel_cyan"
         android:clipChildren="false"
         android:orientation="vertical"
-        android:padding="14dp">
+        android:padding="@dimen/jc_panel_padding">
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="42dp"
+            android:layout_height="@dimen/jc_panel_header_height"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -55,7 +55,7 @@
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/home_panel_left_posters"
             android:layout_width="match_parent"
-            android:layout_height="@dimen/jc_poster_row_height"
+            android:layout_height="wrap_content"
             android:clipChildren="false"
             android:clipToPadding="false"
             android:paddingTop="6dp"
@@ -66,16 +66,16 @@
         android:id="@+id/home_panel_right"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="@dimen/jc_panel_gap"
         android:layout_weight="1"
         android:background="@drawable/jc_tv_panel_amber"
         android:clipChildren="false"
         android:orientation="vertical"
-        android:padding="14dp">
+        android:padding="@dimen/jc_panel_padding">
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="42dp"
+            android:layout_height="@dimen/jc_panel_header_height"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -111,7 +111,7 @@
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/home_panel_right_posters"
             android:layout_width="match_parent"
-            android:layout_height="@dimen/jc_poster_row_height"
+            android:layout_height="wrap_content"
             android:clipChildren="false"
             android:clipToPadding="false"
             android:paddingTop="6dp"
