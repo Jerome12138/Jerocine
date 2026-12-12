@@ -182,7 +182,7 @@
          现：44 高 / 4 内距 / 76 宽 / 14sp；内容起点 52dp，金刚区因此进首屏。 -->
     <dimen name="jc_home_nav_height">44dp</dimen>
     <dimen name="jc_home_nav_padding">4dp</dimen>
-    <dimen name="jc_nav_item_width">76dp</dimen>
+    <dimen name="jc_nav_item_width">68dp</dimen>
     <dimen name="jc_nav_item_height">36dp</dimen>
     <dimen name="jc_nav_item_text">14sp</dimen>
     <dimen name="jc_nav_item_radius">18dp</dimen>

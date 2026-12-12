@@ -226,6 +226,79 @@ class AllPagesLayoutTest {
         assertTrue("item 布局存在问题：\n" + problems.joinToString("\n"), problems.isEmpty())
     }
 
+    // ---------------------------------------------------------------- 真机视口
+
+    /**
+     * 真机视口（853×394dp，M786BC @520dpi）下页面不得横向越界。
+     *
+     * 为什么单列一条：设计基准是 960×540dp，而真机窄 13%、矮 27%。
+     * 首页工具条在三段式（品牌 + 导航 + 5 个操作）之后宽度接近临界，
+     * 只在 960 基准上测会漏掉这类「刚好挤爆」的问题。
+     *
+     * ⚠️ 已知局限（如实记录）：Robolectric 对中文字形的宽度量测不可靠（实测首页品牌字
+     * 只量到 10px，而真渲染截图里约 270px）。因此这条断言能抓「固定尺寸撑爆」，
+     * 抓不到「中文文本撑爆」——后者仍需真机或人工按字宽估算。
+     */
+    @Test
+    fun `真机窄视口下页面不横向越界`() {
+        val realW = 853 * 2   // xhdpi
+        val realH = 394 * 2
+        val problems = mutableListOf<String>()
+        for ((layoutId, _) in pages) {
+            val name = context.resources.getResourceEntryName(layoutId)
+            val root = inflate(layoutId)
+            prepareForRender(root)
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(realW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(realH, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+            // 递归：工具条的越界在孙辈（品牌/导航/操作按钮都在 LinearLayout 里），
+            // 只看根的直接子级会漏掉。
+            fun walk(v: View, path: String, originX: Int) {
+                if (v.visibility == View.GONE) return
+                val absRight = originX + v.right
+                if (absRight > realW + 1) {
+                    val id = runCatching { context.resources.getResourceEntryName(v.id) }
+                        .getOrDefault(v.javaClass.simpleName)
+                    problems += "$name 的 $path/$id 右边界 ${absRight}px > 视口 ${realW}px"
+                }
+                if (v is ViewGroup) {
+                    for (i in 0 until v.childCount) walk(v.getChildAt(i), path, originX + v.left)
+                }
+            }
+            walk(root, "", 0)
+        }
+        assertTrue(
+            "真机窄视口越界：" + problems.joinToString(" | "),
+            problems.isEmpty(),
+        )
+    }
+
+    /** 工具条在真机窄视口下的实际几何（只做记录，越界由上一条断言负责） */
+    @Test
+    fun `真机工具条几何自检`() {
+        val realW = 853 * 2
+        val root = inflate(R.layout.fragment_home)
+        prepareForRender(root)
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(realW, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(394 * 2, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        val bar = (root as ViewGroup).getChildAt(1) as ViewGroup
+        val sb = StringBuilder("工具条可用宽 ${realW}px：")
+        for (i in 0 until bar.childCount) {
+            val c = bar.getChildAt(i)
+            val id = runCatching { context.resources.getResourceEntryName(c.id) }
+                .getOrDefault(c.javaClass.simpleName)
+            sb.append(" [").append(id).append(' ').append(c.left).append('-').append(c.right).append(']')
+        }
+        println(sb)
+        assertTrue("工具条应有子元素", bar.childCount > 0)
+        assertTrue("工具条总宽不应超过视口", bar.right <= realW + 1)
+    }
+
     // ---------------------------------------------------------------- 数值体检报告
 
     /**

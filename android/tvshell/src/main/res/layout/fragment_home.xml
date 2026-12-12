@@ -24,74 +24,76 @@
         android:orientation="horizontal"
         android:paddingHorizontal="@dimen/jc_page_padding_horizontal">
 
-        <!-- 24sp 下 "Jerocine影视" 实测约 152dp，132dp 会把它挤成两行
-             （截图上「视」单独掉到第二行）。加宽到 160dp 并强制单行。 -->
+        <!-- 三段式：左品牌 / 中导航 / 右操作。
+             电视首页顶部操作入口本来就在原生层承担（web 版首页无 toolbar 是因为
+             浏览器 chrome 之上另有原生壳顶栏；原生壳把这层去掉后必须自己补回来）。 -->
         <TextView
-            android:layout_width="160dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Jerocine影视"
             android:textColor="@color/jc_text"
-            android:textSize="@dimen/jc_fs_lg"
-            android:textStyle="bold"
-            android:visibility="gone" />
+            android:textSize="@dimen/jc_fs_md"
+            android:textStyle="bold" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/home_navigation"
             android:layout_width="wrap_content"
             android:layout_height="@dimen/jc_home_nav_height"
+            android:layout_marginStart="@dimen/jc_space_4"
             android:background="@drawable/jc_tv_nav_bar"
             android:gravity="center_vertical"
             android:padding="@dimen/jc_home_nav_padding"
             android:scrollbars="none" />
 
-        <ImageButton
-            android:id="@+id/home_search"
-            style="@style/JcIconButton"
-            android:contentDescription="搜索"
-            android:focusable="true"
-            android:src="@drawable/ic_search"
-            android:visibility="gone" />
+        <!-- 弹簧：把右侧操作推到最右 -->
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
 
         <Button
             android:id="@+id/home_login"
             style="@style/JcButtonSecondary"
-            android:layout_width="76dp"
-            android:layout_marginStart="8dp"
+            android:layout_width="wrap_content"
             android:ellipsize="end"
             android:focusable="true"
             android:maxLines="1"
             android:text="登录"
-            android:textAllCaps="false"
-            android:visibility="gone" />
+            android:textAllCaps="false" />
+
+        <ImageButton
+            android:id="@+id/home_search"
+            style="@style/JcIconButton"
+            android:layout_marginStart="@dimen/jc_space_1"
+            android:contentDescription="搜索"
+            android:focusable="true"
+            android:src="@drawable/ic_search" />
 
         <ImageButton
             android:id="@+id/home_history"
             style="@style/JcIconButton"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="@dimen/jc_space_1"
             android:contentDescription="观看历史"
             android:focusable="true"
-            android:src="@drawable/ic_history"
-            android:visibility="gone" />
+            android:src="@drawable/ic_history" />
 
         <ImageButton
             android:id="@+id/home_favorites"
             style="@style/JcIconButton"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="@dimen/jc_space_1"
             android:contentDescription="我的收藏"
             android:focusable="true"
-            android:src="@drawable/ic_favorite"
-            android:visibility="gone" />
+            android:src="@drawable/ic_favorite" />
 
         <ImageButton
             android:id="@+id/home_settings"
             style="@style/JcIconButton"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="@dimen/jc_space_1"
             android:contentDescription="设置"
             android:focusable="true"
-            android:src="@drawable/ic_settings"
-            android:visibility="gone" />
+            android:src="@drawable/ic_settings" />
     </LinearLayout>
 
     <ProgressBar

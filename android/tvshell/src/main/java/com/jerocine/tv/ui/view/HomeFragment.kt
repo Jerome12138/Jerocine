@@ -101,8 +101,17 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         }
         retry.setOnClickListener { viewModel.refresh() }
         search.setOnClickListener { (requireActivity() as NativeShellActivity).openSearch() }
-        login.text = "登录"
-        login.setOnClickListener { (requireActivity() as NativeShellActivity).openLogin() }
+        // 顶部工具条恢复后，登录入口随登录态切换文案：
+        // 未登录「登录」→ 弹扫码层；已登录显示「我的」→ 进设置抽屉（账号/退出都在里面）
+        fun refreshLoginEntry() {
+            val loggedIn = ServiceLocator.isLoggedIn
+            login.text = if (loggedIn) "我的" else "登录"
+        }
+        refreshLoginEntry()
+        login.setOnClickListener {
+            if (ServiceLocator.isLoggedIn) openSettings() else
+                (requireActivity() as NativeShellActivity).openLogin()
+        }
         history.setOnClickListener { (requireActivity() as NativeShellActivity).openHistory() }
         favorites.setOnClickListener { (requireActivity() as NativeShellActivity).openFavorites() }
         settings.setOnClickListener { (requireActivity() as NativeShellActivity).openSettings() }
@@ -259,6 +268,10 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     private fun submitHeader() {
         val value = dashboard ?: return
+        // 登录态可能在本页之外改变（登录弹层返回 / 退出登录），提交头部时顺带刷新顶栏入口
+        view?.findViewById<android.widget.Button>(R.id.home_login)?.let { b ->
+            b.text = if (ServiceLocator.isLoggedIn) "我的" else "登录"
+        }
         val model = deriveHomeTvDashboard(value)
         headerAdapter.submit(
             HomeHeaderContent(
