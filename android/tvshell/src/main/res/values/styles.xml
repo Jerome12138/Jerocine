@@ -48,10 +48,19 @@
         <item name="android:textSize">@dimen/jc_fs_sm</item>
     </style>
 
-    <style name="JcIconButton" parent="JcButtonSecondary">
+    <!--
+      图标按钮：常态无底无框，只画图标；聚焦/按下才出现柔光圆背（见 jc_icon_button_bg）。
+      不再继承 JcButtonSecondary —— 那会带来实面 + 1dp 描边，图标被框成小方块。
+    -->
+    <style name="JcIconButton" parent="JcButtonBase">
         <item name="android:layout_width">@dimen/jc_ctrl_h_sm</item>
-        <item name="android:paddingLeft">12dp</item>
-        <item name="android:paddingRight">12dp</item>
+        <item name="android:layout_height">@dimen/jc_ctrl_h_sm</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingLeft">@dimen/jc_space_2</item>
+        <item name="android:paddingRight">@dimen/jc_space_2</item>
+        <item name="android:paddingTop">@dimen/jc_space_2</item>
+        <item name="android:paddingBottom">@dimen/jc_space_2</item>
+        <item name="android:background">@drawable/jc_icon_button_bg</item>
     </style>
 
     <style name="HomeQuickCard">
