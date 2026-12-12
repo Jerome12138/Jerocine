@@ -55,7 +55,7 @@
                 android:maxLines="1"
                 android:paddingHorizontal="16dp"
                 android:text="输入关键字 / 拼音首字母"
-                android:textColor="@color/jc_text_secondary"
+                android:textColor="@color/jc_tv_text_secondary"
                 android:textSize="@dimen/jc_fs_base" />
 
             <androidx.recyclerview.widget.RecyclerView
@@ -164,7 +164,7 @@
                 android:layout_gravity="center"
                 android:gravity="center"
                 android:lineSpacingExtra="8dp"
-                android:textColor="@color/jc_text_secondary"
+                android:textColor="@color/jc_tv_text_secondary"
                 android:textSize="@dimen/jc_fs_base" />
 
             <Button

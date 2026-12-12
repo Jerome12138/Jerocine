@@ -1,31 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  chip（筛选标签）底色 — 逐项对齐 web `[data-mode="tv"] .jc-tv-chip`：
+    常态: background var(jc-tv-glass-soft) rgba(30,30,40,.7) + border 1px var(jc-tv-stroke) rgba(255,255,255,.13)
+          color var(jc-text-secondary)
+    .sel : background var(jc-tv-selected-bg) rgba(74,209,229,.14) + border cyan + color cyan
+    height 44px / padding 0 16px / radius 999（胶囊）
+  原实现用实面 jc_surface_2 + 实色描边，比 web 更「实」；改为玻璃底后与面板同一材质。
+-->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_focused="true" android:state_selected="true">
-        <shape android:shape="rectangle">
-            <solid android:color="@color/jc_accent_dim" />
-            <stroke android:width="2dp" android:color="@color/jc_text" />
-            <corners android:radius="@dimen/jc_control_radius" />
-        </shape>
-    </item>
+
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/jc_accent_dim" />
+            <solid android:color="@color/jc_tv_selected_bg" />
             <stroke android:width="2dp" android:color="@color/jc_accent" />
-            <corners android:radius="@dimen/jc_control_radius" />
+            <corners android:radius="@dimen/jc_radius_full" />
         </shape>
     </item>
+
     <item android:state_selected="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/jc_accent_dim" />
+            <solid android:color="@color/jc_tv_selected_bg" />
             <stroke android:width="1dp" android:color="@color/jc_accent" />
-            <corners android:radius="@dimen/jc_control_radius" />
+            <corners android:radius="@dimen/jc_radius_full" />
         </shape>
     </item>
+
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/jc_surface_2" />
-            <stroke android:width="1dp" android:color="@color/jc_tv_border_faint" />
-            <corners android:radius="@dimen/jc_control_radius" />
+            <solid android:color="@color/jc_tv_glass_soft" />
+            <stroke android:width="1dp" android:color="@color/jc_tv_stroke" />
+            <corners android:radius="@dimen/jc_radius_full" />
         </shape>
     </item>
 </selector>

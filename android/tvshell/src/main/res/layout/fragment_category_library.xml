@@ -52,7 +52,7 @@
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:paddingVertical="12dp"
-                android:textColor="@color/jc_text_secondary"
+                android:textColor="@color/jc_tv_text_secondary"
                 android:textSize="@dimen/jc_fs_sm"
                 android:visibility="gone" />
         </LinearLayout>
@@ -77,7 +77,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
             android:includeFontPadding="false"
-            android:textColor="@color/jc_text_secondary"
+            android:textColor="@color/jc_tv_text_secondary"
             android:textSize="@dimen/jc_fs_lg"
             android:textStyle="bold" />
 
@@ -129,7 +129,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textColor="@color/jc_text_secondary"
+            android:textColor="@color/jc_tv_text_secondary"
             android:textSize="@dimen/jc_fs_md"
             android:visibility="gone" />
 

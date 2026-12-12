@@ -43,6 +43,8 @@
 
     <style name="JcChip" parent="JcButtonBase">
         <item name="android:layout_height">@dimen/jc_ctrl_h_sm</item>
+        <item name="android:paddingLeft">@dimen/jc_space_4</item>
+        <item name="android:paddingRight">@dimen/jc_space_4</item>
         <item name="android:background">@drawable/jc_chip</item>
         <item name="android:textColor">@color/jc_chip_text</item>
         <item name="android:textSize">@dimen/jc_fs_sm</item>

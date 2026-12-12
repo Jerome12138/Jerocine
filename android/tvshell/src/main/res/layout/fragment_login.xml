@@ -41,7 +41,7 @@
             android:gravity="center"
             android:includeFontPadding="false"
             android:text="正在获取配对码..."
-            android:textColor="@color/jc_text_secondary"
+            android:textColor="@color/jc_tv_text_secondary"
             android:textSize="@dimen/jc_fs_sm" />
 
         <ImageView

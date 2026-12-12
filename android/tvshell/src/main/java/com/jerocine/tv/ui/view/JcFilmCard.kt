@@ -2,7 +2,6 @@ package com.jerocine.tv.ui.view
 
 import android.content.Context
 import android.util.AttributeSet
-import android.util.TypedValue
 import android.view.LayoutInflater
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -191,14 +190,5 @@ class JcFilmCard @JvmOverloads constructor(
 
         private fun dimenOf(parent: android.view.ViewGroup, resId: Int): Int =
             parent.resources.getDimensionPixelSize(resId)
-
-        /** 字号 px → 图标边长；供外部（占位卡）复用同口径 */
-        fun iconSizePx(context: Context): Int =
-            TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_SP,
-                context.resources.getDimension(R.dimen.jc_fs_badge) /
-                    context.resources.displayMetrics.scaledDensity,
-                context.resources.displayMetrics,
-            ).toInt()
     }
 }

@@ -79,7 +79,9 @@ class SkeletonView @JvmOverloads constructor(
         addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (mode == Mode.GRID && width > 0 && width != laidOutWidth) {
                 laidOutWidth = width
-                setMode(Mode.GRID)
+                // 在布局过程中改子视图层级会被后续 measure 覆盖，且可能触发重复布局；
+                // 投递一帧后再重建。
+                post { if (mode == Mode.GRID) setMode(Mode.GRID) }
             }
         }
         orientation = VERTICAL

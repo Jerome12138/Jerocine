@@ -95,7 +95,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:textColor="@color/jc_text_secondary"
+                    android:textColor="@color/jc_tv_text_secondary"
                     android:textSize="@dimen/jc_fs_xs" />
 
                 <TextView
@@ -105,7 +105,7 @@
                     android:layout_marginTop="10dp"
                     android:ellipsize="end"
                     android:maxLines="2"
-                    android:textColor="@color/jc_text_secondary"
+                    android:textColor="@color/jc_tv_text_secondary"
                     android:textSize="@dimen/jc_fs_sm" />
 
                 <!-- 演员姓名条（可聚焦/可点）：入口必须可达，否则演员页做完没人能进 -->
@@ -177,7 +177,7 @@
                     android:ellipsize="end"
                     android:lineSpacingExtra="3dp"
                     android:maxLines="2"
-                    android:textColor="@color/jc_text_secondary"
+                    android:textColor="@color/jc_tv_text_secondary"
                     android:textSize="@dimen/jc_fs_sm" />
 
                 <LinearLayout
@@ -194,7 +194,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="播放源"
-                        android:textColor="@color/jc_text_tertiary"
+                        android:textColor="@color/jc_tv_text_muted"
                         android:textSize="@dimen/jc_fs_xs" />
 
                     <androidx.recyclerview.widget.RecyclerView
@@ -220,7 +220,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:text="选集"
-                        android:textColor="@color/jc_text_tertiary"
+                        android:textColor="@color/jc_tv_text_muted"
                         android:textSize="@dimen/jc_fs_xs" />
 
                     <androidx.recyclerview.widget.RecyclerView
@@ -239,7 +239,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="20dp"
                     android:text="相关推荐"
-                    android:textColor="@color/jc_text_secondary"
+                    android:textColor="@color/jc_tv_text_secondary"
                     android:textSize="@dimen/jc_section_title_size"
                     android:visibility="gone" />
 
@@ -298,7 +298,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textColor="@color/jc_text_secondary"
+            android:textColor="@color/jc_tv_text_secondary"
             android:textSize="@dimen/jc_fs_md"
             android:visibility="gone" />
 

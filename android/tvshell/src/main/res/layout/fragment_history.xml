@@ -46,7 +46,7 @@
                 android:id="@+id/history_subtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/jc_text_secondary"
+                android:textColor="@color/jc_tv_text_secondary"
                 android:textSize="@dimen/jc_fs_xs" />
         </LinearLayout>
 
@@ -93,7 +93,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:gravity="center"
-        android:textColor="@color/jc_text_secondary"
+        android:textColor="@color/jc_tv_text_secondary"
         android:textSize="@dimen/jc_fs_md"
         android:visibility="gone" />
 

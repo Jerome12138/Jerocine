@@ -2,7 +2,6 @@ package com.jerocine.tv.ui.view
 
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.shell.data.Card
@@ -60,11 +59,11 @@ class FilmCardAdapter(
         for (i in 0 until rv.childCount) {
             (rv.getChildAt(i) as? JcFilmCard)?.setColumnWidth(next)
         }
-        notifyItemRangeChanged(0, itemCount)
+        // recalc 会被 addOnLayoutChangeListener 在**布局过程中**触发；
+        // 此时直接 notify* 会抛 "Cannot call this method while RecyclerView is computing a layout"。
+        // 宽度值已立即生效，重新绑定推迟到下一帧即可。
+        rv.post { if (rv.adapter === this) notifyItemRangeChanged(0, itemCount) }
     }
-
-    /** 供外部（如 CategoryAdapter 的行内卡片）取当前列宽 */
-    fun currentColumnWidthPx(): Int = columnWidthPx
 
     class ViewHolder(
         val card: JcFilmCard,
@@ -85,11 +84,5 @@ class FilmCardAdapter(
     private object DiffCallback : DiffUtil.ItemCallback<Card>() {
         override fun areItemsTheSame(oldItem: Card, newItem: Card) = oldItem.mid == newItem.mid
         override fun areContentsTheSame(oldItem: Card, newItem: Card) = oldItem == newItem
-    }
-
-    companion object {
-        /** 供宿主拿 GridLayoutManager 的列数（避免各处再写一遍魔法数字） */
-        fun spansOf(rv: RecyclerView): Int =
-            (rv.layoutManager as? GridLayoutManager)?.spanCount ?: 0
     }
 }

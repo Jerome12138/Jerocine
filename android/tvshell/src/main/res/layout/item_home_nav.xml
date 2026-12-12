@@ -8,5 +8,5 @@
     android:focusable="true"
     android:gravity="center"
     android:maxLines="1"
-    android:textColor="@color/jc_text_secondary"
+    android:textColor="@color/jc_tv_text_secondary"
     android:textSize="@dimen/jc_nav_item_text" />

@@ -49,6 +49,26 @@ class FocusRestorerTest {
         assertEquals("偏移丢了就等于把锚点项对齐到视口顶部，滚动位置会变", -56, gotOff)
     }
 
+    /**
+     * 锚点已不在列表里（被删/换数据）时会回退到第一项，
+     * 此时**不能**套用旧偏移 —— 否则「恢复失败」会表现成「列表被莫名滚走一段」。
+     */
+    @Test
+    fun `回退到第一项时偏移必须归零`() {
+        val restorer = FocusRestorer()
+        restorer.record(position = 7, stableId = 999L, offset = -120)
+        var gotPos = -1
+        var gotOff = Int.MIN_VALUE
+        val outcome = restorer.restore(
+            stableIds = listOf(101L, 102L, 103L),
+            scroll = { pos, off -> gotPos = pos; gotOff = off },
+            focus = { true },
+        )
+        assertEquals(0, gotPos)
+        assertEquals(FocusReason.FIRST_ITEM, outcome!!.reason)
+        assertEquals("回退条目与原锚点无关，旧偏移必须归零", 0, gotOff)
+    }
+
     @Test
     fun `恢复在提交后执行——scroll 先于 focus，且回调按位置调用`() {
         val restorer = FocusRestorer()

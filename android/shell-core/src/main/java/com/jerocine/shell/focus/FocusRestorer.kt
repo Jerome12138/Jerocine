@@ -45,7 +45,14 @@ class FocusRestorer {
         // 滚动与请求焦点都吞掉异常：这是「恢复体验」而不是「业务必须成功」
         // 带 offset：`scroll(position, offset)` 才能回到离开时的同一视觉位置；
         // 只给 position 的实现（scrollToPosition）会把该项对齐到视口顶部，位置就变了。
-        runCatching { scroll(resolution.position, anchor?.offset ?: 0) }
+        //
+        // 但偏移只在「确实回到了同一个条目」时才有意义：
+        // - SAME_POSITION：就是它，偏移照用；
+        // - BY_STABLE_ID：同一部影片换了位置，偏移是「该项相对视口」的量，仍然适用；
+        // - FIRST_ITEM：锚点已经不在列表里（比如被删了），套用旧偏移会把它顶到半屏外，
+        //   这里必须归零 —— 否则「恢复失败」会表现成「列表被莫名滚走一段」。
+        val offset = if (resolution.reason == FocusReason.FIRST_ITEM) 0 else (anchor?.offset ?: 0)
+        runCatching { scroll(resolution.position, offset) }
         val granted = runCatching { focus(resolution.position) }.getOrDefault(false)
         return RestoreOutcome(resolution.position, resolution.reason, granted)
     }

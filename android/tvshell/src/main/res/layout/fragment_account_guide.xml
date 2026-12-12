@@ -32,7 +32,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:textColor="@color/jc_text_secondary"
+            android:textColor="@color/jc_tv_text_secondary"
             android:textSize="@dimen/jc_fs_base" />
 
         <TextView
@@ -40,7 +40,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:textColor="@color/jc_text_secondary"
+            android:textColor="@color/jc_tv_text_secondary"
             android:textSize="@dimen/jc_fs_sm"
             android:visibility="gone" />
 

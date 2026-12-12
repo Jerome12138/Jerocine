@@ -79,6 +79,6 @@
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:textColor="@color/jc_text_secondary"
+        android:textColor="@color/jc_tv_text_secondary"
         android:textSize="@dimen/jc_fs_xs" />
 </LinearLayout>

@@ -103,10 +103,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         search.setOnClickListener { (requireActivity() as NativeShellActivity).openSearch() }
         // 顶部工具条恢复后，登录入口随登录态切换文案：
         // 未登录「登录」→ 弹扫码层；已登录显示「我的」→ 进设置抽屉（账号/退出都在里面）
-        fun refreshLoginEntry() {
-            val loggedIn = ServiceLocator.isLoggedIn
-            login.text = if (loggedIn) "我的" else "登录"
-        }
         refreshLoginEntry()
         login.setOnClickListener {
             if (ServiceLocator.isLoggedIn) openSettings() else
@@ -210,16 +206,20 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         // 离开时记锚点：稳定标识 + **该项顶边相对可视区顶部的偏移**。
         // 只记标识是不够的 —— 返回时若用 scrollToPosition，会把该项对齐到视口顶部，
         // 即使回到同一部影片，可视区域也跳到别处（这就是 item7 的现象）。
+        //
+        // 注意不能用「首个可见项」兜底：首个可见项常常是头部（tag 为 null），
+        // 那样会记出「位置取自头部、标识取自影片」的错配，恢复时直接跳错地方。
+        // 焦点真的丢了就只记标识（位置留空），让决策层按标识重算。
         val rv = sectionsRef
-        val focusedView = view?.findFocus()
-        val mid = focusedView?.tag as? Long
-        if (rv != null && mid != null) {
-            val lm = rv.layoutManager as? LinearLayoutManager
-            val anchorView = focusedView ?: lm?.findViewByPosition(lm.findFirstVisibleItemPosition())
-            val pos = if (anchorView != null) lm?.getPosition(anchorView) ?: -1 else -1
-            val anchorId = (anchorView?.tag as? Long) ?: mid
-            val offset = if (anchorView != null) anchorView.top - rv.paddingTop else 0
-            focusRestorer.record(position = pos.takeIf { it >= 0 }, stableId = anchorId, offset = offset)
+        val focused = view?.findFocus()
+        val mid = focused?.tag as? Long
+        if (rv != null && focused != null && mid != null) {
+            val pos = (rv.layoutManager as? LinearLayoutManager)?.getPosition(focused) ?: -1
+            if (pos >= 0) {
+                focusRestorer.record(pos, mid, focused.top - rv.paddingTop)
+            } else {
+                focusRestorer.record(position = null, stableId = mid)
+            }
         } else if (mid != null) {
             focusRestorer.record(position = null, stableId = mid)
         }
@@ -262,6 +262,13 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         else (requireActivity() as NativeShellActivity).openLogin()
     }
 
+    /** 顶栏账号入口：未登录「登录」→ 扫码弹层；已登录「我的」→ 设置抽屉 */
+    private fun refreshLoginEntry() {
+        view?.findViewById<android.widget.Button>(R.id.home_login)?.let { b ->
+            b.text = if (ServiceLocator.isLoggedIn) "我的" else "登录"
+        }
+    }
+
     private fun openSettings() {
         (requireActivity() as NativeShellActivity).openSettings()
     }
@@ -269,9 +276,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     private fun submitHeader() {
         val value = dashboard ?: return
         // 登录态可能在本页之外改变（登录弹层返回 / 退出登录），提交头部时顺带刷新顶栏入口
-        view?.findViewById<android.widget.Button>(R.id.home_login)?.let { b ->
-            b.text = if (ServiceLocator.isLoggedIn) "我的" else "登录"
-        }
+        refreshLoginEntry()
         val model = deriveHomeTvDashboard(value)
         headerAdapter.submit(
             HomeHeaderContent(

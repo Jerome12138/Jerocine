@@ -38,7 +38,8 @@ class CategoryAdapter(
         val next = com.jerocine.shell.vm.PosterMetrics.columnWidthPx(w, spanCount, gapPx)
         if (next <= 0 || next == itemWidthPx) return
         itemWidthPx = next
-        notifyItemRangeChanged(0, itemCount)
+        // 同上：布局回调里不能直接 notify
+        rv.post { if (rv.adapter === this) notifyItemRangeChanged(0, itemCount) }
     }
 
     override fun getItemViewType(position: Int): Int = when (getItem(position)) {
