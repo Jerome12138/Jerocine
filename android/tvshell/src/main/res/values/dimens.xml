@@ -173,6 +173,16 @@
     <!-- 金刚区卡片高度：72 → 60dp（用户：底部操作栏留得太高）。
          60dp 放得下 15sp 标题 + 13sp 副标题两行（含内距 4dp×2）。 -->
     <dimen name="jc_quick_card_h">60dp</dimen>
+
+    <!--
+      首页 top 区（近期历史 + hero）与其中近期列表高度。
+      264/196 → 240/172（含 top 区自身 paddingBottom 降到 12dp）：
+      真机 853×394dp 实测，264 版本下近期面板底边已到 338dp，只剩 56dp 而金刚区要 72dp，
+      因此金刚区始终在首屏外，用户必须盲滚才看得到搜索入口。
+      现在 52(顶栏) + 240(top) + 12(自身底距) + 12 + 60(金刚区) = 376dp < 394dp，留 18dp 余量。
+    -->
+    <dimen name="jc_home_top_h">240dp</dimen>
+    <dimen name="jc_home_recent_list_h">172dp</dimen>
     <dimen name="jc_ctrl_h_sm">40dp</dimen>
     <dimen name="jc_ctrl_h_lg">56dp</dimen>
     <dimen name="jc_ctrl_fs">@dimen/jc_fs_sm</dimen>

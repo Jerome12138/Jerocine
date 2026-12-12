@@ -13,7 +13,7 @@
         android:clipToPadding="true"
         android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
         android:paddingTop="@dimen/jc_home_content_top"
-        android:paddingBottom="32dp"
+        android:paddingBottom="@dimen/jc_space_5"
         android:scrollbars="none" />
 
     <!--
