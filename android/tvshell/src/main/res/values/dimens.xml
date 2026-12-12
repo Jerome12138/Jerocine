@@ -2,6 +2,11 @@
 <resources>
     <dimen name="jc_page_padding_horizontal">48dp</dimen>
     <dimen name="jc_page_padding_vertical">28dp</dimen>
+    <!-- 页面内容起始 y（工具栏 68dp + 16dp 间距）—— 所有「列表类页面」共用，
+         不再各写 80/84dp，否则跨页面内容起点会差 4dp 以上（UiTokenGuardTest 会卡） -->
+    <dimen name="jc_page_top_padding">84dp</dimen>
+    <!-- 工具栏里 48dp 按钮在 68dp 工具栏内垂直居中的顶部偏移 -->
+    <dimen name="jc_toolbar_button_inset">10dp</dimen>
     <dimen name="jc_toolbar_height">68dp</dimen>
     <dimen name="jc_page_title_size">28sp</dimen>
     <dimen name="jc_section_title_size">23sp</dimen>

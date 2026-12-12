@@ -3,6 +3,7 @@ package com.jerocine.tv.ui.view
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.os.bundleOf
@@ -51,7 +52,7 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
         grid.adapter = posterAdapter
         grid.itemAnimator = null
 
-        view.findViewById<Button>(R.id.hot_board_back).setOnClickListener {
+        view.findViewById<ImageButton>(R.id.hot_board_back).setOnClickListener {
             requireActivity().onBackPressedDispatcher.onBackPressed()
         }
         // 下拉加载：滚到底部自动续页（本页没有分页按钮）

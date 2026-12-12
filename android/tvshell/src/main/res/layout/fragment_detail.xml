@@ -46,11 +46,17 @@
         android:fillViewport="true"
         android:visibility="gone">
 
+        <!--
+          gravity 必须是 top：本行是「左海报 + 右信息块」，而信息块里装着播放源面板与相关推荐
+          （整行内容高约 1600dp）。若用 center_vertical，海报会被垂直居中吊到 y≈340dp，
+          首屏 540dp 里只能看到海报下半截。顶对齐后海报从 76dp 起、276dp 高，
+          正好完整落在首屏，标题也与海报顶部齐平。
+        -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:clipChildren="false"
-            android:gravity="center_vertical"
+            android:gravity="top"
             android:orientation="horizontal"
             android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
             android:paddingTop="76dp"

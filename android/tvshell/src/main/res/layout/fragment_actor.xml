@@ -85,12 +85,14 @@
         android:layout_gravity="center"
         android:indeterminateTint="@color/jc_accent" />
 
-    <Button
+    <!-- 返回：与其它列表页同口径（左上图标 + 页面横向边距 + 工具栏按钮 y 偏移）。
+         原先这里是右上角文字按钮，跨页面既换位置又换形态，用户会以为两个 App。 -->
+    <ImageButton
         android:id="@+id/actor_back"
-        style="@style/JcButtonSecondary"
-        android:layout_width="96dp"
-        android:layout_height="48dp"
-        android:layout_gravity="top|end"
-        android:layout_margin="@dimen/jc_page_padding_horizontal"
-        android:text="返回" />
+        style="@style/JcIconButton"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="@dimen/jc_page_padding_horizontal"
+        android:layout_marginTop="@dimen/jc_toolbar_button_inset"
+        android:contentDescription="返回"
+        android:src="@drawable/ic_back" />
 </FrameLayout>

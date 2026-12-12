@@ -11,9 +11,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
-        android:paddingStart="36dp"
-        android:paddingTop="80dp"
-        android:paddingEnd="20dp"
+        android:paddingStart="@dimen/jc_page_padding_horizontal"
+        android:paddingTop="@dimen/jc_page_top_padding"
+        android:paddingEnd="@dimen/jc_page_padding_horizontal"
         android:paddingBottom="28dp"
         android:scrollbars="none" />
 
@@ -22,7 +22,7 @@
         android:layout_height="@dimen/jc_toolbar_height"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="36dp">
+        android:paddingHorizontal="@dimen/jc_page_padding_horizontal">
 
         <ImageButton
             android:id="@+id/favorites_back"

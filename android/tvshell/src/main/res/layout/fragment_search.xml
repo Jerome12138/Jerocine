@@ -4,7 +4,9 @@
     android:layout_height="match_parent"
     android:background="@color/jc_bg"
     android:orientation="horizontal"
-    android:padding="24dp">
+    android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
+    android:paddingTop="24dp"
+    android:paddingBottom="@dimen/jc_page_padding_vertical">
 
     <ScrollView
         android:id="@+id/search_controls"

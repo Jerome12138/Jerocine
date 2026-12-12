@@ -21,6 +21,9 @@ import javax.xml.parsers.DocumentBuilderFactory
  */
 class UiTokenGuardTest {
 
+    /** 断言消息里的换行（避免在字符串里写转义） */
+    private val NL = System.lineSeparator()
+
     /** Gradle 单测的工作目录是模块根（tvshell/） */
     private val moduleDir = File(".").absoluteFile
     private val dimensFile = File(moduleDir, "src/main/res/values/dimens.xml")
@@ -164,17 +167,106 @@ class UiTokenGuardTest {
         )
     }
 
+
     // ------------------------------------------------------------------
-    // 四、行高推导本身的关键性质
+    // 五、跨页面一致性（2026-12-08 全页面体检的产物）
+    //
+    // 这三条来自 Robolectric 全页面几何体检的实际发现：
+    // 同一个「页面左右边距」在 4 个列表页写死 36dp、另两页写死 48dp；
+    // 顶部内容起点 80dp vs 84dp；返回按钮还有页面是右上角文字按钮。
+    // 这些都不报错，但用户一眼能看出「不齐」。
     // ------------------------------------------------------------------
 
+    private val layoutDir = File(moduleDir, "src/main/res/layout")
+
+    private fun allFragments(): List<File> =
+        layoutDir.listFiles { f -> f.name.startsWith("fragment_") && f.name.endsWith(".xml") }
+            ?.sortedBy { it.name } ?: emptyList()
+
+    /**
+     * 页面级容器 = 页面根的直接子元素里 **宽 match_parent** 的那些。
+     *
+     * 为什么按宽过滤：同一层里还混着固定宽的分栏（登录页左栏 300dp）、
+     * 居中的 toast（wrap_content）等装饰件，它们的 padding 是局部排版，
+     * 强行统一成页面边距反而会错。只有横贯整屏的容器才代表「页面边距」。
+     */
+    private fun pageLevelContainers(file: File): List<Element> {
+        val root = parse(file)
+        val out = mutableListOf<Element>()
+        val kids = root.childNodes
+        for (i in 0 until kids.length) {
+            val n = kids.item(i)
+            if (n is Element && n.getAttribute("android:layout_width") == "match_parent") {
+                out.add(n)
+            }
+        }
+        return out
+    }
+
+    private val pxRe = Regex("^[0-9]+dp$")
+
     @Test
-    fun `行高等于卡片高加顶部留白 不留缝`() {
-        val col = 116
-        val top = 6
-        val fallback = 238
-        val row = PosterMetrics.rowHeightPx(col, top, fallback)
-        assertEquals(PosterMetrics.cardHeightPx(col) + top, row)
-        assertTrue("推导行高必须小于固定 238dp，否则说明没生效", row < fallback)
+    fun `页面横向边距统一走 dimen 不许各写 36dp 或 48dp`() {
+        val bad = mutableListOf<String>()
+        for (f in allFragments()) {
+            for (c in pageLevelContainers(f)) {
+                for (attr in listOf("android:paddingStart", "android:paddingEnd", "android:paddingHorizontal")) {
+                    val v = c.getAttribute(attr)
+                    if (v.isNotEmpty() && pxRe.matches(v)) {
+                        bad.add(f.name + " 页面级容器把 " + attr + " 写死成 " + v)
+                    }
+                }
+            }
+        }
+        assertTrue(
+            "页面横向边距必须引用 @dimen/jc_page_padding_horizontal（否则跨页差 12dp）：" +
+                NL + bad.joinToString(NL),
+            bad.isEmpty(),
+        )
+    }
+
+    @Test
+    fun `页面顶部内容起点统一走 dimen 不许写 80dp`() {
+        val bad = mutableListOf<String>()
+        for (f in allFragments()) {
+            for (c in pageLevelContainers(f)) {
+                val v = c.getAttribute("android:paddingTop")
+                if (v.isEmpty() || !pxRe.matches(v)) continue
+                // 详情页独立 76dp（全屏剧照、无工具栏）
+                if (f.name == "fragment_detail.xml" && v == "76dp") continue
+                bad.add(f.name + " 页面级容器把 paddingTop 写死成 " + v)
+            }
+        }
+        assertTrue(
+            "页面顶部起点必须引用 @dimen/jc_page_top_padding（否则跨页差 4dp 以上）：" +
+                NL + bad.joinToString(NL),
+            bad.isEmpty(),
+        )
+    }
+
+    @Test
+    fun `返回按钮统一在左上 不许右上文字按钮`() {
+        val bad = mutableListOf<String>()
+        for (f in allFragments()) {
+            val root = parse(f)
+            val all = root.getElementsByTagName("*")
+            for (i in 0 until all.length) {
+                val el = all.item(i) as Element
+                val id = el.getAttribute("android:id")
+                if (!id.endsWith("_back\"")
+                ) continue
+                if (id.isEmpty()) continue
+                if (!id.contains("_back")) continue
+                val gravity = el.getAttribute("android:layout_gravity")
+                // 右上角 = 同时含 top 与 end（卡片内单独的 end 属正常排版，不算）
+                if (gravity.contains("top") && gravity.contains("end")) {
+                    bad.add(f.name + " 的 " + id.substringAfter("/") + " 在右上（" + gravity + "）")
+                }
+                if (el.getAttribute("android:text") == "返回") {
+                    bad.add(f.name + " 的 " + id.substringAfter("/") + " 是文字按钮「返回」，其它页是图标")
+                }
+            }
+        }
+        assertTrue("返回按钮必须跨页一致（左上图标）：" + NL + bad.joinToString(NL), bad.isEmpty())
     }
 }

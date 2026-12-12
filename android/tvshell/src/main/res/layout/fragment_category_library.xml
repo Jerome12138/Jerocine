@@ -11,9 +11,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="horizontal"
-        android:paddingStart="36dp"
-        android:paddingTop="80dp"
-        android:paddingEnd="36dp"
+        android:paddingStart="@dimen/jc_page_padding_horizontal"
+        android:paddingTop="@dimen/jc_page_top_padding"
+        android:paddingEnd="@dimen/jc_page_padding_horizontal"
         android:paddingBottom="24dp">
 
         <androidx.recyclerview.widget.RecyclerView

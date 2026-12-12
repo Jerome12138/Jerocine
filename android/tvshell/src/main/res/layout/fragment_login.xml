@@ -5,7 +5,8 @@
     android:background="@color/jc_bg"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="28dp">
+    android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
+    android:paddingVertical="@dimen/jc_page_padding_vertical">
 
     <LinearLayout
         android:layout_width="300dp"

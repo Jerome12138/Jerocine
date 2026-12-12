@@ -11,9 +11,9 @@
         android:layout_height="match_parent"
         android:clipToPadding="false"
         android:clipChildren="false"
-        android:paddingStart="26dp"
-        android:paddingTop="80dp"
-        android:paddingEnd="26dp"
+        android:paddingStart="@dimen/jc_page_padding_horizontal"
+        android:paddingTop="@dimen/jc_page_top_padding"
+        android:paddingEnd="@dimen/jc_page_padding_horizontal"
         android:paddingBottom="32dp"
         android:scrollbars="none" />
 
