@@ -65,9 +65,24 @@
         <item name="android:background">@drawable/jc_icon_button_bg</item>
     </style>
 
+    <!--
+      文字按钮（登录/我的这类顶栏入口）：与 JcIconButton 同一口径 —— 常态无底无框，
+      聚焦/按下只叠柔光圈 + 文字变强调色。用户明确要求「登录按钮也不要背景色与边框」。
+    -->
+    <style name="JcTextButton" parent="JcButtonBase">
+        <item name="android:background">@drawable/jc_icon_button_bg</item>
+        <item name="android:textColor">@color/jc_ctl_btn_text</item>
+        <item name="android:textSize">@dimen/jc_fs_sm</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingLeft">@dimen/jc_space_3</item>
+        <item name="android:paddingRight">@dimen/jc_space_3</item>
+        <item name="android:paddingTop">@dimen/jc_space_2</item>
+        <item name="android:paddingBottom">@dimen/jc_space_2</item>
+    </style>
+
     <style name="HomeQuickCard">
         <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">72dp</item>
+        <item name="android:layout_height">@dimen/jc_quick_card_h</item>
         <item name="android:layout_weight">1</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>

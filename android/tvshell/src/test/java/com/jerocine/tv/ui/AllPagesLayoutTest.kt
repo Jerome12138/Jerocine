@@ -85,10 +85,9 @@ class AllPagesLayoutTest {
     /** 页面布局 → 该页「可见时必须占位」的关键控件（不含默认 gone 的状态位） */
     private val pages: List<Pair<Int, List<Int>>> = listOf(
         R.layout.activity_native_shell to listOf(R.id.page_container),
-        R.layout.fragment_home to listOf(
-            R.id.home_sections, R.id.home_navigation,
-            R.id.home_search, R.id.home_history, R.id.home_favorites, R.id.home_settings,
-        ),
+        // 顶栏已抽成 JcTopBar 组件：导航/搜索/历史/收藏/设置不再在 fragment_home.xml 里，
+        // 页面级只校验「列表 + 顶栏容器」；组件内部控件由 ui_smoke 截图与 token 守卫覆盖。
+        R.layout.fragment_home to listOf(R.id.home_sections, R.id.home_top_bar),
         R.layout.fragment_detail to listOf(
             R.id.detail_content, R.id.detail_poster, R.id.detail_title,
             R.id.detail_meta, R.id.detail_people, R.id.detail_actor_strip,

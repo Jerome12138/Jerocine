@@ -102,18 +102,17 @@ class JcFilmCard @JvmOverloads constructor(
             // 只显示名次数字（图标已表达「热度榜」语义）。
             // 真机 853×394dp 下 3 列卡宽只有 ~95dp，加 "No." 前缀会让两个角标在窄卡上重叠。
             hot.text = card.hotRank.toString()
-            hot.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                tintedIcon(R.drawable.jc_ic_fire), null, null, null,
-            )
+            // 必须用 setCompoundDrawablesRelative（**不带** Intrinsic）：
+            // 带 Intrinsic 的版本会忽略我们在 tintedIcon 里设的 bounds、改用矢量固有尺寸，
+            // 图标就永远不跟随 textSize —— 这正是用户反馈「图标不能跟随字体大小」的原因。
+            hot.setCompoundDrawablesRelative(tintedIcon(R.drawable.jc_ic_fire, hot), null, null, null)
         }
 
         val hasScore = card.dbScore > 0.0
         score.isVisible = hasScore
         if (hasScore) {
             score.text = formatScore(card.dbScore)
-            score.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                tintedIcon(R.drawable.jc_ic_star), null, null, null,
-            )
+            score.setCompoundDrawablesRelative(tintedIcon(R.drawable.jc_ic_star, score), null, null, null)
         }
 
         val remarks = card.remarks.trim()
@@ -162,16 +161,26 @@ class JcFilmCard @JvmOverloads constructor(
     }
 
     /** 图标尺寸 = 字号（web 的 `width:1em`），颜色跟文字一致的角标金色 */
-    private fun tintedIcon(resId: Int) = ContextCompat.getDrawable(context, resId)?.mutate()?.apply {
-        val px = (hot.textSize).toInt()
-        setBounds(0, 0, px, px)
-        setTint(ContextCompat.getColor(context, R.color.jc_tv_gold))
-    }
+    /**
+     * 角标图标：边长跟随传入控件的 textSize。
+     *
+     * 取 0.85 倍而不是 1.0：字体的 textSize 是行高口径，包含上下留白；
+     * 图标若取 1.0 会比字形更粗壮，与文字抢视觉（早先 1em 的实测结论）。
+     */
+    private fun tintedIcon(resId: Int, host: android.widget.TextView) =
+        ContextCompat.getDrawable(context, resId)?.mutate()?.apply {
+            val px = (host.textSize * ICON_EM_RATIO).toInt().coerceAtLeast(1)
+            setBounds(0, 0, px, px)
+            setTint(ContextCompat.getColor(context, R.color.jc_tv_gold))
+        }
 
     private fun dimen(resId: Int): Int =
         resources.getDimensionPixelSize(resId)
 
     companion object {
+        /** 角标图标边长 / 字号 的比例（见 tintedIcon 注释） */
+        private const val ICON_EM_RATIO = 0.85f
+
         /** 评分格式对齐后端口径：一位小数；整数分显示为 x.x */
         fun formatScore(score: Double): String =
             if (score > 0) String.format(java.util.Locale.US, "%.1f", score) else ""

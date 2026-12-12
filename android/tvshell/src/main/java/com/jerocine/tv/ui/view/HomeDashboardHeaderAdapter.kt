@@ -103,13 +103,12 @@ class HomeDashboardHeaderAdapter(
         private val heroImageBack = itemView.findViewById<ImageView>(R.id.home_hero_image_back)
         private val heroTitle = itemView.findViewById<TextView>(R.id.home_hero_title)
         private val heroMeta = itemView.findViewById<TextView>(R.id.home_hero_meta)
-        private val history = itemView.findViewById<View>(R.id.home_quick_history)
-        private val category = itemView.findViewById<View>(R.id.home_quick_category)
-        private val live = itemView.findViewById<View>(R.id.home_quick_live)
-        private val search = itemView.findViewById<View>(R.id.home_quick_search)
-        private val account = itemView.findViewById<View>(R.id.home_quick_account)
-        private val accountSubtitle = itemView.findViewById<TextView>(R.id.home_quick_account_subtitle)
-        private val settings = itemView.findViewById<View>(R.id.home_quick_settings)
+        private val history = itemView.findViewById<JcQuickCard>(R.id.home_quick_history)
+        private val category = itemView.findViewById<JcQuickCard>(R.id.home_quick_category)
+        private val live = itemView.findViewById<JcQuickCard>(R.id.home_quick_live)
+        private val search = itemView.findViewById<JcQuickCard>(R.id.home_quick_search)
+        private val account = itemView.findViewById<JcQuickCard>(R.id.home_quick_account)
+        private val settings = itemView.findViewById<JcQuickCard>(R.id.home_quick_settings)
         private var heroMid = 0L
         /** hero 轮播：索引走 HeroCarousel、计时走 HeroTiming，本类不另写判定 */
         private var heroItems: List<com.jerocine.shell.data.Card> = emptyList()
@@ -152,7 +151,15 @@ class HomeDashboardHeaderAdapter(
                     false
                 }
             }
-            listOf(hero, history, category, live, search, account, settings, recentAll).forEach { control ->
+            // 金刚区内容：静态部分只 bind 一次；「我的」副标题在 bind() 里随登录态刷新。
+            // 抽成组件后原先的 installTvFocusAnimation 已由 JcQuickCard 自己做，这里不再重复。
+            history.bind(R.drawable.ic_favorite, "历史 · 收藏", "记录您的热爱")
+            category.bind(R.drawable.ic_film, "分类", "剧 / 影 / 综 / 漫")
+            live.bind(R.drawable.ic_live, "直播", "电视频道在线看")
+            search.bind(R.drawable.ic_search, "搜索", "找片更快")
+            account.bind(R.drawable.ic_user, "我的", "点击登录")
+            settings.bind(R.drawable.ic_settings, "设置", "画质 / 过滤")
+            listOf(hero, recentAll).forEach { control ->
                 control.installTvFocusAnimation()
             }
             hero.setOnClickListener { if (heroMid > 0) onPosterClick(heroMid) }
@@ -171,7 +178,7 @@ class HomeDashboardHeaderAdapter(
             firstPid = value.firstPid
             loggedIn = value.loggedIn
             category.isEnabled = value.firstPid > 0
-            accountSubtitle.text = if (value.loggedIn) "账号 · 退出" else "点击登录"
+            account.setSubtitle(if (value.loggedIn) "账号 · 退出" else "点击登录")
             // 只改 visibility，不 add/remove（避免重新布局抖动）；且不 requestFocus（不抢焦点）
             live.isVisible = LiveEntryGate.decide(
                 sources = value.liveSources,

@@ -81,12 +81,14 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             com.jerocine.shell.vm.PosterMetrics.rowHeightPx(col, 0, fallback)
         }
         val retry = view.findViewById<Button>(R.id.home_retry)
-        val nav = view.findViewById<RecyclerView>(R.id.home_navigation)
-        val search = view.findViewById<ImageButton>(R.id.home_search)
-        val login = view.findViewById<Button>(R.id.home_login)
-        val history = view.findViewById<ImageButton>(R.id.home_history)
-        val favorites = view.findViewById<ImageButton>(R.id.home_favorites)
-        val settings = view.findViewById<ImageButton>(R.id.home_settings)
+        // 顶部状态栏是一个组件：导航、登录、4 个图标都从它上面取，宿主不再各自 findViewById
+        val topBar = view.findViewById<JcTopBar>(R.id.home_top_bar)
+        val nav = topBar.navigation
+        val search = topBar.search
+        val login = topBar.login
+        val history = topBar.history
+        val favorites = topBar.favorites
+        val settings = topBar.settings
         var contentRevealed = false
         sectionsRef = sections
 
@@ -96,9 +98,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         nav.layoutManager = LinearLayoutManager(requireContext(), RecyclerView.HORIZONTAL, false)
         nav.adapter = navAdapter
         nav.itemAnimator = null
-        listOf<View>(search, login, history, favorites, settings, retry).forEach { control ->
-            control.installTvFocusAnimation()
-        }
+        // 顶栏按钮的焦点动画由 JcTopBar 自己装；retry 不在组件里，这里单独装
+        retry.installTvFocusAnimation()
         retry.setOnClickListener { viewModel.refresh() }
         search.setOnClickListener { (requireActivity() as NativeShellActivity).openSearch() }
         // 顶部工具条恢复后，登录入口随登录态切换文案：
@@ -276,9 +277,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     /** 顶栏账号入口：未登录「登录」→ 扫码弹层；已登录「我的」→ 设置抽屉 */
     private fun refreshLoginEntry() {
-        view?.findViewById<android.widget.Button>(R.id.home_login)?.let { b ->
-            b.text = if (ServiceLocator.isLoggedIn) "我的" else "登录"
-        }
+        view?.findViewById<JcTopBar>(R.id.home_top_bar)?.login?.text =
+            if (ServiceLocator.isLoggedIn) "我的" else "登录"
     }
 
     private fun openSettings() {

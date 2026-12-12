@@ -165,6 +165,14 @@
          注：web TV 档 ctrl-fs 是 18px，这里取 fs_sm(15) —— 用户明确反馈「顶部按钮太大」，
          真机视口 853×394dp 比设计基准 960×540dp 矮 27%，18px 控件在该视口里明显偏胖。 -->
     <dimen name="jc_ctrl_h">@dimen/jc_chip_height</dimen>
+
+    <!-- 选集标签高度：比选源（jc_ctrl_h_sm 40dp）再小一档。
+         用户反馈：选集 1-30 的标签要比选源小点 —— 选集数量多、是密排网格，尺寸本就该更小。 -->
+    <dimen name="jc_ep_chip_h">36dp</dimen>
+
+    <!-- 金刚区卡片高度：72 → 60dp（用户：底部操作栏留得太高）。
+         60dp 放得下 15sp 标题 + 13sp 副标题两行（含内距 4dp×2）。 -->
+    <dimen name="jc_quick_card_h">60dp</dimen>
     <dimen name="jc_ctrl_h_sm">40dp</dimen>
     <dimen name="jc_ctrl_h_lg">56dp</dimen>
     <dimen name="jc_ctrl_fs">@dimen/jc_fs_sm</dimen>

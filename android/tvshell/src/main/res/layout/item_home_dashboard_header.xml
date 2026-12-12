@@ -142,37 +142,54 @@
         </FrameLayout>
     </LinearLayout>
 
+    <!--
+      金刚区（底部操作栏）：2026-12-12 抽成 JcQuickCard 组件。
+      原来 6 张卡各自重复「文本区 + 图标」三层结构（18 行 XML），现在只剩 id + 渐变底 + 间距，
+      内容由 HomeDashboardHeaderAdapter 通过 bind(icon, title, subtitle) 给。
+      高度 82→60dp（用户：操作栏留得太高），上间距 16→12dp。
+    -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="82dp"
-        android:layout_marginTop="16dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/jc_space_3"
         android:clipChildren="false"
         android:orientation="horizontal">
 
-        <FrameLayout android:id="@+id/home_quick_history" style="@style/HomeQuickCard" android:layout_marginEnd="8dp" android:background="@drawable/jc_tv_quick_history">
-            <LinearLayout style="@style/HomeQuickText"><TextView style="@style/HomeQuickTitle" android:text="历史 · 收藏"/><TextView style="@style/HomeQuickSubtitle" android:text="记录您的热爱"/></LinearLayout>
-            <ImageView style="@style/HomeQuickIcon" android:src="@drawable/ic_favorite" />
-        </FrameLayout>
-        <FrameLayout android:id="@+id/home_quick_category" style="@style/HomeQuickCard" android:layout_marginHorizontal="8dp" android:background="@drawable/jc_tv_quick_category">
-            <LinearLayout style="@style/HomeQuickText"><TextView style="@style/HomeQuickTitle" android:text="分类"/><TextView style="@style/HomeQuickSubtitle" android:text="剧 / 影 / 综 / 漫"/></LinearLayout>
-            <ImageView style="@style/HomeQuickIcon" android:src="@drawable/ic_film" />
-        </FrameLayout>
-        <!-- 直播卡：与 Web 壳 TV 模式金刚区同位（分类之后、搜索之前），点击直进原生直播播放器 -->
-        <FrameLayout android:id="@+id/home_quick_live" style="@style/HomeQuickCard" android:layout_marginHorizontal="8dp" android:background="@drawable/jc_tv_quick_live">
-            <LinearLayout style="@style/HomeQuickText"><TextView style="@style/HomeQuickTitle" android:text="直播"/><TextView style="@style/HomeQuickSubtitle" android:text="电视频道在线看"/></LinearLayout>
-            <ImageView style="@style/HomeQuickIcon" android:src="@drawable/ic_live" />
-        </FrameLayout>
-        <FrameLayout android:id="@+id/home_quick_search" style="@style/HomeQuickCard" android:layout_marginHorizontal="8dp" android:background="@drawable/jc_tv_quick_search">
-            <LinearLayout style="@style/HomeQuickText"><TextView style="@style/HomeQuickTitle" android:text="搜索"/><TextView style="@style/HomeQuickSubtitle" android:text="找片更快"/></LinearLayout>
-            <ImageView style="@style/HomeQuickIcon" android:src="@drawable/ic_search" />
-        </FrameLayout>
-        <FrameLayout android:id="@+id/home_quick_account" style="@style/HomeQuickCard" android:layout_marginHorizontal="8dp" android:background="@drawable/jc_tv_quick_account">
-            <LinearLayout style="@style/HomeQuickText"><TextView style="@style/HomeQuickTitle" android:text="我的"/><TextView android:id="@+id/home_quick_account_subtitle" style="@style/HomeQuickSubtitle" android:text="点击登录"/></LinearLayout>
-            <ImageView style="@style/HomeQuickIcon" android:src="@drawable/ic_user" />
-        </FrameLayout>
-        <FrameLayout android:id="@+id/home_quick_settings" style="@style/HomeQuickCard" android:layout_marginStart="8dp" android:background="@drawable/jc_tv_quick_settings">
-            <LinearLayout style="@style/HomeQuickText"><TextView style="@style/HomeQuickTitle" android:text="设置"/><TextView style="@style/HomeQuickSubtitle" android:text="画质 / 过滤"/></LinearLayout>
-            <ImageView style="@style/HomeQuickIcon" android:src="@drawable/ic_settings" />
-        </FrameLayout>
+        <com.jerocine.tv.ui.view.JcQuickCard
+            android:id="@+id/home_quick_history"
+            style="@style/HomeQuickCard"
+            android:layout_marginEnd="@dimen/jc_space_2"
+            android:background="@drawable/jc_tv_quick_history" />
+
+        <com.jerocine.tv.ui.view.JcQuickCard
+            android:id="@+id/home_quick_category"
+            style="@style/HomeQuickCard"
+            android:layout_marginHorizontal="@dimen/jc_space_2"
+            android:background="@drawable/jc_tv_quick_category" />
+
+        <com.jerocine.tv.ui.view.JcQuickCard
+            android:id="@+id/home_quick_live"
+            style="@style/HomeQuickCard"
+            android:layout_marginHorizontal="@dimen/jc_space_2"
+            android:background="@drawable/jc_tv_quick_live" />
+
+        <com.jerocine.tv.ui.view.JcQuickCard
+            android:id="@+id/home_quick_search"
+            style="@style/HomeQuickCard"
+            android:layout_marginHorizontal="@dimen/jc_space_2"
+            android:background="@drawable/jc_tv_quick_search" />
+
+        <com.jerocine.tv.ui.view.JcQuickCard
+            android:id="@+id/home_quick_account"
+            style="@style/HomeQuickCard"
+            android:layout_marginHorizontal="@dimen/jc_space_2"
+            android:background="@drawable/jc_tv_quick_account" />
+
+        <com.jerocine.tv.ui.view.JcQuickCard
+            android:id="@+id/home_quick_settings"
+            style="@style/HomeQuickCard"
+            android:layout_marginStart="@dimen/jc_space_2"
+            android:background="@drawable/jc_tv_quick_settings" />
+
     </LinearLayout>
 </LinearLayout>

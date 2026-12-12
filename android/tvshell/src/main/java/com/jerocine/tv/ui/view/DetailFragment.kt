@@ -140,6 +140,9 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
                             retry.isVisible = true
                         }
                         is UiState.Success -> {
+                            // 骨架屏必须显式关掉：Loading 分支把它打开了，
+                            // 只关 progress 会让灰卡一直盖在内容上（用户实测反馈）
+                            skeleton.isVisible = LoadingPresenter.present(false).skeletonVisible
                             progress.isVisible = false
                             error.isVisible = false
                             retry.isVisible = false
@@ -431,8 +434,11 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
 
     companion object {
         private const val ARG_MID = "mid"
-        private const val EPISODE_COLUMNS = 6
-        private const val EPISODE_ROW_HEIGHT_DP = 50
+        // 选集移到整行后宽度 ≈ 960-96 = 864dp，10 列每列约 78dp，一个标签放得下「第 12 集」。
+        // 原 6 列是为右栏窄区（约 500dp）定的。
+        private const val EPISODE_COLUMNS = 10
+        // 行高跟 item_detail_episode 走：36dp 标签 + 8dp 底距 = 44
+        private const val EPISODE_ROW_HEIGHT_DP = 44
 
         fun newInstance(mid: Long) = DetailFragment().apply {
             arguments = bundleOf(ARG_MID to mid)

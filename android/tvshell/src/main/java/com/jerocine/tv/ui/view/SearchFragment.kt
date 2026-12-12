@@ -112,6 +112,9 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
                         }
                         is UiState.Success -> {
                             val model = deriveSearchTvModel(keyword, emptyList(), histories, state.data)
+                            // 骨架屏必须显式关掉：Loading 分支把它打开了，
+                            // 只关 progress 会让灰卡一直盖在内容上（用户实测反馈）
+                            skeleton.isVisible = LoadingPresenter.present(false).skeletonVisible
                             progress.isVisible = false
                             resultCount.text = "共 ${model.results.size} 部"
                             resultAdapter.submitList(model.results) {

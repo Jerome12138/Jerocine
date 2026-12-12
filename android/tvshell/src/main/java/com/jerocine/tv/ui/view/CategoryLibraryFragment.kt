@@ -101,6 +101,9 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
                         is UiState.Success -> {
                             val cards = state.data.films
                             val page = state.data.page
+                            // 骨架屏必须显式关掉：Loading 分支把它打开了，
+                            // 只关 progress 会让灰卡一直盖在内容上（用户实测反馈）
+                            skeleton.isVisible = LoadingPresenter.present(false).skeletonVisible
                             progress.isVisible = false
                             count.text = if (page.total > 0) "共 ${page.total} 部影片" else ""
                             val groups = categoryFilterGroups(state.data)

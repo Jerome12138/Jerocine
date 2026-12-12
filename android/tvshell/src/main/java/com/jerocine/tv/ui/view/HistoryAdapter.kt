@@ -121,13 +121,14 @@ class HistoryAdapter(
             }
             episode.text = if (isLive) history.remarks.ifBlank { history.cName } else history.episodeLabel()
             title.text = if (isLive) "直播" else card.name
+            // 副标题只放「多久之前」——对齐 web TV 的 `.sub { formatRelativeTime(record.timeStamp) }`。
+            // 原来这里拼的是 `history.source()`，那是 `sourceId`（源的内部 id，形如 "2"），
+            // 对用户没有任何信息量，真机上看着就像一串乱码。
+            // 注：sourceId 仍被续播逻辑使用（HistoryFragment 拿它请求 playInfo），只是不该展示。
             meta.text = if (isLive) {
                 listOf(history.cName, historyUpdatedLabel(history)).filter { it.isNotBlank() }.joinToString(" · ")
             } else {
-                listOf(
-                    history.source().ifBlank { "默认线路" },
-                    historyUpdatedLabel(history),
-                ).joinToString(" · ")
+                historyUpdatedLabel(history)
             }
             progress.progress = (history.progressFraction() * 1000).toInt()
             progress.isVisible = !isLive && history.progressFraction() > 0f
