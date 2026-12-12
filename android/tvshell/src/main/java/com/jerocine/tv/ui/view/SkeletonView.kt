@@ -102,7 +102,7 @@ class SkeletonView @JvmOverloads constructor(
                 }
             }
             Mode.GRID -> {
-                // 两行 × N 列：卡片宽高**与 item_poster 完全同源**（同一套 PosterMetrics 算式）
+                // 两行 × N 列：卡片宽高**与 JcFilmCard 完全同源**（同一套 PosterMetrics 算式）
                 val perRow = if (gridColumns > 0) gridColumns else 4
                 // 宽度优先用自身实测宽反算（骨架自己就是列表的内容区宽度，不必各页各算一遍）；
                 // 首帧还没布局时退回 dimen，布局完成后 onLayout 会重算一次。

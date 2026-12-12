@@ -1,0 +1,204 @@
+package com.jerocine.tv.ui.view
+
+import android.content.Context
+import android.util.AttributeSet
+import android.util.TypedValue
+import android.view.LayoutInflater
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import coil.dispose
+import com.jerocine.shell.data.Card
+import com.jerocine.shell.vm.PosterMetrics
+import com.jerocine.tv.R
+
+/**
+ * 影片卡组件（2026-12-12 抽离）。
+ *
+ * 抽它的原因：此前「卡片」是散着四处实现的 —— `item_poster.xml` 布局、
+ * `PosterAdapter.ViewHolder` 的绑定、`PosterAdapter.applyItemSizing` 的尺寸推导、
+ * 以及 `CategoryAdapter` 里**复制了一份**的列宽反算。任何页面想用卡片都得抄一遍，
+ * 抄出来的必然漂移（分类库就因此长期用着另一套 `item_category_poster`）。
+ *
+ * 现在只有这一处：
+ * - [bind] 负责数据 → 视图（含三处角标的显示规则）
+ * - [setColumnWidth] 负责尺寸（列宽 → 封面 3:4 → 卡片整高，全部来自 [PosterMetrics]）
+ * - 点击/焦点动画自带，调用方只需 [onCardClick]
+ *
+ * 尺寸口径与 web `.jc-film-card` 一一对应，值全部来自 dimens 的令牌段。
+ */
+class JcFilmCard @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0,
+) : LinearLayout(context, attrs, defStyleAttr) {
+
+    private val posterFrame: android.widget.FrameLayout
+    private val cover: PosterRatioImageView
+    private val hot: TextView
+    private val score: TextView
+    private val epinfo: TextView
+    private val title: TextView
+    private val meta: TextView
+
+    /** 点击回调；不设则卡片不可点（例如纯展示场景） */
+    var onCardClick: ((Long) -> Unit)? = null
+
+    private var mid: Long = 0
+
+    init {
+        orientation = VERTICAL
+        clipChildren = false
+        // 卡片内距、背景、可聚焦性都在这里统一，调用方不再各自写一份
+        setPadding(
+            dimen(R.dimen.jc_poster_card_padding),
+            dimen(R.dimen.jc_poster_card_padding),
+            dimen(R.dimen.jc_poster_card_padding),
+            dimen(R.dimen.jc_poster_card_padding),
+        )
+        setBackgroundResource(R.drawable.jc_poster_item)
+        isClickable = true
+        isFocusable = true
+
+        LayoutInflater.from(context).inflate(R.layout.view_film_card, this, true)
+
+        posterFrame = findViewById(R.id.film_card_poster)
+        cover = findViewById(R.id.film_card_cover)
+        hot = findViewById(R.id.film_card_hot)
+        score = findViewById(R.id.film_card_score)
+        epinfo = findViewById(R.id.film_card_epinfo)
+        title = findViewById(R.id.film_card_title)
+        meta = findViewById(R.id.film_card_meta)
+
+        installTvFocusAnimation()
+        setOnClickListener { onCardClick?.invoke(mid) }
+    }
+
+    /**
+     * 绑定一条影片数据。
+     *
+     * 显示规则严格照 web FilmCard：
+     * - 热度榜位：`hotRank > 0` 才显示（后端榜单刷新任务标过才有）
+     * - 评分：`dbScore > 0` 才显示
+     * - 集数条：`remarks` 非空才显示
+     * 副信息用「年份 · 地区」（remarks 已经移到封面底部，不在副信息里重复）。
+     */
+    fun bind(card: Card) {
+        mid = card.mid
+        tag = card.mid
+        contentDescription = card.name
+
+        title.text = card.name
+        meta.text = listOfNotNull(
+            card.year.takeIf { it > 0 }?.toString(),
+            card.area.ifBlank { null },
+        ).joinToString(" · ")
+
+        // 热度榜位：图标 + No.N（与评分同一套图标位，光学重量才一致）
+        val hasHot = card.hotRank > 0
+        hot.isVisible = hasHot
+        if (hasHot) {
+            // 只显示名次数字（图标已表达「热度榜」语义）。
+            // 真机 853×394dp 下 3 列卡宽只有 ~95dp，加 "No." 前缀会让两个角标在窄卡上重叠。
+            hot.text = card.hotRank.toString()
+            hot.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                tintedIcon(R.drawable.jc_ic_fire), null, null, null,
+            )
+        }
+
+        val hasScore = card.dbScore > 0.0
+        score.isVisible = hasScore
+        if (hasScore) {
+            score.text = formatScore(card.dbScore)
+            score.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                tintedIcon(R.drawable.jc_ic_star), null, null, null,
+            )
+        }
+
+        val remarks = card.remarks.trim()
+        epinfo.isVisible = remarks.isNotEmpty()
+        if (remarks.isNotEmpty()) epinfo.text = remarks
+
+        cover.loadTvPoster(card.cover, card.name)
+
+        // 焦点在卡片上时（复用后被重新绑定的场景）保持放大态
+        resetTvFocusAnimation()
+        if (isFocused) {
+            val scale = com.jerocine.player.ui.JcVisual
+                .focusMotionFor(com.jerocine.player.ui.JcVisual.currentMotionMode()).scale
+            scaleX = scale
+            scaleY = scale
+            translationZ = 8f
+        }
+    }
+
+    /**
+     * 按列宽设置自身尺寸：宽 = 列宽，封面高按 3:4 反算。
+     *
+     * 传 0 表示「沿用 XML/父容器给的尺寸」（详情页相关推荐那种固定宽横向行）。
+     */
+    fun setColumnWidth(widthPx: Int) {
+        if (widthPx <= 0) return
+        val lp = layoutParams
+        if (lp != null && lp.width != widthPx) {
+            lp.width = widthPx
+            layoutParams = lp
+        }
+        val coverH = PosterMetrics.coverHeightPx(widthPx)
+        if (coverH <= 0) return
+        val clp = cover.layoutParams ?: return
+        if (clp.width != LayoutParams.MATCH_PARENT || clp.height != coverH) {
+            clp.width = LayoutParams.MATCH_PARENT
+            clp.height = coverH
+            cover.layoutParams = clp
+        }
+    }
+
+    /** 回收：断开图片请求，避免复用串图 */
+    fun recycle() {
+        cover.dispose()
+        cover.setImageDrawable(null)
+    }
+
+    /** 图标尺寸 = 字号（web 的 `width:1em`），颜色跟文字一致的角标金色 */
+    private fun tintedIcon(resId: Int) = ContextCompat.getDrawable(context, resId)?.mutate()?.apply {
+        val px = (hot.textSize).toInt()
+        setBounds(0, 0, px, px)
+        setTint(ContextCompat.getColor(context, R.color.jc_tv_gold))
+    }
+
+    private fun dimen(resId: Int): Int =
+        resources.getDimensionPixelSize(resId)
+
+    companion object {
+        /** 评分格式对齐后端口径：一位小数；整数分显示为 x.x */
+        fun formatScore(score: Double): String =
+            if (score > 0) String.format(java.util.Locale.US, "%.1f", score) else ""
+
+        /** 创建一张带标准布局参数的卡片（供 RecyclerView / 容器复用） */
+        fun create(parent: android.view.ViewGroup): JcFilmCard =
+            JcFilmCard(parent.context).apply {
+                layoutParams = LayoutParams(
+                    dimenOf(parent, R.dimen.jc_poster_card_width),
+                    LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    marginEnd = dimenOf(parent, R.dimen.jc_poster_card_gap)
+                    bottomMargin = dimenOf(parent, R.dimen.jc_poster_card_margin_bottom)
+                }
+            }
+
+        private fun dimenOf(parent: android.view.ViewGroup, resId: Int): Int =
+            parent.resources.getDimensionPixelSize(resId)
+
+        /** 字号 px → 图标边长；供外部（占位卡）复用同口径 */
+        fun iconSizePx(context: Context): Int =
+            TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP,
+                context.resources.getDimension(R.dimen.jc_fs_badge) /
+                    context.resources.displayMetrics.scaledDensity,
+                context.resources.displayMetrics,
+            ).toInt()
+    }
+}

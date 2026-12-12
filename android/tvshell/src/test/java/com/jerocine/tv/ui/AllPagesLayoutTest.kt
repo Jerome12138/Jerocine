@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
  * 全页面 UI 体检（2026-12-08）。
  *
  * 覆盖 tvshell 全部 25 个布局（11 个页面 + 1 个 Activity + 13 个 item）；
- * 2026-12-12 起 item_category_poster 已删（卡片统一为 item_poster），故由 26 降为 25。
+ * 2026-12-12 起 item_category_poster 与 item_poster 都已删除（卡片改为 JcFilmCard 组件），故 item 数由 14 降为 12。
  * 在 JVM 里真实 inflate → measure → layout，一次性把「所有页面」跑一遍。
  *
  * 为什么值得跑：这是唯一能在没有真机的情况下，把**每个页面**都真正布局一次的手段。
@@ -131,7 +131,6 @@ class AllPagesLayoutTest {
 
     private val items: List<ItemSpec> = listOf(
         // 海报卡：真实是 4~6 列网格里的一列（116dp = 232px @xhdpi）
-        ItemSpec(R.layout.item_poster, 232, listOf(R.id.poster_cover, R.id.poster_title)),
         // 分类库卡：4 列，1920px 内宽减 4 个 10dp 边距后的一列
         // 首页双面板：占满整行
         ItemSpec(R.layout.item_home_section, screenW, listOf(R.id.home_panel_left, R.id.home_panel_right)),
@@ -151,9 +150,9 @@ class AllPagesLayoutTest {
     // ---------------------------------------------------------------- 1. 能 inflate
 
     @Test
-    fun `全部 25 个布局都能 inflate - 资源或自定义 View 出错即失败`() {
+    fun `全部 23 个布局都能 inflate - 资源或自定义 View 出错即失败`() {
         val all = pages.map { it.first } + items.map { it.id }
-        assertTrue("布局数量不对，页面清单可能没跟上", all.size >= 25)
+        assertTrue("布局数量不对，页面清单可能没跟上", all.size >= 23)
         for (id in all) {
             val name = context.resources.getResourceEntryName(id)
             val v = runCatching { inflate(id) }

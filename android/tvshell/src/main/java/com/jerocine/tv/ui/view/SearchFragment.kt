@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 
 class SearchFragment : Fragment(R.layout.fragment_search) {
     private val viewModel: SearchViewModel by viewModels()
-    private val resultAdapter = PosterAdapter(::openDetail, spanCount = 4)
+    private val resultAdapter = FilmCardAdapter(::openDetail, spanCount = 4)
     private var keyword = ""
     private var histories = emptyList<String>()
 

@@ -1,42 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  影片卡（2026-12-12 组件化，对齐 web FilmCard 真源）
+  影片卡的视图骨架（2026-12-12 抽成 [JcFilmCard] 组件后的内部布局）
 
-  DOM 顺序完全照 web `src/components/film/FilmCard.vue`：
-    海报盒（3:4）
-      ├ 封面图
-      ├ 左上：热度榜位角标（🔥 No.N）      只有 hotRank > 0 时显示
-      ├ 右上：评分角标（★ 8.1）            只有 dbScore > 0 时显示
-      └ 底部：集数信息条（更新至 20 集）   remarks 非空时显示，带黑渐变底
-    片名（15sp 单行）
-    副信息（13sp 单行）
+  根用 merge：由 JcFilmCard（LinearLayout）自己承载，不额外多一层容器。
+  结构照 web `src/components/film/FilmCard.vue`：
+    海报盒 3:4
+      ├ 封面
+      ├ 左上 热度榜位（火焰图标 + No.N）
+      ├ 右上 评分（星形图标 + 数字）
+      └ 底部 集数条（remarks，黑渐变底）
+    片名 / 副信息
 
-  度量全部走令牌（dimens.xml 的 jc_* 段），不在此写数字：
-    角标 top/left/right = jc_badge_inset(6)、padding 1/4、radius sm(4)、字号 fs_badge(11)
-    集数条 padding 12/8/6、字号 fs_xs(13)
-    片名 15sp、上间距 8
-
-  宽高由 PosterAdapter.applyItemSizing 按列宽反算（海报 3:4），XML 里的宽度只是设计基准。
+  角标为什么用「图标 + 文字」而不是纯文字：web 两个角标都是 1em 图标 + 文字。
+  之前只留文字时，热度是 "No.3"（细字母）、评分留着全角 ★（粗重），
+  同样令牌却看着不一样大 —— 补上图标位后两者光学重量才一致。
 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="@dimen/jc_poster_card_width"
-    android:layout_height="wrap_content"
-    android:layout_marginEnd="@dimen/jc_poster_card_gap"
-    android:layout_marginBottom="@dimen/jc_poster_card_margin_bottom"
-    android:background="@drawable/jc_poster_item"
-    android:clickable="true"
-    android:focusable="true"
-    android:orientation="vertical"
-    android:padding="@dimen/jc_space_1">
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 海报盒：封面 + 三处角标都叠在这里，裁剪交给它，角标才不会被裁 -->
     <FrameLayout
-        android:id="@+id/poster_frame"
+        android:id="@+id/film_card_poster"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
         <com.jerocine.tv.ui.view.PosterRatioImageView
-            android:id="@+id/poster_cover"
+            android:id="@+id/film_card_cover"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/jc_poster_cover"
@@ -45,15 +32,16 @@
             android:outlineProvider="background"
             android:scaleType="centerCrop" />
 
-        <!-- 左上：热度榜位。web 用「🔥 No.N」，这里用文字角标避免依赖 emoji 字体 -->
         <TextView
-            android:id="@+id/poster_hot_badge"
+            android:id="@+id/film_card_hot"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|start"
             android:layout_marginStart="@dimen/jc_badge_inset"
             android:layout_marginTop="@dimen/jc_badge_inset"
             android:background="@drawable/jc_poster_badge_bg"
+            android:drawablePadding="@dimen/jc_badge_drawable_padding"
+            android:gravity="center_vertical"
             android:includeFontPadding="false"
             android:paddingHorizontal="@dimen/jc_badge_padding_h"
             android:paddingVertical="@dimen/jc_badge_padding_v"
@@ -62,15 +50,16 @@
             android:textStyle="bold"
             android:visibility="gone" />
 
-        <!-- 右上：评分。web .jc-film-card__score-badge -->
         <TextView
-            android:id="@+id/poster_score_badge"
+            android:id="@+id/film_card_score"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|end"
             android:layout_marginTop="@dimen/jc_badge_inset"
             android:layout_marginEnd="@dimen/jc_badge_inset"
             android:background="@drawable/jc_poster_badge_bg"
+            android:drawablePadding="@dimen/jc_badge_drawable_padding"
+            android:gravity="center_vertical"
             android:includeFontPadding="false"
             android:paddingHorizontal="@dimen/jc_badge_padding_h"
             android:paddingVertical="@dimen/jc_badge_padding_v"
@@ -79,9 +68,8 @@
             android:textStyle="bold"
             android:visibility="gone" />
 
-        <!-- 底部：集数信息（remarks）。web .jc-film-card__epinfo -->
         <TextView
-            android:id="@+id/poster_epinfo"
+            android:id="@+id/film_card_epinfo"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
@@ -100,7 +88,7 @@
     </FrameLayout>
 
     <TextView
-        android:id="@+id/poster_title"
+        android:id="@+id/film_card_title"
         android:layout_width="match_parent"
         android:layout_height="@dimen/jc_poster_title_height"
         android:layout_marginTop="@dimen/jc_poster_title_gap"
@@ -113,7 +101,7 @@
         android:textStyle="bold" />
 
     <TextView
-        android:id="@+id/poster_meta"
+        android:id="@+id/film_card_meta"
         android:layout_width="match_parent"
         android:layout_height="@dimen/jc_poster_meta_height"
         android:duplicateParentState="true"
@@ -123,4 +111,4 @@
         android:textColor="@color/jc_text_secondary"
         android:textSize="@dimen/jc_fs_xs" />
 
-</LinearLayout>
+</merge>

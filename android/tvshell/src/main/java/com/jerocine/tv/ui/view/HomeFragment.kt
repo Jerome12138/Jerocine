@@ -67,7 +67,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val errorText = view.findViewById<TextView>(R.id.home_error_text)
         val skeleton = view.findViewById<SkeletonView>(R.id.home_skeleton)
         // 骨架行高与真实内容同源：真实卡片宽是按面板列数反算的，行高跟着列宽走，
-        // 固定 238dp 会让「加载完缩一下」。这里用与 PosterAdapter 同一个算式，只算不支持
+        // 固定 238dp 会让「加载完缩一下」。这里用与 FilmCardAdapter 同一个算式，只算不支持
         // 布局变化的固定在屏幕宽上（骨架本身就是示意，不必等面板实测）。
         skeleton.rowHeightOverridePx = run {
             val res = resources

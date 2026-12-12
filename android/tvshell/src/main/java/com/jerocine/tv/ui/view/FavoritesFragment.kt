@@ -20,7 +20,7 @@ import com.jerocine.shell.vm.favoriteCards
 import kotlinx.coroutines.launch
 
 class FavoritesFragment : Fragment(R.layout.fragment_favorites) {
-    private val posterAdapter = PosterAdapter(::handlePosterClick)
+    private val posterAdapter = FilmCardAdapter(::handlePosterClick, spanCount = 6)
     private var items = emptyList<FavoriteItem>()
     private var manageMode = false
     private var contentRevealed = false

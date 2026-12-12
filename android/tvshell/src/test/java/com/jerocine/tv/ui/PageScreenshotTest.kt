@@ -154,46 +154,79 @@ class PageScreenshotTest {
     fun `账号引导页`() = renderPage("13-账号引导页", R.layout.fragment_account_guide)
 
     @Test
-    fun `海报卡`() = renderItem("20-海报卡", R.layout.item_poster, 232)
+    fun `海报卡`() = renderFilmCard("20-海报卡")
 
     @Test
-    fun `分类库卡片`() = renderItem("21-分类库卡片", R.layout.item_poster, 448)
+    fun `分类库卡片`() = renderFilmCard("21-分类库卡片")
 
     /**
      * 带真实数据的影片卡 —— 用来目检 web 三处角标是否落位：
      * 左上热度榜位、右上评分、封面底部「更新至 N 集」。
      *
-     * 不走 PosterAdapter.bind（它要 RecyclerView + 图片加载），只手动填角标文字，
-     * 目的是看**版式与对比度**，不是验数据流。
+     * 现在走组件本身 [JcFilmCard.bind]，用真实的 Card 数据驱动 ——
+     * 这样测到的就是「组件真渲染」，而不是手工摆几个 TextView。
      */
     @Test
     fun `海报卡带角标`() {
-        val card = LayoutInflater.from(context).inflate(R.layout.item_poster, null, false)
-        card.findViewById<android.widget.TextView>(R.id.poster_title).text = "一切如你所见"
-        card.findViewById<android.widget.TextView>(R.id.poster_meta).text = "2026 · 大陆"
-
-        val hot = card.findViewById<android.widget.TextView>(R.id.poster_hot_badge)
-        hot.text = "No.3"
-        hot.visibility = View.VISIBLE
-
-        val score = card.findViewById<android.widget.TextView>(R.id.poster_score_badge)
-        score.text = "★ 8.1"
-        score.visibility = View.VISIBLE
-
-        val ep = card.findViewById<android.widget.TextView>(R.id.poster_epinfo)
-        ep.text = "更新至 20 集"
-        ep.visibility = View.VISIBLE
-
+        val parent = android.widget.FrameLayout(context)
+        val card = com.jerocine.tv.ui.view.JcFilmCard.create(parent)
+        card.bind(
+            com.jerocine.shell.data.Card(
+                mid = 1,
+                name = "一切如你所见",
+                cover = "",
+                year = 2026,
+                area = "大陆",
+                state = "",
+                remarks = "更新至 20 集",
+                dbScore = 8.1,
+                hotRank = 3,
+            ),
+        )
         // 3 列场景的真实列宽：960dp 屏、48dp 边距、20dp 面板间距、18dp 面板内距、12dp 卡片间距
         val colPx = (((960 - 48 * 2 - 20 * 2) / 2 - 18 * 2 - 12 * 2) / 3) * 2
-        card.layoutParams = ViewGroup.LayoutParams(colPx, ViewGroup.LayoutParams.WRAP_CONTENT)
-        com.jerocine.tv.ui.view.PosterAdapter.applyItemSizing(card, colPx)
+        card.setColumnWidth(colPx)
+        renderIntoWrapper(card, colPx, "23-海报卡角标")
+    }
+
+    /** 渲染一张卡片组件（供「海报卡」「分类库卡片」两处截图复用） */
+    private fun renderFilmCard(name: String) {
+        val parent = android.widget.FrameLayout(context)
+        val card = com.jerocine.tv.ui.view.JcFilmCard.create(parent)
+        card.bind(
+            com.jerocine.shell.data.Card(
+                mid = 1,
+                name = "示例影片",
+                cover = "",
+                year = 2026,
+                area = "大陆",
+                remarks = "全 40 集",
+                dbScore = 9.2,
+                hotRank = 1,
+            ),
+        )
+        val colPx = 116 * 2
+        card.setColumnWidth(colPx)
+        renderIntoWrapper(card, colPx, name)
+    }
+
+    /** 量好、垫底色、截图（卡片组件本身无背景，透明区在 RGB 合成里会泛白） */
+    private fun renderIntoWrapper(card: View, widthPx: Int, name: String) {
         card.measure(
-            View.MeasureSpec.makeMeasureSpec(colPx, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(screenH, View.MeasureSpec.AT_MOST),
         )
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)
-        capture(card, "23-海报卡角标.png")
+        val wrapper = android.widget.FrameLayout(context)
+        wrapper.setBackgroundColor(0xFF0B0B0F.toInt())
+        wrapper.addView(card)
+        wrapper.measure(
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(card.measuredHeight, View.MeasureSpec.EXACTLY),
+        )
+        wrapper.layout(0, 0, wrapper.measuredWidth, wrapper.measuredHeight)
+        assertTrue("卡片应有非零高度", card.measuredHeight > 0)
+        capture(wrapper, name)
     }
 
     @Test

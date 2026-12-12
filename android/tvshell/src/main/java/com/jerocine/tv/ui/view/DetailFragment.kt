@@ -71,7 +71,7 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
     private lateinit var episodeAdapter: DetailChoiceAdapter
 
     /**
-     * 相关推荐横向行：复用 [PosterAdapter] + `item_poster`，图片走既有 TvImageLoader
+     * 相关推荐横向行：复用 [FilmCardAdapter] + [JcFilmCard]，图片走既有 TvImageLoader
      * （失败时占位由 loadTvBackdrop 的 placeholder/error 提供，行高由 dimen 固定 → 不塌陷）。
      * 该行**不请求初始焦点**（初始焦点仍在「播放」按钮，见 `play.requestFocus()`）；
      * 只有用户按 ↓ 才进入（布局 `detail_episode_list` 之后才轮到它，
@@ -81,7 +81,7 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
      * 焦点链变成 演员条↓播放 →(下)播放源 → 选集 → ↑回选集、↓进相关推荐，
      * 原注释里的 `detail_play.nextFocusDown=detail_related` 已不再成立。
      */
-    private val relatedAdapter = PosterAdapter(::openRelated, R.layout.item_poster)
+    private val relatedAdapter = FilmCardAdapter(::openRelated)
 
     /** 演员姓名条：点一个名字就进演员页（入口必须可达） */
     private val actorChipAdapter = ActorChipAdapter { name ->

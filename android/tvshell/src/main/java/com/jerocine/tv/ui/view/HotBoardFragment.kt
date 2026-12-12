@@ -35,7 +35,7 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
 
     private val viewModel: HotBoardViewModel by viewModels()
     private val board by lazy { requireArguments().getString(ARG_BOARD) }
-    private val posterAdapter = PosterAdapter(::openDetail, R.layout.item_poster, spanCount = 4)
+    private val posterAdapter = FilmCardAdapter(::openDetail, spanCount = 4)
     private var currentPageIndex = 1
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {

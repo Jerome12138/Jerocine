@@ -34,7 +34,7 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
 
     private val viewModel: ActorViewModel by viewModels()
     private val actorName by lazy { requireArguments().getString(ARG_NAME).orEmpty() }
-    private val posterAdapter = PosterAdapter(::openDetail, R.layout.item_poster, spanCount = 4)
+    private val posterAdapter = FilmCardAdapter(::openDetail, spanCount = 4)
     private var selectedYear: Int? = null
     private var selectedPid: Long? = null
     private var currentPage = 1

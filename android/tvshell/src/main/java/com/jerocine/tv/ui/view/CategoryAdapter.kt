@@ -56,23 +56,35 @@ class CategoryAdapter(
         return if (viewType == TYPE_HEADER) {
             HeaderHolder(inflater.inflate(R.layout.item_category_header, parent, false), onMoreClick)
         } else {
-            PosterAdapter.ViewHolder(
-                inflater.inflate(R.layout.item_poster, parent, false),
-                onPosterClick,
-                { itemWidthPx },
-            )
+            // 卡片组件自带绑定与尺寸，这里只做「容器 + 列宽供给」
+            PosterHolder(JcFilmCard.create(parent), onPosterClick)
         }
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val row = getItem(position)) {
             is CategoryRow.Header -> (holder as HeaderHolder).bind(row)
-            is CategoryRow.Poster -> (holder as PosterAdapter.ViewHolder).bind(row.card)
+            is CategoryRow.Poster -> (holder as PosterHolder).bind(row.card, itemWidthPx)
         }
     }
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
-        if (holder is PosterAdapter.ViewHolder) holder.recycle()
+        if (holder is PosterHolder) holder.recycle()
+    }
+
+    /** 行内影片卡：复用同一个组件，尺寸由本适配器算好的列宽驱动 */
+    class PosterHolder(val card: JcFilmCard, onClick: (Long) -> Unit) :
+        RecyclerView.ViewHolder(card) {
+        init {
+            card.onCardClick = onClick
+        }
+
+        fun bind(item: com.jerocine.shell.data.Card, columnWidthPx: Int) {
+            card.setColumnWidth(columnWidthPx)
+            card.bind(item)
+        }
+
+        fun recycle() = card.recycle()
     }
 
     class HeaderHolder(itemView: View, private val onMoreClick: (String) -> Unit) :

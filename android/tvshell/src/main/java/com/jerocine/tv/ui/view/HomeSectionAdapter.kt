@@ -100,7 +100,7 @@ class HomeSectionAdapter(
         private val posters: RecyclerView = root.findViewById(
             if (prefix == "left") R.id.home_panel_left_posters else R.id.home_panel_right_posters,
         )
-        private val adapter = PosterAdapter(onPosterClick, spanCount = 3)
+        private val adapter = FilmCardAdapter(onPosterClick, spanCount = 3)
         private var categoryId: Long? = null
         private var isHotBoard = false
 

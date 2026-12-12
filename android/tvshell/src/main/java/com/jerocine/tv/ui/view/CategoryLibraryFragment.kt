@@ -33,8 +33,8 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
     private val sort by lazy { requireArguments().getString(ARG_SORT).orEmpty() }
     /** 焦点锚点（本页此前没有任何锚点记录，M6 Task 30 第二轮新增） */
     private val focusRestorer = FocusRestorer()
-    // 统一用 item_poster（带榜位/评分/集数三处角标），4 列按可用宽反算，不再用固定宽的另一个卡片布局
-    private val posterAdapter = PosterAdapter(::openDetail, R.layout.item_poster, spanCount = 4)
+    // 统一用 JcFilmCard 组件（带榜位/评分/集数三处角标），4 列按可用宽反算，不再用固定宽的另一个卡片布局
+    private val posterAdapter = FilmCardAdapter(::openDetail, spanCount = 4)
     private val filterAdapter = CategoryFilterAdapter(::selectFilter)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {

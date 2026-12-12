@@ -124,6 +124,8 @@
     <dimen name="jc_badge_inset">6dp</dimen>
     <dimen name="jc_badge_padding_h">4dp</dimen>
     <dimen name="jc_badge_padding_v">1dp</dimen>
+    <!-- 角标「图标 ↔ 文字」间距：web .jc-film-card__hot-badge gap: 3px -->
+    <dimen name="jc_badge_drawable_padding">3dp</dimen>
 
     <!-- 封面底部集数信息条（web .jc-film-card__epinfo padding 12 8 6） -->
     <dimen name="jc_epinfo_padding_top">12dp</dimen>

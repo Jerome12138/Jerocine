@@ -32,6 +32,10 @@ class LayoutGeometryTest {
     private fun inflateRoot(id: Int): View =
         LayoutInflater.from(context).inflate(id, null, false)
 
+    /** JcFilmCard.create 需要一个父容器来取布局参数 */
+    private fun parentStub(): android.view.ViewGroup =
+        android.widget.FrameLayout(context)
+
     /** 按给定像素宽做一次真实测量并布局 */
     private fun measureLayout(view: View, widthPx: Int, heightPx: Int): View {
         view.measure(
@@ -44,12 +48,10 @@ class LayoutGeometryTest {
 
     @Test
     fun `卡片真高与 PosterMetrics 一致`() {
-        val card = inflateRoot(R.layout.item_poster)
-        // inflate(id, null) 时 root.layoutParams 为 null，而 applyItemSizing 首行就
-        // `layoutParams ?: return` —— 不先补一份 LayoutParams，测到的就是「没生效」的旧尺寸。
-        card.layoutParams = ViewGroup.LayoutParams(196, ViewGroup.LayoutParams.WRAP_CONTENT)
-        // 必须走真实的列宽自适应（否则封面仍是 XML 的固定 122:163，与 3 列场景不可比）
-        com.jerocine.tv.ui.view.PosterAdapter.applyItemSizing(card, 196)
+        val card = com.jerocine.tv.ui.view.JcFilmCard.create(parentStub())
+        // JcFilmCard.create 已给好 LayoutParams；这里再显式走一次组件的尺寸入口，
+        // 验证「列宽 → 封面 3:4 → 卡片整高」这条链与 PosterMetrics 完全同源。
+        card.setColumnWidth(196)
         measureLayout(card, 196, 900)
 
         val expectedPx = com.jerocine.shell.vm.PosterMetrics.cardHeightPx(98) * 2

@@ -27,7 +27,7 @@ class UiTokenGuardTest {
     /** Gradle 单测的工作目录是模块根（tvshell/） */
     private val moduleDir = File(".").absoluteFile
     private val dimensFile = File(moduleDir, "src/main/res/values/dimens.xml")
-    private val itemPosterFile = File(moduleDir, "src/main/res/layout/item_poster.xml")
+    private val itemPosterFile = File(moduleDir, "src/main/res/layout/view_film_card.xml")
     private val homeSectionFile = File(moduleDir, "src/main/res/layout/item_home_section.xml")
 
     private fun parse(file: File): Element {
@@ -89,7 +89,7 @@ class UiTokenGuardTest {
 
     @Test
     fun `卡片真实结构之和等于 cardHeightPx`() {
-        // item_poster 的实际竖向堆叠：padding×2 + 封面 + 标题间距 + 标题 + 副信息 + 底边距
+        // JcFilmCard（view_film_card.xml）的实际竖向堆叠：padding×2 + 封面 + 标题间距 + 标题 + 副信息 + 底边距
         val padding = 4 // android:padding 固定 4dp
         val colWidth = 116
         val cover = PosterMetrics.coverHeightPx(colWidth)
@@ -103,23 +103,23 @@ class UiTokenGuardTest {
     // ------------------------------------------------------------------
 
     @Test
-    fun `item_poster 的竖向尺寸全部走 dimen`() {
+    fun `影片卡的竖向尺寸全部走 dimen`() {
         val root = parse(itemPosterFile)
         // 标题/副信息的高度与间距：写死数字就会与 PosterMetrics 脱钩
         assertEquals(
             "标题高度必须引用 @dimen/jc_poster_title_height",
             "@dimen/jc_poster_title_height",
-            attrOfId(root, "poster_title", "android:layout_height"),
+            attrOfId(root, "film_card_title", "android:layout_height"),
         )
         assertEquals(
             "副信息高度必须引用 @dimen/jc_poster_meta_height",
             "@dimen/jc_poster_meta_height",
-            attrOfId(root, "poster_meta", "android:layout_height"),
+            attrOfId(root, "film_card_meta", "android:layout_height"),
         )
         assertEquals(
             "标题上间距必须引用 @dimen/jc_poster_title_gap",
             "@dimen/jc_poster_title_gap",
-            attrOfId(root, "poster_title", "android:layout_marginTop"),
+            attrOfId(root, "film_card_title", "android:layout_marginTop"),
         )
     }
 
