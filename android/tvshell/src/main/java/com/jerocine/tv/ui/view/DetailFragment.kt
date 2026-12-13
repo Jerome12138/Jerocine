@@ -192,7 +192,17 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         }
         val model = deriveDetailTvModel(value)
         view.findViewById<ImageView>(R.id.detail_backdrop).loadTvBackdrop(value.cover)
-        view.findViewById<ImageView>(R.id.detail_poster).loadTvPoster(value.cover, value.name)
+        val posterView = view.findViewById<ImageView>(R.id.detail_poster)
+        // 圆角（2026-12-13）：显式 setRoundRect，不依赖 background outline ——
+        // API 23（投影仪）上 background 的 outline 取不稳，详情页海报会变成直角。
+        posterView.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: android.view.View, outline: android.graphics.Outline) {
+                val r = v.resources.getDimension(R.dimen.jc_radius_lg)
+                outline.setRoundRect(0, 0, v.width, v.height, r)
+            }
+        }
+        posterView.clipToOutline = true
+        posterView.loadTvPoster(value.cover, value.name)
         view.findViewById<TextView>(R.id.detail_title).text = value.name
         // 海报上的评分角标已删（2026-12-13 用户第 2 条：右边 chips 里已经有评分，
         // 海报上再放一个就是同一分数出现两次，且占了海报的画面）。

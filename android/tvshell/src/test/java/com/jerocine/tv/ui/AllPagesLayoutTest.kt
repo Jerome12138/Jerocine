@@ -212,6 +212,14 @@ class AllPagesLayoutTest {
             val name = context.resources.getResourceEntryName(spec.id)
             val root = inflate(spec.id)
             prepareForRender(root)
+            // 根是 TextView 的 item（集格/源/演员等）inflate(null) 后 layoutParams 为 null；
+            // 带 marquee/singleLine 的 TextView 在 onMeasure 里会读 mLayoutParams.height，
+            // 直接 measure 会 NPE。真实环境里它必然有父容器给的 LayoutParams，这里补一份。
+            if (root.layoutParams == null) {
+                root.layoutParams = android.view.ViewGroup.LayoutParams(
+                    spec.widthPx, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
+            }
             // 宽度按真实使用场景给（列表项宽度由父容器决定，不是屏幕宽）
             measureLayout(root, spec.widthPx, screenH, exactHeight = false)
             if (root.measuredWidth > spec.widthPx + 1) {

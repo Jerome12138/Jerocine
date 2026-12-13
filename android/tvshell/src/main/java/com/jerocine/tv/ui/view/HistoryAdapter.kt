@@ -30,6 +30,12 @@ class HistoryAdapter(
             notifyItemRangeChanged(0, itemCount, PAYLOAD_MODE)
         }
 
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        // 聚焦放大不被外层裁切（2026-12-13）
+        FocusOverflow.allowOverflow(recyclerView)
+    }
+
     init {
         setHasStableIds(true)
     }

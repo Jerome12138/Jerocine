@@ -6,16 +6,21 @@
     android:orientation="vertical"
     android:paddingBottom="@dimen/jc_space_3">
 
+    <!--
+      高度**由左侧历史面板的内容决定**（2026-12-13 用户第 6 条）：
+      原来固定 jc_home_top_h，历史卡比它高时底部片名会被裁；hero 又跟着同一个固定值，
+      两者谁更高都互相牵制。现在改成 wrap_content，左边多高右边就多高。
+    -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="@dimen/jc_home_top_h"
+        android:layout_height="wrap_content"
         android:clipChildren="false"
         android:orientation="horizontal">
 
         <LinearLayout
             android:id="@+id/home_recent_panel"
             android:layout_width="0dp"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
             android:layout_marginEnd="@dimen/jc_panel_gap"
             android:layout_weight="1"
             android:background="@drawable/jc_tv_panel_cyan"
@@ -122,7 +127,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="@color/jc_text"
-                    android:textSize="@dimen/jc_fs_lg"
+                    android:textSize="@dimen/jc_fs_md"
                     android:textStyle="bold" />
 
                 <TextView

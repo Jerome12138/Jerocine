@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   演员圆圈底（2026-12-13 第二次修）
-  这里**不再画描边**：内层 actor_chip_avatar_fill 是 match_parent 的填充层，
+  描边画在这里（background），但 avatar 加了 padding = 描边宽度：
+  内层渐变填充只占 padding 内区域，描边落在 padding 环上 → **描边在圆圈外缘**，
+  不会被填充盖住，也不会像 foreground 那样内缩一截（用户：框的尺寸比圆圈小）。：内层 actor_chip_avatar_fill 是 match_parent 的填充层，
   它会盖住 background 的描边（background 在子 View 之下）——这就是
   「选中时还是没有白边」的真因（第一次只把渐变挪到子层，描边仍在 background，仍被盖住）。
   描边改由 foreground（jc_actor_avatar_ring）画，foreground 在子级之上。

@@ -47,18 +47,6 @@ class ActorChipAdapter(private val onClick: (String) -> Unit) :
         private val name: TextView = itemView.findViewById(R.id.actor_chip_name)
         private val role: TextView = itemView.findViewById(R.id.actor_chip_role)
 
-        init {
-            // 描边走 foreground：background 会被内层渐变填充盖住（真机上「选中没白边」的真因）。
-            // 显式调 FrameLayout.setForeground（API 1），不用 Kotlin 的 foreground 合成属性
-            // ——后者会解析到 View.setForeground(API 23)，被 NewApi 门禁拦下。
-            (avatar as android.widget.FrameLayout).setForeground(
-                androidx.core.content.ContextCompat.getDrawable(
-                    itemView.context,
-                    R.drawable.jc_actor_avatar_ring,
-                ),
-            )
-        }
-
         fun bind(person: ActorPerson) {
             val trimmed = person.name.trim()
             // 圈内前 4 字（web personInitial 同口径）；空名回落「?」

@@ -133,6 +133,16 @@ class HomeDashboardHeaderAdapter(
         private var loggedIn = false
 
         init {
+            // hero 高度跟随左侧历史面板（2026-12-13 用户第 6 条）：
+            // 行容器是 wrap_content，LinearLayout 里子级 match_parent 会测成 0，
+            // 所以布局完成后按历史面板实测高同步一次，让两块始终等高。
+            recentPanel.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
+                val h = bottom - top
+                if (h <= 0) return@addOnLayoutChangeListener
+                if (hero.layoutParams?.height != h) {
+                    hero.layoutParams = hero.layoutParams?.apply { height = h }
+                }
+            }
             recentList.layoutManager = LinearLayoutManager(itemView.context, RecyclerView.HORIZONTAL, false)
             recentList.adapter = recentAdapter
             recentList.itemAnimator = null

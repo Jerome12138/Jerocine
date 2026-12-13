@@ -30,10 +30,12 @@
     <dimen name="jc_fs_2xl">36sp</dimen>
     <!-- 影片卡片片名（web ·jc-fs-card-title，TV 档 15px） -->
     <!-- 卡片片名 15→13sp（2026-12-13 用户第 5 条：标题稍微小一点，放大缩小态都小） -->
-    <dimen name="jc_fs_card_title">13sp</dimen>
+    <dimen name="jc_fs_card_title">14sp</dimen>
 
     <!-- 卡片描述 13→12sp（用户第 5 条：描述文字小一些） -->
-    <dimen name="jc_fs_meta">12sp</dimen>
+    <dimen name="jc_fs_meta">@dimen/jc_fs_card_meta</dimen>
+    <!-- 卡片描述/集数条 10sp（2026-12-13 用户第 4 条） -->
+    <dimen name="jc_fs_card_meta">10sp</dimen>
 
     <!-- ============================================================
          二、间距（web ·jc-space-* 的 TV 档：4=20 6=28 8=40 12=64）
@@ -170,7 +172,7 @@
     <dimen name="jc_toolbar_button_inset">10dp</dimen>
 
     <dimen name="jc_page_title_size">@dimen/jc_fs_lg</dimen>
-    <dimen name="jc_section_title_size">@dimen/jc_fs_md</dimen>
+    <dimen name="jc_section_title_size">@dimen/jc_fs_base</dimen>
     <dimen name="jc_body_size">@dimen/jc_fs_base</dimen>
     <dimen name="jc_caption_size">@dimen/jc_fs_xs</dimen>
 
@@ -287,6 +289,8 @@
          条目 84dp / 圈 68dp / 圈内 16sp（名字前 4 字按 2×2）/ 角色 11sp -->
     <dimen name="jc_actor_item_w">72dp</dimen>
     <dimen name="jc_actor_avatar_size">56dp</dimen>
+    <!-- 圆圈描边宽度：同时作为 avatar 的 padding，让描边落在圆圈外缘 -->
+    <dimen name="jc_actor_avatar_ring_w">2dp</dimen>
     <dimen name="jc_actor_avatar_text">15sp</dimen>
     <!-- 圈内文本内容宽 = 2 字（web `max-width: 2.1em`）：第 3 个字必定换到第二行，形成 2×2 -->
     <dimen name="jc_actor_avatar_text_w">34dp</dimen>

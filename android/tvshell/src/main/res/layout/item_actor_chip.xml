@@ -32,7 +32,8 @@
         android:layout_width="@dimen/jc_actor_avatar_size"
         android:layout_height="@dimen/jc_actor_avatar_size"
         android:background="@drawable/jc_actor_avatar_bg"
-        android:duplicateParentState="true">
+        android:duplicateParentState="true"
+        android:padding="@dimen/jc_actor_avatar_ring_w">
 
         <!--
           渐变填充层（2026-12-13）：由 Adapter 按姓名哈希设 GradientDrawable。

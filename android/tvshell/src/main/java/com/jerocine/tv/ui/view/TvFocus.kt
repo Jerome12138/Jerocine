@@ -72,4 +72,8 @@ fun View.installTvCardFocusAnimation(
 }
 
 /** 卡片聚焦缩放：web `--jc-tv-focus-scale-card` 是 1.18，用户要求约 10% → 1.10 */
-const val CARD_FOCUS_SCALE = 1.10f
+/**
+ * 卡片聚焦放大倍数（2026-12-13 用户第 4 条：10% 太大，改 5%）。
+ * 同时减小了「放大后超出卡片边界、被邻居或外层容器裁掉」的概率。
+ */
+const val CARD_FOCUS_SCALE = 1.05f

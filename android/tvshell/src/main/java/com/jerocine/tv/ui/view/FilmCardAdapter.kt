@@ -41,9 +41,9 @@ class FilmCardAdapter(
         gapPx = recyclerView.resources.getDimensionPixelSize(R.dimen.jc_poster_grid_gap)
         // 间距只加在项与项之间（首尾不加），容器 padding 就是唯一的外边距 —— 四边因此对称
         recyclerView.addItemDecoration(CardGapDecoration(gapPx))
-        // 放大溢出的部分要能画到列表边界外一点，否则贴边的第一/最后一行会被裁掉一角
-        recyclerView.clipChildren = false
-        recyclerView.clipToPadding = false
+        // 放大溢出不被外层裁：列表自身 + 父链每一层都放开 clipChildren
+        // （分类库/分类页/演员/热榜/搜索/历史/收藏/详情相关推荐全部经这里，一次覆盖）
+        FocusOverflow.allowOverflow(recyclerView)
         // 聚焦卡片会放大到 1.10，四边各溢出约 5%。RecyclerView 默认按 child 索引顺序绘制，
         // 放大后的卡片会被**后面的**卡片压在下面（用户第 1 条「放大后不能被边上遮挡」）。
         // 这里把聚焦项挪到最后绘制，它就一定画在邻居之上。

@@ -31,6 +31,7 @@ class HomeRecentAdapter(
         super.onAttachedToRecyclerView(recyclerView)
         gapPx = recyclerView.resources.getDimensionPixelSize(R.dimen.jc_poster_grid_gap)
         recyclerView.addItemDecoration(CardGapDecoration(gapPx, CardGapDecoration.Orientation.HORIZONTAL))
+        FocusOverflow.allowOverflow(recyclerView)
         recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> recalc(recyclerView) }
         recyclerView.post { recalc(recyclerView) }
     }

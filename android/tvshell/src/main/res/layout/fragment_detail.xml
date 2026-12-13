@@ -73,7 +73,7 @@
                 <FrameLayout
                     android:layout_width="@dimen/jc_detail_poster_w"
                     android:layout_height="@dimen/jc_detail_poster_h"
-                    android:clipChildren="false">
+                    android:clipChildren="true">
 
                     <ImageView
                         android:id="@+id/detail_poster"

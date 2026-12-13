@@ -119,7 +119,7 @@
                 android:paddingEnd="@dimen/jc_epinfo_padding_h"
                 android:paddingBottom="@dimen/jc_epinfo_padding_bottom"
                 android:textColor="@color/jc_text"
-                android:textSize="@dimen/jc_fs_xs"
+                android:textSize="@dimen/jc_fs_card_meta"
                 android:visibility="gone" />
 
             <ImageButton

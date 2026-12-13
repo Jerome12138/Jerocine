@@ -9,23 +9,41 @@
         android:layout_height="match_parent"
         android:orientation="vertical"
         android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
-        android:paddingTop="@dimen/jc_page_padding_vertical">
+        android:paddingTop="@dimen/jc_space_3">
 
-        <TextView
-            android:id="@+id/hot_board_title"
+        <!-- 页面标题栏（2026-12-13 用户：标题统一在返回按钮右侧、与按钮垂直居中） -->
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:textColor="@color/jc_text"
-            android:textSize="@dimen/jc_page_title_size" />
+            android:layout_height="@dimen/jc_ctrl_h_lg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/hot_board_count"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textColor="@color/jc_tv_text_secondary"
-            android:textSize="@dimen/jc_fs_sm" />
+            <ImageButton
+                android:id="@+id/hot_board_back"
+                style="@style/JcIconButton"
+                android:contentDescription="返回"
+                android:src="@drawable/ic_back" />
+
+            <TextView
+                android:id="@+id/hot_board_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/jc_space_3"
+                android:maxLines="1"
+                android:textColor="@color/jc_text"
+                android:textSize="@dimen/jc_page_title_size" />
+
+            <TextView
+                android:id="@+id/hot_board_count"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/jc_space_3"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/jc_tv_text_secondary"
+                android:textSize="@dimen/jc_fs_sm" />
+        </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/hot_board_grid"
@@ -45,15 +63,6 @@
             android:textSize="@dimen/jc_fs_base"
             android:visibility="gone" />
 
-        <TextView
-            android:id="@+id/hot_board_footer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:paddingVertical="12dp"
-            android:textColor="@color/jc_tv_text_secondary"
-            android:textSize="@dimen/jc_fs_sm"
-            android:visibility="gone" />
     </LinearLayout>
 
     <ProgressBar
@@ -62,15 +71,4 @@
         android:layout_height="52dp"
         android:layout_gravity="center"
         android:indeterminateTint="@color/jc_accent" />
-
-    <!-- 返回：与其它列表页同口径（左上图标 + 页面横向边距 + 工具栏按钮 y 偏移）。
-         原先这里是右上角文字按钮，跨页面既换位置又换形态，用户会以为两个 App。 -->
-    <ImageButton
-        android:id="@+id/hot_board_back"
-        style="@style/JcIconButton"
-        android:layout_gravity="top|start"
-        android:layout_marginStart="@dimen/jc_page_padding_horizontal"
-        android:layout_marginTop="@dimen/jc_toolbar_button_inset"
-        android:contentDescription="返回"
-        android:src="@drawable/ic_back" />
 </FrameLayout>

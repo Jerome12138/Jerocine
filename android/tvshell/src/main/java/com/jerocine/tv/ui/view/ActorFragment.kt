@@ -13,6 +13,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -34,24 +35,35 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
 
     private val viewModel: ActorViewModel by viewModels()
     private val actorName by lazy { requireArguments().getString(ARG_NAME).orEmpty() }
-    private val posterAdapter = FilmCardAdapter(::openDetail, spanCount = 4)
+    // 演员页 6 列（2026-12-13 用户：影片按一排 6 个展示）。
+    // spanCount 必须与下面 GridLayoutManager 的列数一致，否则列宽算错、卡片溢出。
+    private val posterAdapter = FilmCardAdapter(::openDetail, spanCount = ACTOR_COLUMNS)
     private var selectedYear: Int? = null
     private var selectedPid: Long? = null
     private var currentPage = 1
+
+    /** 列表底部的「加载中 / 没有更多了」（列表最后一项，随内容滚到底才出现） */
+    private val footerAdapter = FooterAdapter()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         view.findViewById<TextView>(R.id.actor_title).text = "$actorName · 参演影片"
         val progress = view.findViewById<ProgressBar>(R.id.actor_progress)
         val message = view.findViewById<TextView>(R.id.actor_message)
-        val footer = view.findViewById<TextView>(R.id.actor_footer)
         val filters = view.findViewById<View>(R.id.actor_filters)
         val yearList = view.findViewById<RecyclerView>(R.id.actor_year_list)
         val categoryList = view.findViewById<RecyclerView>(R.id.actor_category_list)
         val grid = view.findViewById<RecyclerView>(R.id.actor_grid)
         var lastHasNext = true
 
-        grid.layoutManager = GridLayoutManager(requireContext(), 4)
-        grid.adapter = posterAdapter
+        grid.layoutManager = GridLayoutManager(requireContext(), ACTOR_COLUMNS)
+        // footer 作为列表**最后一项**（2026-12-13 用户：「没有更多了」应在滚动区底部，
+        // 而不是固定在页面底部）。footerAdapter 占满整行，所以给 spanSize=列数。
+        grid.adapter = ConcatAdapter(posterAdapter, footerAdapter)
+        val lm = grid.layoutManager as GridLayoutManager
+        lm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int =
+                if (position >= posterAdapter.itemCount) ACTOR_COLUMNS else 1
+        }
         grid.itemAnimator = null
         yearList.layoutManager = LinearLayoutManager(requireContext(), RecyclerView.HORIZONTAL, false)
         categoryList.layoutManager = LinearLayoutManager(requireContext(), RecyclerView.HORIZONTAL, false)
@@ -75,8 +87,9 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.loadingMoreState.collect { loading ->
-                    footer.text = InfinitePages.footerText(lastHasNext, loading)
-                    footer.isVisible = footer.text.isNotEmpty()
+                    footerAdapter.submitList(
+                        listOf(FooterAdapter.Text(InfinitePages.footerText(lastHasNext, loading))),
+                    )
                 }
             }
         }
@@ -117,8 +130,13 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
                             message.isVisible = page.render.messageVisible
                             posterAdapter.submitList(page.items)
                             lastHasNext = page.hasNext
-                            footer.text = if (page.items.isNotEmpty()) InfinitePages.footerText(page.hasNext, false) else ""
-                            footer.isVisible = footer.text.isNotEmpty()
+                            footerAdapter.submitList(
+                                listOf(
+                                    FooterAdapter.Text(
+                                        if (page.items.isNotEmpty()) InfinitePages.footerText(page.hasNext, false) else "",
+                                    ),
+                                ),
+                            )
                         }
                     }
                 }
@@ -137,6 +155,10 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
     }
 
     companion object {
+
+        /** 演员页网格列数（用户：一排 6 个） */
+        private const val ACTOR_COLUMNS = 6
+
         private const val ARG_NAME = "actor_name"
 
         fun newInstance(name: String) = ActorFragment().apply {

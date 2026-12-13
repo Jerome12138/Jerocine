@@ -13,6 +13,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.shell.vm.HotBoardPage
@@ -38,18 +39,27 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
     private val posterAdapter = FilmCardAdapter(::openDetail, spanCount = 4)
     private var currentPageIndex = 1
 
+    /** 列表底部的「加载中 / 没有更多了」（最后一项，随滚动到底才出现） */
+    private val footerAdapter = FooterAdapter()
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         view.findViewById<TextView>(R.id.hot_board_title).text =
             "热榜 · " + (board?.ifBlank { null } ?: "全部榜单")
         val progress = view.findViewById<ProgressBar>(R.id.hot_board_progress)
         val count = view.findViewById<TextView>(R.id.hot_board_count)
         val message = view.findViewById<TextView>(R.id.hot_board_message)
-        val footer = view.findViewById<TextView>(R.id.hot_board_footer)
         val grid = view.findViewById<RecyclerView>(R.id.hot_board_grid)
         var lastHasNext = true
 
-        grid.layoutManager = GridLayoutManager(requireContext(), 4)
-        grid.adapter = posterAdapter
+        val columns = 4
+        grid.layoutManager = GridLayoutManager(requireContext(), columns)
+        // footer 作为列表最后一项（用户：「没有更多了」应在滚动区底部，不固定在页面底部）
+        grid.adapter = ConcatAdapter(posterAdapter, footerAdapter)
+        (grid.layoutManager as GridLayoutManager).spanSizeLookup =
+            object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int =
+                    if (position >= posterAdapter.itemCount) columns else 1
+            }
         grid.itemAnimator = null
 
         view.findViewById<ImageButton>(R.id.hot_board_back).setOnClickListener {
@@ -71,8 +81,7 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.loadingMoreState.collect { loading ->
-                    footer.text = InfinitePages.footerText(lastHasNext, loading)
-                    footer.isVisible = footer.text.isNotEmpty()
+                    footerAdapter.submitList(listOf(FooterAdapter.Text(InfinitePages.footerText(lastHasNext, loading))))
                 }
             }
         }
@@ -102,8 +111,13 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
                             lastHasNext = page.hasNext
                             // 计数行：服务端真给了总数才显示「共 N 部」，拿不到不编造
                             count.text = if (page.total > 0) "共 " + page.total + " 部影片" else ""
-                            footer.text = if (page.items.isNotEmpty()) InfinitePages.footerText(page.hasNext, false) else ""
-                            footer.isVisible = footer.text.isNotEmpty()
+                            footerAdapter.submitList(
+                                listOf(
+                                    FooterAdapter.Text(
+                                        if (page.items.isNotEmpty()) InfinitePages.footerText(page.hasNext, false) else "",
+                                    ),
+                                ),
+                            )
                         }
                     }
                 }
