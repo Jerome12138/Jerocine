@@ -14,14 +14,14 @@ import com.jerocine.player.R as PlayerR
  * 而 AGP 的非传递 R 类下壳的 R 不含库资源, 因此这里改用库的 R 引用.
  */
 /**
- * 海报加载（2026-12-13 修「某部影片海报看起来特别大」）。
+ * 海报加载（2026-12-13）。
  *
- * 源站部分综艺封面是 270×216 横图，而海报位是 3:4 竖框 —— centerCrop 会把横图
- * 裁到只剩中间一竖条、主体放大约 2.4 倍。这里在**加载成功后按实际比例**改缩放方式：
- * 竖图 centerCrop（填满），横图 fitCenter（完整显示，不做主体放大）。
+ * 缩放方式恒为 **centerCrop**（用户第 1 条）：海报位固定高宽，
+ * 图太宽时按高度占满、裁掉左右多余部分 —— 与影片卡同一口径。
  *
- * 每次 load 前先复位成 CENTER_CROP：ViewHolder 复用时若沿用上一张横图的 fitCenter，
- * 占位阶段会先出现白边再跳成填满。
+ * 走过一段弯路：某部综艺封面是 270×216 横图，在 3:4 竖框里 centerCrop 会把主体放大
+ * 约 2.4 倍，看起来「这张图特别大」，当时改成横图 fitCenter。用户随后明确不要那样：
+ * 要的是**固定框 + 按高度占满裁剪**，不要留边、不要按宽度缩小。故恢复 centerCrop。
  */
 fun ImageView.loadTvPoster(url: String, description: String?) {
     contentDescription = description
@@ -31,14 +31,6 @@ fun ImageView.loadTvPoster(url: String, description: String?) {
         crossfade(false)
         placeholder(ColorDrawable(ContextCompat.getColor(context, PlayerR.color.jc_glass_soft)))
         error(ColorDrawable(ContextCompat.getColor(context, PlayerR.color.jc_glass_soft)))
-        listener(onSuccess = { _, result ->
-            val d = result.drawable
-            scaleType = if (com.jerocine.shell.vm.PosterFit.isLandscape(d.intrinsicWidth, d.intrinsicHeight)) {
-                ScaleType.FIT_CENTER
-            } else {
-                ScaleType.CENTER_CROP
-            }
-        })
     }
 }
 

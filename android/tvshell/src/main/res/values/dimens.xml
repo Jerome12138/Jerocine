@@ -29,7 +29,11 @@
     <dimen name="jc_fs_xl">28sp</dimen>
     <dimen name="jc_fs_2xl">36sp</dimen>
     <!-- 影片卡片片名（web ·jc-fs-card-title，TV 档 15px） -->
-    <dimen name="jc_fs_card_title">15sp</dimen>
+    <!-- 卡片片名 15→13sp（2026-12-13 用户第 5 条：标题稍微小一点，放大缩小态都小） -->
+    <dimen name="jc_fs_card_title">13sp</dimen>
+
+    <!-- 卡片描述 13→12sp（用户第 5 条：描述文字小一些） -->
+    <dimen name="jc_fs_meta">12sp</dimen>
 
     <!-- ============================================================
          二、间距（web ·jc-space-* 的 TV 档：4=20 6=28 8=40 12=64）
@@ -264,7 +268,9 @@
     <!-- 卡片竖向结构（PosterMetrics 的常量必须与此一致，已由 UiTokenGuardTest 锁住） -->
     <!-- 卡片内距：**四边同值**，与 PosterMetrics.CARD_PADDING_DP(4) 同源。
          2026-12-12 起不再有「下内边距单独一档」—— 用户明确要求左右上下一致。 -->
-    <dimen name="jc_poster_card_padding">4dp</dimen>
+    <!-- 卡片内距 0（2026-12-13 用户第 5 条：白边与图片不留间隙）。
+         卡片间距由 CardGapDecoration 单独负责，不靠内距。 -->
+    <dimen name="jc_poster_card_padding">0dp</dimen>
     <!-- 搜索键盘键间距（原每键 margin 3dp＝相邻 6dp，改装饰器后同值） -->
     <dimen name="jc_tv_key_gap">6dp</dimen>
     <dimen name="jc_poster_card_width">130dp</dimen>
@@ -294,7 +300,9 @@
     <dimen name="jc_actor_item_min_h">100dp</dimen>
     <dimen name="jc_detail_poster_h">@dimen/jc_detail_poster_h_raw</dimen>
     <dimen name="jc_detail_poster_h_raw">267dp</dimen>
-    <dimen name="jc_detail_tag_h">40dp</dimen>
+    <!-- 标签胶囊高 30dp（2026-12-13 用户第 2 条：上下内距缩小一半）
+         40dp 时 15sp 文字上下各剩 11dp，肉眼显高；30dp 后各剩约 5.5dp，是胶囊的常规比例 -->
+    <dimen name="jc_detail_tag_h">30dp</dimen>
     <dimen name="jc_detail_ep_h">36dp</dimen>
     <!-- 源按钮（2026-12-13 第 5 条）：高 36、最小宽 72（两个汉字宽） -->
     <dimen name="jc_detail_source_h">36dp</dimen>

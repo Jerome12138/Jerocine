@@ -15,6 +15,10 @@ interface JerocineApi {
     @GET("categories")
     suspend fun categories(): List<NavCategory>
 
+    /** 后台轮播位（2026-12-13）：hero 的数据源，web 端同款接口 */
+    @GET("banners")
+    suspend fun banners(): List<BannerItem>
+
     @GET("films")
     suspend fun films(
         @Query("keyword") keyword: String? = null,

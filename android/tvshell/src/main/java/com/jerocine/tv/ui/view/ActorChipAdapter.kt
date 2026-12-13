@@ -40,12 +40,24 @@ class ActorChipAdapter(private val onClick: (String) -> Unit) :
     class Holder(itemView: View, private val onClick: (String) -> Unit) : RecyclerView.ViewHolder(itemView) {
         /** 外圈（只画圆角 + 聚焦白描边），尺寸固定 */
         private val avatar: View = itemView.findViewById(R.id.actor_chip_avatar)
-        /** 渐变填充层：渐变设在这一层，不能设在 avatar 上（会冲掉 avatar 的聚焦 selector） */
+        /** 渐变填充层：渐变设在这一层，不能设在 avatar 上（会冲掉 avatar 的聚焦态） */
         private val avatarFill: View = itemView.findViewById(R.id.actor_chip_avatar_fill)
         /** 圈内文本（限宽 2 字 → 4 字排成 2×2） */
         private val avatarText: TextView = itemView.findViewById(R.id.actor_chip_avatar_text)
         private val name: TextView = itemView.findViewById(R.id.actor_chip_name)
         private val role: TextView = itemView.findViewById(R.id.actor_chip_role)
+
+        init {
+            // 描边走 foreground：background 会被内层渐变填充盖住（真机上「选中没白边」的真因）。
+            // 显式调 FrameLayout.setForeground（API 1），不用 Kotlin 的 foreground 合成属性
+            // ——后者会解析到 View.setForeground(API 23)，被 NewApi 门禁拦下。
+            (avatar as android.widget.FrameLayout).setForeground(
+                androidx.core.content.ContextCompat.getDrawable(
+                    itemView.context,
+                    R.drawable.jc_actor_avatar_ring,
+                ),
+            )
+        }
 
         fun bind(person: ActorPerson) {
             val trimmed = person.name.trim()

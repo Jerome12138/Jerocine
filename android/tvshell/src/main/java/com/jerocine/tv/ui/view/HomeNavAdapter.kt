@@ -66,10 +66,11 @@ class HomeNavAdapter(
             itemView.contentDescription = "打开${item.title}"
             // 选中项：更亮的字重 + 白字（未选中用次要色），背景由 jc_tv_nav_item 的 selected 分支给
             itemView.isSelected = selected
+            // 选中 = 白底（用户第 6 条）→ 文字必须转深色，否则白底白字看不见
             title.setTextColor(
                 androidx.core.content.ContextCompat.getColor(
                     itemView.context,
-                    if (selected) com.jerocine.player.R.color.jc_text else R.color.jc_tv_text_secondary,
+                    if (selected) com.jerocine.player.R.color.jc_bg else R.color.jc_tv_text_secondary,
                 ),
             )
             title.alpha = if (selected) 1f else 0.82f

@@ -15,6 +15,8 @@ import com.jerocine.shell.data.NavCategory
 class ResponseCaches {
     val home = ResponseCache<HomeResp>(CachePolicy.HOME_TTL_MS)
     val categories = ResponseCache<List<NavCategory>>(CachePolicy.HOME_TTL_MS)
+    /** 后台轮播位：与 home 同 TTL（都是首页首屏数据，后台改完最迟一轮刷新生效） */
+    val banners = ResponseCache<List<com.jerocine.shell.data.BannerItem>>(CachePolicy.HOME_TTL_MS)
     val filters = ResponseCache<FilmFilters>(CachePolicy.HOME_TTL_MS)
     val classify = ResponseCache<ClassifyResp>(CachePolicy.HOME_TTL_MS)
     val detail = ResponseCache<FilmDetailResp>(CachePolicy.DETAIL_TTL_MS)
@@ -25,11 +27,11 @@ class ResponseCaches {
 
     /** 所有缓存当前条目数之和（反向断言用：play 调用后必须为 0）。 */
     fun totalEntries(): Int =
-        home.size() + categories.size() + filters.size() + classify.size() + detail.size() +
+        home.size() + categories.size() + banners.size() + filters.size() + classify.size() + detail.size() +
             filmsList.size() + userHistory.size() + userFavorites.size() + liveChannels.size()
 
     fun clearAll() {
-        home.clear(); categories.clear(); filters.clear(); classify.clear(); detail.clear()
+        home.clear(); categories.clear(); banners.clear(); filters.clear(); classify.clear(); detail.clear()
         filmsList.clear(); userHistory.clear(); userFavorites.clear(); liveChannels.clear()
     }
 }

@@ -49,6 +49,14 @@ class FilmRepository(
         ApiClient.json.decodeFromString(HomeResp.serializer(), raw)
     }.getOrNull()
 
+    /**
+     * 后台轮播位（2026-12-13）。hero 的**首选**数据源：
+     * web 端是「轮播位优先、空了才回退影片派生」，安卓端此前把 banners 写死成 null，
+     * 所以 hero 内容一直和 web 对不上（用户第 4 条）。
+     */
+    suspend fun banners(): List<BannerItem> =
+        cachedValue(caches.banners, "banners") { call { api.banners() } }
+
     suspend fun categories(): List<NavCategory> =
         cachedValue(caches.categories, "categories") { call { api.categories() } }
 

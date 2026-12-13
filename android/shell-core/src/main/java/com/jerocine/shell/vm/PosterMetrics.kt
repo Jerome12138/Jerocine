@@ -13,7 +13,11 @@ package com.jerocine.shell.vm
 object PosterMetrics {
 
     /** 卡片内部 padding（item_poster.xml 的 android:padding，四边相同） */
-    const val CARD_PADDING_DP = 4
+    /**
+     * 卡片内距（2026-12-13 归零）：白框要贴着图片边缘，4dp 内距会在白边与图片之间留一条缝。
+     * 卡片之间的间距由 CardGapDecoration 单独负责，不靠这个内距。
+     */
+    const val CARD_PADDING_DP = 0
 
     /** 封面宽高比 3:4（对齐 web .jc-tv-card .poster aspect-ratio:3/4） */
     const val COVER_RATIO = 4.0 / 3.0
@@ -86,12 +90,12 @@ object PosterMetrics {
     }
 
     /**
-     * 卡片整高 = 上下内边距（四边同值，故 ×2） + 封面。
+     * 卡片整高 = 封面 + 图下片名那一行。
      *
-     * **2026-12-13 变更**：片名/副信息不再占卡片高度 —— 它们改成「聚焦时才出现的白底信息面板」，
-     * 压在封面下沿（见 view_film_card.xml）。所以未聚焦时卡片就是一张 3:4 海报，
-     * 比原来矮 TITLE_GAP+TITLE_HEIGHT+META_HEIGHT ≈ 48dp，一屏能多放一档内容。
-     * 那几个常量保留：信息面板内部排版仍要用它们，且面板不能比卡片高出太多。
+     * 2026-12-13 最终形态（用户第 5 条）：
+     * - 未选中：海报 + 图下白字片名。**不预留描述高度**，卡片更矮；
+     * - 选中：白底信息块从底部浮出（`layout_gravity=bottom`），压住海报下沿并盖住片名行。
+     *   它是**浮层、不参与纵向累加**，所以切换选中态时卡片高度恒定，列表不会跳。
      *
      * 不含任何外边距：项与项之间的间距由 CardGapDecoration 提供，行高只表示卡片自身高度。
      */
@@ -102,9 +106,10 @@ object PosterMetrics {
         // 标题与描述都在卡片根层（不在浮层里），所以两者都计入卡高。
         // 描述用 INVISIBLE 占位 → 高度恒定，聚焦时不会让列表项变高。
         // 2026-12-13：片名/描述移进压在海报下沿的白底块，所以还要减去那块的上移量。
-        // 白底块自身：上下内距 ×2 + 标题 + 描述（标题的上间距在块内由 padding 取代）
-        return CARD_PADDING_DP * 2 + cover + INFO_PADDING_V_DP * 2 +
-            TITLE_HEIGHT_DP + META_HEIGHT_DP + INFO_OVERLAP_DP
+        // 2026-12-13 第 5 条：卡片高 = 海报 + **图下片名那一行**。
+        // 未选中时不预留描述高度；选中后白底块是浮层（layout_gravity=bottom），
+        // 不参与纵向累加 —— 所以切换选中态时卡片高度恒定，列表不会跳。
+        return CARD_PADDING_DP * 2 + cover + TITLE_GAP_DP + TITLE_HEIGHT_DP
     }
 
     /**

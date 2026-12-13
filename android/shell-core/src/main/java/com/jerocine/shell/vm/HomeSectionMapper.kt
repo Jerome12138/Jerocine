@@ -83,7 +83,10 @@ fun mapHomeSections(dashboard: HomeDashboard): List<HomeSectionPair> {
                 ),
             )
         }
-        model.categoryPanels.take(4).forEachIndexed { index, panel ->
+        // 按接口返回多少就显示多少（2026-12-13 用户第 7 条）。
+        // 原先 take(4)：线上 rows 有 7 条（电影片/连续剧/综艺片/动漫片/演员/短剧/AI漫剧），
+        // 后 3 个分类的面板整块消失，用户看到的就是「首页卡片被写死了」。web 端不限制数量。
+        model.categoryPanels.forEachIndexed { index, panel ->
             add(
                 HomeSectionItem(
                     stableKey = "category:${panel.id}",

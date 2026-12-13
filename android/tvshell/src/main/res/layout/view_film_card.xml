@@ -1,166 +1,173 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  影片卡视图骨架（2026-12-13 按用户第 6/10 条重排）
+  影片卡视图骨架（2026-12-13 最终形态）
 
-  **形态（最终版，代替上一轮的「白底信息面板」）**
-    海报盒（3:4，圆角裁切，聚焦时**只有它**放大 + 加白框）
-      ├ 封面
-      ├ 左上 热度榜位（品牌渐变 + 白字，短榜名 + 位次）
-      ├ 右上 评分（黑 72% + 金字）
-      └ 底部 集数条（黑渐变底，压在封面上）
-    片名（常显，白字）      ← 用户明确：只有「描述」在未聚焦时隐藏，片名要一直显示
-    描述（年份·地区，未聚焦时 INVISIBLE 占位）
+  **未选中**：海报（3:4）+ 图下白字片名。无白底、无描述行、不预留描述高度。
+  **选中**：底部浮出**白底信息块**，压住海报下沿，内含片名 + 描述。
 
-  **三个关键决定**
+  结构
+    JcFilmCard（FrameLayout，foreground = 白框，padding = 0）
+      └ LinearLayout(vertical)
+          ├ film_card_poster（3:4 海报盒，圆角裁切）
+          └ film_card_title_plain（图下白字片名，**始终存在**，撑住卡片高度）
+      └ film_card_info（白底块，layout_gravity=bottom，默认 GONE，选中时可见）
 
-  1. 文字层在**卡片根层**，不在海报盒内 → 放大只作用于海报，文字不跟着放大
-     （用户原话「放大时标题和描述文字还是按之前的不放大，否则容易显示不下」）。
-     若文字在海报盒内跟着缩放，1.10 倍下 13sp 会顶到 14.3sp，窄卡上极易省略号。
-
-  2. **不加任何背景**（用户第 10 条「放大后不要加背景」）。上一轮那层白底信息面板已删除：
-     它虽然解决了可读性，但让卡片像「贴了一张标签」，且压在封面上会盖住海报信息。
-     现在文字直接用白字放在海报下方 —— 那是卡片自己的深色底（jc_poster_item），
-     对比度天然足够，不需要再糊一块白。
-
-  3. 描述用 **INVISIBLE 而不是 GONE**：它决定卡片高度的一部分，
-     GONE 会让「聚焦时卡片变高」→ 列表项高度变化 → 滚动抖动。
-     INVISIBLE 保留占位，卡片高度恒定，只有可见性在变。
+  几条设计决定（都是用户明确要的）
+  1. **不预留描述高度**：未选中时卡片 = 海报 + 片名行，卡片更矮；描述只在选中后出现。
+     高度靠 title_plain 那行撑住，所以选中前后**卡片高度不变**，列表不会跳。
+  2. **选中才加白底**：白底块浮在底部，盖住海报下沿 + 片名行；未选中时它是 GONE，
+     所以「不预留、不加白底」两条同时满足。
+  3. **描述/片名字号**：片名 fs_sm(15→13 由 dimen 控制)、描述 fs_xs(13→12)。用户要更小一档。
+  4. **白边贴图片**：卡片根 padding = 0，foreground 白框直接贴内层边界 ——
+     原来 4dp 内距会在白边与图片之间留一条缝（用户「白边与图片不留间隙」）。
+     卡片之间的间距改由 CardGapDecoration 单独负责，不再依赖卡片内距。
+  5. **放大不被裁**：卡片根 clipChildren=false，宿主列表也放开裁切，
+     放大 1.08 倍时边缘可以透出到相邻卡片之上（z 序由 Adapter 的绘制顺序回调保证）。
 -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 纵向排布容器：JcFilmCard 根是 FrameLayout（为了 foreground 白框），排布靠这一层 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:clipChildren="false"
         android:orientation="vertical">
 
-    <!-- 白框用 foreground 画：foreground 覆盖在子级之上、且不吃 padding，
-         所以描边正好落在图片外圈（用户要的「白边正好在图片外圈」），
-         不像 background 描边那样被圆角裁切吃掉一半。 -->
-    <FrameLayout
-        android:id="@+id/film_card_poster"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/jc_poster_cover"
-        android:clipChildren="true"
-        android:clipToOutline="true"
-        android:foreground="@drawable/jc_film_card_focus_ring"
-        android:outlineProvider="background">
-
-        <com.jerocine.tv.ui.view.PosterRatioImageView
-            android:id="@+id/film_card_cover"
+        <FrameLayout
+            android:id="@+id/film_card_poster"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/jc_poster_cover"
+            android:clipChildren="true"
             android:clipToOutline="true"
-            android:duplicateParentState="true"
-            android:outlineProvider="background"
-            android:scaleType="centerCrop" />
+            android:outlineProvider="background">
 
+            <com.jerocine.tv.ui.view.PosterRatioImageView
+                android:id="@+id/film_card_cover"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/jc_poster_cover"
+                android:clipToOutline="true"
+                android:duplicateParentState="true"
+                android:outlineProvider="background"
+                android:scaleType="centerCrop" />
+
+            <TextView
+                android:id="@+id/film_card_hot"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginStart="@dimen/jc_badge_inset"
+                android:layout_marginTop="@dimen/jc_badge_inset"
+                android:background="@drawable/jc_hot_badge_bg"
+                android:duplicateParentState="true"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingHorizontal="@dimen/jc_badge_padding_h"
+                android:paddingVertical="@dimen/jc_badge_padding_v"
+                android:textColor="@color/jc_text"
+                android:textSize="@dimen/jc_fs_badge"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/film_card_score"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|end"
+                android:layout_marginTop="@dimen/jc_badge_inset"
+                android:layout_marginEnd="@dimen/jc_badge_inset"
+                android:background="@drawable/jc_poster_badge_bg"
+                android:duplicateParentState="true"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingHorizontal="@dimen/jc_badge_padding_h"
+                android:paddingVertical="@dimen/jc_badge_padding_v"
+                android:textColor="@color/jc_tv_gold"
+                android:textSize="@dimen/jc_fs_badge"
+                android:visibility="gone" />
+
+            <ProgressBar
+                android:id="@+id/film_card_progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/jc_space_1"
+                android:layout_gravity="bottom"
+                android:max="1000"
+                android:progressBackgroundTint="@color/jc_progress_unplayed"
+                android:progressTint="@color/jc_progress_played"
+                android:visibility="gone" />
+
+            <View
+                android:id="@+id/film_card_ep_scrim"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/jc_ep_scrim_h"
+                android:layout_gravity="bottom"
+                android:background="@drawable/jc_epinfo_scrim"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/film_card_epinfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:background="@drawable/jc_epinfo_scrim"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingStart="@dimen/jc_epinfo_padding_h"
+                android:paddingTop="@dimen/jc_epinfo_padding_top"
+                android:paddingEnd="@dimen/jc_epinfo_padding_h"
+                android:paddingBottom="@dimen/jc_epinfo_padding_bottom"
+                android:textColor="@color/jc_text"
+                android:textSize="@dimen/jc_fs_xs"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/film_card_delete"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="@dimen/jc_space_1"
+                android:background="@drawable/jc_tv_dialog_bg"
+                android:contentDescription="从历史中删除"
+                android:src="@drawable/ic_close"
+                android:visibility="gone" />
+
+        </FrameLayout>
+
+        <!--
+          图下片名：未选中时显示（白字、无底）；它同时是「撑住卡片高度」的那一行，
+          所以选中后白底块浮上来也不会让卡片变高。
+        -->
         <TextView
-            android:id="@+id/film_card_hot"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|start"
-            android:layout_marginStart="@dimen/jc_badge_inset"
-            android:layout_marginTop="@dimen/jc_badge_inset"
-            android:background="@drawable/jc_hot_badge_bg"
+            android:id="@+id/film_card_title_plain"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/jc_poster_title_height"
+            android:layout_marginTop="@dimen/jc_poster_title_gap"
             android:duplicateParentState="true"
             android:ellipsize="end"
             android:includeFontPadding="false"
             android:maxLines="1"
-            android:paddingHorizontal="@dimen/jc_badge_padding_h"
-            android:paddingVertical="@dimen/jc_badge_padding_v"
-            android:textColor="@color/jc_text"
-            android:textSize="@dimen/jc_fs_badge"
-            android:visibility="gone" />
+            android:textColor="@color/jc_poster_text"
+            android:textSize="@dimen/jc_fs_card_title"
+            android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/film_card_score"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|end"
-            android:layout_marginTop="@dimen/jc_badge_inset"
-            android:layout_marginEnd="@dimen/jc_badge_inset"
-            android:background="@drawable/jc_poster_badge_bg"
-            android:duplicateParentState="true"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:paddingHorizontal="@dimen/jc_badge_padding_h"
-            android:paddingVertical="@dimen/jc_badge_padding_v"
-            android:textColor="@color/jc_tv_gold"
-            android:textSize="@dimen/jc_fs_badge"
-            android:visibility="gone" />
-
-        <!-- 观看进度条：只有历史/续播场景才显示（默认 gone）。 -->
-        <ProgressBar
-            android:id="@+id/film_card_progress"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/jc_space_1"
-            android:layout_gravity="bottom"
-            android:max="1000"
-            android:progressBackgroundTint="@color/jc_progress_unplayed"
-            android:progressTint="@color/jc_progress_played"
-            android:visibility="gone" />
-
-        <!-- 底部压暗层：集号条自带渐变只有自身高度，压不住海报自带的水印（见旧版实测）。 -->
-        <View
-            android:id="@+id/film_card_ep_scrim"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/jc_ep_scrim_h"
-            android:layout_gravity="bottom"
-            android:background="@drawable/jc_epinfo_scrim"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/film_card_epinfo"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:background="@drawable/jc_epinfo_scrim"
-            android:ellipsize="end"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:paddingStart="@dimen/jc_epinfo_padding_h"
-            android:paddingTop="@dimen/jc_epinfo_padding_top"
-            android:paddingEnd="@dimen/jc_epinfo_padding_h"
-            android:paddingBottom="@dimen/jc_epinfo_padding_bottom"
-            android:textColor="@color/jc_text"
-            android:textSize="@dimen/jc_fs_xs"
-            android:visibility="gone" />
-
-        <!-- 删除按钮：只在清理/管理模式显示（历史页的「管理」开关）。 -->
-        <ImageButton
-            android:id="@+id/film_card_delete"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_gravity="bottom|end"
-            android:layout_margin="@dimen/jc_space_1"
-            android:background="@drawable/jc_tv_dialog_bg"
-            android:contentDescription="从历史中删除"
-            android:src="@drawable/ic_close"
-            android:visibility="gone" />
-
-    </FrameLayout>
-
+    </LinearLayout>
 
     <!--
-      白底信息块（2026-12-13 用户：标题/描述要在图片下面、白底盖住部分图片）
-      负 marginTop 把它整体上移，压住海报下沿约 22dp：
-      - 不再额外占一行高度（卡片总高更紧凑）
-      - 白底保证片名在任意海报画面上都读得清
-      高度固定（标题行 + 描述行，描述 INVISIBLE 占位），聚焦时只切可见性 → 卡片高度恒定。
+      白底信息块：选中才出现（默认 GONE），浮在卡片底部，压住海报下沿 + 片名行。
+      内含「片名 + 描述」两行。
     -->
     <LinearLayout
         android:id="@+id/film_card_info"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/jc_film_info_overlap_neg"
+        android:layout_gravity="bottom"
         android:background="@drawable/jc_film_info_bg"
         android:orientation="vertical"
         android:paddingHorizontal="@dimen/jc_space_2"
-        android:paddingVertical="@dimen/jc_space_1">
+        android:paddingVertical="@dimen/jc_space_1"
+        android:visibility="gone">
 
         <TextView
             android:id="@+id/film_card_title"
@@ -174,7 +181,6 @@
             android:textSize="@dimen/jc_fs_card_title"
             android:textStyle="bold" />
 
-        <!-- 描述：未聚焦 INVISIBLE（占位不塌陷），聚焦才可见 -->
         <TextView
             android:id="@+id/film_card_meta"
             android:layout_width="match_parent"
@@ -184,9 +190,8 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="@color/jc_film_info_meta"
-            android:textSize="@dimen/jc_fs_xs"
-            android:visibility="invisible" />
-    </LinearLayout>
+            android:textSize="@dimen/jc_fs_meta"
+            android:visibility="gone" />
 
     </LinearLayout>
 

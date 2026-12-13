@@ -38,7 +38,14 @@ class HomeSectionMapperTest {
     }
 
     @Test
-    fun limitsCategorySectionsForLowEndHome() {
+    /**
+     * 分类面板**不设上限**（2026-12-13 用户第 7 条）。
+     *
+     * 原先 `take(4)`：线上 rows 有 7 条（电影片/连续剧/综艺片/动漫片/演员/短剧/AI漫剧），
+     * 后 3 个分类的面板整块消失 —— 用户看到的就是「首页卡片被写死了」。
+     * web 端不限制数量，这里改成同样的口径：接口返回多少就展示多少。
+     */
+    fun showsAllCategorySections() {
         val rows = (1L..7L).map { id ->
             row(id, "分类$id", cards(id * 100, 3), cards(10_000 + id * 100, 3))
         }
@@ -46,8 +53,10 @@ class HomeSectionMapperTest {
         val sections = mapHomeSections(HomeDashboard(home = HomeResp(rows = rows)))
 
         val panels = sections.flatMap { listOfNotNull(it.left, it.right) }
-        assertEquals(3, sections.size)
-        assertEquals(4, panels.count { it.stableKey.startsWith("category:") })
+        // 7 个分类全部出现（另有 hot/latest 两块，所以 panels 数 = 7 + 2）
+        assertEquals(7, panels.count { it.stableKey.startsWith("category:") })
+        // 两块一行 → 7 个分类面板占 4 行（最后一对只有一个）
+        assertEquals(5, sections.size)
     }
 
     @Test

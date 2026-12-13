@@ -27,7 +27,12 @@ private suspend fun <T> load(block: suspend () -> T): UiState<T> =
 
 data class HomeDashboard(
     val home: HomeResp,
-    val histories: List<HistoryItem> = emptyList()
+    val histories: List<HistoryItem> = emptyList(),
+    /**
+     * 后台轮播位（2026-12-13）：hero 的**首选**数据源。
+     * 取不到（接口失败）时为空 → hero 回退影片派生，与 web 的兜底口径一致。
+     */
+    val banners: List<com.jerocine.shell.data.BannerItem> = emptyList(),
 )
 
 class HomeViewModel : ViewModel() {
@@ -59,6 +64,8 @@ class HomeViewModel : ViewModel() {
             val result = load {
                 // 并发两支：home 与 liveSources 同时发出，谁也不等谁
                 val homeDeferred = async { repo.home() }
+                // 轮播位与 home 并发；失败静默为空 → hero 回退影片派生（web 同口径）
+                val bannersDeferred = async { runCatching { repo.banners() }.getOrDefault(emptyList()) }
                 val liveDeferred = async {
                     runCatching { ServiceLocator.liveRepository.sources() }
                         .fold(
@@ -77,7 +84,7 @@ class HomeViewModel : ViewModel() {
                 } else {
                     ServiceLocator.tokenStore.localHistories().take(3).map { it.toHistoryItem() }
                 }
-                HomeDashboard(home = home, histories = histories)
+                HomeDashboard(home = home, histories = histories, banners = bannersDeferred.await())
             }
             // 已经用快照填满界面时，网络失败**不清空内容**（否则断网冷启动会从
             // 「有内容」跳成「错误页」，比直接显示旧内容更糟）；错误态留给「无快照」场景。

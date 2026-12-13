@@ -1,28 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  演员圆圈外框（2026-12-13 修「演职人员被选中时没有选中效果」）
-
-  **为什么改成这样**：原先 Adapter 每次 bind 都把整个 background 覆盖成
-  `GradientDrawable`（姓名哈希决定的那层渐变）——那一步把本文件的 selector 冲掉了，
-  于是 state_focused 的白描边从来没机会生效。
-  现在把「渐变填充」与「外框」拆成两层：
-    - 填充：item_actor_chip.xml 里的 actor_chip_avatar_fill（由 Adapter 设渐变）
-    - 外框：本文件画在 avatar 这一层，solid 透明让下面的渐变透出来
-  这样聚焦时白框一定可见，且不依赖「谁最后 setBackground 赢了」。
-
-  聚焦只描圆圈、不描整条（用户第 3 条）：条目的 LinearLayout 不带任何背景。
+  演员圆圈底（2026-12-13 第二次修）
+  这里**不再画描边**：内层 actor_chip_avatar_fill 是 match_parent 的填充层，
+  它会盖住 background 的描边（background 在子 View 之下）——这就是
+  「选中时还是没有白边」的真因（第一次只把渐变挪到子层，描边仍在 background，仍被盖住）。
+  描边改由 foreground（jc_actor_avatar_ring）画，foreground 在子级之上。
 -->
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_focused="true">
-        <shape android:shape="oval">
-            <solid android:color="@android:color/transparent" />
-            <stroke android:width="3dp" android:color="@color/jc_text" />
-        </shape>
-    </item>
-    <item>
-        <shape android:shape="oval">
-            <solid android:color="@android:color/transparent" />
-            <stroke android:width="1dp" android:color="@color/jc_tv_stroke" />
-        </shape>
-    </item>
-</selector>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@android:color/transparent" />
+</shape>

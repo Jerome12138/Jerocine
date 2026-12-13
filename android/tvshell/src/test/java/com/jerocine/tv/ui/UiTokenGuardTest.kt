@@ -119,8 +119,8 @@ class UiTokenGuardTest {
         val pad = dimen("jc_poster_card_padding")!!.toInt()
         val colWidth = 116
         val cover = PosterMetrics.coverHeightPx(colWidth)
-        val manual = pad * 2 + cover + PosterMetrics.INFO_PADDING_V_DP * 2 +
-            PosterMetrics.TITLE_HEIGHT_DP + PosterMetrics.META_HEIGHT_DP + PosterMetrics.INFO_OVERLAP_DP
+        // 卡片自身高 = 内距×2 + 封面 + 图下片名行（描述不占位，选中时白底块才浮出）
+        val manual = pad * 2 + cover + PosterMetrics.TITLE_GAP_DP + PosterMetrics.TITLE_HEIGHT_DP
         assertEquals("cardHeightPx 必须等于逐项相加", manual, PosterMetrics.cardHeightPx(colWidth))
     }
 

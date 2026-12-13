@@ -78,6 +78,8 @@ private class FakeJerocineApi : JerocineApi {
     var filmsCalls: Int = 0
     override suspend fun home(): HomeResp = HomeResp()
 
+    override suspend fun banners(): List<BannerItem> = emptyList()
+
     override suspend fun categories(): List<NavCategory> = emptyList()
 
     override suspend fun films(

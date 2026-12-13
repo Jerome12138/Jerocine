@@ -1,6 +1,7 @@
 package com.jerocine.shell.vm
 
 import com.jerocine.shell.data.Card
+import com.jerocine.shell.data.ServiceLocator
 
 private const val HOME_PANEL_SIZE = 3
 
@@ -25,8 +26,15 @@ data class HomeTvDashboardModel(
 fun deriveHomeTvDashboard(input: HomeDashboard): HomeTvDashboardModel {
     val rows = input.home.rows
     // 派生规则只在 HeroItems 一处（M6 Task 31 第三轮）：这里不再自己挑第一张
-    val heroes = HeroItems.derive(banners = null, rows = rows).mapNotNull { item ->
-        (item.target as? HeroTarget.Film)?.let { film -> rows.asSequence().flatMap { it.hot + it.latest }.firstOrNull { it.mid == film.mid } }
+    // 后台轮播位优先（2026-12-13 用户第 4 条）：web 端是「轮播位优先、空了回退影片派生」，
+    // 安卓此前把 banners 写死成 null，所以 hero 内容一直和 web 对不上。
+    val bannerCards = input.banners.map { it.toCard(ServiceLocator.serverBase) }
+    val heroes = HeroItems.derive(banners = bannerCards, rows = rows).mapNotNull { item ->
+        (item.target as? HeroTarget.Film)?.let { film ->
+            // 先从轮播位取（自定义位可能不在 rows 里），再回退 rows
+            bannerCards.firstOrNull { it.mid == film.mid }
+                ?: rows.asSequence().flatMap { it.hot + it.latest }.firstOrNull { it.mid == film.mid }
+        }
     }
     val hero = heroes.firstOrNull()
     val hotPanel = rows.asSequence()

@@ -104,6 +104,8 @@ class LiveRepositoryTest {
 /** 全空 JerocineApi：只给本文件测试用的基类，用到的按需 override。 */
 private abstract class StubJerocineApi : JerocineApi {
     override suspend fun home(): HomeResp = HomeResp()
+    override suspend fun banners(): List<BannerItem> = emptyList()
+
     override suspend fun categories(): List<NavCategory> = emptyList()
     override suspend fun films(
         keyword: String?,

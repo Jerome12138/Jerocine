@@ -14,22 +14,22 @@
 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- 选中 + 聚焦：白底不变，只加一圈强调色描边（白底上再画白边看不见） -->
     <item android:state_selected="true" android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/jc_accent_press" />
+            <solid android:color="@color/jc_text" />
             <stroke
                 android:width="2dp"
-                android:color="@color/jc_text" />
+                android:color="@color/jc_accent" />
             <corners android:radius="@dimen/jc_nav_item_radius" />
         </shape>
     </item>
 
+    <!-- 选中 = **白底**（2026-12-13 用户第 6 条）。文字色由 Adapter 同步改成深色，
+         否则白底 + 白字会看不见。 -->
     <item android:state_selected="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/jc_accent_dim" />
-            <stroke
-                android:width="1dp"
-                android:color="@color/jc_accent" />
+            <solid android:color="@color/jc_text" />
             <corners android:radius="@dimen/jc_nav_item_radius" />
         </shape>
     </item>

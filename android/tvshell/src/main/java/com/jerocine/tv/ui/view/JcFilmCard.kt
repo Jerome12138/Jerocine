@@ -40,6 +40,9 @@ class JcFilmCard @JvmOverloads constructor(
     private val score: TextView
     private val epinfo: TextView
     private val title: TextView
+    /** 图下白字片名（未选中显示） */
+    private val titlePlain: TextView
+    private var infoPanel: android.view.View? = null
     private val meta: TextView
     private val progress: android.widget.ProgressBar
     private val epScrim: android.view.View
@@ -65,8 +68,9 @@ class JcFilmCard @JvmOverloads constructor(
         // 上/左/右 同一档，下内边距单独一档（文字末行下方要比其它三边多一点呼吸感）
         // 内边距四边同值（2026-12-12 用户：历史卡/分类卡「底部内边距也太多」）。
         // 原来下边单独用一个更大的值，卡片里就会出现「下面比上面空」的观感。
-        val inner = dimen(R.dimen.jc_poster_card_padding)
-        setPadding(inner, inner, inner, inner)
+        // padding = 0：白框要贴着图片边缘（用户第 5 条「白边与图片不留间隙」）。
+        // 卡片之间的间距由 CardGapDecoration 单独负责，不再依赖卡片内距。
+        setPadding(0, 0, 0, 0)
         // **不要灰色背景**（用户第 1 条）：卡片就是「海报 + 压在图上的一块白底信息」，
         // 外面再套一层灰底会让两块之间出现第三种颜色，也把聚焦白框挤到灰底外沿。
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
@@ -86,6 +90,8 @@ class JcFilmCard @JvmOverloads constructor(
         score = findViewById(R.id.film_card_score)
         epinfo = findViewById(R.id.film_card_epinfo)
         title = findViewById(R.id.film_card_title)
+        titlePlain = findViewById(R.id.film_card_title_plain)
+        infoPanel = findViewById(R.id.film_card_info)
         meta = findViewById(R.id.film_card_meta)
         progress = findViewById(R.id.film_card_progress)
         epScrim = findViewById(R.id.film_card_ep_scrim)
@@ -107,11 +113,12 @@ class JcFilmCard @JvmOverloads constructor(
                 .setDuration(motion.durationMs).start()
             // 抬高层级：放大后要压在邻居之上（相邻卡片默认按 child 索引绘制，会盖住它）
             translationZ = if (focused) 8f else 0f
-            // 片名常显（用户第 6 条：只有「描述」未聚焦时隐藏）；描述 INVISIBLE→VISIBLE 不改变布局
-            // **必须用 INVISIBLE 而不是 isVisible**：isVisible 的 setter 等价于
-            // `visibility = if (b) VISIBLE else GONE`，GONE 会让描述高度塌陷 →
-            // 卡片高度随焦点变化 → 列表项跳动、放大后底部被裁（自测发现的一个真实缺陷）。
-            meta.visibility = if (focused) android.view.View.VISIBLE else android.view.View.INVISIBLE
+            // 选中才加白底块（用户第 5 条）：未选中只有海报 + 图下白字片名；
+            // 选中后白底块浮出，压住海报下沿并盖住片名行。
+            // 卡片高度由 titlePlain 那行撑住，所以切换前后高度不变，列表不会跳。
+            infoPanel?.visibility = if (focused) android.view.View.VISIBLE else android.view.View.GONE
+            titlePlain.visibility = if (focused) android.view.View.INVISIBLE else android.view.View.VISIBLE
+            meta.visibility = if (focused) android.view.View.VISIBLE else android.view.View.GONE
         }
         // 圆角裁切显式给 outline provider：不依赖 background 的 outline 实现。
         // 投影仪（API 23 / LITE 档）上之前用 background outline 画圆角不稳，
@@ -150,6 +157,7 @@ class JcFilmCard @JvmOverloads constructor(
         contentDescription = card.name
 
         title.text = card.name
+        titlePlain.text = card.name
         // 副信息为空时**整行隐藏**：web TV 的历史卡只有「海报 + 片名」，
         // 我们多留一行空 meta 会让卡片底部凭空多出 18dp（用户反馈「历史卡片内部底间距太高」）。
         val metaValue = metaText ?: listOfNotNull(
@@ -157,10 +165,11 @@ class JcFilmCard @JvmOverloads constructor(
             card.area.ifBlank { null },
         ).joinToString(" · ")
         meta.text = metaValue
-        // 同上：用 INVISIBLE 占位、不用 GONE。
-        // 要跟随**当前焦点**设置，不能无条件 INVISIBLE —— 否则复用后重新绑定时
-        // 会把「正在聚焦、该显示描述」的卡片刷成隐藏。
-        meta.visibility = if (isFocused) android.view.View.VISIBLE else android.view.View.INVISIBLE
+        // 描述只在白底块内显示（块本身只在选中时可见），这里跟随当前焦点设置，
+        // 避免复用后重新绑定时把「正在聚焦、该显示描述」的卡片刷成隐藏。
+        meta.visibility = if (isFocused) android.view.View.VISIBLE else android.view.View.GONE
+        titlePlain.visibility = if (isFocused) android.view.View.INVISIBLE else android.view.View.VISIBLE
+        infoPanel?.visibility = if (isFocused) android.view.View.VISIBLE else android.view.View.GONE
 
         // 热度榜位：图标 + No.N（与评分同一套图标位，光学重量才一致）
         //
@@ -209,8 +218,10 @@ class JcFilmCard @JvmOverloads constructor(
         scaleX = if (focused) CARD_FOCUS_SCALE else 1f
         scaleY = if (focused) CARD_FOCUS_SCALE else 1f
         translationZ = if (focused) 8f else 0f
-        // 绑定时同步描述显隐，避免复用后残留上一次的状态
-        meta.visibility = if (focused) android.view.View.VISIBLE else android.view.View.INVISIBLE
+        // 绑定时同步选中态视觉，避免复用后残留上一次的状态
+        meta.visibility = if (focused) android.view.View.VISIBLE else android.view.View.GONE
+        titlePlain.visibility = if (focused) android.view.View.INVISIBLE else android.view.View.VISIBLE
+        infoPanel?.visibility = if (focused) android.view.View.VISIBLE else android.view.View.GONE
     }
 
     /**
