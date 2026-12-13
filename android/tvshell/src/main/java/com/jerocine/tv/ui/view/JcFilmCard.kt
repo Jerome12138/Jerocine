@@ -44,6 +44,7 @@ class JcFilmCard @JvmOverloads constructor(
     private val progress: android.widget.ProgressBar
     private val epScrim: android.view.View
     private val deleteButton: android.widget.ImageButton
+    private val infoPanel: android.view.View
 
     /** 点击回调；不设则卡片不可点（例如纯展示场景） */
     var onCardClick: ((Long) -> Unit)? = null
@@ -80,8 +81,21 @@ class JcFilmCard @JvmOverloads constructor(
         progress = findViewById(R.id.film_card_progress)
         epScrim = findViewById(R.id.film_card_ep_scrim)
         deleteButton = findViewById(R.id.film_card_delete)
+        infoPanel = findViewById(R.id.film_card_info)
 
-        installTvCardFocusAnimation()
+        // 焦点动效与信息面板显隐必须同一个监听器：installTvCardFocusAnimation 内部
+        // setOnFocusChangeListener 会覆盖先前设置的监听器，两者分开装必有一个失效。
+        setOnFocusChangeListener { _, focused ->
+            val motion = com.jerocine.player.ui.JcVisual.focusMotionFor(
+                com.jerocine.player.ui.JcVisual.currentMotionMode(),
+            )
+            val scale = if (focused) CARD_FOCUS_SCALE else 1f
+            animate().cancel()
+            animate().scaleX(scale).scaleY(scale).setDuration(motion.durationMs).start()
+            translationZ = if (focused) 8f else 0f
+            // 未聚焦只有海报；聚焦才露出片名/描述（见 view_film_card.xml 的说明）
+            infoPanel.isVisible = focused
+        }
         // 圆角裁切显式给 outline provider：不依赖 background 的 outline 实现。
         // 投影仪（API 23 / LITE 档）上之前用 background outline 画圆角不稳，
         // 影片图出现「没圆角」—— 这里直接 setRoundRect，各 API 一致。
@@ -274,11 +288,11 @@ class JcFilmCard @JvmOverloads constructor(
      * 取 0.85 倍而不是 1.0：字体的 textSize 是行高口径，包含上下留白；
      * 图标若取 1.0 会比字形更粗壮，与文字抢视觉（早先 1em 的实测结论）。
      */
-    private fun tintedIcon(resId: Int, host: android.widget.TextView) =
+    private fun tintedIcon(resId: Int, host: android.widget.TextView, colorRes: Int = R.color.jc_tv_gold) =
         ContextCompat.getDrawable(context, resId)?.mutate()?.apply {
             val px = (host.textSize * ICON_EM_RATIO).toInt().coerceAtLeast(1)
             setBounds(0, 0, px, px)
-            setTint(ContextCompat.getColor(context, R.color.jc_tv_gold))
+            setTint(ContextCompat.getColor(context, colorRes))
         }
 
     private fun dimen(resId: Int): Int =

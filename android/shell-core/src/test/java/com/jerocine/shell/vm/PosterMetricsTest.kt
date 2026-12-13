@@ -67,18 +67,19 @@ class PosterMetricsTest {
         val wide = PosterMetrics.cardHeightPx(128)   // 960dp 基准
         val narrow = PosterMetrics.cardHeightPx(110) // 853dp 真机
         assertTrue("窄视口卡片必须更矮", narrow < wide)
-        // 128 列宽：封面 (128−8)×4/3 = 160；4+4+160+4+22+18 = 212
-        assertEquals(212, wide)
-        // 110 列宽：封面 (110−8)×4/3 = 136；4+4+136+4+22+18 = 188
-        assertEquals(188, narrow)
+        // 128 列宽：封面 (128−8)×4/3 = 160；4+4+160 = 168
+        // （2026-12-13 起片名/副信息改到聚焦浮层，不再计入卡片高）
+        assertEquals(168, wide)
+        // 110 列宽：封面 (110−8)×4/3 = 136；4+4+136 = 144
+        assertEquals(144, narrow)
     }
 
     @Test
     fun `卡片四边内距相等且不含外边距`() {
         val col = 110
         val cover = PosterMetrics.coverHeightPx(col)
-        val withPaddingOnly = PosterMetrics.CARD_PADDING_DP * 2 + cover +
-            PosterMetrics.TITLE_GAP_DP + PosterMetrics.TITLE_HEIGHT_DP + PosterMetrics.META_HEIGHT_DP
+        // 卡片自身高只含内距 ×2 + 封面（片名/副信息已在封面内的浮层里，不占高）
+        val withPaddingOnly = PosterMetrics.CARD_PADDING_DP * 2 + cover
         assertEquals(
             "cardHeightPx 必须只含卡片自身高度（四边内距 ×2 + 内容），不含外边距",
             withPaddingOnly,
@@ -88,12 +89,12 @@ class PosterMetricsTest {
 
     @Test
     fun `固定行高 238dp 在真机会空出一段色块 - 对不齐的量化证据`() {
-        val card = PosterMetrics.cardHeightPx(110) // 188
+        val card = PosterMetrics.cardHeightPx(110) // 144
         val fixedRow = 238
         val rowTopPadding = 6
         val gap = fixedRow - (card + rowTopPadding)
-        // 238 − (188+6) = 44：固定行高比卡片实高多出的部分，就是面板色块下方空的那一段
-        assertEquals("固定行高比卡片实际高度多出的空白（dp）", 44, gap)
+        // 238 − (144+6) = 88：固定行高比卡片实高多出的部分，就是面板色块下方空的那一段
+        assertEquals("固定行高比卡片实际高度多出的空白（dp）", 88, gap)
         // 反证：改用推导行高后差额为 0
         val derived = PosterMetrics.rowHeightPx(110, rowTopPadding, fallbackPx = 238)
         assertEquals(0, derived - (card + rowTopPadding))

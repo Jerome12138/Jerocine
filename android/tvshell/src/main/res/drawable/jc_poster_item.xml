@@ -33,7 +33,7 @@
                     <solid android:color="@android:color/transparent" />
                     <stroke
                         android:width="2dp"
-                        android:color="@color/jc_accent" />
+                        android:color="@color/jc_text" />
                     <corners android:radius="@dimen/jc_panel_radius" />
                 </shape>
             </item>

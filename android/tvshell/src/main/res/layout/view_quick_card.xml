@@ -13,7 +13,7 @@
         android:layout_height="match_parent"
         android:gravity="center_vertical"
         android:orientation="vertical"
-        android:paddingEnd="@dimen/jc_space_10"
+        android:paddingEnd="@dimen/jc_space_8"
         android:paddingStart="@dimen/jc_space_3"
         android:paddingVertical="@dimen/jc_space_1">
 
@@ -41,10 +41,10 @@
 
     <ImageView
         android:id="@+id/quick_icon"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
         android:layout_gravity="end|center_vertical"
-        android:layout_marginEnd="@dimen/jc_space_4"
+        android:layout_marginEnd="@dimen/jc_space_3"
         android:alpha="0.92"
         android:contentDescription="@null" />
 

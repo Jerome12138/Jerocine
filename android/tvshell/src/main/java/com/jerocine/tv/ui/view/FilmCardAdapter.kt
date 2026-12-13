@@ -41,6 +41,23 @@ class FilmCardAdapter(
         gapPx = recyclerView.resources.getDimensionPixelSize(R.dimen.jc_poster_grid_gap)
         // 间距只加在项与项之间（首尾不加），容器 padding 就是唯一的外边距 —— 四边因此对称
         recyclerView.addItemDecoration(CardGapDecoration(gapPx))
+        // 放大溢出的部分要能画到列表边界外一点，否则贴边的第一/最后一行会被裁掉一角
+        recyclerView.clipChildren = false
+        recyclerView.clipToPadding = false
+        // 聚焦卡片会放大到 1.10，四边各溢出约 5%。RecyclerView 默认按 child 索引顺序绘制，
+        // 放大后的卡片会被**后面的**卡片压在下面（用户第 1 条「放大后不能被边上遮挡」）。
+        // 这里把聚焦项挪到最后绘制，它就一定画在邻居之上。
+        recyclerView.setChildDrawingOrderCallback { childCount, i ->
+            val focused = (0 until childCount).firstOrNull {
+                recyclerView.getChildAt(it)?.hasFocus() == true
+            }
+            when {
+                focused == null -> i
+                i == childCount - 1 -> focused
+                i >= focused -> i + 1        // 聚焦项之前的项下标不变
+                else -> i
+            }
+        }
         // 列宽只在列表实测宽可知时算得准；宽度变化（旋屏 / 换档 / 分栏后）重算
         recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> recalc(recyclerView) }
         recyclerView.post { recalc(recyclerView) }

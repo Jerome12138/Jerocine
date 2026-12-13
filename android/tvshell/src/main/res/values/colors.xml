@@ -34,6 +34,9 @@
     <color name="jc_tv_stroke">#21FFFFFF</color>
     <!-- 评分/榜位角标金色：对齐 web `.jc-film-card__score-badge { color: #ffc107 }` -->
     <color name="jc_tv_gold">#FFC107</color>
+    <!-- 卡片信息面板的文字：白底上必须用深色（海报底色不可控，白字会看不清） -->
+    <color name="jc_film_info_title">#0B0B0F</color>
+    <color name="jc_film_info_meta">#5A6070</color>
 
     <!-- ===== 以下四项逐字对齐 web `[data-mode="tv"]` 档（取证见
          Harness `核对-WebTV-UI基线-2026-12-12.md`）。

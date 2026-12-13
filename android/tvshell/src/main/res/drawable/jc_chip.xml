@@ -12,7 +12,7 @@
     <item android:state_focused="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/jc_tv_selected_bg" />
-            <stroke android:width="2dp" android:color="@color/jc_accent" />
+            <stroke android:width="2dp" android:color="@color/jc_text" />
             <corners android:radius="@dimen/jc_radius_full" />
         </shape>
     </item>

@@ -56,13 +56,13 @@
             android:layout_gravity="top|start"
             android:layout_marginStart="@dimen/jc_badge_inset"
             android:layout_marginTop="@dimen/jc_badge_inset"
-            android:background="@drawable/jc_poster_badge_bg"
+            android:background="@drawable/jc_hot_badge_bg"
             android:drawablePadding="@dimen/jc_badge_drawable_padding"
             android:gravity="center_vertical"
             android:includeFontPadding="false"
             android:paddingHorizontal="@dimen/jc_badge_padding_h"
             android:paddingVertical="@dimen/jc_badge_padding_v"
-            android:textColor="@color/jc_tv_gold"
+            android:textColor="@color/jc_text"
             android:textSize="@dimen/jc_fs_badge"
             android:textStyle="bold"
             android:visibility="gone" />
@@ -126,30 +126,53 @@
             android:textSize="@dimen/jc_fs_xs"
             android:visibility="gone" />
 
+        <!--
+          信息面板（2026-12-13 第 1 条）：**只在聚焦时出现**，2 行高白底，压在封面下沿。
+
+          为什么这么做：
+          1. 未聚焦时卡片只有海报（3:4），卡片高度因此少了 title+meta 两行（约 48dp），
+             一屏能多放内容；
+          2. 聚焦放大 1.10 后卡片会向上/下各溢出约 12dp，若还有固定的下方文字行，
+             整卡更高、溢出更多，容易被相邻卡片或列表边界裁掉；
+          3. 白底压住封面下沿（而不是接在图片下面）→ **不增加卡片总高**，
+             同时保证片名在任意海报画面上都读得清（海报底色不可控）。
+        -->
+        <LinearLayout
+            android:id="@+id/film_card_info"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:background="@drawable/jc_film_info_bg"
+            android:duplicateParentState="true"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/jc_space_2"
+            android:paddingVertical="@dimen/jc_space_1"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/film_card_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:duplicateParentState="true"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/jc_film_info_title"
+                android:textSize="@dimen/jc_fs_card_title"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/film_card_meta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:duplicateParentState="true"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/jc_film_info_meta"
+                android:textSize="@dimen/jc_fs_xs" />
+        </LinearLayout>
+
     </FrameLayout>
-
-    <TextView
-        android:id="@+id/film_card_title"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/jc_poster_title_height"
-        android:layout_marginTop="@dimen/jc_poster_title_gap"
-        android:duplicateParentState="true"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="@color/jc_poster_text"
-        android:textSize="@dimen/jc_fs_card_title"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/film_card_meta"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/jc_poster_meta_height"
-        android:duplicateParentState="true"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="@color/jc_tv_text_secondary"
-        android:textSize="@dimen/jc_fs_xs" />
 
 </merge>

@@ -113,13 +113,13 @@ class UiTokenGuardTest {
 
     @Test
     fun `卡片真实结构之和等于 cardHeightPx`() {
-        // 竖向堆叠 = 上下内距（四边同值，×2） + 封面 + 标题间距 + 标题 + 副信息。
+        // 竖向堆叠 = 上下内距（四边同值，×2） + 封面。
+        // 2026-12-13 起片名/副信息在「聚焦浮层」里、压在封面上，**不占卡片高**。
         // 卡片本身不含外边距（间距由装饰器加在项间），所以这里不加 margin。
         val pad = dimen("jc_poster_card_padding")!!.toInt()
         val colWidth = 116
         val cover = PosterMetrics.coverHeightPx(colWidth)
-        val manual = pad * 2 + cover + PosterMetrics.TITLE_GAP_DP +
-            PosterMetrics.TITLE_HEIGHT_DP + PosterMetrics.META_HEIGHT_DP
+        val manual = pad * 2 + cover
         assertEquals("cardHeightPx 必须等于逐项相加", manual, PosterMetrics.cardHeightPx(colWidth))
     }
 
@@ -200,20 +200,23 @@ class UiTokenGuardTest {
     fun `影片卡的竖向尺寸全部走 dimen`() {
         val root = parse(itemPosterFile)
         // 标题/副信息的高度与间距：写死数字就会与 PosterMetrics 脱钩
+        // 2026-12-13：片名/副信息改成聚焦浮层里的自适应两行（白底面板），
+        // 高度自然由 wrap_content 决定；但它们仍必须**不写死数字**，
+        // 而且字号要引用令牌 —— 这里改成校验这两点。
         assertEquals(
-            "标题高度必须引用 @dimen/jc_poster_title_height",
-            "@dimen/jc_poster_title_height",
+            "标题高度必须是 wrap_content（浮层内自适应，写死会与白底面板错位）",
+            "wrap_content",
             attrOfId(root, "film_card_title", "android:layout_height"),
         )
         assertEquals(
-            "副信息高度必须引用 @dimen/jc_poster_meta_height",
-            "@dimen/jc_poster_meta_height",
+            "副信息高度必须是 wrap_content",
+            "wrap_content",
             attrOfId(root, "film_card_meta", "android:layout_height"),
         )
         assertEquals(
-            "标题上间距必须引用 @dimen/jc_poster_title_gap",
-            "@dimen/jc_poster_title_gap",
-            attrOfId(root, "film_card_title", "android:layout_marginTop"),
+            "标题字号必须引用 @dimen/jc_fs_card_title",
+            "@dimen/jc_fs_card_title",
+            attrOfId(root, "film_card_title", "android:textSize"),
         )
     }
 

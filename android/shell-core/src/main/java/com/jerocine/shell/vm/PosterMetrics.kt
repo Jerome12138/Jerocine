@@ -74,14 +74,19 @@ object PosterMetrics {
     }
 
     /**
-     * 卡片整高 = 上下内边距（四边同值，故 ×2） + 封面 + 标题间距 + 标题 + 副信息。
+     * 卡片整高 = 上下内边距（四边同值，故 ×2） + 封面。
+     *
+     * **2026-12-13 变更**：片名/副信息不再占卡片高度 —— 它们改成「聚焦时才出现的白底信息面板」，
+     * 压在封面下沿（见 view_film_card.xml）。所以未聚焦时卡片就是一张 3:4 海报，
+     * 比原来矮 TITLE_GAP+TITLE_HEIGHT+META_HEIGHT ≈ 48dp，一屏能多放一档内容。
+     * 那几个常量保留：信息面板内部排版仍要用它们，且面板不能比卡片高出太多。
      *
      * 不含任何外边距：项与项之间的间距由 CardGapDecoration 提供，行高只表示卡片自身高度。
      */
     fun cardHeightPx(columnWidthPx: Int): Int {
         val cover = coverHeightPx(columnWidthPx)
         if (cover <= 0) return 0
-        return CARD_PADDING_DP * 2 + cover + TITLE_GAP_DP + TITLE_HEIGHT_DP + META_HEIGHT_DP
+        return CARD_PADDING_DP * 2 + cover
     }
 
     /**
