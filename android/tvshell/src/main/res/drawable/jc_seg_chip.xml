@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  选集分段 chip（「1-30」「31-42」，2026-12-13 用户第 5 条之二：恢复胶囊形状）
+
+  分段是**范围**选择，与集格（具体一集）语义不同：胶囊更像「切换器」，
+  方形更像「格子」。web 的 `.jc-episode-seg` 也是胶囊（radius 999）。
+  四态优先级与集格保持一致（见 jc_ep_chip.xml 的说明）。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item android:state_focused="true" android:state_selected="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:centerColor="#7184F0"
+                android:endColor="#4AD1E5"
+                android:startColor="#9B49E7"
+                android:type="linear" />
+            <stroke
+                android:width="2dp"
+                android:color="@color/jc_text" />
+            <corners android:radius="@dimen/jc_radius_full" />
+        </shape>
+    </item>
+
+    <item android:state_selected="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:centerColor="#7184F0"
+                android:endColor="#4AD1E5"
+                android:startColor="#9B49E7"
+                android:type="linear" />
+            <corners android:radius="@dimen/jc_radius_full" />
+        </shape>
+    </item>
+
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/jc_tv_selected_bg" />
+            <stroke
+                android:width="2dp"
+                android:color="@color/jc_accent" />
+            <corners android:radius="@dimen/jc_radius_full" />
+        </shape>
+    </item>
+
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/jc_tv_glass_soft" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/jc_tv_stroke" />
+            <corners android:radius="@dimen/jc_radius_full" />
+        </shape>
+    </item>
+</selector>

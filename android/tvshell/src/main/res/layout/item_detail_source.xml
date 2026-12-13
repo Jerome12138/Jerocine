@@ -36,7 +36,7 @@
         android:minWidth="18dp"
         android:paddingHorizontal="4dp"
         android:textColor="@color/jc_tv_text_secondary"
-        android:textSize="10sp"
+        android:textSize="12sp"
         android:visibility="gone" />
 
 </FrameLayout>

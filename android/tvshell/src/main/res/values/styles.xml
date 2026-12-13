@@ -19,10 +19,10 @@
         <item name="android:minWidth">48dp</item>
         <item name="android:focusable">true</item>
         <item name="android:gravity">center</item>
-        <item name="android:paddingLeft">16dp</item>
-        <item name="android:paddingRight">16dp</item>
+        <item name="android:paddingLeft">@dimen/jc_btn_px_lg</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_lg</item>
         <item name="android:textAllCaps">false</item>
-        <item name="android:textSize">@dimen/jc_ctrl_fs</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_lg</item>
     </style>
 
     <style name="JcButtonPrimary" parent="JcButtonBase">
@@ -44,59 +44,71 @@
     <!-- 详情页标签 chip（评分/年份/分类）：对齐 web `.jc-detail-tv__chips .jc-tv-chip`
          —— 高 36、左右 14、字号 sm、胶囊。选中态走 jc_chip_cur（品牌渐变）。 -->
     <style name="JcDetailTagChip" parent="JcButtonBase">
-        <item name="android:layout_height">@dimen/jc_detail_tag_h</item>
+        <item name="android:layout_height">@dimen/jc_btn_h_md</item>
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:paddingLeft">@dimen/jc_space_3</item>
-        <item name="android:paddingRight">@dimen/jc_space_3</item>
+        <item name="android:paddingLeft">@dimen/jc_btn_px_md</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_md</item>
         <item name="android:background">@drawable/jc_chip_cur</item>
         <item name="android:textColor">@color/jc_chip_cur_text</item>
-        <item name="android:textSize">@dimen/jc_fs_sm</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_md</item>
     </style>
 
     <!-- 详情页源 chip：高 34、字号 xs（web `.jc-detail-tv__section .jc-tv-chip`） -->
     <style name="JcDetailSourceChip" parent="JcButtonBase">
-        <item name="android:layout_height">@dimen/jc_detail_source_h</item>
+        <item name="android:layout_height">@dimen/jc_btn_h_md</item>
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:paddingLeft">@dimen/jc_space_3</item>
-        <item name="android:paddingRight">@dimen/jc_space_3</item>
+        <!-- 2026-12-13 第 5 条：按钮尺寸不变，左右内距 12→8、文字 xs→sm（字大一点但按钮不胖） -->
+        <item name="android:paddingLeft">@dimen/jc_btn_px_md</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_md</item>
         <item name="android:background">@drawable/jc_detail_source_bg</item>
         <item name="android:textColor">@color/jc_chip_cur_text</item>
-        <item name="android:textSize">@dimen/jc_fs_xs</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_md</item>
         <!-- 最小宽度 = 两个汉字宽（13sp*2 + 左右内距 24）：
              源名常见的「bf」「lz」这种两字母/两字名不该被压成一个小方块 -->
         <item name="android:minWidth">@dimen/jc_detail_source_min_w</item>
     </style>
 
+    <!-- 选集分段 chip（1-30 / 31-42）：胶囊 + 34dp + 字号 xs（web .jc-episode-seg） -->
+    <style name="JcDetailSegChip" parent="JcButtonBase">
+        <item name="android:layout_height">@dimen/jc_btn_h_sm</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:paddingLeft">@dimen/jc_btn_px_sm</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_sm</item>
+        <item name="android:background">@drawable/jc_seg_chip</item>
+        <item name="android:textColor">@color/jc_chip_cur_text</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_sm</item>
+    </style>
+
     <!-- 主按钮（继续观看/立即播放）：品牌渐变 + 16dp 圆角 + 44dp 高 -->
     <style name="JcDetailBtnPrimary" parent="JcButtonBase">
-        <item name="android:layout_height">@dimen/jc_detail_btn_h</item>
+        <item name="android:layout_height">@dimen/jc_btn_h_lg</item>
         <!-- selector（有聚焦态）而不是静态渐变：静态 shape 聚焦时毫无变化，
              用户报的「播放按钮聚焦没显示」就是这个原因，见 drawable 头注释 -->
         <item name="android:background">@drawable/jc_detail_btn_primary</item>
         <item name="android:textColor">@color/jc_text</item>
-        <item name="android:textSize">@dimen/jc_fs_sm</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_lg</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:paddingLeft">@dimen/jc_space_4</item>
-        <item name="android:paddingRight">@dimen/jc_space_4</item>
+        <item name="android:paddingLeft">@dimen/jc_btn_px_lg</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_lg</item>
     </style>
 
     <!-- 次按钮（从头播放/收藏）：玻璃底 + 1dp 描边 + 16dp 圆角 -->
     <style name="JcDetailBtn" parent="JcButtonBase">
-        <item name="android:layout_height">@dimen/jc_detail_btn_h</item>
+        <item name="android:layout_height">@dimen/jc_btn_h_lg</item>
         <item name="android:background">@drawable/jc_tv_btn</item>
         <item name="android:textColor">@color/jc_ctl_btn_text</item>
-        <item name="android:textSize">@dimen/jc_fs_sm</item>
-        <item name="android:paddingLeft">@dimen/jc_space_4</item>
-        <item name="android:paddingRight">@dimen/jc_space_4</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_lg</item>
+        <item name="android:paddingLeft">@dimen/jc_btn_px_lg</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_lg</item>
     </style>
 
     <style name="JcChip" parent="JcButtonBase">
-        <item name="android:layout_height">@dimen/jc_ctrl_h_sm</item>
-        <item name="android:paddingLeft">@dimen/jc_space_4</item>
-        <item name="android:paddingRight">@dimen/jc_space_4</item>
+        <item name="android:layout_height">@dimen/jc_btn_h_md</item>
+        <item name="android:paddingLeft">@dimen/jc_btn_px_md</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_md</item>
         <item name="android:background">@drawable/jc_chip</item>
         <item name="android:textColor">@color/jc_chip_text</item>
-        <item name="android:textSize">@dimen/jc_fs_sm</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_md</item>
     </style>
 
     <!--
@@ -121,10 +133,10 @@
     <style name="JcTextButton" parent="JcButtonBase">
         <item name="android:background">@drawable/jc_icon_button_bg</item>
         <item name="android:textColor">@color/jc_ctl_btn_text</item>
-        <item name="android:textSize">@dimen/jc_fs_sm</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_md</item>
         <item name="android:minWidth">0dp</item>
-        <item name="android:paddingLeft">@dimen/jc_space_3</item>
-        <item name="android:paddingRight">@dimen/jc_space_3</item>
+        <item name="android:paddingLeft">@dimen/jc_btn_px_md</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_md</item>
         <item name="android:paddingTop">@dimen/jc_space_2</item>
         <item name="android:paddingBottom">@dimen/jc_space_2</item>
     </style>

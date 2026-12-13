@@ -83,13 +83,22 @@ class LoginFragment : Fragment(R.layout.fragment_login) {
     private fun bindQr(view: View, userCode: String) {
         view.findViewById<TextView>(R.id.login_code).text = userCode
         val content = ServiceLocator.serverBase.trimEnd('/') + "/device?code=" + userCode
+        val qr = view.findViewById<ImageView>(R.id.login_qr)
+        val spinner = view.findViewById<View>(R.id.login_qr_progress)
+
+        // 2026-12-13 第 10 条：生成期间在二维码位置叠转圈。
+        // 生成是纯 CPU 活（低端机上即使批量构造也要几十毫秒，冷启动首帧更慢），
+        // 期间那里只是一块白底，不给动画就会被当成「界面卡住」。
+        // 命中 QrCache 时同样先亮一下转圈再显示——统一节奏，避免「有时闪有时不闪」。
+        spinner.isVisible = true
         viewLifecycleOwner.lifecycleScope.launch {
             // QrCache：配对轮询期间状态流会多次 emit，每次都调到这里。
             // 用缓存后同一段内容只生成一次（原实现每次重算 360x360 逐像素图，慢的根源）。
             val bitmap: Bitmap? = withContext(Dispatchers.Default) { QrCache.get(content, 360) }
-            // 回调可能落在 view 销毁之后，取一次即可（不做长时间持有）
-            if (bitmap != null) {
-                runCatching { view.findViewById<ImageView>(R.id.login_qr).setImageBitmap(bitmap) }
+            // 回调可能落在 view 销毁之后：runCatching 兜住，失败也要关掉转圈
+            runCatching {
+                if (bitmap != null) qr.setImageBitmap(bitmap)
+                spinner.isVisible = false
             }
         }
     }

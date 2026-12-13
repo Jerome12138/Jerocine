@@ -44,6 +44,14 @@ class HomeRecentAdapter(
         for (i in 0 until rv.childCount) {
             (rv.getChildAt(i) as? ViewHolder)?.applyWidth(next)
         }
+        // 列表高度必须 ≥ 卡片整高，否则卡片会被这条横排**裁掉一截**（真机上表现为
+        // 「卡片顶部/底部看不全」）。原来用固定 176dp，而 960dp 视口下 3 列卡片整高约 225dp，
+        // 直接裁掉约 49dp。这里按同一套 PosterMetrics 算出来写回，与卡片完全同源。
+        val cardH = PosterMetrics.cardHeightPx(next)
+        val wantH = cardH + rv.paddingTop + rv.paddingBottom
+        if (wantH > 0 && rv.layoutParams?.height != wantH) {
+            rv.layoutParams = rv.layoutParams?.apply { height = wantH }
+        }
         // 布局回调里不能直接 notify（RecyclerView 正在布局会抛异常）
         rv.post { if (rv.adapter === this) notifyItemRangeChanged(0, itemCount) }
     }

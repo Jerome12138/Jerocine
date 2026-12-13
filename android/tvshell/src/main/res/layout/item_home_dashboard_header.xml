@@ -39,18 +39,15 @@
                     android:textSize="@dimen/jc_fs_md"
                     android:textStyle="bold" />
 
+                <!-- 「全部」与面板「更多」统一为同一颗胶囊（用户第 15 条：
+                     两个按钮样式不一样）。尺寸/字号/内距都走 MD 档。 -->
                 <TextView
                     android:id="@+id/home_recent_all"
+                    style="@style/JcChip"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    android:background="@drawable/jc_tv_badge_bg"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:paddingHorizontal="16dp"
-                    android:text="全部"
-                    android:textColor="@color/jc_text"
-                    android:textSize="@dimen/jc_fs_xs" />
+                    android:minWidth="@dimen/jc_btn_w_more"
+                    android:background="@drawable/jc_tv_more"
+                    android:text="全部" />
             </LinearLayout>
 
             <androidx.recyclerview.widget.RecyclerView
@@ -59,7 +56,7 @@
                 android:layout_height="@dimen/jc_home_recent_list_h"
                 android:clipChildren="false"
                 android:clipToPadding="false"
-                android:paddingTop="@dimen/jc_space_1"
+                android:paddingTop="@dimen/jc_space_2"
                 android:scrollbars="none" />
         </LinearLayout>
 

@@ -194,23 +194,25 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         view.findViewById<ImageView>(R.id.detail_backdrop).loadTvBackdrop(value.cover)
         view.findViewById<ImageView>(R.id.detail_poster).loadTvPoster(value.cover, value.name)
         view.findViewById<TextView>(R.id.detail_title).text = value.name
-        // 评分角标（web .jc-detail-tv__poster-score：海报左上，黑 72% 底 + 金 14sp）
+        // 海报上的评分角标已删（2026-12-13 用户第 2 条：右边 chips 里已经有评分，
+        // 海报上再放一个就是同一分数出现两次，且占了海报的画面）。
         val scoreText = DetailChips.scoreText(value.dbScore)
-        view.findViewById<TextView>(R.id.detail_poster_score).apply {
-            text = scoreText
-            isVisible = scoreText.isNotEmpty()
-        }
         // chips：评分 chip + 年份/分类/地区标签（首项走品牌渐变，对齐 web `.cur`）
         DetailChips.populateTags(view.findViewById(R.id.detail_chips), scoreText, model.chips)
         // 元信息：标签 muted + 值 secondary（web .jc-detail-tv__meta i{} 口径）
         view.findViewById<TextView>(R.id.detail_meta).text =
             DetailChips.buildMeta(requireContext(), model.meta, model.hotBadge)
-        // 演职人员文字行已删（2026-12-13 用户第 2 条）：演员改由下方圆圈条承载，
-        // 导演行去掉（导演没有可进入的页面，与可点的演员条并列会误导）。
+        // 演职人员圆圈已在「选集」下方作为独立模块渲染（2026-12-13 第 1 条，
+        // 与 web 非 TV 版同位置：选集 → 演职人员）。
         // 演员姓名条：拆分走 ActorNames，空则整条隐藏（不显示空「演员：」标签）
-        val actorNames = ActorNames.split(value.actor)
-        view.findViewById<View>(R.id.detail_actor_strip).isVisible = actorNames.isNotEmpty()
-        actorChipAdapter.submitList(actorNames)
+        // 演职人员 = 导演 + 主演（对齐 web 非 TV 版：两组并列显示，各自带角色标签）。
+        // 导演在这里是**可点的圆圈**（进演员页），不再是右侧那行不可点的文字。
+        val directors = ActorNames.split(value.director).map { ActorPerson(it, "导演") }
+        val actors = ActorNames.split(value.actor).map { ActorPerson(it, "主演") }
+        val people = directors + actors
+        view.findViewById<View>(R.id.detail_actor_title).isVisible = people.isNotEmpty()
+        view.findViewById<View>(R.id.detail_actor_strip).isVisible = people.isNotEmpty()
+        actorChipAdapter.submitList(people)
         view.findViewById<TextView>(R.id.detail_summary).text = model.summary.ifBlank { "暂无简介" }
         renderPlaybackChoices(view)
 
@@ -276,9 +278,25 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
             resumeEpisode,
         )
         renderPlaybackChoices(view)
-        play.text = if (resumeSec > 0) "继续播放" else "播放"
+        play.text = playbackButtonText()
         // 「从头播放」只在主按钮是「继续播放」时才需要：没有进度时主按钮本身就是从头
         view.findViewById<View>(R.id.detail_restart)?.isVisible = resumeSec > 0
+    }
+
+    /**
+     * 主按钮文案（2026-12-13 用户第 3 条，对齐 web TV 的
+     * `继续观看 · {{ resumeRecord.episodeName }}`）。
+     *
+     * 有观看进度时带上**当前集名**——只写「继续播放」用户不知道会从哪一集接着放，
+     * 尤其是多集剧里刚换过源/换过集的时候。
+     */
+    private fun playbackButtonText(): String {
+        val value = detail ?: return "立即播放"
+        if (resumeSec <= 0) return "立即播放"
+        val source = playableSources(value).firstOrNull { it.id == selection.sourceId }
+            ?: playableSources(value).firstOrNull()
+        val label = source?.episodes?.getOrNull(selection.episodeIndex)?.episode?.trim().orEmpty()
+        return if (label.isNotEmpty()) "继续观看 · $label" else "继续观看"
     }
 
     private fun startPlayback(view: View) {
@@ -405,8 +423,13 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
             selection = selection.copy(episodeIndex = episode.toIntOrNull() ?: 0)
             resumeSource = selection.sourceId
             resumeEpisode = selection.episodeIndex
-            view.findViewById<Button>(R.id.detail_play).text = "播放"
+            // 用户手动选集后就是「从头播这一集」，不再显示「继续观看」+旧进度
+            view.findViewById<Button>(R.id.detail_play).text = "立即播放"
             renderPlaybackChoices(view)
+            // 2026-12-13 修复：点选集直接起播。
+            // 电视上「选中某一集」的唯一意图就是看这一集，之前只更新选择态、还得再按一次
+            // 「立即播放」——用户报「选集点击之后不能直接播放」即此。
+            startPlayback(view)
         }
 
         // 源 / 分段 / 选集三个 chip 列表：间距统一由 CardGapDecoration 加在项与项之间，

@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -330,6 +332,58 @@ class PageScreenshotTest {
         wrapper.layout(0, 0, wrapper.measuredWidth, wrapper.measuredHeight)
         assertTrue("卡片应有非零高度", card.measuredHeight > 0)
         capture(wrapper, name)
+    }
+
+    /**
+     * 演职人员圆圈（2026-12-13 第 1 条）。
+     *
+     * 验三件事：圈内 2×2 排布（名字 4 字能塞进 68dp 圆）、姓名哈希取渐变、
+     * 圈下角色标签。这些用几何断言看不出来，只能看图。
+     */
+    @Test
+    fun `演职人员圆圈`() {
+        val row = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            setBackgroundColor(0xFF0B0B0F.toInt())
+            setPadding(24, 24, 24, 24)
+        }
+        val adapter = com.jerocine.tv.ui.view.ActorChipAdapter {}
+        adapter.submitList(
+            listOf(
+                com.jerocine.tv.ui.view.ActorPerson("张艺谋", "导演"),
+                com.jerocine.tv.ui.view.ActorPerson("黄渤", "主演"),
+                com.jerocine.tv.ui.view.ActorPerson("欧阳娜娜", "主演"),
+                com.jerocine.tv.ui.view.ActorPerson("Christopher Nolan", "导演"),
+            ),
+        )
+        val rv = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
+            this.adapter = adapter
+        }
+        row.addView(
+            rv,
+            android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        row.measure(
+            View.MeasureSpec.makeMeasureSpec(screenW, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(screenH, View.MeasureSpec.AT_MOST),
+        )
+        row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+        // RecyclerView 在 measure 后才有 child，补一次布局让它把条目摆出来
+        rv.measure(
+            View.MeasureSpec.makeMeasureSpec(row.measuredWidth - 48, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(screenH, View.MeasureSpec.AT_MOST),
+        )
+        rv.layout(0, 0, rv.measuredWidth, rv.measuredHeight)
+        row.measure(
+            View.MeasureSpec.makeMeasureSpec(screenW, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(screenH, View.MeasureSpec.AT_MOST),
+        )
+        row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+        capture(row, "26-演职人员圆圈")
     }
 
     @Test

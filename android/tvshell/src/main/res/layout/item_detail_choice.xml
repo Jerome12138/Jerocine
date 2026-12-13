@@ -2,7 +2,7 @@
 <!-- 分段 chip（web `.jc-episode-seg`：胶囊 34dp、字号 xs、选中态品牌渐变） -->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/detail_choice_label"
-    style="@style/JcDetailSourceChip"
+    style="@style/JcDetailSegChip"
     android:layout_width="wrap_content"
     android:ellipsize="end"
     android:focusable="true"

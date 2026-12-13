@@ -1,13 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 影片卡片底: 常态透明无外框(用户要求去黑底), 仅聚焦时高亮描边 -->
+<!--
+  影片卡片底（2026-12-13 第 9 条）
+
+  常态：透明无框。
+  聚焦：整卡叠一层浅青底 + **把 2dp 描边内缩到卡片 padding 内侧**，让它贴着海报边缘。
+
+  为什么描边要内缩：卡片自身有 4dp 内距（jc_poster_card_padding），图片在那 4dp 之内。
+  原实现把描边画在卡片最外沿 → 描边与图片之间空出 4dp 的透明缝，遥控器选中时
+  看着像「框飘在图片外面」（用户反馈）。
+  内缩量直接用同一个 padding 令牌，改内距时描边自动跟着贴。
+
+  为什么不改成「卡片去 padding」：那样标题/副信息也会贴到卡片边缘，文字排版被破坏。
+-->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
+
     <item android:state_focused="true">
-        <shape android:shape="rectangle">
-            <solid android:color="@color/jc_tv_selected_bg" />
-            <stroke android:width="2dp" android:color="@color/jc_accent" />
-            <corners android:radius="@dimen/jc_panel_radius" />
-        </shape>
+        <layer-list>
+            <!-- 整卡：浅青选中底（铺满，含 padding 区） -->
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/jc_tv_selected_bg" />
+                    <corners android:radius="@dimen/jc_panel_radius" />
+                </shape>
+            </item>
+            <!-- 描边：内缩一个卡片 padding，正好压在海报边缘上 -->
+            <item
+                android:bottom="@dimen/jc_poster_card_padding"
+                android:left="@dimen/jc_poster_card_padding"
+                android:right="@dimen/jc_poster_card_padding"
+                android:top="@dimen/jc_poster_card_padding">
+                <shape android:shape="rectangle">
+                    <solid android:color="@android:color/transparent" />
+                    <stroke
+                        android:width="2dp"
+                        android:color="@color/jc_accent" />
+                    <corners android:radius="@dimen/jc_panel_radius" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
+
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="@dimen/jc_panel_radius" />

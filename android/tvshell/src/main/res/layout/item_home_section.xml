@@ -48,11 +48,10 @@
             <Button
                 android:id="@+id/home_panel_left_more"
                 style="@style/JcChip"
+                android:layout_width="wrap_content"
+                android:minWidth="@dimen/jc_btn_w_more"
                 android:background="@drawable/jc_tv_more"
-                android:layout_width="82dp"
-                android:layout_height="38dp"
-                android:text="更多"
-                android:textSize="@dimen/jc_fs_xs" />
+                android:text="更多" />
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
@@ -107,11 +106,10 @@
             <Button
                 android:id="@+id/home_panel_right_more"
                 style="@style/JcChip"
+                android:layout_width="wrap_content"
+                android:minWidth="@dimen/jc_btn_w_more"
                 android:background="@drawable/jc_tv_more"
-                android:layout_width="82dp"
-                android:layout_height="38dp"
-                android:text="更多"
-                android:textSize="@dimen/jc_fs_xs" />
+                android:text="更多" />
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView

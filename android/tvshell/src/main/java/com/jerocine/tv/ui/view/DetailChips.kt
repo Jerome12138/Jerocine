@@ -33,7 +33,7 @@ object DetailChips {
      * - `.jc-detail-tv__score`：琥珀 16% 底 + 金 + 胶囊（无描边）
      * - `.jc-tv-chip`：玻璃底 + 1px 描边 + 胶囊；**第一个**带 `.cur`（品牌渐变）
      */
-    fun populateTags(row: LinearLayout, score: String, chips: List<String>) {
+    fun populateTags(row: android.view.ViewGroup, score: String, chips: List<String>) {
         row.removeAllViews()
         row.isVisible = score.isNotEmpty() || chips.isNotEmpty()
         val ctx = row.context
@@ -59,12 +59,13 @@ object DetailChips {
             val px = ctx.resources.getDimensionPixelSize(R.dimen.jc_space_3)
             setPadding(px, 0, px, 0)
             minimumWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                ctx.resources.getDimensionPixelSize(R.dimen.jc_detail_tag_h),
-            ).apply {
-                marginEnd = ctx.resources.getDimensionPixelSize(R.dimen.jc_space_2) // web chips gap 8
-            }
+            // 尺寸交给 style（JcDetailTagChip = MD 档）；**不设 margin**：
+            // 间距由容器 JcFlowLayout 统一给（ViewGroup 的 layout 不处理 margin，
+            // 留着它既无效又会在换用 LinearLayout 时把间距翻倍）。
+            layoutParams = android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
             isSelected = selected
             isFocusable = false
             isClickable = false

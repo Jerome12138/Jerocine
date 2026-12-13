@@ -10,7 +10,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipChildren="false"
-        android:clipToPadding="true"
+        android:clipToPadding="false"
         android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
         android:paddingTop="@dimen/jc_home_content_top"
         android:paddingBottom="@dimen/jc_space_6"

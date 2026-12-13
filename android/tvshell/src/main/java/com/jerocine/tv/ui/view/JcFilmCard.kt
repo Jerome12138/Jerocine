@@ -81,7 +81,17 @@ class JcFilmCard @JvmOverloads constructor(
         epScrim = findViewById(R.id.film_card_ep_scrim)
         deleteButton = findViewById(R.id.film_card_delete)
 
-        installTvFocusAnimation()
+        installTvCardFocusAnimation()
+        // 圆角裁切显式给 outline provider：不依赖 background 的 outline 实现。
+        // 投影仪（API 23 / LITE 档）上之前用 background outline 画圆角不稳，
+        // 影片图出现「没圆角」—— 这里直接 setRoundRect，各 API 一致。
+        posterFrame.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: android.view.View, outline: android.graphics.Outline) {
+                val r = dimen(R.dimen.jc_panel_radius).toFloat()
+                outline.setRoundRect(0, 0, view.width, view.height, r)
+            }
+        }
+        posterFrame.clipToOutline = true
         setOnClickListener { onCardClick?.invoke(mid) }
         deleteButton.setOnClickListener { onDeleteClick?.invoke(mid) }
     }
@@ -131,10 +141,10 @@ class JcFilmCard @JvmOverloads constructor(
         hot.isVisible = hasHot
         if (hasHot) {
             hot.text = hotText
-            // 必须用 setCompoundDrawablesRelative（**不带** Intrinsic）：
-            // 带 Intrinsic 的版本会忽略我们在 tintedIcon 里设的 bounds、改用矢量固有尺寸，
-            // 图标就永远不跟随 textSize —— 这正是用户反馈「图标不能跟随字体大小」的原因。
-            hot.setCompoundDrawablesRelative(tintedIcon(R.drawable.jc_ic_fire, hot), null, null, null)
+            // 榜位文案已是「电影 No.1」这种短名+位次（2026-12-13 第 7 条）：
+            // 文字本身就点明了榜单，再叠火焰图标只会把已在窄卡上吃紧的宽度挤爆，
+            // 所以这里**不再挂图标**（清空 drawable，复用回收时也不会残留上一次的图标）。
+            hot.setCompoundDrawablesRelative(null, null, null, null)
         }
 
         val hasScore = card.dbScore > 0.0
@@ -162,10 +172,10 @@ class JcFilmCard @JvmOverloads constructor(
         // 焦点在卡片上时（复用后被重新绑定的场景）保持放大态
         resetTvFocusAnimation()
         if (isFocused) {
-            val scale = com.jerocine.player.ui.JcVisual
-                .focusMotionFor(com.jerocine.player.ui.JcVisual.currentMotionMode()).scale
-            scaleX = scale
-            scaleY = scale
+            // 复用后重新绑定时保持放大态；用与 installTvCardFocusAnimation 同一个常量，
+            // 避免「刚绑定时 1.04、点一下变 1.10」的跳变。
+            scaleX = CARD_FOCUS_SCALE
+            scaleY = CARD_FOCUS_SCALE
             translationZ = 8f
         }
     }
@@ -231,7 +241,7 @@ class JcFilmCard @JvmOverloads constructor(
             dimen(R.dimen.jc_poster_card_padding) * 2 -
             dimen(R.dimen.jc_badge_inset) * 2
         if (inner <= 0) return false
-        val hotW = badgeWidth(hot, hotSample, R.drawable.jc_ic_fire)
+        val hotW = badgeWidth(hot, hotSample, iconRes = 0)
         val scoreW = if (showScore) badgeWidth(score, "8.6", R.drawable.jc_ic_star) else 0
         // 两个角标之间必须留间隙：左上的热度向右长、右上的评分向左长，
         // 不扣间隙时刚好等宽就会被判「放得下」，真机上两颗角标紧贴成一块，
@@ -242,6 +252,14 @@ class JcFilmCard @JvmOverloads constructor(
 
     /** 角标宽度估算：左右内距 + 图标 + 图文间距 + 文本宽 */
     private fun badgeWidth(host: android.widget.TextView, sample: String, iconRes: Int): Int {
+        // iconRes = 0 表示该角标不带图标（热度榜位 2026-12-13 起不挂火焰图标）：
+        // 不带图标时既不加图标宽，也不加「图标↔文字」间距，否则会高估宽度把其实放得下的角标误判为放不下。
+        if (iconRes == 0) {
+            val text = host.paint.measureText(sample).toInt()
+            @Suppress("DEPRECATION")
+            val padding = host.paddingLeft + host.paddingRight
+            return padding + text
+        }
         val icon = (host.textSize * ICON_EM_RATIO).toInt()
         val text = host.paint.measureText(sample).toInt()
         @Suppress("DEPRECATION")
