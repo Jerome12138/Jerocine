@@ -28,7 +28,7 @@ object PosterMetrics {
     const val META_HEIGHT_DP = 18
 
     /** 卡片底边距（dimen jc_poster_card_margin_bottom）—— 计入行占位高 */
-    const val CARD_MARGIN_BOTTOM_DP = 12
+    const val CARD_MARGIN_BOTTOM_DP = 8
 
     /**
      * 按列数反算每列宽。

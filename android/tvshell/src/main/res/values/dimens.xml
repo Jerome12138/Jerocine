@@ -76,7 +76,7 @@
     <dimen name="jc_func_card_padding_v">10dp</dimen>
 
     <!-- .jc-tv-panel 面板：radius xl / border 1 / padding 16 18 -->
-    <dimen name="jc_panel_padding_v">16dp</dimen>
+    <dimen name="jc_panel_padding_v">12dp</dimen>
     <dimen name="jc_panel_padding_h">18dp</dimen>
     <!-- 兼容别名：原代码用单一值算面板内宽，web 横向 padding 是 18 → 指向 h -->
     <dimen name="jc_panel_padding">@dimen/jc_panel_padding_h</dimen>
@@ -118,7 +118,7 @@
     <dimen name="jc_poster_ratio_h">4dp</dimen>
 
     <!-- 面板内 3 列栅格 gap（web .jc-tv-p3 gap: ·jc-space-3 = 12px） -->
-    <dimen name="jc_poster_grid_gap">12dp</dimen>
+    <dimen name="jc_poster_grid_gap">8dp</dimen>
 
     <!-- 卡片角标：评分在右上、榜位在左上，均 top/right/left = 6，padding 1 4，radius sm -->
     <dimen name="jc_badge_inset">6dp</dimen>
@@ -184,7 +184,7 @@
       现在 52(顶栏) + 240(top) + 12(自身底距) + 12 + 60(金刚区) = 376dp < 394dp，留 18dp 余量。
     -->
     <dimen name="jc_home_top_h">272dp</dimen>
-    <dimen name="jc_home_recent_list_h">196dp</dimen>
+    <dimen name="jc_home_recent_list_h">192dp</dimen>
     <dimen name="jc_ctrl_h_sm">40dp</dimen>
     <dimen name="jc_ctrl_h_lg">56dp</dimen>
     <dimen name="jc_ctrl_fs">@dimen/jc_fs_sm</dimen>
@@ -210,7 +210,7 @@
     <dimen name="jc_panel_header_height">42dp</dimen>
 
     <!-- 卡片竖向结构（PosterMetrics 的常量必须与此一致，已由 UiTokenGuardTest 锁住） -->
-    <dimen name="jc_poster_card_margin_bottom">12dp</dimen>
+    <dimen name="jc_poster_card_margin_bottom">8dp</dimen>
     <!-- 卡片内距：与 PosterMetrics.CARD_PADDING_DP(4) 同源，占位格与真实卡共用 -->
     <dimen name="jc_poster_card_padding">4dp</dimen>
     <dimen name="jc_poster_card_width">130dp</dimen>

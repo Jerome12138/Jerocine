@@ -43,15 +43,35 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 底部系统导航栏(手势条/三键条)与页面背景同色 — 装平板/手机时避免黑白条突兀
+        // 全屏沉浸（2026-12-12）：这是横屏电视/大屏界面，不是手机表单。
+        // 原来把 systemBars 的高度全当成页面 padding —— 实测状态栏 152px(46.8dp)、
+        // 导航栏 65px(20dp)，顶上白白让出 47dp、底下让出 20dp，用户看到的就是
+        // 「顶部内间距太高」+「底部安卓控制条区域太高」。
+        // 改为：隐藏系统栏（从底部上滑仍可临时唤出，手势返回不受影响），
+        // 页面 padding 只保留**屏幕挖孔**的横向避让。
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior =
+                androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        // 底部系统导航栏(手势条/三键条)与页面背景同色
         window.navigationBarColor =
             androidx.core.content.ContextCompat.getColor(this, com.jerocine.player.R.color.jc_bg)
         setContentView(R.layout.activity_native_shell)
-        // 状态栏/系统导航栏安全区：全页面统一在根容器加内边距，避免内容与系统栏重叠
+        // 安全区：**systemBars 隐藏后是 0**，这里额外取 displayCutout ——
+        // 实测本机横屏时挖孔在左侧 152px(46.8dp)，不在 systemBars 里，
+        // 不单独避让的话首列内容会被刘海遮住。
         val root = findViewById<android.view.View>(R.id.page_container)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            val cut = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(
+                maxOf(bars.left, cut.left),
+                bars.top,
+                maxOf(bars.right, cut.right),
+                bars.bottom,
+            )
             insets
         }
         JerocinePlayer.config().setCallback(::handlePlayerEvent)
