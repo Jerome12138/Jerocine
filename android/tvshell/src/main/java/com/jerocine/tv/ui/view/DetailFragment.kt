@@ -64,6 +64,8 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
     private var resumeSource = ""
     private var resumeEpisode = 0
     private var resumeSec = 0.0
+    /** 入口带来的预览信息（片名/封面）：首帧就能画出来，不必等接口 */
+    private var hasPreview = false
     private var favorite = false
     private var selection = DetailPlaybackSelection("", 0, 0)
     private var selectionTouched = false
@@ -97,6 +99,7 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val content = view.findViewById<View>(R.id.detail_content)
+        val preview = view.findViewById<View>(R.id.detail_preview)
         val progress = view.findViewById<ProgressBar>(R.id.detail_progress)
         val skeleton = view.findViewById<SkeletonView>(R.id.detail_skeleton)
         val error = view.findViewById<TextView>(R.id.detail_error)
@@ -108,6 +111,17 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         val relatedTitle = view.findViewById<View>(R.id.detail_related_title)
         val relatedList = view.findViewById<RecyclerView>(R.id.detail_related)
         val actorStrip = view.findViewById<RecyclerView>(R.id.detail_actor_strip)
+
+        // 渐进式加载：先把入口带来的片名/封面画出来（不等接口）。
+        // 没有预览参数（外部 deep link）时 hasPreview=false，退回原来的整屏骨架。
+        val previewName = arguments?.getString(ARG_PREVIEW_NAME).orEmpty()
+        val previewCover = arguments?.getString(ARG_PREVIEW_COVER).orEmpty()
+        hasPreview = previewName.isNotBlank()
+        if (hasPreview) {
+            view.findViewById<TextView>(R.id.detail_preview_title).text = previewName
+            view.findViewById<ImageView>(R.id.detail_preview_poster).loadTvPoster(previewCover, previewName)
+            preview.isVisible = true
+        }
         var contentRevealed = false
 
         setupPlaybackChoices(view)
@@ -135,14 +149,18 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
                 viewModel.state.collect { state ->
                     when (state) {
                         UiState.Loading -> {
-                            // 骨架替代转圈（位来自 LoadingPresenter）
+                            // 渐进式加载（2026-12-13 用户第 7 条）：
+                            // 入口带过来的片名/封面已经画在预览层上，这时**不再盖整屏骨架**
+                            // （那会把已带出来的信息又遮回去，用户看到的还是灰块）。
+                            // 只有「没有预览」的入口（如外部 deep link）才退回骨架。
                             val loadingRender = LoadingPresenter.present(true)
                             skeleton.setMode(SkeletonView.Mode.DETAIL)
-                            skeleton.isVisible = loadingRender.skeletonVisible
+                            skeleton.isVisible = !hasPreview && loadingRender.skeletonVisible
                             progress.isVisible = loadingRender.progressVisible
                             content.isVisible = false
                             error.isVisible = false
                             retry.isVisible = false
+                            preview.isVisible = hasPreview
                         }
                         is UiState.Error -> {
                             progress.isVisible = false
@@ -158,6 +176,7 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
                             progress.isVisible = false
                             error.isVisible = false
                             retry.isVisible = false
+                            preview.isVisible = false
                             content.isVisible = true
                             bindDetail(view, state.data.detail)
                             // 相关推荐：空列表整行（标题 + 行）一起隐藏，不显示空占位。
@@ -557,6 +576,8 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
 
     companion object {
         private const val ARG_MID = "mid"
+        private const val ARG_PREVIEW_NAME = "previewName"
+        private const val ARG_PREVIEW_COVER = "previewCover"
         // 6 列 —— 对齐 web `.jc-detail-tv__section .jc-tv-eps`（截图也是 6 列）。
         // 集格在 960 视口下宽度 ≈ (864 - 5*8)/6 ≈ 137dp，集名「20261022上」放得下。
         private const val EPISODE_COLUMNS = 6
@@ -572,8 +593,17 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
 
 
 
-        fun newInstance(mid: Long) = DetailFragment().apply {
-            arguments = bundleOf(ARG_MID to mid)
-        }
+        /**
+         * @param previewName  入口卡片上的片名（渐进式加载：首帧就能显示）
+         * @param previewCover 入口卡片上的封面
+         */
+        fun newInstance(mid: Long, previewName: String = "", previewCover: String = "") =
+            DetailFragment().apply {
+                arguments = bundleOf(
+                    ARG_MID to mid,
+                    ARG_PREVIEW_NAME to previewName,
+                    ARG_PREVIEW_COVER to previewCover,
+                )
+            }
     }
 }

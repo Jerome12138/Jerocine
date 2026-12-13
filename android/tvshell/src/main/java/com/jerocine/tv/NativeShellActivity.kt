@@ -127,7 +127,18 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
 
     fun openDetail(mid: Long) {
         supportFragmentManager.beginTransaction()
-            .replace(R.id.page_container, DetailFragment.newInstance(mid))
+            .replace(
+                R.id.page_container,
+                // 渐进式加载：把入口卡片的片名/封面一并带过去，详情页首帧就能画出来，
+                // 不必等 /film/detail（见 CardPreviewCache 与 DetailFragment 的 hasPreview）。
+                com.jerocine.shell.vm.CardPreviewCache.get(mid).let { preview ->
+                    DetailFragment.newInstance(
+                        mid,
+                        previewName = preview?.name.orEmpty(),
+                        previewCover = preview?.cover.orEmpty(),
+                    )
+                },
+            )
             .addToBackStack(DetailFragment::class.java.simpleName)
             .commit()
     }

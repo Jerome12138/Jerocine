@@ -36,7 +36,7 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
 
     private val viewModel: HotBoardViewModel by viewModels()
     private val board by lazy { requireArguments().getString(ARG_BOARD) }
-    private val posterAdapter = FilmCardAdapter(::openDetail, spanCount = 4)
+    private val posterAdapter = FilmCardAdapter(::openDetail, spanCount = COLUMNS)
     private var currentPageIndex = 1
 
     /** 列表底部的「加载中 / 没有更多了」（最后一项，随滚动到底才出现） */
@@ -51,15 +51,17 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
         val grid = view.findViewById<RecyclerView>(R.id.hot_board_grid)
         var lastHasNext = true
 
-        val columns = 4
-        grid.layoutManager = GridLayoutManager(requireContext(), columns)
-        // footer 作为列表最后一项（用户：「没有更多了」应在滚动区底部，不固定在页面底部）
-        grid.adapter = ConcatAdapter(posterAdapter, footerAdapter)
-        (grid.layoutManager as GridLayoutManager).spanSizeLookup =
-            object : GridLayoutManager.SpanSizeLookup() {
+        // 一行 6 个（2026-12-13 用户要求，与演员页对齐）
+        // 一行 6 个（2026-12-13 用户要求，与演员页对齐）
+        // footer 作为列表最后一项（用户：「没有更多了」应在滚动区底部，不固定在页面底部），
+        // 且它必须占满整行，否则会作为第 7 格挤在最后一行右侧。
+        grid.layoutManager = GridLayoutManager(requireContext(), COLUMNS).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int =
-                    if (position >= posterAdapter.itemCount) columns else 1
+                    if (position >= posterAdapter.itemCount) COLUMNS else 1
             }
+        }
+        grid.adapter = ConcatAdapter(posterAdapter, footerAdapter)
         grid.itemAnimator = null
 
         view.findViewById<ImageButton>(R.id.hot_board_back).setOnClickListener {
@@ -137,6 +139,8 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
     }
 
     companion object {
+        /** 一行 6 个（与演员页一致）；adapter 的列宽推导必须用同一个值，否则卡片宽度会算错 */
+        private const val COLUMNS = 6
         private const val ARG_BOARD = "board"
 
         fun newInstance(board: String? = null) = HotBoardFragment().apply {

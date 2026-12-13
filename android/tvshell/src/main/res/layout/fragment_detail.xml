@@ -399,6 +399,46 @@
         android:layout_marginEnd="@dimen/jc_page_padding_horizontal"
         android:visibility="gone" />
 
+    <!--
+      预览层（2026-12-13 用户第 7 条：跳转过来时先带出部分信息，不要整屏骨架）
+
+      入口（卡片）本来就有片名和封面，跳转时一并带过来，这里先画出来；
+      其余区域（chips / 元信息 / 简介 / 源 / 选集 / 演员 / 相关推荐）由分块骨架占位，
+      数据到达后 content 整体替换即可。骨架盖在预览层上方只挡住右侧信息区，
+      所以需要它半透明区域不和海报重叠 —— 所以这里不再用全屏骨架，见 DetailFragment。
+    -->
+    <LinearLayout
+        android:id="@+id/detail_preview"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
+        android:paddingTop="@dimen/jc_space_8"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/detail_preview_poster"
+            android:layout_width="@dimen/jc_detail_poster_w"
+            android:layout_height="@dimen/jc_detail_poster_h"
+            android:background="@drawable/jc_detail_poster_frame"
+            android:clipToOutline="true"
+            android:outlineProvider="background"
+            android:scaleType="centerCrop" />
+
+        <TextView
+            android:id="@+id/detail_preview_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/jc_space_6"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="@color/jc_text"
+            android:textSize="@dimen/jc_fs_xl"
+            android:textStyle="bold" />
+    </LinearLayout>
+
     <LinearLayout
         android:layout_width="420dp"
         android:layout_height="wrap_content"

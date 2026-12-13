@@ -28,6 +28,9 @@
     <dimen name="jc_fs_lg">24sp</dimen>
     <dimen name="jc_fs_xl">28sp</dimen>
     <dimen name="jc_fs_2xl">36sp</dimen>
+    <!-- 页面标题 19sp（2026-12-13 用户指定）：介于 base(18) 与 md(22) 之间，
+         卡片/hero 标题下调后，页面标题保持比区块标题大一档、比原来 24sp 小一档 -->
+    <dimen name="jc_fs_page_title">19sp</dimen>
     <!-- 影片卡片片名（web ·jc-fs-card-title，TV 档 15px） -->
     <!-- 卡片片名 15→13sp（2026-12-13 用户第 5 条：标题稍微小一点，放大缩小态都小） -->
     <dimen name="jc_fs_card_title">14sp</dimen>
@@ -35,12 +38,15 @@
     <!-- 卡片描述 13→12sp（用户第 5 条：描述文字小一些） -->
     <dimen name="jc_fs_meta">@dimen/jc_fs_card_meta</dimen>
     <!-- 卡片描述/集数条 10sp（2026-12-13 用户第 4 条） -->
-    <dimen name="jc_fs_card_meta">10sp</dimen>
+    <!-- 卡片描述 10→11sp（2026-12-13 用户：10sp 有点小） -->
+    <dimen name="jc_fs_card_meta">11sp</dimen>
 
     <!-- ============================================================
          二、间距（web ·jc-space-* 的 TV 档：4=20 6=28 8=40 12=64）
          ============================================================ -->
     <dimen name="jc_space_1">4dp</dimen>
+    <!-- 半档（2dp）：卡片信息块上下内距这类「比最小档还小一点」的场景 -->
+    <dimen name="jc_space_half">2dp</dimen>
     <dimen name="jc_space_2">8dp</dimen>
     <dimen name="jc_space_3">12dp</dimen>
     <dimen name="jc_space_4">20dp</dimen>
@@ -145,9 +151,11 @@
     <!-- 卡片片名上间距（web .jc-tv-card .name margin-top:7px / FilmCard:8px） -->
     <dimen name="jc_poster_title_gap">4dp</dimen>
     <!-- 片名行高（15sp 单行，固定以让行高可算） -->
-    <dimen name="jc_poster_title_height">22dp</dimen>
+    <!-- 片名行 22→20dp、描述行 18→16dp（2026-12-13 用户：描述上下间距都比较大）。
+         13sp/11sp 的字形高约 17/15dp，20/16 足够且不显空。 -->
+    <dimen name="jc_poster_title_height">20dp</dimen>
     <!-- 副信息行高（13sp 单行） -->
-    <dimen name="jc_poster_meta_height">18dp</dimen>
+    <dimen name="jc_poster_meta_height">16dp</dimen>
     <!--
       白底信息块压住海报下沿的高度（2026-12-13）。
       负值：由 LinearLayout 的 marginTop 直接用，让信息块整体上移盖住图片底部。
@@ -171,7 +179,7 @@
     <dimen name="jc_toolbar_height">68dp</dimen>
     <dimen name="jc_toolbar_button_inset">10dp</dimen>
 
-    <dimen name="jc_page_title_size">@dimen/jc_fs_lg</dimen>
+    <dimen name="jc_page_title_size">@dimen/jc_fs_page_title</dimen>
     <dimen name="jc_section_title_size">@dimen/jc_fs_base</dimen>
     <dimen name="jc_body_size">@dimen/jc_fs_base</dimen>
     <dimen name="jc_caption_size">@dimen/jc_fs_xs</dimen>

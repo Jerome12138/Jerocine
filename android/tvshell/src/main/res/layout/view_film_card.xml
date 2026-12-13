@@ -166,7 +166,7 @@
         android:background="@drawable/jc_film_info_bg"
         android:orientation="vertical"
         android:paddingHorizontal="@dimen/jc_space_2"
-        android:paddingVertical="@dimen/jc_space_1"
+        android:paddingVertical="@dimen/jc_space_half"
         android:visibility="gone">
 
         <TextView

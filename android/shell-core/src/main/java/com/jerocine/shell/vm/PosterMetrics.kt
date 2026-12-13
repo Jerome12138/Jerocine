@@ -26,10 +26,10 @@ object PosterMetrics {
     const val TITLE_GAP_DP = 4
 
     /** 标题行高度（dimen jc_poster_title_height，固定值 —— 文本高度不可预测就算不准行高） */
-    const val TITLE_HEIGHT_DP = 22
+    const val TITLE_HEIGHT_DP = 20
 
     /** 副信息行高度（dimen jc_poster_meta_height） */
-    const val META_HEIGHT_DP = 18
+    const val META_HEIGHT_DP = 16
 
     /**
      * 白底信息块压住海报的高度（负值 = 上移）。
@@ -41,7 +41,7 @@ object PosterMetrics {
      * 白底信息块的上下内距（dimen jc_space_1 = 4dp，上下各一）。
      * Robolectric 实测比「不含内距」的公式多 4dp，说明这里必须计入。
      */
-    const val INFO_PADDING_V_DP = 4
+    const val INFO_PADDING_V_DP = 2
 
     /**
      * 卡片**之间**的间距（dimen jc_poster_grid_gap）。

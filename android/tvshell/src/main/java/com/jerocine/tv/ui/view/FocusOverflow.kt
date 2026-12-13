@@ -25,7 +25,11 @@ import androidx.recyclerview.widget.RecyclerView
 object FocusOverflow {
 
     /** 最多向上走几层（防御性上限：真实页面层级远小于这个值） */
-    private const val MAX_DEPTH = 8
+    // 2026-12-13 加强：用户报「各个页面边缘依旧被裁」，说明 8 层不够走到
+    // 真正会裁切的那一层（Fragment 根 → ScrollView → FrameLayout → DecorView …）。
+    // 提高到 32 层，并对每层同时放开 clipToPadding（ScrollView / RecyclerView
+    // 的 padding 区默认会被裁，放大项贴边时正好落在那里）。
+    private const val MAX_DEPTH = 32
 
     fun allowOverflow(list: RecyclerView) {
         list.clipChildren = false
@@ -34,7 +38,9 @@ object FocusOverflow {
         var depth = 0
         while (parent is ViewGroup && depth < MAX_DEPTH) {
             parent.clipChildren = false
-            // 继续往上一层（ViewParent 类型，不是所有 View 都有 parent，直接赋值即可）
+            // ScrollView / RecyclerView 的 padding 区默认会被裁：
+            // 放大项贴边时溢出量正好落在 padding 里，不放开就会切掉一条。
+            parent.clipToPadding = false
             parent = parent.parent
             depth++
         }

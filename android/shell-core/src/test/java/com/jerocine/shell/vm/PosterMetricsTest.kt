@@ -67,10 +67,11 @@ class PosterMetricsTest {
         val wide = PosterMetrics.cardHeightPx(128)   // 960dp 基准
         val narrow = PosterMetrics.cardHeightPx(110) // 853dp 真机
         assertTrue("窄视口卡片必须更矮", narrow < wide)
-        // 128 列宽：封面 128×4/3 = 170；+4(间距)+22(片名) = 196
-        assertEquals(196, wide)
-        // 110 列宽：封面 110×4/3 = 146；+4+22 = 172
-        assertEquals(172, narrow)
+        // 128 列宽：封面 128×4/3=170；卡片高 = 0(内距)+170+4(片名间距)+20(片名行) = 194
+        // 白底信息块是 layout_gravity=bottom 的浮层，不参与纵向累加
+        assertEquals(194, wide)
+        // 110 列宽：146+4+20 = 170
+        assertEquals(170, narrow)
     }
 
     @Test
@@ -95,7 +96,7 @@ class PosterMetricsTest {
         val rowTopPadding = 6
         val gap = fixedRow - (card + rowTopPadding)
         // 238 − (144+6) = 88：固定行高比卡片实高多出的部分，就是面板色块下方空的那一段
-        assertEquals("固定行高比卡片实际高度多出的空白（dp）", 60, gap)
+        assertEquals("固定行高比卡片实际高度多出的空白（dp）", 62, gap)
         // 反证：改用推导行高后差额为 0
         val derived = PosterMetrics.rowHeightPx(110, rowTopPadding, fallbackPx = 238)
         assertEquals(0, derived - (card + rowTopPadding))

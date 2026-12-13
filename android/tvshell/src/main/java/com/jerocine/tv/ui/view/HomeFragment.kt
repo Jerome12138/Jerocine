@@ -44,6 +44,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     private val headerAdapter = HomeDashboardHeaderAdapter(
         onPosterClick = ::openDetail,
         onHistory = ::openHistory,
+        onFavorites = ::openFavorites,
         onCategory = ::openCategory,
         onLive = ::openLive,
         onSearch = ::openSearch,
@@ -285,6 +286,10 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     /** 金刚区「直播」卡：直进原生直播播放器（不进列表页）。 */
     private fun openLive() {
         (requireActivity() as NativeShellActivity).openLive()
+    }
+
+    private fun openFavorites() {
+        (requireActivity() as NativeShellActivity).openFavorites()
     }
 
     private fun openHistory() {

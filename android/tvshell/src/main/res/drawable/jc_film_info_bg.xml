@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  影片卡信息面板底（2026-12-13 第 1 条）：白底 + 下方两角圆角。
-  压在封面下沿，所以上边要直角、下边跟海报圆角一致，视觉上像「从海报里翻出来的一张标签」。
+  影片卡信息面板底（2026-12-13）
+  用户：放大时底部白色不是纯白、透出了底部文字。
+  原来是 #F2FFFFFF（95% 不透明），海报上的白字/水印会透过来。
+  改纯白 #FFFFFF —— 信息块是「一张盖在海报上的实心标签」，必须是实色。
 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="#F2FFFFFF" />
+    <solid android:color="#FFFFFFFF" />
     <corners
         android:bottomLeftRadius="@dimen/jc_panel_radius"
         android:bottomRightRadius="@dimen/jc_panel_radius" />

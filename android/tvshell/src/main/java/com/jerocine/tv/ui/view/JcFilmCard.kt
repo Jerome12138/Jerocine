@@ -153,6 +153,8 @@ class JcFilmCard @JvmOverloads constructor(
         metaText: String? = null,
     ) {
         mid = card.mid
+        // 登记 name/cover，供详情页渐进式加载首帧使用（见 CardPreviewCache 头注释）
+        com.jerocine.shell.vm.CardPreviewCache.remember(card)
         tag = card.mid
         contentDescription = card.name
 

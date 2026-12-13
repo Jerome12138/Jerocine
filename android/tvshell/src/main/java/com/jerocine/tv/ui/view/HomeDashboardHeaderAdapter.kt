@@ -35,6 +35,8 @@ private const val HERO_FADE_MS = 400L
 class HomeDashboardHeaderAdapter(
     private val onPosterClick: (Long) -> Unit,
     private val onHistory: () -> Unit,
+    /** 金刚区「收藏」卡（id 历史上叫 home_quick_history，实际语义是收藏 —— 见下方 click 绑定） */
+    private val onFavorites: () -> Unit,
     private val onCategory: (Long) -> Unit,
     private val onLive: () -> Unit,
     private val onSearch: () -> Unit,
@@ -63,6 +65,7 @@ class HomeDashboardHeaderAdapter(
             view,
             onPosterClick,
             onHistory,
+            onFavorites,
             onCategory,
             onLive,
             onSearch,
@@ -88,6 +91,7 @@ class HomeDashboardHeaderAdapter(
         itemView: View,
         private val onPosterClick: (Long) -> Unit,
         onHistory: () -> Unit,
+        private val onFavorites: () -> Unit,
         private val onCategory: (Long) -> Unit,
         onLive: () -> Unit,
         onSearch: () -> Unit,
@@ -103,7 +107,7 @@ class HomeDashboardHeaderAdapter(
         private val heroImageBack = itemView.findViewById<ImageView>(R.id.home_hero_image_back)
         private val heroTitle = itemView.findViewById<TextView>(R.id.home_hero_title)
         private val heroMeta = itemView.findViewById<TextView>(R.id.home_hero_meta)
-        private val history = itemView.findViewById<JcQuickCard>(R.id.home_quick_history)
+        private val favoritesCard = itemView.findViewById<JcQuickCard>(R.id.home_quick_history)
         private val category = itemView.findViewById<JcQuickCard>(R.id.home_quick_category)
         private val live = itemView.findViewById<JcQuickCard>(R.id.home_quick_live)
         private val search = itemView.findViewById<JcQuickCard>(R.id.home_quick_search)
@@ -220,7 +224,7 @@ class HomeDashboardHeaderAdapter(
             hero.clipToOutline = true
             // 金刚区内容：静态部分只 bind 一次；「我的」副标题在 bind() 里随登录态刷新。
             // 抽成组件后原先的 installTvFocusAnimation 已由 JcQuickCard 自己做，这里不再重复。
-            history.bind(R.drawable.ic_favorite, "收藏", "记录热爱")
+            favoritesCard.bind(R.drawable.ic_favorite, "收藏", "记录热爱")
             category.bind(R.drawable.ic_film, "分类", "剧/影/综/漫")
             live.bind(R.drawable.ic_live, "直播", "电视频道")
             search.bind(R.drawable.ic_search, "搜索", "找片更快")
@@ -231,7 +235,10 @@ class HomeDashboardHeaderAdapter(
                 control.installTvFocusAnimation()
             }
             hero.setOnClickListener { if (heroMid > 0) onPosterClick(heroMid) }
-            history.setOnClickListener { onHistory() }
+            // 这张卡的文案是「收藏」，点击必须进收藏页。
+            // 原来绑的是 onHistory() —— 变量名沿用了「历史」，语义与文案不一致，
+            // 用户点「收藏」被带去历史页（2026-12-13 反馈）。
+            favoritesCard.setOnClickListener { onFavorites() }
             recentAll.setOnClickListener { onHistory() }
             category.setOnClickListener { if (firstPid > 0) onCategory(firstPid) }
             live.setOnClickListener { onLive() }
@@ -343,7 +350,7 @@ class HomeDashboardHeaderAdapter(
         ).joinToString(" · ")
 
         fun requestInitialFocus() {
-            if (hero.isVisible) hero.requestFocus() else history.requestFocus()
+            if (hero.isVisible) hero.requestFocus() else favoritesCard.requestFocus()
         }
 
         fun recycle() {

@@ -72,10 +72,11 @@
             android:id="@+id/actor_grid"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="@dimen/jc_space_1"
             android:layout_weight="1"
+            android:clipChildren="false"
             android:clipToPadding="false"
-            android:nextFocusUp="@id/actor_year_list"
+            android:nextFocusUp="@id/actor_back"
             android:scrollbars="none" />
 
         <TextView

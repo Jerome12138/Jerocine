@@ -119,11 +119,15 @@ class HistoryAdapter(
             card.bind(
                 cardData,
                 progressFraction = if (isLive) 0f else h.progressFraction(),
-                epText = if (isLive) h.remarks.ifBlank { h.cName } else h.episodeLabel(),
+                // 2026-12-13 用户：历史卡没有「年份·地区」这种描述，把**当前看到第几集**
+                // 放在描述位置（原来塞在封面底部的集号条里，和海报水印叠在一起看不清）。
+                // 封面底部条留空 → 海报完整露出，信息都在下方白底块里。
+                epText = if (isLive) h.remarks.ifBlank { h.cName } else "",
                 metaText = if (isLive) {
                     listOf(h.cName, historyUpdatedLabel(h)).filter { it.isNotBlank() }.joinToString(" · ")
                 } else {
-                    historyUpdatedLabel(h)
+                    listOf("看到 ${h.episodeLabel()}", historyUpdatedLabel(h))
+                        .filter { it.isNotBlank() }.joinToString(" · ")
                 },
             )
             if (isLive) card.setCoverResource(R.drawable.ic_live)

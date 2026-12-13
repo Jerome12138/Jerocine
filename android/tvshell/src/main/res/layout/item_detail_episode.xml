@@ -6,6 +6,10 @@
   注意 web 是 44px，这里**故意比 web 小一档** —— 用户明确要求，且投影仪/手机上
   集格 44dp 时一屏放不下几行。
   当前集 = 品牌渐变（web `.jc-tv-ep.current`），聚焦 = 青环。
+
+  requiresFadingEdge="none"：跑马灯默认会在左右各画一道 horizontal fading edge
+  （半透明渐变），右侧那道压在格子右边缘就是用户看到的「亮的细条、透出文字」。
+  关掉它即可 —— 滚动时文字本来就会被 TextView 裁掉，不需要渐变提示。
 -->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/detail_choice_label"
@@ -17,6 +21,7 @@
     android:focusableInTouchMode="true"
     android:gravity="center"
     android:marqueeRepeatLimit="marquee_forever"
+    android:requiresFadingEdge="none"
     android:singleLine="true"
     android:paddingHorizontal="@dimen/jc_space_2"
     android:textColor="@color/jc_chip_cur_text"
