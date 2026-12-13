@@ -4,7 +4,7 @@
     android:layout_height="wrap_content"
     android:clipChildren="false"
     android:orientation="horizontal"
-    android:paddingBottom="0dp">
+    android:paddingBottom="@dimen/jc_space_3">
 
     <LinearLayout
         android:id="@+id/home_panel_left"

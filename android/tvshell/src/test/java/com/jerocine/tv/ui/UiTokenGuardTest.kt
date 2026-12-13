@@ -80,6 +80,16 @@ class UiTokenGuardTest {
             marginBottom,
         )
         assertEquals(
+            "卡片上/左/右内距必须与 PosterMetrics.CARD_PADDING_DP 同源",
+            dimen("jc_poster_card_padding")?.toInt(),
+            PosterMetrics.CARD_PADDING_DP,
+        )
+        assertEquals(
+            "卡片下内边距必须与 PosterMetrics.CARD_PADDING_BOTTOM_DP 同源",
+            dimen("jc_poster_card_padding_bottom")?.toInt(),
+            PosterMetrics.CARD_PADDING_BOTTOM_DP,
+        )
+        assertEquals(
             "PosterMetrics.CARD_MARGIN_BOTTOM_DP 必须与 dimen 同源",
             marginBottom?.toInt(),
             PosterMetrics.CARD_MARGIN_BOTTOM_DP,
@@ -108,11 +118,14 @@ class UiTokenGuardTest {
 
     @Test
     fun `卡片真实结构之和等于 cardHeightPx`() {
-        // JcFilmCard（view_film_card.xml）的实际竖向堆叠：padding×2 + 封面 + 标题间距 + 标题 + 副信息 + 底边距
-        val padding = 4 // android:padding 固定 4dp
+        // 卡片竖向堆叠 = 上内距 + 下内距 + 封面 + 标题间距 + 标题 + 副信息 + 外边距。
+        // 上下内距**不相等**（用户要求单独调下内边距），所以不能再用 padding×2；
+        // 这里逐项从 dimen 取值相加，才是真正的「与真实结构同源」。
+        val padTop = dimen("jc_poster_card_padding")!!.toInt()
+        val padBottom = dimen("jc_poster_card_padding_bottom")!!.toInt()
         val colWidth = 116
         val cover = PosterMetrics.coverHeightPx(colWidth)
-        val manual = padding * 2 + cover + PosterMetrics.TITLE_GAP_DP +
+        val manual = padTop + padBottom + cover + PosterMetrics.TITLE_GAP_DP +
             PosterMetrics.TITLE_HEIGHT_DP + PosterMetrics.META_HEIGHT_DP + PosterMetrics.CARD_MARGIN_BOTTOM_DP
         assertEquals("cardHeightPx 必须等于逐项相加", manual, PosterMetrics.cardHeightPx(colWidth))
     }

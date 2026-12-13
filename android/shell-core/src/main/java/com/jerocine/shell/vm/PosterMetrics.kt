@@ -19,13 +19,16 @@ object PosterMetrics {
     const val COVER_RATIO = 4.0 / 3.0
 
     /** 标题上间距（dimen jc_poster_title_gap，web .name margin-top 8px） */
-    const val TITLE_GAP_DP = 8
+    const val TITLE_GAP_DP = 4
 
     /** 标题行高度（dimen jc_poster_title_height，固定值 —— 文本高度不可预测就算不准行高） */
     const val TITLE_HEIGHT_DP = 22
 
     /** 副信息行高度（dimen jc_poster_meta_height） */
     const val META_HEIGHT_DP = 18
+
+    /** 卡片**下内边距**（dimen jc_poster_card_padding_bottom）：文字末行下方的呼吸空间 */
+    const val CARD_PADDING_BOTTOM_DP = 8
 
     /** 卡片底边距（dimen jc_poster_card_margin_bottom）—— 计入行占位高 */
     const val CARD_MARGIN_BOTTOM_DP = 8
@@ -77,8 +80,9 @@ object PosterMetrics {
     fun cardHeightPx(columnWidthPx: Int): Int {
         val cover = coverHeightPx(columnWidthPx)
         if (cover <= 0) return 0
-        return CARD_PADDING_DP * 2 + cover + TITLE_GAP_DP + TITLE_HEIGHT_DP +
-            META_HEIGHT_DP + CARD_MARGIN_BOTTOM_DP
+        // 上 padding + 下内边距**不相等**（下比上多），不能再用 ×2
+        return CARD_PADDING_DP + CARD_PADDING_BOTTOM_DP + cover + TITLE_GAP_DP +
+            TITLE_HEIGHT_DP + META_HEIGHT_DP + CARD_MARGIN_BOTTOM_DP
     }
 
     /**

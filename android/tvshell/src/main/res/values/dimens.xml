@@ -76,11 +76,13 @@
     <dimen name="jc_func_card_padding_v">10dp</dimen>
 
     <!-- .jc-tv-panel 面板：radius xl / border 1 / padding 16 18 -->
-    <dimen name="jc_panel_padding_v">12dp</dimen>
-    <dimen name="jc_panel_padding_h">18dp</dimen>
-    <!-- 兼容别名：原代码用单一值算面板内宽，web 横向 padding 是 18 → 指向 h -->
-    <dimen name="jc_panel_padding">@dimen/jc_panel_padding_h</dimen>
-
+    <!-- 面板内边距：四边同值（用户要求「卡片左右/上下间距一致」，
+         原来横 18 / 纵 12 会让卡片相对面板的左右留白比上下宽一半）。
+         v/h 两个旧名保留为别名，指向同一值。 -->
+    <dimen name="jc_panel_padding">12dp</dimen>
+    <dimen name="jc_panel_padding_v">@dimen/jc_panel_padding</dimen>
+    <dimen name="jc_panel_padding_h">@dimen/jc_panel_padding</dimen>
+    
     <!-- .jc-tv-cat 分类卡：min-height 84 / padding 16 18 -->
     <dimen name="jc_cat_card_min_height">84dp</dimen>
 
@@ -128,14 +130,14 @@
     <dimen name="jc_badge_drawable_padding">3dp</dimen>
 
     <!-- 封面底部集数信息条（web .jc-film-card__epinfo padding 12 8 6） -->
-    <dimen name="jc_epinfo_padding_top">12dp</dimen>
-    <dimen name="jc_epinfo_padding_bottom">6dp</dimen>
+    <dimen name="jc_epinfo_padding_top">6dp</dimen>
+    <dimen name="jc_epinfo_padding_bottom">4dp</dimen>
     <!-- 集号条下面的独立压暗层高度（web 是 60px 渐变） -->
     <dimen name="jc_ep_scrim_h">56dp</dimen>
-    <dimen name="jc_epinfo_padding_h">8dp</dimen>
+    <dimen name="jc_epinfo_padding_h">6dp</dimen>
 
     <!-- 卡片片名上间距（web .jc-tv-card .name margin-top:7px / FilmCard:8px） -->
-    <dimen name="jc_poster_title_gap">8dp</dimen>
+    <dimen name="jc_poster_title_gap">4dp</dimen>
     <!-- 片名行高（15sp 单行，固定以让行高可算） -->
     <dimen name="jc_poster_title_height">22dp</dimen>
     <!-- 副信息行高（13sp 单行） -->
@@ -194,7 +196,7 @@
     <dimen name="jc_tv_card_radius">@dimen/jc_radius_md</dimen>
 
     <!-- 首页双面板 -->
-    <dimen name="jc_panel_gap">@dimen/jc_space_4</dimen>
+    <dimen name="jc_panel_gap">@dimen/jc_space_3</dimen>
 
     <!-- 首页顶部导航胶囊（2026-12-12 item1）
          原：52dp 高 + 5dp 内距 + 96dp 宽项 + 15sp，而 3 字标签只用得到一半宽度，胶囊偏胖；
@@ -213,6 +215,10 @@
     <dimen name="jc_poster_card_margin_bottom">8dp</dimen>
     <!-- 卡片内距：与 PosterMetrics.CARD_PADDING_DP(4) 同源，占位格与真实卡共用 -->
     <dimen name="jc_poster_card_padding">4dp</dimen>
+    <!-- 卡片下内边距单独一档（用户要求「卡片的下内边距要调整」）：
+         文字末行下方需要比上/左/右多一点呼吸感，但不宜回到原来的整块留白。
+         上/左/右 = jc_poster_card_padding(4)，下 = 本值。PosterMetrics 两个常量分别对应。 -->
+    <dimen name="jc_poster_card_padding_bottom">8dp</dimen>
     <dimen name="jc_poster_card_width">130dp</dimen>
     <dimen name="jc_poster_cover_width">120dp</dimen>
     <dimen name="jc_poster_cover_height">160dp</dimen>

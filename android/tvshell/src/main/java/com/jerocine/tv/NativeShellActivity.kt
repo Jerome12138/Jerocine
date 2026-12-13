@@ -58,20 +58,23 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         // 底部系统导航栏(手势条/三键条)与页面背景同色
         window.navigationBarColor =
             androidx.core.content.ContextCompat.getColor(this, com.jerocine.player.R.color.jc_bg)
+        // 内容允许延伸进挖孔区：本机横屏挖孔在左侧 46.8dp，而页面级横向边距
+        // jc_tv_safe 已经是 48dp —— 页面自己的留白比挖孔还宽，内容天然就避开了。
+        // 之前额外给 root 垫 cutout.left 是错的：左侧变成 46.8+48=94.8dp、右侧只有 48dp，
+        // 屏幕左边一大条空白，就是用户看到的「左右没占满」。
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         setContentView(R.layout.activity_native_shell)
-        // 安全区：**systemBars 隐藏后是 0**，这里额外取 displayCutout ——
-        // 实测本机横屏时挖孔在左侧 152px(46.8dp)，不在 systemBars 里，
-        // 不单独避让的话首列内容会被刘海遮住。
+        // 安全区：systemBars 隐减后是 0；用户从底边上滑临时唤出系统栅时再补上 padding，
+        // 保证临时条不会盖住内容。不再取 displayCutout（理由见上）。
         val root = findViewById<android.view.View>(R.id.page_container)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            val cut = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(
-                maxOf(bars.left, cut.left),
-                bars.top,
-                maxOf(bars.right, cut.right),
-                bars.bottom,
-            )
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
         JerocinePlayer.config().setCallback(::handlePlayerEvent)

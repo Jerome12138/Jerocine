@@ -55,11 +55,12 @@ class JcFilmCard @JvmOverloads constructor(
         orientation = VERTICAL
         clipChildren = false
         // 卡片内距、背景、可聚焦性都在这里统一，调用方不再各自写一份
+        // 上/左/右 同一档，下内边距单独一档（文字末行下方要比其它三边多一点呼吸感）
         setPadding(
             dimen(R.dimen.jc_poster_card_padding),
             dimen(R.dimen.jc_poster_card_padding),
             dimen(R.dimen.jc_poster_card_padding),
-            dimen(R.dimen.jc_poster_card_padding),
+            dimen(R.dimen.jc_poster_card_padding_bottom),
         )
         setBackgroundResource(R.drawable.jc_poster_item)
         isClickable = true

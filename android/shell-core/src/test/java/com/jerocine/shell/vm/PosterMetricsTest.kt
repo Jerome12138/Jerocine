@@ -56,9 +56,10 @@ class PosterMetricsTest {
         val wide = PosterMetrics.cardHeightPx(116)   // 960dp 基准
         val narrow = PosterMetrics.cardHeightPx(98)  // 853dp 真机
         assertTrue("窄视口卡片必须更矮", narrow < wide)
-        // 116 列宽：封面按「列宽−padding×2」=108，108×4/3=144；4+4+8+22+18+8 = 64 → 208
+        // 116 列宽：封面按「列宽−padding×2」=108，108×4/3=144；
+        // 上4 + 下8 + 144 + gap4 + 标题22 + 副信息18 + 外边距8 = 208
         assertEquals(208, wide)
-        // 98 列宽：封面 (98−8)=90，90×4/3=120；8+120+8+22+18+8 = 184
+        // 98 列宽：封面 (98−8)=90，90×4/3=120；4+8+120+4+22+18+8 = 184
         assertEquals(184, narrow)
     }
 
