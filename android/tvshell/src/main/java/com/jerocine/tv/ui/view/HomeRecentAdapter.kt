@@ -1,26 +1,23 @@
 package com.jerocine.tv.ui.view
 
-import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
-import android.widget.ProgressBar
-import android.widget.TextView
-import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import coil.dispose
-import com.jerocine.tv.R
 import com.jerocine.shell.data.HistoryItem
-import com.jerocine.shell.data.ServiceLocator
+import com.jerocine.shell.vm.PosterMetrics
+import com.jerocine.shell.vm.historyUpdatedLabel
+import com.jerocine.tv.R
 
 /**
- * 首页「近期历史」横向行。
+ * 首页「近期历史」横向行（2026-12-12 改为复用 [JcFilmCard]）。
  *
- * 列宽与影片卡同口径：按列表实测宽反算「(可用宽 − 列数×间距) / 列数」。
- * 原实现用固定 130dp 卡宽，而面板内宽在真机 853dp 视口下只有约 342dp ——
- * 3 张卡（130×3 + 间距）放不下，第 3 张被面板右缘裁掉（真机截图可见）。
+ * 为什么换：此前它自己有一套 `item_home_recent.xml` —— 又一份封面+标题+副标题的手写结构，
+ * 与下方影片卡是**两个组件**。结果就是用户看到的「第一行卡片没显示全、和下面不一样」：
+ * 内距、字号、封面比例、圆角都要各维护一遍，必然漂移。
+ *
+ * 现在只有一处卡片实现：历史卡 = [JcFilmCard] + 进度条 + 两个文案覆盖
+ * （「看到 第 N 集」「多久之前」）。列宽仍按面板实测宽反算（3 列），与下方影片面板同源。
  */
 class HomeRecentAdapter(
     private val onClick: (Long) -> Unit,
@@ -41,68 +38,49 @@ class HomeRecentAdapter(
     private fun recalc(rv: RecyclerView) {
         val available = rv.width - rv.paddingLeft - rv.paddingRight
         if (available <= 0) return
-        val next = com.jerocine.shell.vm.PosterMetrics.columnWidthPx(available, spanCount, gapPx)
+        val next = PosterMetrics.columnWidthPx(available, spanCount, gapPx)
         if (next <= 0 || next == columnWidthPx) return
         columnWidthPx = next
         for (i in 0 until rv.childCount) {
-            rv.getChildAt(i).layoutParams?.let { lp ->
-                if (lp.width != next) {
-                    lp.width = next
-                    rv.getChildAt(i).layoutParams = lp
-                }
-            }
+            (rv.getChildAt(i) as? ViewHolder)?.applyWidth(next)
         }
         // 布局回调里不能直接 notify（RecyclerView 正在布局会抛异常）
         rv.post { if (rv.adapter === this) notifyItemRangeChanged(0, itemCount) }
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val view = LayoutInflater.from(parent.context).inflate(R.layout.item_home_recent, parent, false)
-        return ViewHolder(view, onClick)
-    }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
+        ViewHolder(JcFilmCard.create(parent), onClick)
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) =
         holder.bind(getItem(position), columnWidthPx)
 
     override fun onViewRecycled(holder: ViewHolder) = holder.recycle()
 
-    class ViewHolder(itemView: View, private val onClick: (Long) -> Unit) :
-        RecyclerView.ViewHolder(itemView) {
-        private val cover = itemView.findViewById<ImageView>(R.id.home_recent_cover)
-        private val title = itemView.findViewById<TextView>(R.id.home_recent_title)
-        private val episode = itemView.findViewById<TextView>(R.id.home_recent_episode)
-        private val progress = itemView.findViewById<ProgressBar>(R.id.home_recent_progress)
+    class ViewHolder(private val card: JcFilmCard, onClick: (Long) -> Unit) :
+        RecyclerView.ViewHolder(card) {
         private var mid = 0L
 
         init {
-            itemView.installTvFocusAnimation()
-            itemView.setOnClickListener { onClick(mid) }
+            card.onCardClick = { onClick(it) }
         }
+
+        fun applyWidth(widthPx: Int) = card.setColumnWidth(widthPx)
 
         fun bind(item: HistoryItem, columnWidthPx: Int = 0) {
-            if (columnWidthPx > 0) {
-                itemView.layoutParams?.let { lp ->
-                    if (lp.width != columnWidthPx) {
-                        lp.width = columnWidthPx
-                        itemView.layoutParams = lp
-                    }
-                }
-            }
+            if (columnWidthPx > 0) card.setColumnWidth(columnWidthPx)
             mid = item.mid
-            itemView.tag = mid
-            val card = item.previewCard()
-            cover.loadTvPoster(card.cover, card.name)
-            title.text = card.name
-            episode.text = "看到 ${item.episodeLabel()}"
-            progress.progress = (item.progressFraction() * 1000).toInt()
-            progress.isVisible = item.progressFraction() > 0f
+            val preview = item.previewCard()
+            card.bind(
+                preview,
+                progressFraction = item.progressFraction(),
+                // 历史卡的两个文案与影片卡不同：封面底部「看到 第 N 集」、副信息「多久之前」
+                // 只放集号：真机 3 列卡宽约 102dp，加「看到」前缀会被省略成「看到 第 30…」
+                epText = item.episodeLabel(),
+                metaText = historyUpdatedLabel(item),
+            )
         }
 
-        fun recycle() {
-            itemView.resetTvFocusAnimation()
-            cover.dispose()
-            cover.setImageDrawable(null)
-        }
+        fun recycle() = card.recycle()
     }
 
     private object DiffCallback : DiffUtil.ItemCallback<HistoryItem>() {

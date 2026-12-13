@@ -130,6 +130,8 @@
     <!-- 封面底部集数信息条（web .jc-film-card__epinfo padding 12 8 6） -->
     <dimen name="jc_epinfo_padding_top">12dp</dimen>
     <dimen name="jc_epinfo_padding_bottom">6dp</dimen>
+    <!-- 集号条下面的独立压暗层高度（web 是 60px 渐变） -->
+    <dimen name="jc_ep_scrim_h">56dp</dimen>
     <dimen name="jc_epinfo_padding_h">8dp</dimen>
 
     <!-- 卡片片名上间距（web .jc-tv-card .name margin-top:7px / FilmCard:8px） -->
@@ -181,8 +183,8 @@
       因此金刚区始终在首屏外，用户必须盲滚才看得到搜索入口。
       现在 52(顶栏) + 240(top) + 12(自身底距) + 12 + 60(金刚区) = 376dp < 394dp，留 18dp 余量。
     -->
-    <dimen name="jc_home_top_h">186dp</dimen>
-    <dimen name="jc_home_recent_list_h">142dp</dimen>
+    <dimen name="jc_home_top_h">272dp</dimen>
+    <dimen name="jc_home_recent_list_h">196dp</dimen>
     <dimen name="jc_ctrl_h_sm">40dp</dimen>
     <dimen name="jc_ctrl_h_lg">56dp</dimen>
     <dimen name="jc_ctrl_fs">@dimen/jc_fs_sm</dimen>
@@ -208,7 +210,7 @@
     <dimen name="jc_panel_header_height">42dp</dimen>
 
     <!-- 卡片竖向结构（PosterMetrics 的常量必须与此一致，已由 UiTokenGuardTest 锁住） -->
-    <dimen name="jc_poster_card_margin_bottom">14dp</dimen>
+    <dimen name="jc_poster_card_margin_bottom">12dp</dimen>
     <!-- 卡片内距：与 PosterMetrics.CARD_PADDING_DP(4) 同源，占位格与真实卡共用 -->
     <dimen name="jc_poster_card_padding">4dp</dimen>
     <dimen name="jc_poster_card_width">130dp</dimen>

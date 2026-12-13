@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 /**
  * 全页面 UI 体检（2026-12-08）。
  *
- * 覆盖 tvshell 全部 25 个布局（11 个页面 + 1 个 Activity + 13 个 item）；
+ * 覆盖 tvshell 全部 24 个布局（11 个页面 + 1 个 Activity + 13 个 item）；
  * 2026-12-12 起 item_category_poster 与 item_poster 都已删除（卡片改为 JcFilmCard 组件），故 item 数由 14 降为 12。
  * 在 JVM 里真实 inflate → measure → layout，一次性把「所有页面」跑一遍。
  *
@@ -135,7 +135,6 @@ class AllPagesLayoutTest {
         ItemSpec(R.layout.item_home_section, screenW, listOf(R.id.home_panel_left, R.id.home_panel_right)),
         ItemSpec(R.layout.item_home_dashboard_header, screenW, listOf(R.id.home_hero, R.id.home_recent_panel)),
         ItemSpec(R.layout.item_home_nav, 264),
-        ItemSpec(R.layout.item_home_recent, screenW),
         ItemSpec(R.layout.item_actor_chip, 240),
         ItemSpec(R.layout.item_category_filter_chip, 240),
         ItemSpec(R.layout.item_category_filter_group, screenW),

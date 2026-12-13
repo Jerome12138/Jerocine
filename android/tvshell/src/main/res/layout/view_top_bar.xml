@@ -2,8 +2,13 @@
 <!--
   首页顶部状态栏 view 骨架（2026-12-12 抽成 [JcTopBar] 组件）
 
-  三段式：左品牌 ／ 中导航胶囊 ／ 右操作区
-  用 merge：根就是 JcTopBar 自己（LinearLayout，横向），glue 不额外多一层容器。
+  三段式：左品牌 ／ **中导航胶囊（相对屏幕居中）** ／ 右操作区。
+  用 merge：根就是 JcTopBar 自己（FrameLayout），不额外多一层容器。
+
+  为什么用 FrameLayout 而不是 LinearLayout：用户要求「顶部胶囊要居中」——
+  在 LinearLayout 里只能靠 layout_weight 在「品牌之后」的剩余空间里居中，
+  品牌变长（换语言/换站名）胶囊就跟着漂。FrameLayout 让胶囊按 layout_gravity="center"
+  固定在屏幕中线，左右两段各占自己的位置，互不影响。
 -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -11,6 +16,7 @@
         android:id="@+id/top_bar_brand"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_gravity="start|center_vertical"
         android:ellipsize="end"
         android:maxLines="1"
         android:text="Jerocine影视"
@@ -22,33 +28,32 @@
         android:id="@+id/top_bar_nav"
         android:layout_width="wrap_content"
         android:layout_height="@dimen/jc_home_nav_height"
-        android:layout_marginStart="@dimen/jc_space_4"
+        android:layout_gravity="center"
         android:background="@drawable/jc_tv_nav_bar"
         android:gravity="center_vertical"
         android:padding="@dimen/jc_home_nav_padding"
         android:scrollbars="none" />
 
-    <Space
-        android:layout_width="0dp"
-        android:layout_height="1dp"
-        android:layout_weight="1" />
-
-    <!-- 登录/我的：裸文字，无底色无边框（与图标按钮同一套「不要框」的口径） -->
-    <Button
-        android:id="@+id/top_bar_login"
-        style="@style/JcTextButton"
+    <LinearLayout
         android:layout_width="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="登录"
-        android:textAllCaps="false" />
+        android:layout_height="wrap_content"
+        android:layout_gravity="end|center_vertical"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-    <!-- 只保留「收藏」：搜索 / 历史 / 设置 在下方金刚区已有入口，顶栏重复会挤占宽度
-         （用户：右边的工具按钮有点多了，搜索、历史、设置在底下都已经有了） -->
-    <ImageButton
-        android:id="@+id/top_bar_favorites"
-        style="@style/JcIconButton"
-        android:contentDescription="收藏"
-        android:src="@drawable/ic_favorite" />
+        <Button
+            android:id="@+id/top_bar_login"
+            style="@style/JcTextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/jc_ctrl_h_sm"
+            android:text="登录"
+            android:textAllCaps="false" />
 
+        <ImageButton
+            android:id="@+id/top_bar_favorites"
+            style="@style/JcIconButton"
+            android:layout_marginStart="@dimen/jc_space_1"
+            android:contentDescription="收藏"
+            android:src="@drawable/ic_favorite" />
+    </LinearLayout>
 </merge>

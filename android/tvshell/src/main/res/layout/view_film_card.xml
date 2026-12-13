@@ -32,6 +32,19 @@
             android:outlineProvider="background"
             android:scaleType="centerCrop" />
 
+        <!-- 观看进度条：只有历史/续播场景才显示（默认 gone）。
+             放 posterFrame 内、贴底，与 item_home_recent 原实现同位。 -->
+        <ProgressBar
+            android:id="@+id/film_card_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/jc_space_1"
+            android:layout_gravity="bottom"
+            android:max="1000"
+            android:progressBackgroundTint="@color/jc_progress_unplayed"
+            android:progressTint="@color/jc_progress_played"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/film_card_hot"
             android:layout_width="wrap_content"
@@ -66,6 +79,17 @@
             android:textColor="@color/jc_tv_gold"
             android:textSize="@dimen/jc_fs_badge"
             android:textStyle="bold"
+            android:visibility="gone" />
+
+        <!-- 底部压暗层：集号条自带的渐变只有它自身那么高（约 30dp），
+             压不住海报自带的底部水印（真机上「第 11 集」与「腾讯视频」叠在一起看不清）。
+             这里单独铺一层 56dp 的底渐变，把水印区域整体压暗，集号条再叠在它上面。 -->
+        <View
+            android:id="@+id/film_card_ep_scrim"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/jc_ep_scrim_h"
+            android:layout_gravity="bottom"
+            android:background="@drawable/jc_epinfo_scrim"
             android:visibility="gone" />
 
         <TextView

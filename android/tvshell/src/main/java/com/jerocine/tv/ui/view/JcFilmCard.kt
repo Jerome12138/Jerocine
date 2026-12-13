@@ -41,6 +41,8 @@ class JcFilmCard @JvmOverloads constructor(
     private val epinfo: TextView
     private val title: TextView
     private val meta: TextView
+    private val progress: android.widget.ProgressBar
+    private val epScrim: android.view.View
 
     /** 点击回调；不设则卡片不可点（例如纯展示场景） */
     var onCardClick: ((Long) -> Unit)? = null
@@ -72,6 +74,8 @@ class JcFilmCard @JvmOverloads constructor(
         epinfo = findViewById(R.id.film_card_epinfo)
         title = findViewById(R.id.film_card_title)
         meta = findViewById(R.id.film_card_meta)
+        progress = findViewById(R.id.film_card_progress)
+        epScrim = findViewById(R.id.film_card_ep_scrim)
 
         installTvFocusAnimation()
         setOnClickListener { onCardClick?.invoke(mid) }
@@ -86,13 +90,21 @@ class JcFilmCard @JvmOverloads constructor(
      * - 集数条：`remarks` 非空才显示
      * 副信息用「年份 · 地区」（remarks 已经移到封面底部，不在副信息里重复）。
      */
-    fun bind(card: Card) {
+    fun bind(
+        card: Card,
+        /** 观看进度 0..1；> 0 时在封面底部显示进度条（历史/续播场景） */
+        progressFraction: Float = 0f,
+        /** 非 null 时覆盖封面底部的集数条（历史卡用「看到 第 N 集」） */
+        epText: String? = null,
+        /** 非 null 时覆盖副信息（历史卡用「多久之前」，而非年份·地区） */
+        metaText: String? = null,
+    ) {
         mid = card.mid
         tag = card.mid
         contentDescription = card.name
 
         title.text = card.name
-        meta.text = listOfNotNull(
+        meta.text = metaText ?: listOfNotNull(
             card.year.takeIf { it > 0 }?.toString(),
             card.area.ifBlank { null },
         ).joinToString(" · ")
@@ -120,9 +132,18 @@ class JcFilmCard @JvmOverloads constructor(
             score.setCompoundDrawablesRelative(tintedIcon(R.drawable.jc_ic_star, score), null, null, null)
         }
 
-        val remarks = card.remarks.trim()
-        epinfo.isVisible = remarks.isNotEmpty()
-        if (remarks.isNotEmpty()) epinfo.text = remarks
+        // 集数条：epText 优先（历史卡给「看到 第 N 集」），否则用 remarks（「更新至 20 集」）
+        val ep = (epText ?: card.remarks).trim()
+        epinfo.isVisible = ep.isNotEmpty()
+        // 压暗层与集号条同显隐：没有集号时不该在封面底部留一块黑影
+        epScrim.isVisible = ep.isNotEmpty()
+        if (ep.isNotEmpty()) epinfo.text = ep
+
+        // 观看进度条：只有 >0 才显示，没有进度时不占位
+        progress.isVisible = progressFraction > 0f
+        if (progressFraction > 0f) {
+            progress.progress = (progressFraction.coerceIn(0f, 1f) * 1000).toInt()
+        }
 
         cover.loadTvPoster(card.cover, card.name)
 

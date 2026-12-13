@@ -5,7 +5,7 @@ import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.widget.Button
 import android.widget.ImageButton
-import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.R
@@ -31,7 +31,7 @@ class JcTopBar @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
-) : LinearLayout(context, attrs, defStyleAttr) {
+) : FrameLayout(context, attrs, defStyleAttr) {
 
     val brand: TextView
     /** 导航胶囊列表（由宿主注入 adapter/数据） */
@@ -41,8 +41,7 @@ class JcTopBar @JvmOverloads constructor(
     val favorites: ImageButton
 
     init {
-        orientation = HORIZONTAL
-        gravity = android.view.Gravity.CENTER_VERTICAL
+        // 三段式靠 layout_gravity 定位（见 view_top_bar.xml 头注释），不需要 orientation
         LayoutInflater.from(context).inflate(R.layout.view_top_bar, this, true)
         brand = findViewById(R.id.top_bar_brand)
         navigation = findViewById(R.id.top_bar_nav)

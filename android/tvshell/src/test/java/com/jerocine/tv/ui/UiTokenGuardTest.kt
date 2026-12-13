@@ -68,6 +68,25 @@ class UiTokenGuardTest {
     // ------------------------------------------------------------------
 
     @Test
+    fun `卡片四周间距一致`() {
+        // 用户口径（2026-12-12）：卡片四周的内边距要一致。
+        // 横向 = marginEnd(jc_poster_grid_gap)，竖向 = marginBottom；
+        // 两者不相等时，卡片块的横竖留白会看起来不一样（原 12 / 14）。
+        val gridGap = dimen("jc_poster_grid_gap")
+        val marginBottom = dimen("jc_poster_card_margin_bottom")
+        assertEquals(
+            "卡片横竖间距必须相等（四周一致）：grid_gap vs margin_bottom",
+            gridGap,
+            marginBottom,
+        )
+        assertEquals(
+            "PosterMetrics.CARD_MARGIN_BOTTOM_DP 必须与 dimen 同源",
+            marginBottom?.toInt(),
+            PosterMetrics.CARD_MARGIN_BOTTOM_DP,
+        )
+    }
+
+    @Test
     fun `卡片竖向尺寸与 PosterMetrics 常量同源`() {
         assertEquals("jc_poster_title_gap", PosterMetrics.TITLE_GAP_DP, dimen("jc_poster_title_gap"))
         assertEquals("jc_poster_title_height", PosterMetrics.TITLE_HEIGHT_DP, dimen("jc_poster_title_height"))
