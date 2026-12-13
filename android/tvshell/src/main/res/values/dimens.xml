@@ -215,6 +215,8 @@
     <!-- 卡片内距：**四边同值**，与 PosterMetrics.CARD_PADDING_DP(4) 同源。
          2026-12-12 起不再有「下内边距单独一档」—— 用户明确要求左右上下一致。 -->
     <dimen name="jc_poster_card_padding">4dp</dimen>
+    <!-- 搜索键盘键间距（原每键 margin 3dp＝相邻 6dp，改装饰器后同值） -->
+    <dimen name="jc_tv_key_gap">6dp</dimen>
     <dimen name="jc_poster_card_width">130dp</dimen>
     <dimen name="jc_poster_cover_width">120dp</dimen>
     <dimen name="jc_poster_cover_height">160dp</dimen>

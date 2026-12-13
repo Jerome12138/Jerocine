@@ -103,6 +103,9 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         var contentRevealed = false
 
         setupPlaybackChoices(view)
+        actorStrip.addItemDecoration(
+            CardGapDecoration(resources.getDimensionPixelSize(R.dimen.jc_space_2)),
+        )
         actorStrip.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(
             requireContext(), RecyclerView.HORIZONTAL, false,
         )
@@ -360,20 +363,27 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
             renderPlaybackChoices(view)
         }
 
+        // 源 / 分段 / 选集三个 chip 列表：间距统一由 CardGapDecoration 加在项与项之间，
+        // chip 自身不再带 margin —— 否则末列/末项会把右、下顶成两倍，四周就不对称了
+        // （与影片卡用的是同一套规则，用户反复提过「左右上下间距要一致」）。
+        val chipGap = resources.getDimensionPixelSize(R.dimen.jc_poster_grid_gap)
         view.findViewById<RecyclerView>(R.id.detail_source_list).apply {
             layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
             adapter = sourceAdapter
             itemAnimator = null
+            addItemDecoration(CardGapDecoration(chipGap))
         }
         view.findViewById<RecyclerView>(R.id.detail_segment_list).apply {
             layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
             adapter = segmentAdapter
             itemAnimator = null
+            addItemDecoration(CardGapDecoration(chipGap))
         }
         view.findViewById<RecyclerView>(R.id.detail_episode_list).apply {
             layoutManager = GridLayoutManager(context, EPISODE_COLUMNS)
             adapter = episodeAdapter
             itemAnimator = null
+            addItemDecoration(CardGapDecoration(chipGap))
         }
     }
 

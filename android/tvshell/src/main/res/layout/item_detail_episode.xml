@@ -5,8 +5,6 @@
     android:textSize="@dimen/jc_fs_xs"
     android:layout_width="match_parent"
     android:layout_height="@dimen/jc_ep_chip_h"
-    android:layout_marginEnd="8dp"
-    android:layout_marginBottom="8dp"
     android:ellipsize="end"
     android:focusable="true"
     android:gravity="center"

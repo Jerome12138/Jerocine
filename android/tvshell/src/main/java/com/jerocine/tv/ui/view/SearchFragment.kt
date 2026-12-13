@@ -51,6 +51,10 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
 
         histories = ServiceLocator.tokenStore.searchHistory()
         keyboard.layoutManager = GridLayoutManager(requireContext(), 8)
+        // 键盘键间距走装饰器（原每键 margin 3dp → 相邻 6dp，改后同值且边缘不多留）
+        keyboard.addItemDecoration(
+            CardGapDecoration(resources.getDimensionPixelSize(R.dimen.jc_tv_key_gap)),
+        )
         keyboard.adapter = SearchKeyboardAdapter(searchKeyboardKeys()) { key ->
             if (key == "搜索") {
                 submitSearch()

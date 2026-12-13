@@ -142,6 +142,40 @@ class UiTokenGuardTest {
     }
 
     @Test
+    fun `RecyclerView 项布局不得自带横向或纵向 margin`() {
+        // 旧做法（每项自带 marginEnd + marginBottom）会让末列/末项把右、下顶成两倍，
+        // 四边立刻不对称 —— 用户反复反馈的「卡片左右上下间距不一致」即此。
+        // 现在统一由 CardGapDecoration 只加在项与项之间；项布局里出现 margin 就是回归。
+        val itemFiles = layoutDir.listFiles { f: File ->
+            f.name.startsWith("item_") && f.name.endsWith(".xml")
+        } ?: emptyArray()
+        val bad = mutableListOf<String>()
+        for (f in itemFiles) {
+            val text = f.readText()
+            if (Regex("android:layout_margin(End|Start|Bottom|Top|[ ]|=\")").containsMatchIn(text)) {
+                // 只关心卡片/chip 类项；顶部 header 的标题间距不属于「项间距」
+                // 例外（已核实，不属于「每项都带 margin」）：
+                // item_home_section = 双面板行容器，左面板 marginEnd / 右面板 marginStart 对称成 12dp；
+                // item_category_filter_group = 竖列表里的「组」，内部标题用 marginTop 排版；
+
+                val exempt = listOf(
+                    "item_home_section.xml",              // 双面板行：左 marginEnd / 右 marginStart 对称
+                    "item_category_filter_group.xml",     // 竖列表里的「组」，内部标题排版
+                    "item_home_dashboard_header.xml",     // 首页头部整块
+                    "item_category_header.xml",           // 分组标题行：标题与副标题之间的内部间距
+                )
+                if (f.name !in exempt) {
+                    bad += f.name
+                }
+            }
+        }
+        assertTrue(
+            "以下 item 布局还在自带 margin，应改用 CardGapDecoration：" + bad.joinToString(" | "),
+            bad.isEmpty(),
+        )
+    }
+
+    @Test
     fun `卡片四边内边距必须相等`() {
         val root = parse(itemPosterFile)
         // 根是 merge，内边距在 JcFilmCard.init 里 setPadding；这里锁 dimen 只有单一令牌

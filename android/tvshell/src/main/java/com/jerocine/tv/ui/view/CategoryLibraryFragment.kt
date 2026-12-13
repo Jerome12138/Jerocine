@@ -55,6 +55,10 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
         title.text = categoryName
         subtitle.text = "| ${categoryName}库"
         filters.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(requireContext())
+        // 筛选 chip 间距统一走装饰器（项间 8dp，容器边缘不加），与卡片同一套规则
+        filters.addItemDecoration(
+            CardGapDecoration(resources.getDimensionPixelSize(R.dimen.jc_poster_grid_gap)),
+        )
         filters.adapter = filterAdapter
         filters.itemAnimator = null
         list.layoutManager = GridLayoutManager(requireContext(), RESULT_COLUMN_COUNT)
