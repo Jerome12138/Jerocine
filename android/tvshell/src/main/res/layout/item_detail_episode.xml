@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  选集格子（2026-12-13 对齐 web `.jc-tv-ep`：高 44、radius 10、字号 sm）
+  当前集 = 品牌渐变（web `.jc-tv-ep.current`），聚焦 = 青环。
+-->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/detail_choice_label"
-    style="@style/JcChip"
-    android:textSize="@dimen/jc_fs_xs"
     android:layout_width="match_parent"
-    android:layout_height="@dimen/jc_ep_chip_h"
+    android:layout_height="@dimen/jc_detail_ep_h"
+    android:background="@drawable/jc_ep_chip"
     android:ellipsize="end"
     android:focusable="true"
     android:gravity="center"
     android:maxLines="1"
-    android:paddingHorizontal="@dimen/jc_space_1" />
+    android:paddingHorizontal="@dimen/jc_space_2"
+    android:textColor="@color/jc_chip_cur_text"
+    android:textSize="@dimen/jc_fs_sm" />

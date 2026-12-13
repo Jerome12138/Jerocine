@@ -163,6 +163,9 @@ class UiTokenGuardTest {
                     "item_category_filter_group.xml",     // 竖列表里的「组」，内部标题排版
                     "item_home_dashboard_header.xml",     // 首页头部整块
                     "item_category_header.xml",           // 分组标题行：标题与副标题之间的内部间距
+                    // 源 chip：角标叠在 chip 右上角，那 4dp marginEnd 是角标自身内缩，
+                    // 不是「项与项的间距」（项间距由 CardGapDecoration 给）。
+                    "item_detail_source.xml",
                 )
                 if (f.name !in exempt) {
                     bad += f.name

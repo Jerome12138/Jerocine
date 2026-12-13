@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.jerocine.tv.R
+import com.jerocine.tv.ui.view.DetailChips
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -155,6 +156,108 @@ class PageScreenshotTest {
 
     @Test
     fun `海报卡`() = renderFilmCard("20-海报卡")
+
+    /**
+     * 详情页 chips + 元信息 + 按钮（真实数据渲染）。
+     *
+     * 为什么单列一条：`04-详情页` 是纯 inflate，chips/元信息由 Fragment 在 bind 时填充，
+     * 截图里只能看到占位文字 —— 那样等于没验「评分琥珀底 / 首项品牌渐变 / 标签 muted」。
+     * 这里直接调用 [DetailChips]，把 web 对齐的三个视觉点渲染出来。
+     */
+    @Test
+    fun `详情页chips与元信息`() {
+        val root = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setBackgroundColor(0xFF0B0B0F.toInt())
+            setPadding(48, 32, 48, 32)
+        }
+        val chips = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+        }
+        root.addView(chips)
+        DetailChips.populateTags(chips, DetailChips.scoreText(8.7), listOf("2026", "大陆综艺", "中国大陆", "真人秀"))
+
+        val meta = android.widget.TextView(context).apply {
+            setTextColor(0xFFC8CEDB.toInt())
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 30f)
+            text = DetailChips.buildMeta(
+                context,
+                listOf(
+                    com.jerocine.shell.vm.DetailTvMeta("状态", "更新至20261211期"),
+                    com.jerocine.shell.vm.DetailTvMeta("语言", "汉语普通话"),
+                    com.jerocine.shell.vm.DetailTvMeta("导演", "张三 / 李四"),
+                ),
+            )
+        }
+        (meta.layoutParams as? android.widget.LinearLayout.LayoutParams)?.topMargin = 24
+        root.addView(meta, android.widget.LinearLayout.LayoutParams(
+            android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = 24 })
+
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(screenW, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.AT_MOST),
+        )
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        capture(root, "24-详情chips与元信息")
+        assertTrue("chips 行必须渲染出评分与标签", chips.childCount == 5)
+    }
+
+    /** 源 chip（含集数角标，选中态品牌渐变）与集格（当前集渐变）—— 对齐 web 源条/集格 */
+    @Test
+    fun `详情页源chip与集格`() {
+        val row = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            setBackgroundColor(0xFF0B0B0F.toInt())
+            setPadding(48, 24, 48, 24)
+        }
+        // 源 chip：未选中两个 + 选中一个（带角标）
+        listOf(
+            Triple("bf", "21", false),
+            Triple("lz", "42", true),
+            Triple("HD(md)", "41", false),
+        ).forEach { (name, count, selected) ->
+            val v = LayoutInflater.from(context).inflate(R.layout.item_detail_source, row, false)
+            v.findViewById<android.widget.TextView>(R.id.detail_choice_label).text = name
+            v.findViewById<android.widget.TextView>(R.id.detail_choice_badge).apply {
+                text = count
+                visibility = View.VISIBLE
+            }
+            v.isSelected = selected
+            (v.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let { it.marginEnd = 12 }
+            row.addView(v)
+        }
+        // 集格：一个当前集 + 两个普通
+        val eps = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            setBackgroundColor(0xFF0B0B0F.toInt())
+            setPadding(48, 12, 48, 24)
+        }
+        listOf("20261022..." to true, "20261023..." to false, "20261029上" to false).forEach { (label, cur) ->
+            val cell = LayoutInflater.from(context).inflate(R.layout.item_detail_episode, eps, false)
+                as android.widget.TextView
+            cell.text = label
+            cell.isSelected = cur
+            cell.layoutParams = android.widget.LinearLayout.LayoutParams(0, cell.layoutParams.height, 1f)
+                .apply { marginEnd = 8 }
+            eps.addView(cell)
+        }
+
+        val root = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setBackgroundColor(0xFF0B0B0F.toInt())
+        }
+        root.addView(row)
+        root.addView(eps)
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(screenW, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.AT_MOST),
+        )
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        capture(root, "25-详情源chip与集格")
+        assertTrue("三个源 chip 都要渲染", row.childCount == 3)
+    }
 
     @Test
     fun `分类库卡片`() = renderFilmCard("21-分类库卡片")

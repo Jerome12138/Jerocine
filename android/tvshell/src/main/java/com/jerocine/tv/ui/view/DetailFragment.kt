@@ -1,12 +1,17 @@
 package com.jerocine.tv.ui.view
 
 import android.os.Bundle
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -19,6 +24,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.R
 import com.jerocine.shell.data.FilmDetail
+import com.jerocine.shell.vm.DetailTvMeta
 import com.jerocine.shell.data.HistoryItem
 import com.jerocine.shell.data.resumeEpisodeIndex
 import com.jerocine.shell.data.LocalFavoriteRecord
@@ -177,7 +183,17 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         view.findViewById<ImageView>(R.id.detail_backdrop).loadTvBackdrop(value.cover)
         view.findViewById<ImageView>(R.id.detail_poster).loadTvPoster(value.cover, value.name)
         view.findViewById<TextView>(R.id.detail_title).text = value.name
-        view.findViewById<TextView>(R.id.detail_meta).text = model.chips.joinToString(" · ")
+        // 评分角标（web .jc-detail-tv__poster-score：海报左上，黑 72% 底 + 金 14sp）
+        val scoreText = DetailChips.scoreText(value.dbScore)
+        view.findViewById<TextView>(R.id.detail_poster_score).apply {
+            text = scoreText
+            isVisible = scoreText.isNotEmpty()
+        }
+        // chips：评分 chip + 年份/分类/地区标签（首项走品牌渐变，对齐 web `.cur`）
+        DetailChips.populateTags(view.findViewById(R.id.detail_chips), scoreText, model.chips)
+        // 元信息：标签 muted + 值 secondary（web .jc-detail-tv__meta i{} 口径）
+        view.findViewById<TextView>(R.id.detail_meta).text =
+            DetailChips.buildMeta(requireContext(), model.meta)
         view.findViewById<TextView>(R.id.detail_people).text = listOfNotNull(
             value.director.ifBlank { null }?.let { "导演：$it" },
             value.actor.ifBlank { null }?.let { "主演：$it" },
@@ -333,10 +349,19 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
     private fun updateFavoriteButton(button: Button) {
         button.text = if (favorite) "已收藏" else "收藏"
         button.isSelected = favorite
+        // web `.jc-tv-btn.cyan` 连文字都是青的；按钮底色由 jc_tv_btn 的 selected 态给
+        button.setTextColor(
+            ContextCompat.getColor(
+                requireContext(),
+                // jc_accent / jc_text 定义在 :player-core（外壳不重复定义）
+                if (favorite) com.jerocine.player.R.color.jc_accent
+                else com.jerocine.player.R.color.jc_text,
+            ),
+        )
     }
 
     private fun setupPlaybackChoices(view: View) {
-        sourceAdapter = DetailChoiceAdapter(R.layout.item_detail_choice) { sourceId ->
+        sourceAdapter = DetailChoiceAdapter(R.layout.item_detail_source) { sourceId ->
             val value = detail ?: return@DetailChoiceAdapter
             selectionTouched = true
             selection = switchDetailSource(
@@ -410,8 +435,10 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         sourceAdapter.submitList(sources.map { item ->
             DetailChoiceItem(
                 key = item.id,
-                label = "${item.name.ifBlank { item.id }} · ${item.episodes.size}",
+                label = item.name.ifBlank { item.id },
                 selected = item.id == selection.sourceId,
+                // 集数搬到右上角标（截图里 lz 上方那个「42」），不再挤在名字后面
+                badge = item.episodes.size.toString(),
             )
         })
 
@@ -430,8 +457,10 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
                 selected = index == selection.episodeIndex,
             )
         })
-        view.findViewById<TextView>(R.id.detail_episode_title).text =
-            "选集 · ${detailEpisodeLabel(value.name, source.episodes[safeEpisode].episode, safeEpisode)}"
+        // web TvSectionHeader：标题「选集」+ 副标题「共 N 集 · M 条线路」
+        view.findViewById<TextView>(R.id.detail_episode_title).text = "选集"
+        view.findViewById<TextView>(R.id.detail_episode_sub).text =
+            "共 ${source.episodes.size} 集 · ${sources.size} 条线路"
 
         val rows = ceil(visibleRange.count() / EPISODE_COLUMNS.toDouble()).toInt().coerceAtLeast(1)
         view.findViewById<RecyclerView>(R.id.detail_episode_list).layoutParams =
@@ -440,15 +469,17 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
             }
     }
 
+
     private fun playableSources(value: FilmDetail) = value.sources.filter { it.episodes.isNotEmpty() }
 
     companion object {
         private const val ARG_MID = "mid"
-        // 选集移到整行后宽度 ≈ 960-96 = 864dp，10 列每列约 78dp，一个标签放得下「第 12 集」。
-        // 原 6 列是为右栏窄区（约 500dp）定的。
-        private const val EPISODE_COLUMNS = 10
+        // 6 列 —— 对齐 web `.jc-detail-tv__section .jc-tv-eps`（截图也是 6 列）。
+        // 集格在 960 视口下宽度 ≈ (864 - 5*8)/6 ≈ 137dp，集名「20261022上」放得下。
+        private const val EPISODE_COLUMNS = 6
         // 行高跟 item_detail_episode 走：36dp 标签 + 8dp 底距 = 44
-        private const val EPISODE_ROW_HEIGHT_DP = 44
+        // 集格 44dp + 上下 gap 8dp（web gap --jc-space-2）→ 行高 52
+        private const val EPISODE_ROW_HEIGHT_DP = 52
 
         fun newInstance(mid: Long) = DetailFragment().apply {
             arguments = bundleOf(ARG_MID to mid)

@@ -1,0 +1,94 @@
+package com.jerocine.tv.ui.view
+
+import android.content.Context
+import android.text.SpannableStringBuilder
+import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
+import android.util.TypedValue
+import android.view.Gravity
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import com.jerocine.shell.vm.DetailTvMeta
+import com.jerocine.tv.R
+
+/**
+ * 详情页「评分 + 标签」chips 与「元信息」行的构造（2026-12-13）。
+ *
+ * 为什么抽成对象而不是写在 Fragment 里：这两块的**样式**是 web 对齐的重点
+ * （评分琥珀底、标签玻璃底、首项品牌渐变、元信息标签 muted 值 secondary），
+ * 写在 Fragment 里只能靠真机截图验，抽出来后截图用例可以单独渲染它们。
+ */
+object DetailChips {
+
+    /** 评分文案：web 显示一位小数，<=0 不显示 */
+    fun scoreText(score: Double): String =
+        if (score > 0.0) "★ " + String.format(java.util.Locale.US, "%.1f", score) else ""
+
+    /**
+     * 填充 chips 行。
+     *
+     * web 口径：
+     * - `.jc-detail-tv__score`：琥珀 16% 底 + 金 + 胶囊（无描边）
+     * - `.jc-tv-chip`：玻璃底 + 1px 描边 + 胶囊；**第一个**带 `.cur`（品牌渐变）
+     */
+    fun populateTags(row: LinearLayout, score: String, chips: List<String>) {
+        row.removeAllViews()
+        row.isVisible = score.isNotEmpty() || chips.isNotEmpty()
+        val ctx = row.context
+        if (score.isNotEmpty()) {
+            row.addView(tag(ctx, score, R.drawable.jc_score_chip, R.color.jc_tv_gold, selected = false))
+        }
+        chips.forEachIndexed { index, label ->
+            row.addView(
+                tag(ctx, label, R.drawable.jc_chip_cur, R.color.jc_chip_text, selected = index == 0),
+            )
+        }
+    }
+
+    private fun tag(ctx: Context, label: String, bgRes: Int, colorRes: Int, selected: Boolean): TextView =
+        TextView(ctx).apply {
+            text = label
+            setTextColor(ContextCompat.getColor(ctx, colorRes))
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, ctx.resources.getDimension(R.dimen.jc_fs_sm))
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setBackgroundResource(bgRes)
+            val px = ctx.resources.getDimensionPixelSize(R.dimen.jc_space_3)
+            setPadding(px, 0, px, 0)
+            minimumWidth = 0
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                ctx.resources.getDimensionPixelSize(R.dimen.jc_detail_tag_h),
+            ).apply {
+                marginEnd = ctx.resources.getDimensionPixelSize(R.dimen.jc_space_2) // web chips gap 8
+            }
+            isSelected = selected
+            isFocusable = false
+            isClickable = false
+        }
+
+    /**
+     * 元信息：标签 muted、值 secondary，项间 20dp（web `.jc-detail-tv__meta { gap: 20px }`）。
+     *
+     * 用 Spannable 在单个 TextView 里表达，避免为几段文字再嵌一层 LinearLayout。
+     */
+    fun buildMeta(ctx: Context, meta: List<DetailTvMeta>): CharSequence {
+        if (meta.isEmpty()) return ""
+        val labelColor = ContextCompat.getColor(ctx, R.color.jc_tv_text_muted)
+        val sb = SpannableStringBuilder()
+        meta.forEachIndexed { index, item ->
+            if (index > 0) sb.append("    ")
+            val start = sb.length
+            sb.append(item.label).append(" ")
+            sb.setSpan(
+                ForegroundColorSpan(labelColor),
+                start, sb.length, SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+            sb.append(item.value)
+        }
+        return sb
+    }
+}

@@ -41,6 +41,52 @@
         <item name="android:textColor">@color/jc_danger_btn_text</item>
     </style>
 
+    <!-- 详情页标签 chip（评分/年份/分类）：对齐 web `.jc-detail-tv__chips .jc-tv-chip`
+         —— 高 36、左右 14、字号 sm、胶囊。选中态走 jc_chip_cur（品牌渐变）。 -->
+    <style name="JcDetailTagChip" parent="JcButtonBase">
+        <item name="android:layout_height">@dimen/jc_detail_tag_h</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingLeft">@dimen/jc_space_3</item>
+        <item name="android:paddingRight">@dimen/jc_space_3</item>
+        <item name="android:background">@drawable/jc_chip_cur</item>
+        <item name="android:textColor">@color/jc_chip_cur_text</item>
+        <item name="android:textSize">@dimen/jc_fs_sm</item>
+    </style>
+
+    <!-- 详情页源 chip：高 34、字号 xs（web `.jc-detail-tv__section .jc-tv-chip`） -->
+    <style name="JcDetailSourceChip" parent="JcButtonBase">
+        <item name="android:layout_height">@dimen/jc_detail_source_h</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingLeft">@dimen/jc_space_3</item>
+        <item name="android:paddingRight">@dimen/jc_space_3</item>
+        <item name="android:background">@drawable/jc_chip_cur</item>
+        <item name="android:textColor">@color/jc_chip_cur_text</item>
+        <item name="android:textSize">@dimen/jc_fs_xs</item>
+    </style>
+
+    <!-- 主按钮（继续观看/立即播放）：品牌渐变 + 16dp 圆角 + 44dp 高 -->
+    <style name="JcDetailBtnPrimary" parent="JcButtonBase">
+        <item name="android:layout_height">@dimen/jc_detail_btn_h</item>
+        <item name="android:background">@drawable/jc_brand_gradient</item>
+        <item name="android:textColor">@color/jc_text</item>
+        <item name="android:textSize">@dimen/jc_fs_sm</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:paddingLeft">@dimen/jc_space_4</item>
+        <item name="android:paddingRight">@dimen/jc_space_4</item>
+    </style>
+
+    <!-- 次按钮（从头播放/收藏）：玻璃底 + 1dp 描边 + 16dp 圆角 -->
+    <style name="JcDetailBtn" parent="JcButtonBase">
+        <item name="android:layout_height">@dimen/jc_detail_btn_h</item>
+        <item name="android:background">@drawable/jc_tv_btn</item>
+        <item name="android:textColor">@color/jc_ctl_btn_text</item>
+        <item name="android:textSize">@dimen/jc_fs_sm</item>
+        <item name="android:paddingLeft">@dimen/jc_space_4</item>
+        <item name="android:paddingRight">@dimen/jc_space_4</item>
+    </style>
+
     <style name="JcChip" parent="JcButtonBase">
         <item name="android:layout_height">@dimen/jc_ctrl_h_sm</item>
         <item name="android:paddingLeft">@dimen/jc_space_4</item>

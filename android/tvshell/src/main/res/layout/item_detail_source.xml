@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  源 chip（2026-12-13 对齐 web `.jc-source-tab` + `.jc-source-tab__count-badge`）：
+  胶囊高 34、字号 xs；右上角叠一个圆形集数角标（截图里 lz 的「42」就是这个）。
+  角标用 wrap 高度而不是固定圆形，位数多时自动变宽，不会把数字裁掉。
+  容器高 52 = 34(chip) + 18(badge)：角标落在 chip 正上方，不压住 chip 圆角与文字。
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="52dp"
+    android:clipChildren="false">
+
+    <TextView
+        android:id="@+id/detail_choice_label"
+        style="@style/JcDetailSourceChip"
+        android:layout_gravity="bottom|start"
+        android:ellipsize="end"
+        android:focusable="true"
+        android:maxLines="1" />
+
+    <TextView
+        android:id="@+id/detail_choice_badge"
+        android:layout_width="wrap_content"
+        android:layout_height="18dp"
+        android:layout_gravity="top|end"
+        android:layout_marginEnd="@dimen/jc_space_1"
+        android:background="@drawable/jc_source_badge"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:minWidth="18dp"
+        android:paddingHorizontal="4dp"
+        android:textColor="@color/jc_tv_text_secondary"
+        android:textSize="10sp"
+        android:visibility="gone" />
+
+</FrameLayout>

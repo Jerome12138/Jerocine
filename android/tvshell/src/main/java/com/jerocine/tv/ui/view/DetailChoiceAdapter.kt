@@ -5,6 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.annotation.LayoutRes
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
@@ -15,6 +16,8 @@ data class DetailChoiceItem(
     val key: String,
     val label: String,
     val selected: Boolean,
+    /** 源 chip 右上角的集数角标（web `.jc-source-tab__count-badge`）；空 = 不显示 */
+    val badge: String = "",
 )
 
 class DetailChoiceAdapter(
@@ -41,6 +44,8 @@ class DetailChoiceAdapter(
     class ViewHolder(itemView: View, private val onClick: (String) -> Unit) :
         RecyclerView.ViewHolder(itemView) {
         private val label = itemView.findViewById<TextView>(R.id.detail_choice_label)
+        // 只有源 chip 的布局带角标，其余布局没有这个 id → 必须可空
+        private val badge: TextView? = itemView.findViewById(R.id.detail_choice_badge)
         private var key = ""
 
         init {
@@ -51,6 +56,10 @@ class DetailChoiceAdapter(
         fun bind(item: DetailChoiceItem) {
             key = item.key
             label.text = item.label
+            badge?.apply {
+                text = item.badge
+                isVisible = item.badge.isNotEmpty()
+            }
             itemView.isSelected = item.selected
             itemView.contentDescription = item.label
         }

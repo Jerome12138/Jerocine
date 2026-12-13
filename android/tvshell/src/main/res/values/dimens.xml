@@ -221,6 +221,20 @@
     <dimen name="jc_poster_cover_width">120dp</dimen>
     <dimen name="jc_poster_cover_height">160dp</dimen>
     <dimen name="jc_poster_card_gap">@dimen/jc_poster_grid_gap</dimen>
+
+    <!-- 详情页（2026-12-13 对齐 web FilmDetailTv 收紧后的值）
+         poster 宽 clamp(150,16vw,196) 在 960 视口 = 154；3:4 → 205
+         tag chip 高 36、源 chip 高 34、集格高 44、按钮高 44（web 更大会更大，用户要求不照抄） -->
+    <dimen name="jc_detail_poster_w">154dp</dimen>
+    <dimen name="jc_detail_poster_h">@dimen/jc_detail_poster_h_raw</dimen>
+    <dimen name="jc_detail_poster_h_raw">205dp</dimen>
+    <dimen name="jc_detail_tag_h">36dp</dimen>
+    <dimen name="jc_detail_source_h">34dp</dimen>
+    <dimen name="jc_detail_ep_h">44dp</dimen>
+    <dimen name="jc_detail_ep_row_h">52dp</dimen>
+    <dimen name="jc_detail_btn_h">44dp</dimen>
+    <dimen name="jc_detail_btn_radius">16dp</dimen>
+    <dimen name="jc_detail_section_gap">28dp</dimen>
     <!-- 固定行高仅作「算不出来时的回退」；正常由 PosterAdapter 按列宽推导 -->
     <dimen name="jc_poster_row_height">238dp</dimen>
 

@@ -141,6 +141,7 @@ class AllPagesLayoutTest {
         ItemSpec(R.layout.item_category_filter_group, screenW),
         ItemSpec(R.layout.item_category_header, screenW),
         ItemSpec(R.layout.item_detail_choice, 240),
+        ItemSpec(R.layout.item_detail_source, 240),
         ItemSpec(R.layout.item_detail_episode, 176),
         ItemSpec(R.layout.item_tv_key, 144),
     )
