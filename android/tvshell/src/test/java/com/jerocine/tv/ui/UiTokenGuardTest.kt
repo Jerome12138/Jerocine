@@ -119,7 +119,8 @@ class UiTokenGuardTest {
         val pad = dimen("jc_poster_card_padding")!!.toInt()
         val colWidth = 116
         val cover = PosterMetrics.coverHeightPx(colWidth)
-        val manual = pad * 2 + cover
+        val manual = pad * 2 + cover + PosterMetrics.TITLE_GAP_DP +
+            PosterMetrics.TITLE_HEIGHT_DP + PosterMetrics.META_HEIGHT_DP
         assertEquals("cardHeightPx 必须等于逐项相加", manual, PosterMetrics.cardHeightPx(colWidth))
     }
 
@@ -204,13 +205,13 @@ class UiTokenGuardTest {
         // 高度自然由 wrap_content 决定；但它们仍必须**不写死数字**，
         // 而且字号要引用令牌 —— 这里改成校验这两点。
         assertEquals(
-            "标题高度必须是 wrap_content（浮层内自适应，写死会与白底面板错位）",
-            "wrap_content",
+            "标题高度必须引用 @dimen/jc_poster_title_height",
+            "@dimen/jc_poster_title_height",
             attrOfId(root, "film_card_title", "android:layout_height"),
         )
         assertEquals(
-            "副信息高度必须是 wrap_content",
-            "wrap_content",
+            "副信息高度必须引用 @dimen/jc_poster_meta_height",
+            "@dimen/jc_poster_meta_height",
             attrOfId(root, "film_card_meta", "android:layout_height"),
         )
         assertEquals(

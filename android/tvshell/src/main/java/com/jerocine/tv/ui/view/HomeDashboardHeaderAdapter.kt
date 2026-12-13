@@ -137,25 +137,82 @@ class HomeDashboardHeaderAdapter(
             recentList.adapter = recentAdapter
             recentList.itemAnimator = null
             // ←/→ 手动切换 hero：手动后重新计时（advanceHero 内以「这一刻」为新起点）
+            // 左右键切换轮播（2026-12-13）。原实现左右键**都调到 advanceHero**，
+            // 向左也是前进，且永远不退出 —— 用户看到的「左到头时光标应该切到左边历史区」
+            // 就落在这里：不能再往前时返回 false，让系统按默认焦点规则把焦点移到左侧。
             hero.setOnKeyListener { _, keyCode, event ->
-                val handled = event.action == android.view.KeyEvent.ACTION_DOWN &&
-                    when (keyCode) {
-                        android.view.KeyEvent.KEYCODE_DPAD_LEFT -> true
-                        android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> true
-                        else -> false
+                if (event.action != android.view.KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                when (keyCode) {
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        advanceHero(auto = false)
+                        true
                     }
-                if (handled) {
-                    advanceHero(auto = false)
-                    true
-                } else {
-                    false
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        val prev = HeroCarousel.prev(heroIndex, heroItems.size)
+                        if (prev == null) {
+                            // 已到第一张（或只有一张）：不消费，焦点交给左侧历史区
+                            false
+                        } else {
+                            showHeroAt(prev, animate = true)
+                            true
+                        }
+                    }
+                    else -> false
                 }
             }
+
+            // 触摸左右滑动切换（同一份 prev/next 决策，不另写一套边界判断）
+            hero.setOnTouchListener(object : android.view.View.OnTouchListener {
+                private var downX = 0f
+                private var downY = 0f
+                override fun onTouch(v: android.view.View, e: android.view.MotionEvent): Boolean {
+                    when (e.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN -> {
+                            downX = e.x
+                            downY = e.y
+                        }
+                        android.view.MotionEvent.ACTION_UP -> {
+                            val dx = e.x - downX
+                            val dy = e.y - downY
+                            // 横向位移超过 48dp 且明显大于纵向 → 判为翻页手势
+                            val threshold = v.resources.displayMetrics.density * 48f
+                            if (kotlin.math.abs(dx) > threshold && kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                                if (dx < 0) {
+                                    advanceHero(auto = false)
+                                } else {
+                                    HeroCarousel.prev(heroIndex, heroItems.size)?.let {
+                                        showHeroAt(it, animate = true)
+                                    }
+                                }
+                                return true
+                            }
+                        }
+                    }
+                    return false
+                }
+            })
+
+            // 聚焦 hero 时暂停自动轮播（用户：选中后不能一直轮切）。
+            // 失焦后重新计时，不是「继续从上次剩余时间跑」——避免刚离开就立刻翻页。
+            hero.setOnFocusChangeListener { _, focused ->
+                if (focused) stopHeroTimer() else restartHeroTimer()
+            }
+
+            // 圆角（2026-12-13 用户：hero 圆角没有了）。
+            // 依赖 background 的 outline 在 API 23（投影仪）上取不稳 ——
+            // 与影片卡同一个坑，这里也显式 setRoundRect，各 API 一致。
+            hero.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: android.view.View, outline: android.graphics.Outline) {
+                    val r = view.resources.getDimension(R.dimen.jc_radius_xl)
+                    outline.setRoundRect(0, 0, view.width, view.height, r)
+                }
+            }
+            hero.clipToOutline = true
             // 金刚区内容：静态部分只 bind 一次；「我的」副标题在 bind() 里随登录态刷新。
             // 抽成组件后原先的 installTvFocusAnimation 已由 JcQuickCard 自己做，这里不再重复。
             history.bind(R.drawable.ic_favorite, "收藏", "记录热爱")
             category.bind(R.drawable.ic_film, "分类", "剧/影/综/漫")
-            live.bind(R.drawable.ic_live, "直播", "频道直播")
+            live.bind(R.drawable.ic_live, "直播", "电视频道")
             search.bind(R.drawable.ic_search, "搜索", "找片更快")
             // 标题按登录态给，默认（未知登录态时）先按未登录显示「登录」更保守
             account.bind(R.drawable.ic_user, if (loggedIn) "我的" else "登录", "扫码登录")
@@ -240,15 +297,20 @@ class HomeDashboardHeaderAdapter(
         }
 
         private fun advanceHero(auto: Boolean) {
-            val next = HeroCarousel.next(heroIndex, heroItems.size) ?: return
-            heroIndex = next
-            val item = heroItems[next]
+            HeroCarousel.next(heroIndex, heroItems.size)?.let { showHeroAt(it, animate = true) }
+        }
+
+        /** 显示指定索引（左右切换与自动轮播共用；越界索引由 HeroCarousel 已归一，这里只兜底） */
+        private fun showHeroAt(index: Int, animate: Boolean) {
+            if (index !in heroItems.indices) return
+            heroIndex = index
+            val item = heroItems[index]
             heroMid = item.mid
             hero.tag = heroMid
             heroTitle.text = item.name
             heroMeta.text = heroMetaOf(item)
-            renderHero(item.cover, animate = true)
-            // 计时一律以「这一刻」为起点：自动切换继续下一轮，手动切换后重新计时
+            renderHero(item.cover, animate = animate)
+            // 计时一律以「这一刻」为起点：手动切换后重新计时，不会「刚切过去就被翻走」
             heroDeadlineMs = HeroTiming.nextDeadline(System.currentTimeMillis())
         }
 

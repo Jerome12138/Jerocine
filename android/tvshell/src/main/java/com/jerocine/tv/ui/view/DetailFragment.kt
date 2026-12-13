@@ -137,7 +137,7 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
                         UiState.Loading -> {
                             // 骨架替代转圈（位来自 LoadingPresenter）
                             val loadingRender = LoadingPresenter.present(true)
-                            skeleton.setMode(SkeletonView.Mode.ROWS)
+                            skeleton.setMode(SkeletonView.Mode.DETAIL)
                             skeleton.isVisible = loadingRender.skeletonVisible
                             progress.isVisible = loadingRender.progressVisible
                             content.isVisible = false
@@ -201,7 +201,20 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         DetailChips.populateTags(view.findViewById(R.id.detail_chips), scoreText, model.chips)
         // 元信息：标签 muted + 值 secondary（web .jc-detail-tv__meta i{} 口径）
         view.findViewById<TextView>(R.id.detail_meta).text =
-            DetailChips.buildMeta(requireContext(), model.meta, model.hotBadge)
+            DetailChips.buildMeta(requireContext(), model.meta)
+        // 热度单独一行（2026-12-13 第 1 条）：原来拼在 meta 末尾，一行过长就整行省略，
+        // 热度直接看不到。现在它有自己的 TextView，标签/值配色与 meta 一致。
+        view.findViewById<TextView>(R.id.detail_hot).apply {
+            if (model.hotBadge.isBlank()) {
+                isVisible = false
+            } else {
+                isVisible = true
+                text = DetailChips.buildMeta(
+                    requireContext(),
+                    listOf(com.jerocine.shell.vm.DetailTvMeta("热度", model.hotBadge)),
+                )
+            }
+        }
         // 演职人员圆圈已在「选集」下方作为独立模块渲染（2026-12-13 第 1 条，
         // 与 web 非 TV 版同位置：选集 → 演职人员）。
         // 演员姓名条：拆分走 ActorNames，空则整条隐藏（不显示空「演员：」标签）

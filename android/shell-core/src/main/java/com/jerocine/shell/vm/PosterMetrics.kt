@@ -86,7 +86,10 @@ object PosterMetrics {
     fun cardHeightPx(columnWidthPx: Int): Int {
         val cover = coverHeightPx(columnWidthPx)
         if (cover <= 0) return 0
-        return CARD_PADDING_DP * 2 + cover
+        // 2026-12-13 第 6 条回到「片名常显、描述仅聚焦可见」：
+        // 标题与描述都在卡片根层（不在浮层里），所以两者都计入卡高。
+        // 描述用 INVISIBLE 占位 → 高度恒定，聚焦时不会让列表项变高。
+        return CARD_PADDING_DP * 2 + cover + TITLE_GAP_DP + TITLE_HEIGHT_DP + META_HEIGHT_DP
     }
 
     /**

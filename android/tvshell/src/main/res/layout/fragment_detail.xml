@@ -128,6 +128,21 @@
                         android:textSize="@dimen/jc_fs_sm" />
 
                     <!--
+                      热度（2026-12-13 第 1 条：右侧热度单独做一行）
+                      内容形如「热度  豆瓣·热门综艺 No.2」，标签 muted、值 secondary。
+                      之前它被拼进上一行 meta 的末尾，与「上映/状态/语言」挤在一条线上，
+                      一行过长时整行省略，热度就看不到了。
+                    -->
+                    <TextView
+                        android:id="@+id/detail_hot"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/jc_space_2"
+                        android:textColor="@color/jc_tv_text_secondary"
+                        android:textSize="@dimen/jc_fs_sm"
+                        android:visibility="gone" />
+
+                    <!--
                       演职人员行已删（2026-12-13 用户第 2 条）。
                       原来这里写「导演：xx\n主演：a,b,c」，而下方又有演员圆圈条 —— 同一批姓名
                       在屏幕上出现两次，且导演没有任何入口（演员条可点进演员页，导演点不了，

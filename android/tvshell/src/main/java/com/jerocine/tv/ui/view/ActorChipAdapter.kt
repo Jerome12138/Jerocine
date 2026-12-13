@@ -38,8 +38,10 @@ class ActorChipAdapter(private val onClick: (String) -> Unit) :
     override fun onBindViewHolder(holder: Holder, position: Int) = holder.bind(getItem(position))
 
     class Holder(itemView: View, private val onClick: (String) -> Unit) : RecyclerView.ViewHolder(itemView) {
-        /** 外圈（画渐变 + 圆形），尺寸固定 68dp */
+        /** 外圈（只画圆角 + 聚焦白描边），尺寸固定 */
         private val avatar: View = itemView.findViewById(R.id.actor_chip_avatar)
+        /** 渐变填充层：渐变设在这一层，不能设在 avatar 上（会冲掉 avatar 的聚焦 selector） */
+        private val avatarFill: View = itemView.findViewById(R.id.actor_chip_avatar_fill)
         /** 圈内文本（限宽 2 字 → 4 字排成 2×2） */
         private val avatarText: TextView = itemView.findViewById(R.id.actor_chip_avatar_text)
         private val name: TextView = itemView.findViewById(R.id.actor_chip_name)
@@ -52,7 +54,10 @@ class ActorChipAdapter(private val onClick: (String) -> Unit) :
             name.text = trimmed
             // 圈底渐变：先铺渐变，再套 jc_actor_avatar_bg 的描边/形状语义。
             // 用 GradientDrawable 程序化创建，避免为 8 组渐变各建一个 drawable 资源。
-            avatar.background = GradientDrawable(
+            // 渐变设在**填充层**上，不动 avatar 的 background ——
+            // avatar 那层是 jc_actor_avatar_bg（带 state_focused 白描边），
+            // 早先在这里直接 `avatar.background = ...` 把它冲掉了，选中时毫无反馈。
+            avatarFill.background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 PERSON_GRADIENTS[gradientIndex(trimmed)],
             ).apply { shape = GradientDrawable.OVAL }

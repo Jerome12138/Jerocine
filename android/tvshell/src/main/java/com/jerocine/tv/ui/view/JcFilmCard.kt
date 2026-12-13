@@ -44,7 +44,6 @@ class JcFilmCard @JvmOverloads constructor(
     private val progress: android.widget.ProgressBar
     private val epScrim: android.view.View
     private val deleteButton: android.widget.ImageButton
-    private val infoPanel: android.view.View
 
     /** 点击回调；不设则卡片不可点（例如纯展示场景） */
     var onCardClick: ((Long) -> Unit)? = null
@@ -81,20 +80,27 @@ class JcFilmCard @JvmOverloads constructor(
         progress = findViewById(R.id.film_card_progress)
         epScrim = findViewById(R.id.film_card_ep_scrim)
         deleteButton = findViewById(R.id.film_card_delete)
-        infoPanel = findViewById(R.id.film_card_info)
 
-        // 焦点动效与信息面板显隐必须同一个监听器：installTvCardFocusAnimation 内部
-        // setOnFocusChangeListener 会覆盖先前设置的监听器，两者分开装必有一个失效。
+        // 焦点视觉与描述显隐必须同一个监听器：installTvCardFocusAnimation 内部
+        // setOnFocusChangeListener 会覆盖先前设置的，分开装必有一个失效。
         setOnFocusChangeListener { _, focused ->
             val motion = com.jerocine.player.ui.JcVisual.focusMotionFor(
                 com.jerocine.player.ui.JcVisual.currentMotionMode(),
             )
+            // **只缩放海报**（用户第 6 条）：文字层在卡片根层、不参与缩放，
+            // 否则 1.10 倍下 13sp 会变 14.3sp，窄卡上直接省略号。
             val scale = if (focused) CARD_FOCUS_SCALE else 1f
-            animate().cancel()
-            animate().scaleX(scale).scaleY(scale).setDuration(motion.durationMs).start()
-            translationZ = if (focused) 8f else 0f
-            // 未聚焦只有海报；聚焦才露出片名/描述（见 view_film_card.xml 的说明）
-            infoPanel.isVisible = focused
+            posterFrame.animate().cancel()
+            posterFrame.animate()
+                .scaleX(scale).scaleY(scale)
+                .setDuration(motion.durationMs).start()
+            // 抬高层级：放大后要压在邻居之上，否则会被后绘制的卡片盖住（用户第 10 条「底部被挡」）
+            posterFrame.translationZ = if (focused) 8f else 0f
+            // 片名常显（用户第 6 条：只有「描述」未聚焦时隐藏）；描述 INVISIBLE→VISIBLE 不改变布局
+            // **必须用 INVISIBLE 而不是 isVisible**：isVisible 的 setter 等价于
+            // `visibility = if (b) VISIBLE else GONE`，GONE 会让描述高度塌陷 →
+            // 卡片高度随焦点变化 → 列表项跳动、放大后底部被裁（自测发现的一个真实缺陷）。
+            meta.visibility = if (focused) android.view.View.VISIBLE else android.view.View.INVISIBLE
         }
         // 圆角裁切显式给 outline provider：不依赖 background 的 outline 实现。
         // 投影仪（API 23 / LITE 档）上之前用 background outline 画圆角不稳，
@@ -140,7 +146,10 @@ class JcFilmCard @JvmOverloads constructor(
             card.area.ifBlank { null },
         ).joinToString(" · ")
         meta.text = metaValue
-        meta.isVisible = metaValue.isNotEmpty()
+        // 同上：用 INVISIBLE 占位、不用 GONE。
+        // 要跟随**当前焦点**设置，不能无条件 INVISIBLE —— 否则复用后重新绑定时
+        // 会把「正在聚焦、该显示描述」的卡片刷成隐藏。
+        meta.visibility = if (isFocused) android.view.View.VISIBLE else android.view.View.INVISIBLE
 
         // 热度榜位：图标 + No.N（与评分同一套图标位，光学重量才一致）
         //
@@ -183,15 +192,15 @@ class JcFilmCard @JvmOverloads constructor(
 
         cover.loadTvPoster(card.cover, card.name)
 
-        // 焦点在卡片上时（复用后被重新绑定的场景）保持放大态
+        // 焦点在卡片上时（复用后被重新绑定的场景）保持放大态。
+        // 注意缩放对象是 posterFrame 不是整卡（文字不放大，见 setOnFocusChangeListener）。
         resetTvFocusAnimation()
-        if (isFocused) {
-            // 复用后重新绑定时保持放大态；用与 installTvCardFocusAnimation 同一个常量，
-            // 避免「刚绑定时 1.04、点一下变 1.10」的跳变。
-            scaleX = CARD_FOCUS_SCALE
-            scaleY = CARD_FOCUS_SCALE
-            translationZ = 8f
-        }
+        val focused = isFocused
+        posterFrame.scaleX = if (focused) CARD_FOCUS_SCALE else 1f
+        posterFrame.scaleY = if (focused) CARD_FOCUS_SCALE else 1f
+        posterFrame.translationZ = if (focused) 8f else 0f
+        // 绑定时同步描述显隐，避免复用后残留上一次的状态
+        meta.visibility = if (focused) android.view.View.VISIBLE else android.view.View.INVISIBLE
     }
 
     /**

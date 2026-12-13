@@ -237,7 +237,21 @@
     <dimen name="jc_nav_item_text">14sp</dimen>
     <dimen name="jc_nav_item_radius">18dp</dimen>
     <!-- 滑动区顶部起点 = 胶囊下沿 48 + 间距（2026-12-13 用户要求再 +4dp，合计 16dp） -->
-    <dimen name="jc_home_content_top">64dp</dimen>
+    <!-- 顶栏本身的高度（JcTopBar 用） -->
+    <dimen name="jc_home_topbar_h">64dp</dimen>
+    <!--
+      列表 paddingTop（2026-12-13 第 7 条）
+      = 顶栏高 + 12dp 余量。
+
+      为什么要余量：聚焦卡片放大 1.10，卡片高约 190dp → 上下各溢出约 9dp。
+      列表内容原本与顶栏底边齐平（都等于 jc_home_content_top），
+      于是溢出的那 9dp 被**不透明的顶栏背景**盖住 —— 用户看到的就是
+      「历史卡顶部被截断」（实测顶栏底 50dp、历史标题 69dp，标题本身没被裁，
+      被裁的是放大后超出到顶栏底下的卡片上沿）。
+      余量 12dp 覆盖 9dp 的溢出，还留 3dp 呼吸。
+    -->
+    <!-- 76 = 顶栏 64 + 放大余量 12（不引用 jc_space_*：那不是 12 的整数倍档） -->
+    <dimen name="jc_home_content_top">76dp</dimen>
     <dimen name="jc_panel_header_height">42dp</dimen>
 
     <!-- 卡片竖向结构（PosterMetrics 的常量必须与此一致，已由 UiTokenGuardTest 锁住） -->
@@ -255,14 +269,14 @@
          poster 宽 clamp(150,16vw,196) 在 960 视口 = 154；3:4 → 205
          tag chip 高 36、源 chip 高 34、集格高 44、按钮高 44（web 更大会更大，用户要求不照抄） -->
     <!-- 详情海报宽：154 → 185（2026-12-13 用户第 4 条「宽度稍微大 20%」） -->
-    <dimen name="jc_detail_poster_w">222dp</dimen>
+    <dimen name="jc_detail_poster_w">200dp</dimen>
     <!-- 演职人员条目（2026-12-13 第 1 条，对齐 web 非 TV 版 >=768 档）
          条目 84dp / 圈 68dp / 圈内 16sp（名字前 4 字按 2×2）/ 角色 11sp -->
     <dimen name="jc_actor_item_w">72dp</dimen>
     <dimen name="jc_actor_avatar_size">56dp</dimen>
-    <dimen name="jc_actor_avatar_text">12sp</dimen>
+    <dimen name="jc_actor_avatar_text">15sp</dimen>
     <!-- 圈内文本内容宽 = 2 字（web `max-width: 2.1em`）：第 3 个字必定换到第二行，形成 2×2 -->
-    <dimen name="jc_actor_avatar_text_w">28dp</dimen>
+    <dimen name="jc_actor_avatar_text_w">34dp</dimen>
     <dimen name="jc_actor_role_text">11sp</dimen>
     <!-- 圈下姓名：2026-12-13 用户要求「圈下演员名保留」，但圆圈/圈内字/边距一起缩小，
          姓名比原先的 fs_xs(13) 降一档到 12sp，避免圈小、字大显得头重脚轻 -->
@@ -272,8 +286,8 @@
          真实场景里 people 为空时整条是 GONE，不会占位。 -->
     <dimen name="jc_actor_item_min_h">100dp</dimen>
     <dimen name="jc_detail_poster_h">@dimen/jc_detail_poster_h_raw</dimen>
-    <dimen name="jc_detail_poster_h_raw">296dp</dimen>
-    <dimen name="jc_detail_tag_h">36dp</dimen>
+    <dimen name="jc_detail_poster_h_raw">267dp</dimen>
+    <dimen name="jc_detail_tag_h">40dp</dimen>
     <dimen name="jc_detail_ep_h">36dp</dimen>
     <!-- 源按钮（2026-12-13 第 5 条）：高 36、最小宽 72（两个汉字宽） -->
     <dimen name="jc_detail_source_h">36dp</dimen>

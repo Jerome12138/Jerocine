@@ -62,9 +62,12 @@ object DetailChips {
             // 尺寸交给 style（JcDetailTagChip = MD 档）；**不设 margin**：
             // 间距由容器 JcFlowLayout 统一给（ViewGroup 的 layout 不处理 margin，
             // 留着它既无效又会在换用 LinearLayout 时把间距翻倍）。
+            // 高度必须**显式**给 jc_detail_tag_h：之前注释写「尺寸交给 style」，
+            // 但实际并没有 setStyle —— WRAP_CONTENT 下高度就是文字高度（约 20dp），
+            // 胶囊看上去又扁又挤（用户第 8 条「高度稍微高一点，内间距太小」）。
             layoutParams = android.view.ViewGroup.LayoutParams(
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                ctx.resources.getDimensionPixelSize(R.dimen.jc_detail_tag_h),
             )
             isSelected = selected
             isFocusable = false

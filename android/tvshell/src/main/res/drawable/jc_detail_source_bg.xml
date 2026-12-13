@@ -1,29 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  源按钮底色（2026-12-13 用户第 5 条：用圆角矩形，不要胶囊）
-  radius = jc_radius_md(8dp)：比集格(10dp)略方一点，与 web 源条的「导航层」观感一致。
-  常态/选中(当前源) 与集格同一套语言：玻璃底 vs 品牌渐变。
+  源按钮底色（2026-12-13）
+
+  问题（用户第 2 条）：**当前源被选中时原有样式不见了**。
+  上一版 selector 第一项是纯 `state_focused`，它不区分 selected —— 于是当前源
+  （selected，品牌渐变）一旦被遥控器选中，就命中 focused 分支变成青底，
+  看起来像「当前源没被标记」。
+
+  修法与上一轮选集格子（jc_ep_chip）完全一致：
+    1. 当前源 + 聚焦 → **保持品牌渐变** + 2dp 白描边（仍是当前源，只是被选中）
+    2. 当前源         → 品牌渐变
+    3. 普通源 + 聚焦   → 青底 + 2dp 白描边
+    4. 普通源         → 玻璃底 + 1dp 描边
+  两个控件的状态优先级现在同源，用户不会看到「同一种选择在相邻两处表现不同」。
+
+  radius = jc_radius_md(8dp)：源是导航层，比集格(10dp)略方一点。
 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item android:state_focused="true" android:state_selected="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:centerColor="#7184F0"
+                android:endColor="#4AD1E5"
+                android:startColor="#9B49E7"
+                android:type="linear" />
+            <stroke
+                android:width="2dp"
+                android:color="@color/jc_text" />
+            <corners android:radius="@dimen/jc_radius_md" />
+        </shape>
+    </item>
+
+    <item android:state_selected="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:centerColor="#7184F0"
+                android:endColor="#4AD1E5"
+                android:startColor="#9B49E7"
+                android:type="linear" />
+            <corners android:radius="@dimen/jc_radius_md" />
+        </shape>
+    </item>
+
     <item android:state_focused="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/jc_tv_selected_bg" />
-            <stroke android:width="2dp" android:color="@color/jc_text" />
+            <stroke
+                android:width="2dp"
+                android:color="@color/jc_text" />
             <corners android:radius="@dimen/jc_radius_md" />
         </shape>
     </item>
-    <item android:state_selected="true">
-        <shape android:shape="rectangle">
-            <gradient android:type="linear" android:angle="315"
-                android:startColor="#9B49E7" android:centerColor="#7184F0" android:endColor="#4AD1E5" />
-            <corners android:radius="@dimen/jc_radius_md" />
-        </shape>
-    </item>
+
     <item>
         <shape android:shape="rectangle">
             <solid android:color="@color/jc_tv_glass_soft" />
-            <stroke android:width="1dp" android:color="@color/jc_tv_stroke" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/jc_tv_stroke" />
             <corners android:radius="@dimen/jc_radius_md" />
         </shape>
     </item>
+
 </selector>

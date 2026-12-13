@@ -69,6 +69,7 @@
             android:clickable="true"
             android:clipToOutline="true"
             android:focusable="true"
+            android:foreground="@drawable/jc_hero_focus_ring"
             android:outlineProvider="background">
 
             <ImageView

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  海报聚焦白框（2026-12-13 第 6 条）
+
+  用户要求：「放大时应该边框加白框，白边正好在图片外圈」。
+
+  用 **foreground** 而不是 background：
+  - background 的描边会被 `clipToOutline`（海报是圆角）裁掉外侧一半，看起来只有 1dp；
+  - foreground 画在子级之上，描边整条可见，且不占 padding、不改变尺寸。
+
+  内缩 1dp 是为了不压到圆角切的像素边缘；2dp 线宽在投影仪的对比度下也够醒目。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <stroke
+                android:width="2dp"
+                android:color="@color/jc_text" />
+            <corners android:radius="@dimen/jc_panel_radius" />
+        </shape>
+    </item>
+
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <stroke
+                android:width="0dp"
+                android:color="@android:color/transparent" />
+            <corners android:radius="@dimen/jc_panel_radius" />
+        </shape>
+    </item>
+
+</selector>

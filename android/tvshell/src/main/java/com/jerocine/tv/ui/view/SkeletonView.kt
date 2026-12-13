@@ -27,7 +27,19 @@ class SkeletonView @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : LinearLayout(context, attrs, defStyleAttr) {
 
-    enum class Mode { ROWS, GRID }
+    enum class Mode {
+        ROWS,
+        GRID,
+
+        /**
+         * 详情页（2026-12-13 用户：详情页刚进入的占位不好看）。
+         *
+         * 形状与真实版式一一对应：左竖海报（200×267dp，3:4）+ 右信息列
+         * （标题条 / chips 条 / 两行文字条）。之前的 ROWS 模式画的是「海报行条带」，
+         * 跟详情页版式毫无关系，看起来就是一块随机灰条。
+         */
+        DETAIL,
+    }
 
     /**
      * ROWS 模式的行高覆盖（px）。-1 = 用 dimen 里的 `jc_poster_row_height`。
@@ -102,6 +114,37 @@ class SkeletonView @JvmOverloads constructor(
                 repeat(2) {
                     addView(row(rowH))
                 }
+            }
+            Mode.DETAIL -> {
+                // 与 fragment_detail.xml 的 Hero 行同源：海报 200dp × 267dp，间距 jc_space_6
+                val density = resources.displayMetrics.density
+                val posterW = dimenPx(R.dimen.jc_detail_poster_w)
+                val posterH = dimenPx(R.dimen.jc_detail_poster_h)
+                val gap = dimenPx(R.dimen.jc_space_6)
+                val lineGap = (8 * density).toInt()
+                addView(LinearLayout(context).apply {
+                    orientation = HORIZONTAL
+                    layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                    addView(block(posterW, posterH))
+                    addView(LinearLayout(context).apply {
+                        orientation = VERTICAL
+                        layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                            marginStart = gap
+                        }
+                        // 标题（fs_xl 高≈34dp）
+                        addView(block(LayoutParams.MATCH_PARENT, (34 * density).toInt()))
+                        // chips 行（高 jc_detail_tag_h）
+                        addView(block((160 * density).toInt(), dimenPx(R.dimen.jc_detail_tag_h)).apply {
+                            (layoutParams as LayoutParams).topMargin = lineGap
+                        })
+                        // 元信息两行
+                        repeat(2) {
+                            addView(block(LayoutParams.MATCH_PARENT, (18 * density).toInt()).apply {
+                                (layoutParams as LayoutParams).topMargin = lineGap
+                            })
+                        }
+                    })
+                })
             }
             Mode.GRID -> {
                 // 两行 × N 列：卡片宽高**与 JcFilmCard 完全同源**（同一套 PosterMetrics 算式）

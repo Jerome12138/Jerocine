@@ -6,6 +6,10 @@
     条目宽 84dp | 圆圈 68dp 圆形 | 圈内姓名前 4 字，内容盒宽 ≈2 字 → 自动 2×2
     圈内字号 16sp 粗体白 | 圈下姓名 13sp 单行省略 | 圈下角色 11sp 次要色
 
+  **聚焦只描圆圈、不描整条**（用户第 3 条「选中态只选中圆圈就行」）：
+  条目本身不再挂 jc_icon_button_bg（那会在整条外圈出一层柔光），
+  白色描边由圆圈自己的 jc_actor_avatar_bg 在 state_focused 时给出。
+
   **结构必须分成「圆形框 + 内部文本」两层**（与 web 的 div.avatar > span 一致）：
   如果让 TextView 自己既是圆又是文本容器，它的 layout_width 就是 68dp，
   4 个中文字（16sp×4=64dp）**能塞进一行**，于是永远不会换行成 2×2
@@ -15,7 +19,6 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="@dimen/jc_actor_item_w"
     android:layout_height="wrap_content"
-    android:background="@drawable/jc_icon_button_bg"
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_horizontal"
@@ -30,6 +33,16 @@
         android:layout_height="@dimen/jc_actor_avatar_size"
         android:background="@drawable/jc_actor_avatar_bg"
         android:duplicateParentState="true">
+
+        <!--
+          渐变填充层（2026-12-13）：由 Adapter 按姓名哈希设 GradientDrawable。
+          单独成一层，是为了不覆盖父级 jc_actor_avatar_bg 的聚焦白描边 ——
+          原来 Adapter 直接给 avatar 设 background，把 selector 冲掉了，选中时没有任何反馈。
+        -->
+        <View
+            android:id="@+id/actor_chip_avatar_fill"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
 
         <!-- 内层文本：宽度限成 2 字，4 个字自然排成 2×2 -->
         <TextView

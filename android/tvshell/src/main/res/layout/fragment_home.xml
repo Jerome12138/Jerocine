@@ -24,7 +24,7 @@
     <com.jerocine.tv.ui.view.JcTopBar
         android:id="@+id/home_top_bar"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/jc_home_content_top"
+        android:layout_height="@dimen/jc_home_topbar_h"
         android:background="@color/jc_bg"
         android:paddingHorizontal="@dimen/jc_page_padding_horizontal" />
 

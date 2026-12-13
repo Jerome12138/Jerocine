@@ -1,22 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  影片卡的视图骨架（2026-12-12 抽成 [JcFilmCard] 组件后的内部布局）
+  影片卡视图骨架（2026-12-13 按用户第 6/10 条重排）
 
-  根用 merge：由 JcFilmCard（LinearLayout）自己承载，不额外多一层容器。
-  结构照 web `src/components/film/FilmCard.vue`：
-    海报盒 3:4
+  **形态（最终版，代替上一轮的「白底信息面板」）**
+    海报盒（3:4，圆角裁切，聚焦时**只有它**放大 + 加白框）
       ├ 封面
-      ├ 左上 热度榜位（火焰图标 + No.N）
-      ├ 右上 评分（星形图标 + 数字）
-      └ 底部 集数条（remarks，黑渐变底）
-    片名 / 副信息
+      ├ 左上 热度榜位（品牌渐变 + 白字，短榜名 + 位次）
+      ├ 右上 评分（黑 72% + 金字）
+      └ 底部 集数条（黑渐变底，压在封面上）
+    片名（常显，白字）      ← 用户明确：只有「描述」在未聚焦时隐藏，片名要一直显示
+    描述（年份·地区，未聚焦时 INVISIBLE 占位）
 
-  角标为什么用「图标 + 文字」而不是纯文字：web 两个角标都是 1em 图标 + 文字。
-  之前只留文字时，热度是 "No.3"（细字母）、评分留着全角 ★（粗重），
-  同样令牌却看着不一样大 —— 补上图标位后两者光学重量才一致。
+  **三个关键决定**
+
+  1. 文字层在**卡片根层**，不在海报盒内 → 放大只作用于海报，文字不跟着放大
+     （用户原话「放大时标题和描述文字还是按之前的不放大，否则容易显示不下」）。
+     若文字在海报盒内跟着缩放，1.10 倍下 13sp 会顶到 14.3sp，窄卡上极易省略号。
+
+  2. **不加任何背景**（用户第 10 条「放大后不要加背景」）。上一轮那层白底信息面板已删除：
+     它虽然解决了可读性，但让卡片像「贴了一张标签」，且压在封面上会盖住海报信息。
+     现在文字直接用白字放在海报下方 —— 那是卡片自己的深色底（jc_poster_item），
+     对比度天然足够，不需要再糊一块白。
+
+  3. 描述用 **INVISIBLE 而不是 GONE**：它决定卡片高度的一部分，
+     GONE 会让「聚焦时卡片变高」→ 列表项高度变化 → 滚动抖动。
+     INVISIBLE 保留占位，卡片高度恒定，只有可见性在变。
 -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- 白框用 foreground 画：foreground 覆盖在子级之上、且不吃 padding，
+         所以描边正好落在图片外圈（用户要的「白边正好在图片外圈」），
+         不像 background 描边那样被圆角裁切吃掉一半。 -->
     <FrameLayout
         android:id="@+id/film_card_poster"
         android:layout_width="match_parent"
@@ -24,6 +38,7 @@
         android:background="@drawable/jc_poster_cover"
         android:clipChildren="true"
         android:clipToOutline="true"
+        android:foreground="@drawable/jc_film_card_focus_ring"
         android:outlineProvider="background">
 
         <com.jerocine.tv.ui.view.PosterRatioImageView
@@ -36,8 +51,42 @@
             android:outlineProvider="background"
             android:scaleType="centerCrop" />
 
-        <!-- 观看进度条：只有历史/续播场景才显示（默认 gone）。
-             放 posterFrame 内、贴底，与 item_home_recent 原实现同位。 -->
+        <TextView
+            android:id="@+id/film_card_hot"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="@dimen/jc_badge_inset"
+            android:layout_marginTop="@dimen/jc_badge_inset"
+            android:background="@drawable/jc_hot_badge_bg"
+            android:duplicateParentState="true"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:paddingHorizontal="@dimen/jc_badge_padding_h"
+            android:paddingVertical="@dimen/jc_badge_padding_v"
+            android:textColor="@color/jc_text"
+            android:textSize="@dimen/jc_fs_badge"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/film_card_score"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="@dimen/jc_badge_inset"
+            android:layout_marginEnd="@dimen/jc_badge_inset"
+            android:background="@drawable/jc_poster_badge_bg"
+            android:duplicateParentState="true"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:paddingHorizontal="@dimen/jc_badge_padding_h"
+            android:paddingVertical="@dimen/jc_badge_padding_v"
+            android:textColor="@color/jc_tv_gold"
+            android:textSize="@dimen/jc_fs_badge"
+            android:visibility="gone" />
+
+        <!-- 观看进度条：只有历史/续播场景才显示（默认 gone）。 -->
         <ProgressBar
             android:id="@+id/film_card_progress"
             style="?android:attr/progressBarStyleHorizontal"
@@ -49,64 +98,13 @@
             android:progressTint="@color/jc_progress_played"
             android:visibility="gone" />
 
-        <TextView
-            android:id="@+id/film_card_hot"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|start"
-            android:layout_marginStart="@dimen/jc_badge_inset"
-            android:layout_marginTop="@dimen/jc_badge_inset"
-            android:background="@drawable/jc_hot_badge_bg"
-            android:drawablePadding="@dimen/jc_badge_drawable_padding"
-            android:gravity="center_vertical"
-            android:includeFontPadding="false"
-            android:paddingHorizontal="@dimen/jc_badge_padding_h"
-            android:paddingVertical="@dimen/jc_badge_padding_v"
-            android:textColor="@color/jc_text"
-            android:textSize="@dimen/jc_fs_badge"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/film_card_score"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|end"
-            android:layout_marginTop="@dimen/jc_badge_inset"
-            android:layout_marginEnd="@dimen/jc_badge_inset"
-            android:background="@drawable/jc_poster_badge_bg"
-            android:drawablePadding="@dimen/jc_badge_drawable_padding"
-            android:gravity="center_vertical"
-            android:includeFontPadding="false"
-            android:paddingHorizontal="@dimen/jc_badge_padding_h"
-            android:paddingVertical="@dimen/jc_badge_padding_v"
-            android:textColor="@color/jc_tv_gold"
-            android:textSize="@dimen/jc_fs_badge"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
-        <!-- 底部压暗层：集号条自带的渐变只有它自身那么高（约 30dp），
-             压不住海报自带的底部水印（真机上「第 11 集」与「腾讯视频」叠在一起看不清）。
-             这里单独铺一层 56dp 的底渐变，把水印区域整体压暗，集号条再叠在它上面。 -->
+        <!-- 底部压暗层：集号条自带渐变只有自身高度，压不住海报自带的水印（见旧版实测）。 -->
         <View
             android:id="@+id/film_card_ep_scrim"
             android:layout_width="match_parent"
             android:layout_height="@dimen/jc_ep_scrim_h"
             android:layout_gravity="bottom"
             android:background="@drawable/jc_epinfo_scrim"
-            android:visibility="gone" />
-
-        <!-- 删除按钮：只在清理/管理模式显示（历史页的「管理」开关）。
-             压在封面右下角，不占正常浏览时的任何空间。 -->
-        <ImageButton
-            android:id="@+id/film_card_delete"
-            android:layout_width="@dimen/jc_ctrl_h_sm"
-            android:layout_height="@dimen/jc_ctrl_h_sm"
-            android:layout_gravity="bottom|end"
-            android:background="@drawable/jc_poster_badge_bg"
-            android:contentDescription="删除"
-            android:padding="@dimen/jc_space_2"
-            android:src="@drawable/ic_close"
             android:visibility="gone" />
 
         <TextView
@@ -126,53 +124,44 @@
             android:textSize="@dimen/jc_fs_xs"
             android:visibility="gone" />
 
-        <!--
-          信息面板（2026-12-13 第 1 条）：**只在聚焦时出现**，2 行高白底，压在封面下沿。
-
-          为什么这么做：
-          1. 未聚焦时卡片只有海报（3:4），卡片高度因此少了 title+meta 两行（约 48dp），
-             一屏能多放内容；
-          2. 聚焦放大 1.10 后卡片会向上/下各溢出约 12dp，若还有固定的下方文字行，
-             整卡更高、溢出更多，容易被相邻卡片或列表边界裁掉；
-          3. 白底压住封面下沿（而不是接在图片下面）→ **不增加卡片总高**，
-             同时保证片名在任意海报画面上都读得清（海报底色不可控）。
-        -->
-        <LinearLayout
-            android:id="@+id/film_card_info"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:background="@drawable/jc_film_info_bg"
-            android:duplicateParentState="true"
-            android:orientation="vertical"
-            android:paddingHorizontal="@dimen/jc_space_2"
-            android:paddingVertical="@dimen/jc_space_1"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/film_card_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:duplicateParentState="true"
-                android:ellipsize="end"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:textColor="@color/jc_film_info_title"
-                android:textSize="@dimen/jc_fs_card_title"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/film_card_meta"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:duplicateParentState="true"
-                android:ellipsize="end"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:textColor="@color/jc_film_info_meta"
-                android:textSize="@dimen/jc_fs_xs" />
-        </LinearLayout>
+        <!-- 删除按钮：只在清理/管理模式显示（历史页的「管理」开关）。 -->
+        <ImageButton
+            android:id="@+id/film_card_delete"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="@dimen/jc_space_1"
+            android:background="@drawable/jc_tv_dialog_bg"
+            android:contentDescription="从历史中删除"
+            android:src="@drawable/ic_close"
+            android:visibility="gone" />
 
     </FrameLayout>
+
+    <TextView
+        android:id="@+id/film_card_title"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/jc_poster_title_height"
+        android:layout_marginTop="@dimen/jc_poster_title_gap"
+        android:duplicateParentState="true"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/jc_poster_text"
+        android:textSize="@dimen/jc_fs_card_title"
+        android:textStyle="bold" />
+
+    <!-- 描述：未聚焦时 INVISIBLE（占位不塌陷），聚焦才可见 -->
+    <TextView
+        android:id="@+id/film_card_meta"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/jc_poster_meta_height"
+        android:duplicateParentState="true"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/jc_tv_text_secondary"
+        android:textSize="@dimen/jc_fs_xs"
+        android:visibility="invisible" />
 
 </merge>

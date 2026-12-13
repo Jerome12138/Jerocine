@@ -61,6 +61,22 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     /** onDestroyView 里 view 已不可靠，锚点计算靠这个引用 */
     private var sectionsRef: RecyclerView? = null
 
+    /**
+     * 首页滚动锚点（2026-12-13 第 4 条）。
+     *
+     * 为什么另记一份：原实现靠 `onDestroyView` 里的 `findFocus()` 反推位置，
+     * 而 fragment replace 时焦点已经转移，`findFocus()` 常常返回 null → 什么都没记下
+     * → 返回首页被当成「首次进入」→ 滚到顶部/中间。用户看到的就是「位置总是变」。
+     *
+     * 现在改为**持续记录第一个可见项**（OnScrollListener 里更新），与焦点无关：
+     * 只要用户滚过，位置就一定记下来。Fragment 实例留在返回栈里，字段跨视图重建有效。
+     */
+    private var scrollAnchorPos: Int = -1
+    private var scrollAnchorOffset: Int = 0
+
+    /** 是否已经做过一次滚动恢复（避免每次数据刷新都强行拉回锚点） */
+    private var scrollAnchorApplied: Boolean = false
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val sections = view.findViewById<RecyclerView>(R.id.home_sections)
         val progress = view.findViewById<ProgressBar>(R.id.home_progress)
@@ -91,6 +107,19 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         sections.layoutManager = LinearLayoutManager(requireContext())
         sections.adapter = ConcatAdapter(headerAdapter, sectionAdapter)
         sections.itemAnimator = null
+        // 持续记录第一个可见项与它的顶部偏移（见 scrollAnchorPos 注释）
+        sections.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                // dy == 0（纯布局/首次排版）不记录，避免把「尚未滚动」误存成锚点
+                if (dy == 0) return
+                val lm = rv.layoutManager as? LinearLayoutManager ?: return
+                val first = lm.findFirstVisibleItemPosition()
+                if (first == RecyclerView.NO_POSITION) return
+                val v = lm.findViewByPosition(first) ?: return
+                scrollAnchorPos = first
+                scrollAnchorOffset = v.top - rv.paddingTop
+            }
+        })
         nav.layoutManager = LinearLayoutManager(requireContext(), RecyclerView.HORIZONTAL, false)
         nav.adapter = navAdapter
         nav.itemAnimator = null
@@ -136,7 +165,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                             dashboard = state.data
                             val items = mapHomeSections(state.data)
                             val navItems = mapHomeNavigation(state.data)
-                            navAdapter.submitList(navItems)
+                            navAdapter.submitList(navItems) { navAdapter.select(0) }
                             // 顶栏导航为空时连里面那条玻璃背景一起收起：只剩一个空胶囊与
                             // 右边的登录按钮并排，看起来像个残留的「…」（真机 2026-12-03）。
                             nav.isVisible = navItems.isNotEmpty()
@@ -167,29 +196,25 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                                     // 而第 0 个海报在头部之下，RecyclerView 为了露出它会把整个头部
                                     // （近期历史 + hero + 金刚区）滚出视口 —— 真机首屏直接从卡片中间开始。
                                     // 首次进入的正确行为：滚回顶部、焦点交给头部（hero / 金刚区）。
-                                    if (focusRestorer.anchor == null) {
+                                    // 有滚动锚点就回到那里（2026-12-13 第 4 条）；
+                                    // 没有（真正首次进入）才回顶部并把焦点交给头部。
+                                    if (scrollAnchorPos >= 0) {
+                                        val lm = sections.layoutManager as LinearLayoutManager
+                                        // 位置可能因头部变化而越界，夹到合法范围
+                                        val target = scrollAnchorPos.coerceIn(0, (items.size).coerceAtLeast(1))
+                                        lm.scrollToPositionWithOffset(target, scrollAnchorOffset)
+                                        // 焦点落到该位置上的海报（若它是头部就让头部自己拿）
+                                        val headerCount = headerAdapter.itemCount
+                                        val posterIdx = target - headerCount
+                                        if (posterIdx in mids.indices) {
+                                            sectionAdapter.requestPosterFocus(sections, mids[posterIdx], headerCount)
+                                        } else {
+                                            headerAdapter.requestInitialFocus(sections)
+                                        }
+                                    } else {
                                         (sections.layoutManager as LinearLayoutManager)
                                             .scrollToPositionWithOffset(0, 0)
                                         headerAdapter.requestInitialFocus(sections)
-                                    } else {
-                                        val outcome = focusRestorer.restore(
-                                            stableIds = mids,
-                                            scroll = { pos, off ->
-                                                (sections.layoutManager as LinearLayoutManager)
-                                                    .scrollToPositionWithOffset(pos, off)
-                                            },
-                                            focus = { pos ->
-                                                sectionAdapter.requestPosterFocus(
-                                                    sections,
-                                                    mids[pos],
-                                                    headerAdapter.itemCount,
-                                                )
-                                            },
-                                        )
-                                        // 恢复失败（锚点项已消失等）：同样回到头部，不要停在异处
-                                        if (outcome == null || !outcome.focusGranted) {
-                                            headerAdapter.requestInitialFocus(sections)
-                                        }
                                     }
                                 }
                             }
@@ -245,6 +270,12 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             HomeNavTarget.CATEGORY -> openCategory(item.id)
             HomeNavTarget.HOT_BOARD -> (requireActivity() as NativeShellActivity).openHotBoard()
         }
+        // 选中态跟随点击项（2026-12-13 第 5 条）。
+        // 这里只标记「用户点了哪一项」，不猜测远端页面最终停在哪：
+        // 分类页/热榜页返回首页时，HomeFragment 会重新走 onCreateView，
+        // 导航条回到默认的「首页」选中，与返回后实际展示的内容一致。
+        val pos = navAdapter.currentList.indexOfFirst { it.id == item.id && it.target == item.target }
+        if (pos >= 0) navAdapter.select(pos)
     }
 
     private fun openCategory(pid: Long) {
