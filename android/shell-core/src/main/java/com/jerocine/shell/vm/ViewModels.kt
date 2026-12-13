@@ -44,9 +44,19 @@ class HomeViewModel : ViewModel() {
     init { refresh() }
 
     fun refresh() {
-        _state.value = UiState.Loading
+        // 冷启动先用上次落盘快照把界面填满（否则每次打开都是灰色骨架块），
+        // 再让网络刷新覆盖它。快照过期/损坏/不存在时 loadSnapshot 返回 null，
+        // 此时才进 Loading 态。顺序与失败保留策略都在 CacheFirst 里，已单测覆盖。
+        val cached = repo.homeSnapshot()
+        if (cached != null) {
+            _state.value = UiState.Success(
+                HomeDashboard(home = cached, histories = localHistoriesForFirstFrame()),
+            )
+        } else {
+            _state.value = UiState.Loading
+        }
         viewModelScope.launch {
-            _state.value = load {
+            val result = load {
                 // 并发两支：home 与 liveSources 同时发出，谁也不等谁
                 val homeDeferred = async { repo.home() }
                 val liveDeferred = async {
@@ -69,8 +79,18 @@ class HomeViewModel : ViewModel() {
                 }
                 HomeDashboard(home = home, histories = histories)
             }
+            // 已经用快照填满界面时，网络失败**不清空内容**（否则断网冷启动会从
+            // 「有内容」跳成「错误页」，比直接显示旧内容更糟）；错误态留给「无快照」场景。
+            if (cached != null && result is UiState.Error) return@launch
+            _state.value = result
         }
     }
+
+    /** 首帧快照阶段的历史：只读本地，不发网络（冷启动不能为了它再等一次请求） */
+    private fun localHistoriesForFirstFrame(): List<com.jerocine.shell.data.HistoryItem> =
+        runCatching {
+            ServiceLocator.tokenStore.localHistories().take(3).map { it.toHistoryItem() }
+        }.getOrDefault(emptyList())
 }
 
 class ActorViewModel : ViewModel() {

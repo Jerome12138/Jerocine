@@ -22,5 +22,10 @@ object ServiceLocatorPlatform {
             injectedApiBase = injectedApiBase,
             injectedWebBase = injectedWebBase,
         )
+        // 首页落盘快照：放 filesDir（不是 cacheDir —— 系统会在磁盘紧张时清 cacheDir，
+        // 那正好会让「冷启动先填内容」在最需要的时候失效）。
+        runCatching {
+            ServiceLocator.installHomeSnapshot(java.io.File(app.filesDir, "home_snapshot.v1.json"))
+        }
     }
 }

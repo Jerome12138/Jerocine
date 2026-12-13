@@ -85,8 +85,9 @@ class LayoutGeometryTest {
         assertEquals("左面板起点应等于列表左内边距（0，因为外层已有 padding）", 0, left.left)
         val gapBetween = right.left - left.right
         val gapPx = context.resources.getDimensionPixelSize(R.dimen.jc_panel_gap)
-        // 左面板 marginEnd + 右面板 marginStart 各一份 → 总间隙是 2 倍单侧间距
-        assertEquals("两面板之间的总间隙 = 左 marginEnd + 右 marginStart", gapPx * 2, gapBetween)
+        // 2026-12-13：间距只在左侧面板的 marginEnd 上留一份（原来是两侧各一份 = 2 倍，
+        // 比卡片间距大一倍，用户反馈「面板间距和卡片间距不一致」）。现在总间隙 == 令牌值。
+        assertEquals("两面板之间的总间隙必须等于 jc_panel_gap", gapPx, gapBetween)
     }
 
     @Test

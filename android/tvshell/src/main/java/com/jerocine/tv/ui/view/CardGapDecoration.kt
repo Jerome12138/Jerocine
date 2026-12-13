@@ -35,7 +35,16 @@ class CardGapDecoration(
         val horizontal = when (orientation) {
             Orientation.HORIZONTAL -> true
             Orientation.VERTICAL -> false
-            Orientation.AUTO -> lm is GridLayoutManager && lm.orientation == RecyclerView.HORIZONTAL
+            // AUTO 必须同时认 GridLayoutManager 与横向 LinearLayoutManager：
+            // 首页面板的影片行用的是横向 LinearLayoutManager，早先只判 Grid 会把它当竖向列表，
+            // 间距被加到**底部**而不是右侧 → 三张卡紧贴、右侧还多剩一份 gap
+            // （真机实测：卡宽 108.6dp 无间隙，右侧空出 16.7dp）。
+            Orientation.AUTO -> when (lm) {
+                is GridLayoutManager -> lm.orientation == RecyclerView.HORIZONTAL
+                is androidx.recyclerview.widget.LinearLayoutManager ->
+                    lm.orientation == RecyclerView.HORIZONTAL
+                else -> false
+            }
         }
         outRect.setEmpty()
 

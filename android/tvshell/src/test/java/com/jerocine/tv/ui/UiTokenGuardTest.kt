@@ -220,8 +220,10 @@ class UiTokenGuardTest {
         val root = parse(homeSectionFile)
         val leftEnd = attrOfId(root, "home_panel_left", "android:layout_marginEnd")
         val rightStart = attrOfId(root, "home_panel_right", "android:layout_marginStart")
-        assertEquals("左面板 marginEnd 与右面板 marginStart 必须同源同值", leftEnd, rightStart)
-        assertTrue("面板间距不得写死，应走 dimen", leftEnd?.startsWith("@dimen/") == true)
+        // 2026-12-13 契约：间隙只留一份 —— 左侧面板 marginEnd 走令牌，右侧不再加
+        // （原来是两侧各一份 → 面板间距 = 2×令牌，与卡片间距对不上）。
+        assertEquals("面板间距应只由左面板 marginEnd 决定", "@dimen/jc_panel_gap", leftEnd)
+        assertEquals("右面板不得再加 marginStart，否则间距翻倍", "0dp", rightStart)
     }
 
     @Test

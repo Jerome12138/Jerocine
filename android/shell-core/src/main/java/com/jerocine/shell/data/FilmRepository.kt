@@ -18,13 +18,36 @@ internal inline fun <T> call(block: () -> T): T = try {
     throw ApiException(e.code(), msg?.ifBlank { null } ?: "请求失败(${e.code()})")
 }
 
+/** 首页落盘快照的有效期：一天。过期就正常等网络（避免长期显示陈旧榜单） */
+const val HOME_SNAPSHOT_MAX_AGE_MS = 24L * 60 * 60 * 1000
+
 /** 影视数据仓库：/api/v1 无信封，直接返回；错误转 ApiException */
 class FilmRepository(
     private val api: JerocineApi,
     private val caches: ResponseCaches = ResponseCaches(),
 ) {
 
-    suspend fun home(): HomeResp = cachedValue(caches.home, "home") { call { api.home() } }
+    /**
+     * 首页数据。成功时顺带把响应**落盘**（[ServiceLocator.homeSnapshot]），
+     * 供下次冷启动先填满界面 —— 内存缓存进程一死就没了，冷启动必然要等网络。
+     * 落盘失败不影响返回（runCatching）。
+     */
+    suspend fun home(): HomeResp {
+        val resp = cachedValue(caches.home, "home") { call { api.home() } }
+        runCatching {
+            ServiceLocator.homeSnapshot?.save(ApiClient.json.encodeToString(HomeResp.serializer(), resp))
+        }
+        return resp
+    }
+
+    /**
+     * 冷启动用：读上次首页快照。过期/没有/损坏都返回 null（调用方走正常加载态）。
+     * 不抛异常 —— 缓存只是体验优化。
+     */
+    fun homeSnapshot(maxAgeMs: Long = HOME_SNAPSHOT_MAX_AGE_MS): HomeResp? = runCatching {
+        val raw = ServiceLocator.homeSnapshot?.load(maxAgeMs) ?: return null
+        ApiClient.json.decodeFromString(HomeResp.serializer(), raw)
+    }.getOrNull()
 
     suspend fun categories(): List<NavCategory> =
         cachedValue(caches.categories, "categories") { call { api.categories() } }

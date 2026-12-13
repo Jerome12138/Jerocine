@@ -150,7 +150,19 @@ object ServiceLocator {
     lateinit var api: JerocineApi
 
     lateinit var repository: FilmRepository
+
+    /**
+     * 首页落盘快照（2026-12-13）。由 platform 层注入文件位置后创建；
+     * 为 null 时等于「不做落盘缓存」（冷启动仍走骨架屏），不影响其它逻辑。
+     */
+    @Volatile
+    var homeSnapshot: com.jerocine.shell.data.cache.SnapshotCache? = null
         private set
+
+    /** 注入快照文件（platform 层在 init 时调用；重复调用可换位置，用于测试/切库） */
+    fun installHomeSnapshot(file: java.io.File) {
+        homeSnapshot = com.jerocine.shell.data.cache.SnapshotCache(file)
+    }
 
     @Volatile
     lateinit var userRepository: UserRepository

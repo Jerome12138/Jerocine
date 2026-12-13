@@ -69,7 +69,7 @@
         android:id="@+id/home_panel_right"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/jc_panel_gap"
+        android:layout_marginStart="0dp"
         android:layout_weight="1"
         android:background="@drawable/jc_tv_panel_amber"
         android:clipChildren="false"

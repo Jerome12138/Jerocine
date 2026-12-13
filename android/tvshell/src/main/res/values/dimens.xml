@@ -185,8 +185,8 @@
       因此金刚区始终在首屏外，用户必须盲滚才看得到搜索入口。
       现在 52(顶栏) + 240(top) + 12(自身底距) + 12 + 60(金刚区) = 376dp < 394dp，留 18dp 余量。
     -->
-    <dimen name="jc_home_top_h">272dp</dimen>
-    <dimen name="jc_home_recent_list_h">192dp</dimen>
+    <dimen name="jc_home_top_h">236dp</dimen>
+    <dimen name="jc_home_recent_list_h">176dp</dimen>
     <dimen name="jc_ctrl_h_sm">40dp</dimen>
     <dimen name="jc_ctrl_h_lg">56dp</dimen>
     <dimen name="jc_ctrl_fs">@dimen/jc_fs_sm</dimen>
@@ -196,7 +196,7 @@
     <dimen name="jc_tv_card_radius">@dimen/jc_radius_md</dimen>
 
     <!-- 首页双面板 -->
-    <dimen name="jc_panel_gap">@dimen/jc_space_3</dimen>
+    <dimen name="jc_panel_gap">@dimen/jc_poster_grid_gap</dimen>
 
     <!-- 首页顶部导航胶囊（2026-12-12 item1）
          原：52dp 高 + 5dp 内距 + 96dp 宽项 + 15sp，而 3 字标签只用得到一半宽度，胶囊偏胖；
@@ -208,7 +208,7 @@
     <dimen name="jc_nav_item_height">36dp</dimen>
     <dimen name="jc_nav_item_text">14sp</dimen>
     <dimen name="jc_nav_item_radius">18dp</dimen>
-    <dimen name="jc_home_content_top">52dp</dimen>
+    <dimen name="jc_home_content_top">60dp</dimen>
     <dimen name="jc_panel_header_height">42dp</dimen>
 
     <!-- 卡片竖向结构（PosterMetrics 的常量必须与此一致，已由 UiTokenGuardTest 锁住） -->

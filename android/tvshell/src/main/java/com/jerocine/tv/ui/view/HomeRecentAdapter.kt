@@ -6,7 +6,6 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.shell.data.HistoryItem
 import com.jerocine.shell.vm.PosterMetrics
-import com.jerocine.shell.vm.historyUpdatedLabel
 import com.jerocine.tv.R
 
 /**
@@ -74,10 +73,12 @@ class HomeRecentAdapter(
             card.bind(
                 preview,
                 progressFraction = item.progressFraction(),
-                // 历史卡的两个文案与影片卡不同：封面底部「看到 第 N 集」、副信息「多久之前」
+                // 集号放封面底部（与 web `.epinfo` 同位）。
+                // 副信息**不显示**：web TV 的历史卡只有「海报 + 片名」，
+                // 多一行「多久之前」会凭空多出 18dp 底距（用户：历史卡片内部底间距太高）。
                 // 只放集号：真机 3 列卡宽约 102dp，加「看到」前缀会被省略成「看到 第 30…」
                 epText = item.episodeLabel(),
-                metaText = historyUpdatedLabel(item),
+                metaText = "",
             )
         }
 

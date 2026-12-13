@@ -109,10 +109,14 @@ class JcFilmCard @JvmOverloads constructor(
         contentDescription = card.name
 
         title.text = card.name
-        meta.text = metaText ?: listOfNotNull(
+        // 副信息为空时**整行隐藏**：web TV 的历史卡只有「海报 + 片名」，
+        // 我们多留一行空 meta 会让卡片底部凭空多出 18dp（用户反馈「历史卡片内部底间距太高」）。
+        val metaValue = metaText ?: listOfNotNull(
             card.year.takeIf { it > 0 }?.toString(),
             card.area.ifBlank { null },
         ).joinToString(" · ")
+        meta.text = metaValue
+        meta.isVisible = metaValue.isNotEmpty()
 
         // 热度榜位：图标 + No.N（与评分同一套图标位，光学重量才一致）
         //
