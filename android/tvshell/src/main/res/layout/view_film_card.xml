@@ -28,6 +28,12 @@
 -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- 纵向排布容器：JcFilmCard 根是 FrameLayout（为了 foreground 白框），排布靠这一层 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
     <!-- 白框用 foreground 画：foreground 覆盖在子级之上、且不吃 padding，
          所以描边正好落在图片外圈（用户要的「白边正好在图片外圈」），
          不像 background 描边那样被圆角裁切吃掉一半。 -->
@@ -138,30 +144,50 @@
 
     </FrameLayout>
 
-    <TextView
-        android:id="@+id/film_card_title"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/jc_poster_title_height"
-        android:layout_marginTop="@dimen/jc_poster_title_gap"
-        android:duplicateParentState="true"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="@color/jc_poster_text"
-        android:textSize="@dimen/jc_fs_card_title"
-        android:textStyle="bold" />
 
-    <!-- 描述：未聚焦时 INVISIBLE（占位不塌陷），聚焦才可见 -->
-    <TextView
-        android:id="@+id/film_card_meta"
+    <!--
+      白底信息块（2026-12-13 用户：标题/描述要在图片下面、白底盖住部分图片）
+      负 marginTop 把它整体上移，压住海报下沿约 22dp：
+      - 不再额外占一行高度（卡片总高更紧凑）
+      - 白底保证片名在任意海报画面上都读得清
+      高度固定（标题行 + 描述行，描述 INVISIBLE 占位），聚焦时只切可见性 → 卡片高度恒定。
+    -->
+    <LinearLayout
+        android:id="@+id/film_card_info"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/jc_poster_meta_height"
-        android:duplicateParentState="true"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="@color/jc_tv_text_secondary"
-        android:textSize="@dimen/jc_fs_xs"
-        android:visibility="invisible" />
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/jc_film_info_overlap_neg"
+        android:background="@drawable/jc_film_info_bg"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/jc_space_2"
+        android:paddingVertical="@dimen/jc_space_1">
+
+        <TextView
+            android:id="@+id/film_card_title"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/jc_poster_title_height"
+            android:duplicateParentState="true"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/jc_film_info_title"
+            android:textSize="@dimen/jc_fs_card_title"
+            android:textStyle="bold" />
+
+        <!-- 描述：未聚焦 INVISIBLE（占位不塌陷），聚焦才可见 -->
+        <TextView
+            android:id="@+id/film_card_meta"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/jc_poster_meta_height"
+            android:duplicateParentState="true"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/jc_film_info_meta"
+            android:textSize="@dimen/jc_fs_xs"
+            android:visibility="invisible" />
+    </LinearLayout>
+
+    </LinearLayout>
 
 </merge>

@@ -32,7 +32,7 @@ class JcFilmCard @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
-) : LinearLayout(context, attrs, defStyleAttr) {
+) : android.widget.FrameLayout(context, attrs, defStyleAttr) {
 
     private val posterFrame: android.widget.FrameLayout
     private val cover: PosterRatioImageView
@@ -56,7 +56,10 @@ class JcFilmCard @JvmOverloads constructor(
     private var columnWidthPx: Int = 0
 
     init {
-        orientation = VERTICAL
+        // 根用 FrameLayout 而不是 LinearLayout：白框走 foreground，
+        // 而 View.setForeground 需要 API 23（minSdk 21 会被 NewApi 门禁拦下）；
+        // FrameLayout 的 foreground 从 API 1 就支持，用它做卡片根最省事。
+        // 纵向排布由 view_film_card.xml 里那层 LinearLayout 负责。
         clipChildren = false
         // 卡片内距、背景、可聚焦性都在这里统一，调用方不再各自写一份
         // 上/左/右 同一档，下内边距单独一档（文字末行下方要比其它三边多一点呼吸感）
@@ -64,7 +67,14 @@ class JcFilmCard @JvmOverloads constructor(
         // 原来下边单独用一个更大的值，卡片里就会出现「下面比上面空」的观感。
         val inner = dimen(R.dimen.jc_poster_card_padding)
         setPadding(inner, inner, inner, inner)
-        setBackgroundResource(R.drawable.jc_poster_item)
+        // **不要灰色背景**（用户第 1 条）：卡片就是「海报 + 压在图上的一块白底信息」，
+        // 外面再套一层灰底会让两块之间出现第三种颜色，也把聚焦白框挤到灰底外沿。
+        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        // 白框画在 foreground：包住「图片 + 白底信息块」整体成一个圆角矩形（用户明确要求）
+        // 显式调 FrameLayout 自己的 setForeground（API 1 起就有）。
+        // 用 Kotlin 的 `foreground =` 合成属性会被解析到 View.setForeground（API 23），
+        // 触发 NewApi 门禁 —— 而这里要的正是 FrameLayout 那个老方法。
+        setForeground(ContextCompat.getDrawable(context, R.drawable.jc_film_card_focus_ring))
         isClickable = true
         isFocusable = true
 
@@ -87,15 +97,16 @@ class JcFilmCard @JvmOverloads constructor(
             val motion = com.jerocine.player.ui.JcVisual.focusMotionFor(
                 com.jerocine.player.ui.JcVisual.currentMotionMode(),
             )
-            // **只缩放海报**（用户第 6 条）：文字层在卡片根层、不参与缩放，
-            // 否则 1.10 倍下 13sp 会变 14.3sp，窄卡上直接省略号。
+            // **整卡缩放**（用户第 1 条：白边要包住「图片 + 白底块」成一个圆角矩形）。
+            // 上一版只缩放海报，白框包不住压在图上的信息块。整卡缩放时白底块同步变宽，
+            // 文字相对白底块的比例不变，不会因此显示不下。
             val scale = if (focused) CARD_FOCUS_SCALE else 1f
-            posterFrame.animate().cancel()
-            posterFrame.animate()
+            animate().cancel()
+            animate()
                 .scaleX(scale).scaleY(scale)
                 .setDuration(motion.durationMs).start()
-            // 抬高层级：放大后要压在邻居之上，否则会被后绘制的卡片盖住（用户第 10 条「底部被挡」）
-            posterFrame.translationZ = if (focused) 8f else 0f
+            // 抬高层级：放大后要压在邻居之上（相邻卡片默认按 child 索引绘制，会盖住它）
+            translationZ = if (focused) 8f else 0f
             // 片名常显（用户第 6 条：只有「描述」未聚焦时隐藏）；描述 INVISIBLE→VISIBLE 不改变布局
             // **必须用 INVISIBLE 而不是 isVisible**：isVisible 的 setter 等价于
             // `visibility = if (b) VISIBLE else GONE`，GONE 会让描述高度塌陷 →
@@ -192,13 +203,12 @@ class JcFilmCard @JvmOverloads constructor(
 
         cover.loadTvPoster(card.cover, card.name)
 
-        // 焦点在卡片上时（复用后被重新绑定的场景）保持放大态。
-        // 注意缩放对象是 posterFrame 不是整卡（文字不放大，见 setOnFocusChangeListener）。
+        // 焦点在卡片上时（复用后被重新绑定的场景）保持放大态。缩放对象是整卡。
         resetTvFocusAnimation()
         val focused = isFocused
-        posterFrame.scaleX = if (focused) CARD_FOCUS_SCALE else 1f
-        posterFrame.scaleY = if (focused) CARD_FOCUS_SCALE else 1f
-        posterFrame.translationZ = if (focused) 8f else 0f
+        scaleX = if (focused) CARD_FOCUS_SCALE else 1f
+        scaleY = if (focused) CARD_FOCUS_SCALE else 1f
+        translationZ = if (focused) 8f else 0f
         // 绑定时同步描述显隐，避免复用后残留上一次的状态
         meta.visibility = if (focused) android.view.View.VISIBLE else android.view.View.INVISIBLE
     }

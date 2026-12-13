@@ -142,6 +142,13 @@
     <dimen name="jc_poster_title_height">22dp</dimen>
     <!-- 副信息行高（13sp 单行） -->
     <dimen name="jc_poster_meta_height">18dp</dimen>
+    <!--
+      白底信息块压住海报下沿的高度（2026-12-13）。
+      负值：由 LinearLayout 的 marginTop 直接用，让信息块整体上移盖住图片底部。
+      取 -22dp ≈ 信息块可视线高度的三分之一，既有「叠在图上的卡片感」，
+      又不至于把海报底部的水印/更新集数条完全挡住。
+    -->
+    <dimen name="jc_film_info_overlap_neg">-22dp</dimen>
 
     <!-- ============================================================
          七、页面级（所有页面共用，禁止在布局里各写数字）

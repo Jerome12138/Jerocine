@@ -28,6 +28,18 @@ object PosterMetrics {
     const val META_HEIGHT_DP = 18
 
     /**
+     * 白底信息块压住海报的高度（负值 = 上移）。
+     * 与 dimen `jc_film_info_overlap_neg` 同源；卡片总高要把这段「被压住的部分」扣掉。
+     */
+    const val INFO_OVERLAP_DP = -22
+
+    /**
+     * 白底信息块的上下内距（dimen jc_space_1 = 4dp，上下各一）。
+     * Robolectric 实测比「不含内距」的公式多 4dp，说明这里必须计入。
+     */
+    const val INFO_PADDING_V_DP = 4
+
+    /**
      * 卡片**之间**的间距（dimen jc_poster_grid_gap）。
      *
      * 不参与 cardHeightPx：间距由 `CardGapDecoration` 只加在项与项之间，
@@ -89,7 +101,10 @@ object PosterMetrics {
         // 2026-12-13 第 6 条回到「片名常显、描述仅聚焦可见」：
         // 标题与描述都在卡片根层（不在浮层里），所以两者都计入卡高。
         // 描述用 INVISIBLE 占位 → 高度恒定，聚焦时不会让列表项变高。
-        return CARD_PADDING_DP * 2 + cover + TITLE_GAP_DP + TITLE_HEIGHT_DP + META_HEIGHT_DP
+        // 2026-12-13：片名/描述移进压在海报下沿的白底块，所以还要减去那块的上移量。
+        // 白底块自身：上下内距 ×2 + 标题 + 描述（标题的上间距在块内由 padding 取代）
+        return CARD_PADDING_DP * 2 + cover + INFO_PADDING_V_DP * 2 +
+            TITLE_HEIGHT_DP + META_HEIGHT_DP + INFO_OVERLAP_DP
     }
 
     /**
