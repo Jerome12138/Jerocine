@@ -38,7 +38,9 @@ class FilmCardAdapter(
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
         super.onAttachedToRecyclerView(recyclerView)
-        gapPx = recyclerView.resources.getDimensionPixelSize(R.dimen.jc_poster_card_gap)
+        gapPx = recyclerView.resources.getDimensionPixelSize(R.dimen.jc_poster_grid_gap)
+        // 间距只加在项与项之间（首尾不加），容器 padding 就是唯一的外边距 —— 四边因此对称
+        recyclerView.addItemDecoration(CardGapDecoration(gapPx))
         // 列宽只在列表实测宽可知时算得准；宽度变化（旋屏 / 换档 / 分栏后）重算
         recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> recalc(recyclerView) }
         recyclerView.post { recalc(recyclerView) }

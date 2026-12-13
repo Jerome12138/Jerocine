@@ -81,12 +81,10 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             com.jerocine.shell.vm.PosterMetrics.rowHeightPx(col, 0, fallback)
         }
         val retry = view.findViewById<Button>(R.id.home_retry)
-        // 顶部状态栏是一个组件：导航、登录、收藏都从它上面取，宿主不再各自 findViewById
-        // （搜索/历史/设置已从顶栏移除 —— 金刚区已有入口，用户要求不要重复）
+        // 顶部状态栏是一个组件，现在只承载导航胶囊 ——
+        // 应用名 / 收藏 / 登录都已从顶栏移除（金刚区各有入口）
         val topBar = view.findViewById<JcTopBar>(R.id.home_top_bar)
         val nav = topBar.navigation
-        val login = topBar.login
-        val favorites = topBar.favorites
         var contentRevealed = false
         sectionsRef = sections
 
@@ -99,14 +97,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         // 顶栏按钮的焦点动画由 JcTopBar 自己装；retry 不在组件里，这里单独装
         retry.installTvFocusAnimation()
         retry.setOnClickListener { viewModel.refresh() }
-        // 顶部工具条恢复后，登录入口随登录态切换文案：
-        // 未登录「登录」→ 弹扫码层；已登录显示「我的」→ 进设置抽屉（账号/退出都在里面）
-        refreshLoginEntry()
-        login.setOnClickListener {
-            if (ServiceLocator.isLoggedIn) openSettings() else
-                (requireActivity() as NativeShellActivity).openLogin()
-        }
-        favorites.setOnClickListener { (requireActivity() as NativeShellActivity).openFavorites() }
         loadRecentOnce()
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -243,11 +233,13 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     /** 导航条：分类项进分类页、热榜项进热榜页（target 决定，不看 id） */
     private fun openNav(item: HomeNavItem) {
         when (item.target) {
-            // 「首页」＝回到列表顶部并把焦点交给头部（不重建页面，避免丢滚动位置与状态）
+            // 「首页」＝回到列表顶部并把焦点留在「首页」这项导航上
+            // （品牌字已从顶栏移除，焦点不再转交给它；不重建页面，避免丢滚动位置与状态）
             HomeNavTarget.HOME -> {
                 view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.home_sections)
                     ?.scrollToPosition(0)
-                view?.findViewById<com.jerocine.tv.ui.view.JcTopBar>(R.id.home_top_bar)?.brand
+                view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.home_top_bar)
+                    ?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.top_bar_nav)
                     ?.requestFocus()
             }
             HomeNavTarget.CATEGORY -> openCategory(item.id)
@@ -277,20 +269,15 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         else (requireActivity() as NativeShellActivity).openLogin()
     }
 
-    /** 顶栏账号入口：未登录「登录」→ 扫码弹层；已登录「我的」→ 设置抽屉 */
-    private fun refreshLoginEntry() {
-        view?.findViewById<JcTopBar>(R.id.home_top_bar)?.login?.text =
-            if (ServiceLocator.isLoggedIn) "我的" else "登录"
-    }
-
     private fun openSettings() {
         (requireActivity() as NativeShellActivity).openSettings()
     }
 
     private fun submitHeader() {
         val value = dashboard ?: return
-        // 登录态可能在本页之外改变（登录弹层返回 / 退出登录），提交头部时顺带刷新顶栏入口
-        refreshLoginEntry()
+        // 登录态可能在本页之外改变（登录弹层返回 / 退出登录）；
+        // 顶栏已无账号入口，金刚区的「我的/登录」由 HomeDashboardHeaderAdapter 每次 bind 时按
+        // ServiceLocator.isLoggedIn 重新取文案，所以这里只要触发一次 header 重绘即可。
         val model = deriveHomeTvDashboard(value)
         headerAdapter.submit(
             HomeHeaderContent(

@@ -157,7 +157,8 @@ class HomeDashboardHeaderAdapter(
             category.bind(R.drawable.ic_film, "分类", "剧/影/综/漫")
             live.bind(R.drawable.ic_live, "直播", "电视频道在线看")
             search.bind(R.drawable.ic_search, "搜索", "找片更快")
-            account.bind(R.drawable.ic_user, "我的", "点击登录")
+            // 标题按登录态给，默认（未知登录态时）先按未登录显示「登录」更保守
+            account.bind(R.drawable.ic_user, if (loggedIn) "我的" else "登录", "扫码登录")
             settings.bind(R.drawable.ic_settings, "设置", "画质 / 过滤")
             listOf(hero, recentAll).forEach { control ->
                 control.installTvFocusAnimation()
@@ -178,7 +179,11 @@ class HomeDashboardHeaderAdapter(
             firstPid = value.firstPid
             loggedIn = value.loggedIn
             category.isEnabled = value.firstPid > 0
-            account.setSubtitle(if (value.loggedIn) "账号 · 退出" else "点击登录")
+            // 金刚区「我的」卡：未登录标题显示「登录」（用户要求），已登录才是「我的」。
+            // 未登录副标题从「点击登录」改成「扫码登录」—— 标题已是「登录」，
+            // 再写「点击登录」就是同义重复；登录入口实际就是二维码扫码。
+            account.setTitle(if (value.loggedIn) "我的" else "登录")
+            account.setSubtitle(if (value.loggedIn) "账号 · 退出" else "扫码登录")
             // 只改 visibility，不 add/remove（避免重新布局抖动）；且不 requestFocus（不抢焦点）
             live.isVisible = LiveEntryGate.decide(
                 sources = value.liveSources,

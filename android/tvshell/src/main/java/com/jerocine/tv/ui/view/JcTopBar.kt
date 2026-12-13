@@ -3,29 +3,25 @@ package com.jerocine.tv.ui.view
 import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
-import android.widget.Button
-import android.widget.ImageButton
 import android.widget.FrameLayout
-import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.R
 
 /**
  * 首页顶部状态栏组件（2026-12-12）。
  *
- * 抽它的原因：这段三段式（品牌 / 导航胶囊 / 5 个操作）此前内联在 fragment_home.xml 里近 90 行，
- * 每个操作按钮的样式、间距、焦点动画都在宿主里复述；加/减一个入口要同时改 XML 与 Fragment。
+ * 抽它的原因：这段内容此前内联在 fragment_home.xml 里，每个入口的样式、间距、焦点动画
+ * 都在宿主里复述；加/减一个入口要同时改 XML 与 Fragment。
  *
  * 用法：
  * ```
  * val topBar = view.findViewById<JcTopBar>(R.id.home_top_bar)
  * topBar.navigation.adapter = navAdapter
- * topBar.login.text = if (loggedIn) "我的" else "登录"
- * topBar.favorites.setOnClickListener { ... }
  * ```
  *
- * 尺寸口径（真机 853dp 视口下尺寸吃紧，所以都走令牌、可整体调）：
- * 品牌 = `jc_fs_md`(22sp)、导航胶囊 = `jc_home_nav_*`、操作按钮 = `JcIconButton`(40dp) + `JcTextButton`。
+ * 2026-12-12 起顶栏**只有导航胶囊**：左侧应用名、右侧「收藏」「登录」全部移除
+ * （金刚区已有收藏卡与我的卡，顶栏重复放会挤占导航宽度）。
+ * 尺寸口径：胶囊 = `jc_home_nav_*`，居中靠 layout_gravity="center"。
  */
 class JcTopBar @JvmOverloads constructor(
     context: Context,
@@ -33,21 +29,17 @@ class JcTopBar @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
-    val brand: TextView
-    /** 导航胶囊列表（由宿主注入 adapter/数据） */
+    /**
+     * 导航胶囊列表（由宿主注入 adapter/数据）。
+     *
+     * 顶栏现在**只有这一段**：应用名、「收藏」、「登录」都去掉了 ——
+     * 它们在这条页面的金刚区都有入口（收藏卡 / 我的卡），顶栏重复放会挤占导航宽度。
+     */
     val navigation: RecyclerView
-    val login: Button
-    /** 顶栏只留「收藏」——搜索/历史/设置在金刚区已有入口，避免重复占宽 */
-    val favorites: ImageButton
 
     init {
         // 三段式靠 layout_gravity 定位（见 view_top_bar.xml 头注释），不需要 orientation
         LayoutInflater.from(context).inflate(R.layout.view_top_bar, this, true)
-        brand = findViewById(R.id.top_bar_brand)
         navigation = findViewById(R.id.top_bar_nav)
-        login = findViewById(R.id.top_bar_login)
-        favorites = findViewById(R.id.top_bar_favorites)
-        // 图标按钮与文字按钮的聚焦动画统一在这里装，宿主不再逐个 install
-        listOf(login, favorites).forEach { it.installTvFocusAnimation() }
     }
 }

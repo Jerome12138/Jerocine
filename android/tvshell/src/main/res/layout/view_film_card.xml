@@ -92,6 +92,19 @@
             android:background="@drawable/jc_epinfo_scrim"
             android:visibility="gone" />
 
+        <!-- 删除按钮：只在清理/管理模式显示（历史页的「管理」开关）。
+             压在封面右下角，不占正常浏览时的任何空间。 -->
+        <ImageButton
+            android:id="@+id/film_card_delete"
+            android:layout_width="@dimen/jc_ctrl_h_sm"
+            android:layout_height="@dimen/jc_ctrl_h_sm"
+            android:layout_gravity="bottom|end"
+            android:background="@drawable/jc_poster_badge_bg"
+            android:contentDescription="删除"
+            android:padding="@dimen/jc_space_2"
+            android:src="@drawable/ic_close"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/film_card_epinfo"
             android:layout_width="match_parent"

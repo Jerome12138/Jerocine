@@ -2,6 +2,8 @@ package com.jerocine.tv.ui
 
 import com.jerocine.shell.vm.PosterMetrics
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -69,30 +71,22 @@ class UiTokenGuardTest {
 
     @Test
     fun `卡片四周间距一致`() {
-        // 用户口径（2026-12-12）：卡片四周的内边距要一致。
-        // 横向 = marginEnd(jc_poster_grid_gap)，竖向 = marginBottom；
-        // 两者不相等时，卡片块的横竖留白会看起来不一样（原 12 / 14）。
-        val gridGap = dimen("jc_poster_grid_gap")
-        val marginBottom = dimen("jc_poster_card_margin_bottom")
-        assertEquals(
-            "卡片横竖间距必须相等（四周一致）：grid_gap vs margin_bottom",
-            gridGap,
-            marginBottom,
+        // 用户口径（2026-12-12）：卡片四周的内边距、以及卡与卡之间的间距都要一致。
+        // 现在只有一条路径：容器 padding（四边同值） + CardGapDecoration 只加在项与项之间。
+        // 卡片自身不再带 margin —— 若又冒出 margin 令牌就说明有人把老做法加回来了。
+        assertNull(
+            "卡片不得再自带外边距令牌（间距由 CardGapDecoration 统一加在项间）",
+            dimen("jc_poster_card_margin_bottom"),
         )
         assertEquals(
             "卡片上/左/右内距必须与 PosterMetrics.CARD_PADDING_DP 同源",
             dimen("jc_poster_card_padding")?.toInt(),
             PosterMetrics.CARD_PADDING_DP,
         )
-        assertEquals(
-            "卡片下内边距必须与 PosterMetrics.CARD_PADDING_BOTTOM_DP 同源",
-            dimen("jc_poster_card_padding_bottom")?.toInt(),
-            PosterMetrics.CARD_PADDING_BOTTOM_DP,
-        )
-        assertEquals(
-            "PosterMetrics.CARD_MARGIN_BOTTOM_DP 必须与 dimen 同源",
-            marginBottom?.toInt(),
-            PosterMetrics.CARD_MARGIN_BOTTOM_DP,
+        // 下内边距不再有单独令牌（四边同值）；这里锁住「不许再出现下内边距特例」
+        assertNull(
+            "卡片下内边距不得再单独设令牌 —— 四边必须同值（用户：左右上下间距保持一致）",
+            dimen("jc_poster_card_padding_bottom"),
         )
     }
 
@@ -101,10 +95,11 @@ class UiTokenGuardTest {
         assertEquals("jc_poster_title_gap", PosterMetrics.TITLE_GAP_DP, dimen("jc_poster_title_gap"))
         assertEquals("jc_poster_title_height", PosterMetrics.TITLE_HEIGHT_DP, dimen("jc_poster_title_height"))
         assertEquals("jc_poster_meta_height", PosterMetrics.META_HEIGHT_DP, dimen("jc_poster_meta_height"))
+        // 卡片间距只在「项与项之间」由 CardGapDecoration 添加，故常量与 grid_gap 同源
         assertEquals(
-            "jc_poster_card_margin_bottom",
-            PosterMetrics.CARD_MARGIN_BOTTOM_DP,
-            dimen("jc_poster_card_margin_bottom"),
+            "PosterMetrics.CARD_GAP_DP 必须与 jc_poster_grid_gap 同源",
+            PosterMetrics.CARD_GAP_DP,
+            dimen("jc_poster_grid_gap"),
         )
     }
 
@@ -118,16 +113,43 @@ class UiTokenGuardTest {
 
     @Test
     fun `卡片真实结构之和等于 cardHeightPx`() {
-        // 卡片竖向堆叠 = 上内距 + 下内距 + 封面 + 标题间距 + 标题 + 副信息 + 外边距。
-        // 上下内距**不相等**（用户要求单独调下内边距），所以不能再用 padding×2；
-        // 这里逐项从 dimen 取值相加，才是真正的「与真实结构同源」。
-        val padTop = dimen("jc_poster_card_padding")!!.toInt()
-        val padBottom = dimen("jc_poster_card_padding_bottom")!!.toInt()
+        // 竖向堆叠 = 上下内距（四边同值，×2） + 封面 + 标题间距 + 标题 + 副信息。
+        // 卡片本身不含外边距（间距由装饰器加在项间），所以这里不加 margin。
+        val pad = dimen("jc_poster_card_padding")!!.toInt()
         val colWidth = 116
         val cover = PosterMetrics.coverHeightPx(colWidth)
-        val manual = padTop + padBottom + cover + PosterMetrics.TITLE_GAP_DP +
-            PosterMetrics.TITLE_HEIGHT_DP + PosterMetrics.META_HEIGHT_DP + PosterMetrics.CARD_MARGIN_BOTTOM_DP
+        val manual = pad * 2 + cover + PosterMetrics.TITLE_GAP_DP +
+            PosterMetrics.TITLE_HEIGHT_DP + PosterMetrics.META_HEIGHT_DP
         assertEquals("cardHeightPx 必须等于逐项相加", manual, PosterMetrics.cardHeightPx(colWidth))
+    }
+
+    @Test
+    fun `卡片间距只经装饰器添加 卡片自身不得带外边距`() {
+        // 这是「各卡片左右上下间距不一致」的根因锁：只要有人在 create() 里重新加
+        // marginEnd/bottomMargin，最后一张卡就会把右/下顶成两倍，四边立刻不对称。
+        val src = File(moduleDir, "src/main/java/com/jerocine/tv/ui/view/JcFilmCard.kt").readText()
+        // 只查代码行，注释里说明「不再使用 marginEnd」是允许的
+        val code = src.lines().filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
+        assertFalse(
+            "JcFilmCard 不得再设置 marginEnd / bottomMargin（间距由 CardGapDecoration 负责）",
+            Regex("marginEnd|bottomMargin").containsMatchIn(code.joinToString(" ")),
+        )
+        val adapter = File(moduleDir, "src/main/java/com/jerocine/tv/ui/view/FilmCardAdapter.kt").readText()
+        assertTrue(
+            "FilmCardAdapter 必须挂 CardGapDecoration，否则卡片会全部挨在一起",
+            adapter.contains("CardGapDecoration"),
+        )
+    }
+
+    @Test
+    fun `卡片四边内边距必须相等`() {
+        val root = parse(itemPosterFile)
+        // 根是 merge，内边距在 JcFilmCard.init 里 setPadding；这里锁 dimen 只有单一令牌
+        assertNull(
+            "不允许出现上下/左右分开的内边距令牌",
+            dimen("jc_poster_card_padding_v") ?: dimen("jc_poster_card_padding_h"),
+        )
+        root.hashCode() // 仅确保文件可解析
     }
 
     // ------------------------------------------------------------------
@@ -237,6 +259,22 @@ class UiTokenGuardTest {
                 bad.joinToString(" / "),
             bad.isEmpty(),
         )
+    }
+
+    // ------------------------------------------------------------------
+    // 四之三、顶栏只剩导航胶囊（2026-12-12 用户定案）
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `顶栏不得再有应用名与右侧入口`() {
+        val topBar = File(moduleDir, "src/main/res/layout/view_top_bar.xml").readText()
+        for (gone in listOf("top_bar_brand", "top_bar_login", "top_bar_favorites")) {
+            assertFalse(
+                "顶栏已移除 $gone（用户要求去掉左侧应用名、右侧收藏与登录）",
+                topBar.contains(gone),
+            )
+        }
+        assertTrue("顶栏必须仍保留导航胶囊 top_bar_nav", topBar.contains("top_bar_nav"))
     }
 
     // ------------------------------------------------------------------

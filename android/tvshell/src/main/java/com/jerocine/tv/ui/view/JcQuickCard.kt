@@ -66,6 +66,15 @@ class JcQuickCard @JvmOverloads constructor(
         }
     }
 
+    /**
+     * 「我的」卡片的**标题**会随登录态变化：
+     * 未登录显示「登录」（点进去就是扫码弹层），已登录才显示「我的」。
+     * 标题若一直写「我的」，未登录用户看不出这张卡是登录入口。
+     */
+    fun setTitle(text: String) {
+        title.text = text
+    }
+
     /** 「我的」卡片的副标题会随登录态变化 */
     fun setSubtitle(text: String) {
         subtitle.text = text

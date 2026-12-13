@@ -27,11 +27,13 @@ object PosterMetrics {
     /** 副信息行高度（dimen jc_poster_meta_height） */
     const val META_HEIGHT_DP = 18
 
-    /** 卡片**下内边距**（dimen jc_poster_card_padding_bottom）：文字末行下方的呼吸空间 */
-    const val CARD_PADDING_BOTTOM_DP = 8
-
-    /** 卡片底边距（dimen jc_poster_card_margin_bottom）—— 计入行占位高 */
-    const val CARD_MARGIN_BOTTOM_DP = 8
+    /**
+     * 卡片**之间**的间距（dimen jc_poster_grid_gap）。
+     *
+     * 不参与 cardHeightPx：间距由 `CardGapDecoration` 只加在项与项之间，
+     * 卡片自身不带外边距 —— 否则最后一张会把右/下顶成两倍，四边就不对称。
+     */
+    const val CARD_GAP_DP = 8
 
     /**
      * 按列数反算每列宽。
@@ -41,12 +43,12 @@ object PosterMetrics {
      * @param gapPx 相邻卡片间距
      * @return 每列像素宽；可用宽不够分时返回 0（调用方沿用 XML 尺寸）
      *
-     * 间距按「列数」而不是「列数-1」算：每张卡都带右间距（item_poster 的 marginEnd），
-     * 最后一列的多余间距正好让内容与面板右内边距对齐，不会贴边。
+     * gap 只有 (列数-1) 个：间距由装饰器加在「项与项之间」，末列右侧不加，
+     * 所以容器右内边距就是唯一的右边距（与左边一致）。
      */
     fun columnWidthPx(availablePx: Int, spanCount: Int, gapPx: Int): Int {
         if (spanCount <= 0) return 0
-        val usable = availablePx - spanCount * gapPx
+        val usable = availablePx - (spanCount - 1) * gapPx
         if (usable <= 0) return 0
         return usable / spanCount
     }
@@ -72,17 +74,14 @@ object PosterMetrics {
     }
 
     /**
-     * 卡片整高 = 上下 padding + 封面 + 标题间距 + 标题 + 副信息 + 底边距。
+     * 卡片整高 = 上下内边距（四边同值，故 ×2） + 封面 + 标题间距 + 标题 + 副信息。
      *
-     * 行高直接取这个值，色块高度就等于卡片高度，不会再空出一段。
-     * 注意底边距也计入 —— 它占了 RecyclerView 里的实际竖向空间。
+     * 不含任何外边距：项与项之间的间距由 CardGapDecoration 提供，行高只表示卡片自身高度。
      */
     fun cardHeightPx(columnWidthPx: Int): Int {
         val cover = coverHeightPx(columnWidthPx)
         if (cover <= 0) return 0
-        // 上 padding + 下内边距**不相等**（下比上多），不能再用 ×2
-        return CARD_PADDING_DP + CARD_PADDING_BOTTOM_DP + cover + TITLE_GAP_DP +
-            TITLE_HEIGHT_DP + META_HEIGHT_DP + CARD_MARGIN_BOTTOM_DP
+        return CARD_PADDING_DP * 2 + cover + TITLE_GAP_DP + TITLE_HEIGHT_DP + META_HEIGHT_DP
     }
 
     /**

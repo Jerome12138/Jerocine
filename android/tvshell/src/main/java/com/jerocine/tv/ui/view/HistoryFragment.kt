@@ -50,6 +50,11 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
         }
         list.layoutManager = layoutManager
         list.adapter = historyAdapter
+        // 卡片自身不带外边距（见 JcFilmCard.create），间距统一由装饰器加在项与项之间，
+        // 这样列表首尾不会多出一截，四周留白只由容器 padding 决定。
+        list.addItemDecoration(
+            CardGapDecoration(resources.getDimensionPixelSize(R.dimen.jc_poster_grid_gap)),
+        )
         list.itemAnimator = null
 
         listOf<View>(back, login, manage, clear).forEach { control ->

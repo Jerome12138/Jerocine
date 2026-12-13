@@ -5,91 +5,105 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 卡片几何计算（2026-12-08 视觉精修）。
+ * 卡片几何计算。
  *
- * 这组用例锁的是「背景色块对不齐」的量化根因：**列宽变了、行高没跟着变**，
- * 面板色块就会在卡片下方空出一段。断言都带真实数值，不写「大于 0」这种废断言。
+ * 锁三件事：
+ * 1. 列宽按 `(可用宽 − (列数−1)×间距) / 列数` 反算 —— 间距只算项与项之间，末列右侧不加；
+ * 2. 卡片整高 = 上下内距（四边同值，×2）+ 封面 + 标题间距 + 标题 + 副信息，**不含任何外边距**；
+ * 3. 「固定行高 vs 卡片实高」的差额必须被量化 —— 差额就是面板色块下方空出的那段。
+ *
+ * 数值基准（2026-12-12 收口后）：页边距 48、面板间距 12、面板内距 12、卡间距 8、卡内距 4。
  */
 class PosterMetricsTest {
 
-    // 真机实测：2772×1280 @ 520dpi → 853×394dp；列表 padding 48dp×2，面板间隙 8dp×2，面板 padding 14dp×2
+    // 真机实测：2772×1280 @520dpi → 853×394dp
     private val deviceViewportDp = 853
     private val pagePaddingDp = 48
-    private val panelGapDp = 8
-    private val panelPaddingDp = 14
-    private val cardGapDp = 16
+    private val panelGapDp = 12
+    private val panelPaddingDp = 12
+    private val cardGapDp = 8
 
-    /** 首页单面板内容宽 */
+    /** 首页单面板内容宽（视口 − 两侧页边距 − 面板间距 − 本面板左右内距） */
     private fun panelInnerDp(viewportDp: Int): Int =
-        (viewportDp - pagePaddingDp * 2 - panelGapDp * 2) / 2 - panelPaddingDp * 2
+        (viewportDp - pagePaddingDp * 2 - panelGapDp) / 2 - panelPaddingDp * 2
 
     @Test
     fun `3 列列宽 - 960dp 基准`() {
-        // 960：屏 960 - 96 - 16 = 848 → 面板 424 → 内宽 396 → (396-48)/3 = 116
+        // 960：(960-96-12)/2 = 426 → 内宽 402 → (402-2×8)/3 = 128
         val inner = panelInnerDp(960)
-        assertEquals(396, inner)
-        assertEquals(116, PosterMetrics.columnWidthPx(inner, 3, cardGapDp))
+        assertEquals(402, inner)
+        assertEquals(128, PosterMetrics.columnWidthPx(inner, 3, cardGapDp))
     }
 
     @Test
     fun `3 列列宽 - 853dp 真机`() {
-        // 853：屏 853 - 96 - 16 = 741 → 面板 370（整除舍去）→ 内宽 342 → (342-48)/3 = 98
+        // 853：(853-96-12)/2 = 372 → 内宽 348 → (348-16)/3 = 110
         val inner = panelInnerDp(deviceViewportDp)
-        assertEquals(342, inner)
-        assertEquals(98, PosterMetrics.columnWidthPx(inner, 3, cardGapDp))
+        assertEquals(348, inner)
+        assertEquals(110, PosterMetrics.columnWidthPx(inner, 3, cardGapDp))
     }
 
     @Test
-    fun `3 列不溢出 - 列宽加间距必须装得下`() {
+    fun `3 列不溢位 - 列宽加间距必须装得下`() {
         for (viewport in intArrayOf(853, 960, 1280, 1920)) {
             val inner = panelInnerDp(viewport)
             val col = PosterMetrics.columnWidthPx(inner, 3, cardGapDp)
-            assertTrue(
-                "视口 ${viewport}dp：3 列 $(col * 3 + cardGapDp * 3)dp 不得超过内宽 ${inner}dp",
-                col * 3 + cardGapDp * 3 <= inner,
-            )
+            val used = col * 3 + cardGapDp * 2 // gap 只有 (列数−1) 个
+            assertTrue("视口 ${viewport}dp：3 列 ${used}dp 不得超过内宽 ${inner}dp", used <= inner)
         }
     }
 
     @Test
-    fun `卡片整高随列宽变化 - 固定行高必然空一块`() {
-        val wide = PosterMetrics.cardHeightPx(116)   // 960dp 基准
-        val narrow = PosterMetrics.cardHeightPx(98)  // 853dp 真机
-        assertTrue("窄视口卡片必须更矮", narrow < wide)
-        // 116 列宽：封面按「列宽−padding×2」=108，108×4/3=144；
-        // 上4 + 下8 + 144 + gap4 + 标题22 + 副信息18 + 外边距8 = 208
-        assertEquals(208, wide)
-        // 98 列宽：封面 (98−8)=90，90×4/3=120；4+8+120+4+22+18+8 = 184
-        assertEquals(184, narrow)
+    fun `4 列页面对齐 - 演员 热榜 搜索`() {
+        // 这些页是页级列表：可用宽 = 视口 − 两侧页边距
+        val inner = deviceViewportDp - pagePaddingDp * 2 // 757
+        assertEquals(757, inner)
+        // (757 - 3×8)/4 = 183
+        assertEquals(183, PosterMetrics.columnWidthPx(inner, 4, cardGapDp))
     }
 
     @Test
-    fun `固定行高 238dp 在真机会空出 35dp 色块 - 这就是对不齐的量化证据`() {
-        val card = PosterMetrics.cardHeightPx(98)          // 184
+    fun `卡片整高随列宽变化`() {
+        val wide = PosterMetrics.cardHeightPx(128)   // 960dp 基准
+        val narrow = PosterMetrics.cardHeightPx(110) // 853dp 真机
+        assertTrue("窄视口卡片必须更矮", narrow < wide)
+        // 128 列宽：封面 (128−8)×4/3 = 160；4+4+160+4+22+18 = 212
+        assertEquals(212, wide)
+        // 110 列宽：封面 (110−8)×4/3 = 136；4+4+136+4+22+18 = 188
+        assertEquals(188, narrow)
+    }
+
+    @Test
+    fun `卡片四边内距相等且不含外边距`() {
+        val col = 110
+        val cover = PosterMetrics.coverHeightPx(col)
+        val withPaddingOnly = PosterMetrics.CARD_PADDING_DP * 2 + cover +
+            PosterMetrics.TITLE_GAP_DP + PosterMetrics.TITLE_HEIGHT_DP + PosterMetrics.META_HEIGHT_DP
+        assertEquals(
+            "cardHeightPx 必须只含卡片自身高度（四边内距 ×2 + 内容），不含外边距",
+            withPaddingOnly,
+            PosterMetrics.cardHeightPx(col),
+        )
+    }
+
+    @Test
+    fun `固定行高 238dp 在真机会空出一段色块 - 对不齐的量化证据`() {
+        val card = PosterMetrics.cardHeightPx(110) // 188
         val fixedRow = 238
         val rowTopPadding = 6
         val gap = fixedRow - (card + rowTopPadding)
-        // 238 - (184+6) = 48：这就是真机上面板色块下方空出的那段高度
-        assertEquals("固定行高比卡片实际高度多出的空白（dp）", 48, gap)
-        // 反证：改成推导行高后，空白必须为 0
-        val derived = PosterMetrics.rowHeightPx(98, rowTopPadding, fallbackPx = 238)
+        // 238 − (188+6) = 44：固定行高比卡片实高多出的部分，就是面板色块下方空的那一段
+        assertEquals("固定行高比卡片实际高度多出的空白（dp）", 44, gap)
+        // 反证：改用推导行高后差额为 0
+        val derived = PosterMetrics.rowHeightPx(110, rowTopPadding, fallbackPx = 238)
         assertEquals(0, derived - (card + rowTopPadding))
     }
 
     @Test
     fun `视口窄到算不出列宽时回退固定值 不塌成 0`() {
         assertEquals(238, PosterMetrics.rowHeightPx(0, 6, fallbackPx = 238))
-        // 可用宽连间距都装不下（30 - 3×16 < 0）→ 返回 0，调用方沿用 XML
-        assertEquals(0, PosterMetrics.columnWidthPx(30, 3, 16))
+        // 可用宽连间距都装不下 → 返回 0，调用方沿用 XML
+        assertEquals(0, PosterMetrics.columnWidthPx(4, 3, 8))
         assertEquals(0, PosterMetrics.cardHeightPx(0))
-    }
-
-    @Test
-    fun `4 列页面对齐 - 演员 热榜 搜索`() {
-        // 4 列时列表可用宽 = 屏宽 - 2×48（无面板）
-        val available = 853 - 48 * 2      // 757
-        val col = PosterMetrics.columnWidthPx(available, 4, cardGapDp)
-        assertEquals((757 - 64) / 4, col) // 173
-        assertTrue(col * 4 + cardGapDp * 4 <= available)
     }
 }

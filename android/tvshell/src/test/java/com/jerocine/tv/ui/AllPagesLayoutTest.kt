@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.test.core.app.ApplicationProvider
 import com.jerocine.tv.R
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,7 +17,7 @@ import org.robolectric.annotation.Config
 /**
  * 全页面 UI 体检（2026-12-08）。
  *
- * 覆盖 tvshell 全部 24 个布局（11 个页面 + 1 个 Activity + 13 个 item）；
+ * 覆盖 tvshell 全部 23 个布局（11 个页面 + 1 个 Activity + 13 个 item）；
  * 2026-12-12 起 item_category_poster 与 item_poster 都已删除（卡片改为 JcFilmCard 组件），故 item 数由 14 降为 12。
  * 在 JVM 里真实 inflate → measure → layout，一次性把「所有页面」跑一遍。
  *
@@ -141,16 +142,25 @@ class AllPagesLayoutTest {
         ItemSpec(R.layout.item_category_header, screenW),
         ItemSpec(R.layout.item_detail_choice, 240),
         ItemSpec(R.layout.item_detail_episode, 176),
-        ItemSpec(R.layout.item_history, 380),
         ItemSpec(R.layout.item_tv_key, 144),
     )
 
     // ---------------------------------------------------------------- 1. 能 inflate
 
     @Test
-    fun `全部 23 个布局都能 inflate - 资源或自定义 View 出错即失败`() {
+    fun `全部页面与 item 布局都能 inflate - 资源或自定义 View 出错即失败`() {
         val all = pages.map { it.first } + items.map { it.id }
-        assertTrue("布局数量不对，页面清单可能没跟上", all.size >= 23)
+        // 与 res/layout 目录实际文件数对齐：删/加布局时这条会提示清单漏了。
+        // 排除 view_*.xml：那是组件内部的 <merge> 骨架（JcFilmCard / JcQuickCard / JcTopBar），
+        // 必须由组件自己 inflate 到宿主上，不能独立渲染；它们由组件截图用例覆盖。
+        val onDisk = java.io.File("src/main/res/layout").listFiles { f: java.io.File ->
+            f.name.endsWith(".xml") && !f.name.startsWith("view_")
+        }?.size ?: 0
+        assertEquals(
+            "清单里的布局数必须等于 res/layout 目录文件数（漏登记或漏删）",
+            onDisk,
+            all.size,
+        )
         for (id in all) {
             val name = context.resources.getResourceEntryName(id)
             val v = runCatching { inflate(id) }

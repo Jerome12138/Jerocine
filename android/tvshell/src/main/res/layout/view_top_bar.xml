@@ -2,27 +2,16 @@
 <!--
   首页顶部状态栏 view 骨架（2026-12-12 抽成 [JcTopBar] 组件）
 
-  三段式：左品牌 ／ **中导航胶囊（相对屏幕居中）** ／ 右操作区。
-  用 merge：根就是 JcTopBar 自己（FrameLayout），不额外多一层容器。
+  **只剩中部导航胶囊**（相对屏幕居中）。
 
-  为什么用 FrameLayout 而不是 LinearLayout：用户要求「顶部胶囊要居中」——
-  在 LinearLayout 里只能靠 layout_weight 在「品牌之后」的剩余空间里居中，
-  品牌变长（换语言/换站名）胶囊就跟着漂。FrameLayout 让胶囊按 layout_gravity="center"
-  固定在屏幕中线，左右两段各占自己的位置，互不影响。
+  2026-12-12 用户定案：左侧应用名去掉、右侧「收藏」与「登录」也去掉 ——
+  这三个入口在金刚区都已存在（收藏卡 / 我的卡），顶栏再放一遍就是重复占位。
+  去掉左右两段后，胶囊在 FrameLayout 里用 layout_gravity="center" 就是屏幕正中，
+  不再受两侧内容宽度影响。
+
+  用 merge：根就是 JcTopBar 自己（FrameLayout），不额外多一层容器。
 -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <TextView
-        android:id="@+id/top_bar_brand"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="start|center_vertical"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="Jerocine影视"
-        android:textColor="@color/jc_text"
-        android:textSize="@dimen/jc_fs_md"
-        android:textStyle="bold" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/top_bar_nav"
@@ -34,26 +23,4 @@
         android:padding="@dimen/jc_home_nav_padding"
         android:scrollbars="none" />
 
-    <LinearLayout
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="end|center_vertical"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/top_bar_login"
-            style="@style/JcTextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="@dimen/jc_ctrl_h_sm"
-            android:text="登录"
-            android:textAllCaps="false" />
-
-        <ImageButton
-            android:id="@+id/top_bar_favorites"
-            style="@style/JcIconButton"
-            android:layout_marginStart="@dimen/jc_space_1"
-            android:contentDescription="收藏"
-            android:src="@drawable/ic_favorite" />
-    </LinearLayout>
 </merge>

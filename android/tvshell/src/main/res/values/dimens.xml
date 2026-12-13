@@ -212,13 +212,9 @@
     <dimen name="jc_panel_header_height">42dp</dimen>
 
     <!-- 卡片竖向结构（PosterMetrics 的常量必须与此一致，已由 UiTokenGuardTest 锁住） -->
-    <dimen name="jc_poster_card_margin_bottom">8dp</dimen>
-    <!-- 卡片内距：与 PosterMetrics.CARD_PADDING_DP(4) 同源，占位格与真实卡共用 -->
+    <!-- 卡片内距：**四边同值**，与 PosterMetrics.CARD_PADDING_DP(4) 同源。
+         2026-12-12 起不再有「下内边距单独一档」—— 用户明确要求左右上下一致。 -->
     <dimen name="jc_poster_card_padding">4dp</dimen>
-    <!-- 卡片下内边距单独一档（用户要求「卡片的下内边距要调整」）：
-         文字末行下方需要比上/左/右多一点呼吸感，但不宜回到原来的整块留白。
-         上/左/右 = jc_poster_card_padding(4)，下 = 本值。PosterMetrics 两个常量分别对应。 -->
-    <dimen name="jc_poster_card_padding_bottom">8dp</dimen>
     <dimen name="jc_poster_card_width">130dp</dimen>
     <dimen name="jc_poster_cover_width">120dp</dimen>
     <dimen name="jc_poster_cover_height">160dp</dimen>

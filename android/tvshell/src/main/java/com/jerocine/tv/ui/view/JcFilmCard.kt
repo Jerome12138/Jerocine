@@ -43,9 +43,13 @@ class JcFilmCard @JvmOverloads constructor(
     private val meta: TextView
     private val progress: android.widget.ProgressBar
     private val epScrim: android.view.View
+    private val deleteButton: android.widget.ImageButton
 
     /** 点击回调；不设则卡片不可点（例如纯展示场景） */
     var onCardClick: ((Long) -> Unit)? = null
+
+    /** 删除回调：只有 [setDeleteVisible] 为 true 时按钮才显示（历史页管理模式） */
+    var onDeleteClick: ((Long) -> Unit)? = null
 
     private var mid: Long = 0
     /** 当前列宽（px）；0 = 还没被 setColumnWidth 设置过（此时不裁剪角标） */
@@ -56,12 +60,10 @@ class JcFilmCard @JvmOverloads constructor(
         clipChildren = false
         // 卡片内距、背景、可聚焦性都在这里统一，调用方不再各自写一份
         // 上/左/右 同一档，下内边距单独一档（文字末行下方要比其它三边多一点呼吸感）
-        setPadding(
-            dimen(R.dimen.jc_poster_card_padding),
-            dimen(R.dimen.jc_poster_card_padding),
-            dimen(R.dimen.jc_poster_card_padding),
-            dimen(R.dimen.jc_poster_card_padding_bottom),
-        )
+        // 内边距四边同值（2026-12-12 用户：历史卡/分类卡「底部内边距也太多」）。
+        // 原来下边单独用一个更大的值，卡片里就会出现「下面比上面空」的观感。
+        val inner = dimen(R.dimen.jc_poster_card_padding)
+        setPadding(inner, inner, inner, inner)
         setBackgroundResource(R.drawable.jc_poster_item)
         isClickable = true
         isFocusable = true
@@ -77,9 +79,11 @@ class JcFilmCard @JvmOverloads constructor(
         meta = findViewById(R.id.film_card_meta)
         progress = findViewById(R.id.film_card_progress)
         epScrim = findViewById(R.id.film_card_ep_scrim)
+        deleteButton = findViewById(R.id.film_card_delete)
 
         installTvFocusAnimation()
         setOnClickListener { onCardClick?.invoke(mid) }
+        deleteButton.setOnClickListener { onDeleteClick?.invoke(mid) }
     }
 
     /**
@@ -182,6 +186,20 @@ class JcFilmCard @JvmOverloads constructor(
         }
     }
 
+    /** 管理模式下显示删除按钮（默认隐藏，不占浏览空间） */
+    fun setDeleteVisible(visible: Boolean) {
+        deleteButton.isVisible = visible
+    }
+
+    /**
+     * 用资源图替代网络封面（历史页的「直播」虚拟条目没有海报，用的是本地图标）。
+     * 与 [bind] 的 loadTvPoster 互斥：调用本方法后不加载网络图。
+     */
+    fun setCoverResource(resId: Int) {
+        cover.dispose()
+        cover.setImageResource(resId)
+    }
+
     /** 回收：断开图片请求，避免复用串图 */
     fun recycle() {
         cover.dispose()
@@ -243,13 +261,12 @@ class JcFilmCard @JvmOverloads constructor(
         /** 创建一张带标准布局参数的卡片（供 RecyclerView / 容器复用） */
         fun create(parent: android.view.ViewGroup): JcFilmCard =
             JcFilmCard(parent.context).apply {
+                // 不再自带 marginEnd/bottomMargin：间距统一由 CardGapDecoration 只加在
+                // 「项与项之间」，避免最后一张把右/下边距顶成 2 倍（那就是对不齐的根因）。
                 layoutParams = LayoutParams(
                     dimenOf(parent, R.dimen.jc_poster_card_width),
                     LayoutParams.WRAP_CONTENT,
-                ).apply {
-                    marginEnd = dimenOf(parent, R.dimen.jc_poster_card_gap)
-                    bottomMargin = dimenOf(parent, R.dimen.jc_poster_card_margin_bottom)
-                }
+                )
             }
 
         private fun dimenOf(parent: android.view.ViewGroup, resId: Int): Int =

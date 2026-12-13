@@ -27,7 +27,8 @@ class CategoryAdapter(
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
         super.onAttachedToRecyclerView(recyclerView)
-        gapPx = recyclerView.resources.getDimensionPixelSize(R.dimen.jc_poster_card_gap)
+        gapPx = recyclerView.resources.getDimensionPixelSize(R.dimen.jc_poster_grid_gap)
+        recyclerView.addItemDecoration(CardGapDecoration(gapPx))
         recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> recalc(recyclerView) }
         recyclerView.post { recalc(recyclerView) }
     }

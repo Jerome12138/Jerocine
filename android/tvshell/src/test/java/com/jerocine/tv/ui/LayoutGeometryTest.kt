@@ -55,12 +55,11 @@ class LayoutGeometryTest {
         measureLayout(card, 196, 900)
 
         val expectedPx = com.jerocine.shell.vm.PosterMetrics.cardHeightPx(98) * 2
-        // measuredHeight **不含** layout_margin，而 cardHeightPx 是「行占位高」（含底边距）。
+        // 卡片不再自带外边距（间距由 CardGapDecoration 加在项间），故实测高即可直接比对。
         // 所以真实一致性判据是：实测高 + 底边距 == 推导行占位高。
-        val marginBottom = context.resources.getDimensionPixelSize(R.dimen.jc_poster_card_margin_bottom)
-        val actual = card.measuredHeight + marginBottom
+        val actual = card.measuredHeight
         assertTrue(
-            "卡片实测占位 ${actual}px（${card.measuredHeight}+$marginBottom）与推导 ${expectedPx}px 相差过大",
+            "卡片实测 ${actual}px 与推导 ${expectedPx}px 相差过大",
             kotlin.math.abs(actual - expectedPx) <= 4,
         )
     }
@@ -107,9 +106,10 @@ class LayoutGeometryTest {
         val left = root.findViewById<View>(R.id.home_panel_left)
         val padding = context.resources.getDimensionPixelSize(R.dimen.jc_panel_padding)
         val innerDp = (left.width - padding * 2) / 2
-        val gap = context.resources.getDimensionPixelSize(R.dimen.jc_poster_card_gap)
-        val col = com.jerocine.shell.vm.PosterMetrics.columnWidthPx(innerDp, 3, gap / 2)
+        val gapPx = context.resources.getDimensionPixelSize(R.dimen.jc_poster_grid_gap)
+        val col = com.jerocine.shell.vm.PosterMetrics.columnWidthPx(innerDp, 3, gapPx)
         assertTrue("内宽 $innerDp px 应能分出 3 列", col > 0)
-        assertTrue("3 列 + 3 间距不得超过内宽", col * 3 + (gap / 2) * 3 <= innerDp)
+        // 间距只算项与项之间：(列数−1) 个 gap
+        assertTrue("3 列 + 2 间距不得超过内宽", col * 3 + gapPx * 2 <= innerDp)
     }
 }

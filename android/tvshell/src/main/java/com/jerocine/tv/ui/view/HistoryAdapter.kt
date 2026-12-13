@@ -20,6 +20,8 @@ import com.jerocine.shell.vm.historyUpdatedLabel
 
 class HistoryAdapter(
     private val onItemClick: (com.jerocine.shell.data.HistoryItem) -> Unit,
+    /** 管理模式点删除按钮（原 item_history 的删除覆盖层，现由 JcFilmCard 组件承担） */
+    private val onDeleteClick: (com.jerocine.shell.data.HistoryItem) -> Unit = {},
 ) : ListAdapter<HistoryRow, RecyclerView.ViewHolder>(DiffCallback) {
     var manageMode: Boolean = false
         set(value) {
@@ -47,7 +49,7 @@ class HistoryAdapter(
         return if (viewType == TYPE_HEADER) {
             HeaderHolder(inflater.inflate(R.layout.item_category_header, parent, false))
         } else {
-            ItemHolder(inflater.inflate(R.layout.item_history, parent, false), onItemClick)
+            ItemHolder(JcFilmCard.create(parent), onItemClick, onDeleteClick)
         }
     }
 
@@ -83,67 +85,48 @@ class HistoryAdapter(
     }
 
     class ItemHolder(
-        itemView: View,
+        val card: JcFilmCard,
         private val onItemClick: (com.jerocine.shell.data.HistoryItem) -> Unit,
-    ) : RecyclerView.ViewHolder(itemView) {
-        private val cover = itemView.findViewById<ImageView>(R.id.history_cover)
-        private val episode = itemView.findViewById<TextView>(R.id.history_episode)
-        private val title = itemView.findViewById<TextView>(R.id.history_title)
-        private val meta = itemView.findViewById<TextView>(R.id.history_meta)
-        private val progress = itemView.findViewById<ProgressBar>(R.id.history_item_progress)
-        private val delete = itemView.findViewById<TextView>(R.id.history_delete)
-        private lateinit var history: com.jerocine.shell.data.HistoryItem
+        private val onDelete: (com.jerocine.shell.data.HistoryItem) -> Unit,
+    ) : RecyclerView.ViewHolder(card) {
+        private var history: com.jerocine.shell.data.HistoryItem? = null
 
         init {
-            itemView.installTvFocusAnimation()
-            itemView.setOnClickListener { if (::history.isInitialized) onItemClick(history) }
+            card.onCardClick = { history?.let(onItemClick) }
+            card.onDeleteClick = { history?.let(onDelete) }
         }
 
+        /**
+         * 绑定一条历史。
+         *
+         * 卡片本体是 [JcFilmCard]（与首页/分类页同一个组件），这里只做三处历史专属覆盖：
+         * - 封面底部的集号：用 `episodeLabel()`（web 是「看到 第 N 集」，窄卡上只放集号）
+         * - 副信息：用「多久之前」，而不是影片卡的「年份 · 地区」
+         * - 进度条：`progressFraction()`，没有进度就不显示
+         * 直播条目（mid = LIVE_HISTORY_MID）没有海报，改用本地图标。
+         */
         fun bind(row: HistoryRow.Item, manageMode: Boolean) {
-            itemView.resetTvFocusAnimation()
-            if (itemView.isFocused) {
-                val scale = com.jerocine.player.ui.JcVisual.focusMotionFor(com.jerocine.player.ui.JcVisual.currentMotionMode()).scale
-                itemView.scaleX = scale
-                itemView.scaleY = scale
-                itemView.translationZ = 8f
-            }
-            history = row.history
-            val isLive = history.mid == LiveLastViewed.LIVE_HISTORY_MID
-            val card = history.previewCard()
-            itemView.tag = history.mid
-            itemView.contentDescription = if (isLive) "直播" else card.name
-            if (isLive) {
-                // 「直播」条目：封面用矢量图标（本地专用虚拟条目，无海报图）
-                cover.dispose()
-                cover.setImageResource(R.drawable.ic_live)
-            } else {
-                cover.loadTvBackdrop(card.cover)
-            }
-            episode.text = if (isLive) history.remarks.ifBlank { history.cName } else history.episodeLabel()
-            title.text = if (isLive) "直播" else card.name
-            // 副标题只放「多久之前」——对齐 web TV 的 `.sub { formatRelativeTime(record.timeStamp) }`。
-            // 原来这里拼的是 `history.source()`，那是 `sourceId`（源的内部 id，形如 "2"），
-            // 对用户没有任何信息量，真机上看着就像一串乱码。
-            // 注：sourceId 仍被续播逻辑使用（HistoryFragment 拿它请求 playInfo），只是不该展示。
-            meta.text = if (isLive) {
-                listOf(history.cName, historyUpdatedLabel(history)).filter { it.isNotBlank() }.joinToString(" · ")
-            } else {
-                historyUpdatedLabel(history)
-            }
-            progress.progress = (history.progressFraction() * 1000).toInt()
-            progress.isVisible = !isLive && history.progressFraction() > 0f
-            bindMode(manageMode)
+            val h = row.history
+            history = h
+            val isLive = h.mid == LiveLastViewed.LIVE_HISTORY_MID
+            val cardData = h.previewCard()
+            card.bind(
+                cardData,
+                progressFraction = if (isLive) 0f else h.progressFraction(),
+                epText = if (isLive) h.remarks.ifBlank { h.cName } else h.episodeLabel(),
+                metaText = if (isLive) {
+                    listOf(h.cName, historyUpdatedLabel(h)).filter { it.isNotBlank() }.joinToString(" · ")
+                } else {
+                    historyUpdatedLabel(h)
+                },
+            )
+            if (isLive) card.setCoverResource(R.drawable.ic_live)
+            card.setDeleteVisible(manageMode)
         }
 
-        fun bindMode(manageMode: Boolean) {
-            delete.isVisible = manageMode
-        }
+        fun bindMode(manageMode: Boolean) = card.setDeleteVisible(manageMode)
 
-        fun recycle() {
-            itemView.resetTvFocusAnimation()
-            cover.dispose()
-            cover.setImageDrawable(null)
-        }
+        fun recycle() = card.recycle()
     }
 
     private object DiffCallback : DiffUtil.ItemCallback<HistoryRow>() {
