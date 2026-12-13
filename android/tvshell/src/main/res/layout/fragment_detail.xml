@@ -139,16 +139,13 @@
                         android:textColor="@color/jc_tv_text_secondary"
                         android:textSize="@dimen/jc_fs_sm" />
 
-                    <TextView
-                        android:id="@+id/detail_people"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/jc_space_2"
-                        android:ellipsize="end"
-                        android:maxLines="2"
-                        android:textColor="@color/jc_tv_text_secondary"
-                        android:textSize="@dimen/jc_fs_sm" />
-
+                    <!--
+                      演职人员行已删（2026-12-13 用户第 2 条）。
+                      原来这里写「导演：xx\n主演：a,b,c」，而下方又有演员圆圈条 —— 同一批姓名
+                      在屏幕上出现两次，且导演没有任何入口（演员条可点进演员页，导演点不了，
+                      两个并列反而误导）。现在只保留演员圆圈条。
+                      id 保留则为空 Views 也无意义，直接去掉该节点。
+                    -->
                     <!-- 演员姓名条（可聚焦/可点）：入口必须可达，否则演员页做完没人能进 -->
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/detail_actor_strip"
@@ -190,9 +187,29 @@
                             android:layout_width="wrap_content"
                             android:focusable="true"
                             android:nextFocusDown="@id/detail_source_list"
-                            android:nextFocusRight="@id/detail_favorite"
+                            android:nextFocusRight="@id/detail_restart"
                             android:minWidth="132dp"
                             android:text="播放"
+                            android:textAllCaps="false" />
+
+                        <!--
+                          「从头播放」（2026-12-13 用户第 3 条）：与主按钮同规格的次按钮。
+                          存在意义：主按钮是「继续观看」（有进度时从上次位置接着放），
+                          想重头看就没入口了 —— 只能先播、再拖进度，遥控器上很难做。
+                          点它会清掉续播位置（resumeSec=0）从第 1 集开头起播。
+                          无观看进度时主按钮已是「从头」，此时自动隐藏（见 DetailFragment）。
+                        -->
+                        <Button
+                            android:id="@+id/detail_restart"
+                            style="@style/JcDetailBtn"
+                            android:layout_width="wrap_content"
+                            android:layout_marginStart="@dimen/jc_space_4"
+                            android:focusable="true"
+                            android:nextFocusDown="@id/detail_source_list"
+                            android:nextFocusLeft="@id/detail_play"
+                            android:nextFocusRight="@id/detail_favorite"
+                            android:minWidth="120dp"
+                            android:text="从头播放"
                             android:textAllCaps="false" />
 
                         <Button
@@ -202,7 +219,7 @@
                             android:layout_marginStart="@dimen/jc_space_4"
                             android:focusable="true"
                             android:nextFocusDown="@id/detail_source_list"
-                            android:nextFocusLeft="@id/detail_play"
+                            android:nextFocusLeft="@id/detail_restart"
                             android:minWidth="104dp"
                             android:text="收藏"
                             android:textAllCaps="false" />
@@ -296,7 +313,12 @@
 
             </LinearLayout>
 
-            <!-- ================= 相关推荐（整行，横向滚动） ================= -->
+            <!--
+              相关推荐（2026-12-13 用户第 7 条：展示 2 行即可，不要横向滚动）
+              从「横向滚动一行」改成「6 列 × 最多 2 行」的网格：
+              横向滚动在遥控器上要靠左/右键一项项挪，很难遍历；网格用方向键就能走完。
+              高度 = 2 × 卡片行高，由 DetailFragment 按实际列宽推导后写回。
+            -->
             <TextView
                 android:id="@+id/detail_related_title"
                 android:layout_width="wrap_content"
@@ -311,7 +333,7 @@
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/detail_related"
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/jc_poster_row_height"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/jc_space_3"
                 android:clipChildren="false"
                 android:clipToPadding="false"

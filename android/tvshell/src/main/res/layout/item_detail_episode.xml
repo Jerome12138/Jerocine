@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  选集格子（2026-12-13 对齐 web `.jc-tv-ep`：高 44、radius 10、字号 sm）
+  选集格子（2026-12-13，用户第 6 条「第 x 集的文字和按钮太高了，小一点」）
+  高 44→36、字号 sm(15)→xs(13)：原来一格 44dp + 15sp 字，6 列铺开像一排大按钮，
+  压过了它自己所属的「选集」这一层的层级（源按钮才 36dp）。
+  注意 web 是 44px，这里**故意比 web 小一档** —— 用户明确要求，且投影仪/手机上
+  集格 44dp 时一屏放不下几行。
   当前集 = 品牌渐变（web `.jc-tv-ep.current`），聚焦 = 青环。
 -->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
@@ -14,4 +18,4 @@
     android:maxLines="1"
     android:paddingHorizontal="@dimen/jc_space_2"
     android:textColor="@color/jc_chip_cur_text"
-    android:textSize="@dimen/jc_fs_sm" />
+    android:textSize="@dimen/jc_fs_xs" />

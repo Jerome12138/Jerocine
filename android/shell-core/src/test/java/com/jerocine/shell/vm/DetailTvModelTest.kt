@@ -4,6 +4,7 @@ import com.jerocine.shell.vm.*
 
 import com.jerocine.shell.data.FilmDetail
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DetailTvModelTest {
@@ -33,5 +34,36 @@ class DetailTvModelTest {
             model.meta
         )
         assertEquals("第一行 第二行&更多", model.summary)
+    }
+
+    /**
+     * 2026-12-13：上映日期 + 热度（用户第 4 条）。
+     *
+     * 这两项 web 一直能显示、安卓不能，根因不在接口：后端 `FilmDetail` 一直返回
+     * pubDate / hotRank / hotBoard，是安卓模型类没声明这三个字段，被
+     * `ignoreUnknownKeys=true` 静默丢掉。本用例锁住「模型补完后能真的读出来」。
+     */
+    @Test
+    fun readsUpAndHotFieldsThatWerePreviouslyDropped() {
+        val detail = FilmDetail(
+            name = "某综艺",
+            pubDate = "2026-10-22",
+            hotRank = 2,
+            hotBoard = "热门综艺",
+        )
+
+        val model = deriveDetailTvModel(detail)
+
+        // 上映排第一项（web 顺序：上映 → 状态 → 语言）
+        assertEquals(DetailTvMeta("上映", "2026-10-22"), model.meta.first())
+        assertEquals("豆瓣·热门综艺 No.2", model.hotBadge)
+    }
+
+    @Test
+    fun omitsUpAndHotWhenAbsent() {
+        val model = deriveDetailTvModel(FilmDetail(name = "无数据"))
+        // 字段为空时不凭空造行（宁缺勿错）
+        assertTrue("没有上映日期就不该出现「上映」行", model.meta.none { it.label == "上映" })
+        assertEquals("", model.hotBadge)
     }
 }

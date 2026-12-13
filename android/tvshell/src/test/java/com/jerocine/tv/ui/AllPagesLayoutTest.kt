@@ -91,7 +91,7 @@ class AllPagesLayoutTest {
         R.layout.fragment_home to listOf(R.id.home_sections, R.id.home_top_bar),
         R.layout.fragment_detail to listOf(
             R.id.detail_content, R.id.detail_poster, R.id.detail_title,
-            R.id.detail_meta, R.id.detail_people, R.id.detail_actor_strip,
+            R.id.detail_meta, R.id.detail_actor_strip,
         ),
         R.layout.fragment_search to listOf(
             R.id.search_controls, R.id.search_back, R.id.search_query,

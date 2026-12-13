@@ -1,19 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  演员「圆圈」条目（2026-12-13 用户第 2 条：演员用圆圈的姓名表示）
+
+  形态：圆形底 + 圆内姓名首字 + 圆下完整姓名。
+  为什么用「首字」当头像：演员头像图接口没有（后端 FilmDetail 只给姓名串，
+  没有每人一张的 headshot），与其画空占位圈，不如用首字 —— 这是通行做法
+  （通讯录/群成员那一套），一眼能分辨，也不会被误认成「图没加载出来」。
+
+  尺寸走令牌：圈 44dp（与遥控焦点环同高，聚焦不放大的情况下也够显眼）、
+  圈内首字 fs_base(18)、圈下姓名 fs_xs(13)。
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
-    android:layout_height="44dp"
-    android:background="@drawable/jc_poster_item"
+    android:layout_height="wrap_content"
+    android:background="@drawable/jc_icon_button_bg"
     android:clickable="true"
     android:focusable="true"
-    android:gravity="center"
+    android:gravity="center_horizontal"
     android:orientation="vertical"
-    android:paddingHorizontal="14dp">
+    android:paddingHorizontal="@dimen/jc_space_2"
+    android:paddingVertical="@dimen/jc_space_1">
+
+    <TextView
+        android:id="@+id/actor_chip_avatar"
+        android:layout_width="@dimen/jc_actor_avatar_size"
+        android:layout_height="@dimen/jc_actor_avatar_size"
+        android:background="@drawable/jc_actor_avatar_bg"
+        android:duplicateParentState="true"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/jc_text"
+        android:textSize="@dimen/jc_fs_base"
+        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/actor_chip_name"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/jc_space_1"
         android:duplicateParentState="true"
-        android:textColor="@color/jc_text"
-        android:textSize="@dimen/jc_fs_sm" />
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:maxWidth="@dimen/jc_actor_name_max_w"
+        android:textColor="@color/jc_tv_text_secondary"
+        android:textSize="@dimen/jc_fs_xs" />
 </LinearLayout>

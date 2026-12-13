@@ -75,11 +75,19 @@ object DetailChips {
      *
      * 用 Spannable 在单个 TextView 里表达，避免为几段文字再嵌一层 LinearLayout。
      */
-    fun buildMeta(ctx: Context, meta: List<DetailTvMeta>): CharSequence {
-        if (meta.isEmpty()) return ""
+    /**
+     * 元信息行。
+     *
+     * @param hotBadge 豆瓣热度文案（如「豆瓣·热门综艺 No.2」），空则不追加热度项。
+     *   web 把热度单独排一行；这里合并进同一行 —— 电视上多一行就多占 20dp 高度，
+     *   而两者语义都是「这部片的元信息」，合并后与水印/上映并列更省地方。
+     */
+    fun buildMeta(ctx: Context, meta: List<DetailTvMeta>, hotBadge: String = ""): CharSequence {
+        val items = if (hotBadge.isBlank()) meta else meta + DetailTvMeta("热度", hotBadge)
+        if (items.isEmpty()) return ""
         val labelColor = ContextCompat.getColor(ctx, R.color.jc_tv_text_muted)
         val sb = SpannableStringBuilder()
-        meta.forEachIndexed { index, item ->
+        items.forEachIndexed { index, item ->
             if (index > 0) sb.append("    ")
             val start = sb.length
             sb.append(item.label).append(" ")

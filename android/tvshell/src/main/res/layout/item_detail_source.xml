@@ -1,13 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  源 chip（2026-12-13 对齐 web `.jc-source-tab` + `.jc-source-tab__count-badge`）：
-  胶囊高 34、字号 xs；右上角叠一个圆形集数角标（截图里 lz 的「42」就是这个）。
-  角标用 wrap 高度而不是固定圆形，位数多时自动变宽，不会把数字裁掉。
-  容器高 52 = 34(chip) + 18(badge)：角标落在 chip 正上方，不压住 chip 圆角与文字。
+  源按钮（2026-12-13 用户第 5 条）
+
+  形态改动（对齐用户反馈的三点）：
+  1. **圆角矩形，不是胶囊** —— 胶囊把「bf / lz / HD(md)」这类短源名裹成一颗颗药丸，
+     和下方的方形集格视觉冲突；源是「导航层」，矩形更像导航。
+  2. **最小宽度 72dp（两个汉字宽）** —— 原来 wrap_content 让两字母源名压成小方块，
+     一排源按钮宽窄参差、没法点击对齐。
+  3. **集数角标必须在按钮右上角** —— 原来角标贴容器顶部、按钮贴容器底部，
+     两者差 18dp，角标飘在按钮上方像「另一个东西」。现在容器高 42 = 按钮 36 + 外露 6，
+     角标压住按钮右上一个角，与 web `.jc-source-tab__count-badge` 一致。
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
-    android:layout_height="52dp"
+    android:layout_height="@dimen/jc_detail_source_slot_h"
     android:clipChildren="false">
 
     <TextView
@@ -23,7 +29,7 @@
         android:layout_width="wrap_content"
         android:layout_height="18dp"
         android:layout_gravity="top|end"
-        android:layout_marginEnd="@dimen/jc_space_1"
+        android:layout_marginEnd="-2dp"
         android:background="@drawable/jc_source_badge"
         android:gravity="center"
         android:includeFontPadding="false"

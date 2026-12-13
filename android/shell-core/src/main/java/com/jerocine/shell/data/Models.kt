@@ -28,7 +28,13 @@ data class Card(
     // 上映日期(ISO 前缀串: 2026-09-11 / 2026-07 / 2007), 源站未提供时缺省
     val pubDate: String = "",
     // 当前豆瓣榜位(1 起), 不在榜时缺省
-    val hotRank: Int = 0
+    val hotRank: Int = 0,
+    /**
+     * 榜位来源榜单中文名(如「热门电影」) —— 2026-12-13 补。
+     * 后端一直在返回，但模型没声明，被 ignoreUnknownKeys 静默丢掉，
+     * 卡片角标只能写裸的 No.1，分不清是哪个榜(用户第 8 条反馈)。
+     */
+    val hotBoard: String = ""
 )
 
 @Serializable
@@ -81,6 +87,15 @@ data class FilmDetail(
     val state: String = "",
     val dbScore: Double = 0.0,
     val content: String = "",
+    // —— 以下三项后端一直在返回，此前模型没声明 → 被静默丢弃 ——
+    // 用户曾问「热度信息和上映信息为什么 web 端能展示」，根因就在这里：
+    // API 有字段（server/internal/dto/film.go FilmDetail），安卓模型漏了。
+    /** 上映日期(ISO 前缀串: 2026-09-11 / 2026-07 / 2007)，空 = 源站未提供 */
+    val pubDate: String = "",
+    /** 豆瓣榜位(1 起)，0 = 不在榜 */
+    val hotRank: Int = 0,
+    /** 榜位来源榜单中文名(如「热门综艺」)，空 = 不在榜 */
+    val hotBoard: String = "",
     val playFrom: List<String> = emptyList(),
     val sources: List<PlaySource> = emptyList()
 )

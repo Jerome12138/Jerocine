@@ -20,7 +20,11 @@
     <FrameLayout
         android:id="@+id/film_card_poster"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="wrap_content"
+        android:background="@drawable/jc_poster_cover"
+        android:clipChildren="true"
+        android:clipToOutline="true"
+        android:outlineProvider="background">
 
         <com.jerocine.tv.ui.view.PosterRatioImageView
             android:id="@+id/film_card_cover"

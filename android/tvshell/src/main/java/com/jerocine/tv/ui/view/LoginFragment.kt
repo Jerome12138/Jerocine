@@ -13,7 +13,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.jerocine.shell.data.ServiceLocator
-import com.jerocine.shell.platform.generateQr
+import com.jerocine.shell.platform.QrCache
 import com.jerocine.shell.vm.AccountGuideKind
 import com.jerocine.shell.vm.LoginUi
 import com.jerocine.shell.vm.LoginViewModel
@@ -84,7 +84,9 @@ class LoginFragment : Fragment(R.layout.fragment_login) {
         view.findViewById<TextView>(R.id.login_code).text = userCode
         val content = ServiceLocator.serverBase.trimEnd('/') + "/device?code=" + userCode
         viewLifecycleOwner.lifecycleScope.launch {
-            val bitmap: Bitmap? = withContext(Dispatchers.Default) { generateQr(content, 360) }
+            // QrCache：配对轮询期间状态流会多次 emit，每次都调到这里。
+            // 用缓存后同一段内容只生成一次（原实现每次重算 360x360 逐像素图，慢的根源）。
+            val bitmap: Bitmap? = withContext(Dispatchers.Default) { QrCache.get(content, 360) }
             // 回调可能落在 view 销毁之后，取一次即可（不做长时间持有）
             if (bitmap != null) {
                 runCatching { view.findViewById<ImageView>(R.id.login_qr).setImageBitmap(bitmap) }

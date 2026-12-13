@@ -46,7 +46,6 @@
     <style name="JcDetailTagChip" parent="JcButtonBase">
         <item name="android:layout_height">@dimen/jc_detail_tag_h</item>
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:minWidth">0dp</item>
         <item name="android:paddingLeft">@dimen/jc_space_3</item>
         <item name="android:paddingRight">@dimen/jc_space_3</item>
         <item name="android:background">@drawable/jc_chip_cur</item>
@@ -58,18 +57,22 @@
     <style name="JcDetailSourceChip" parent="JcButtonBase">
         <item name="android:layout_height">@dimen/jc_detail_source_h</item>
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:minWidth">0dp</item>
         <item name="android:paddingLeft">@dimen/jc_space_3</item>
         <item name="android:paddingRight">@dimen/jc_space_3</item>
-        <item name="android:background">@drawable/jc_chip_cur</item>
+        <item name="android:background">@drawable/jc_detail_source_bg</item>
         <item name="android:textColor">@color/jc_chip_cur_text</item>
         <item name="android:textSize">@dimen/jc_fs_xs</item>
+        <!-- 最小宽度 = 两个汉字宽（13sp*2 + 左右内距 24）：
+             源名常见的「bf」「lz」这种两字母/两字名不该被压成一个小方块 -->
+        <item name="android:minWidth">@dimen/jc_detail_source_min_w</item>
     </style>
 
     <!-- 主按钮（继续观看/立即播放）：品牌渐变 + 16dp 圆角 + 44dp 高 -->
     <style name="JcDetailBtnPrimary" parent="JcButtonBase">
         <item name="android:layout_height">@dimen/jc_detail_btn_h</item>
-        <item name="android:background">@drawable/jc_brand_gradient</item>
+        <!-- selector（有聚焦态）而不是静态渐变：静态 shape 聚焦时毫无变化，
+             用户报的「播放按钮聚焦没显示」就是这个原因，见 drawable 头注释 -->
+        <item name="android:background">@drawable/jc_detail_btn_primary</item>
         <item name="android:textColor">@color/jc_text</item>
         <item name="android:textSize">@dimen/jc_fs_sm</item>
         <item name="android:textStyle">bold</item>

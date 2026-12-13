@@ -40,6 +40,7 @@ import com.jerocine.shell.vm.DetailViewModel
 import com.jerocine.shell.vm.LoadingPresenter
 import com.jerocine.tv.NativeShellActivity
 import com.jerocine.shell.vm.ActorNames
+import com.jerocine.shell.vm.PosterMetrics
 import com.jerocine.shell.vm.DetailRelatedPicker
 import com.jerocine.shell.vm.UiState
 import com.jerocine.shell.vm.detailEpisodeLabel
@@ -103,6 +104,7 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         val back = view.findViewById<ImageButton>(R.id.detail_back)
         val play = view.findViewById<Button>(R.id.detail_play)
         val favoriteButton = view.findViewById<Button>(R.id.detail_favorite)
+        val restart = view.findViewById<Button>(R.id.detail_restart)
         val relatedTitle = view.findViewById<View>(R.id.detail_related_title)
         val relatedList = view.findViewById<RecyclerView>(R.id.detail_related)
         val actorStrip = view.findViewById<RecyclerView>(R.id.detail_actor_strip)
@@ -117,10 +119,11 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         )
         actorStrip.adapter = actorChipAdapter
         actorStrip.itemAnimator = null
-        relatedList.layoutManager = LinearLayoutManager(requireContext(), RecyclerView.HORIZONTAL, false)
+        // 相关推荐：6 列网格（最多 2 行），不再横向滚动 —— 遥控器上网格比横向滚动好遍历
+        relatedList.layoutManager = GridLayoutManager(requireContext(), RELATED_COLUMNS)
         relatedList.adapter = relatedAdapter
         relatedList.itemAnimator = null
-        listOf<View>(back, retry, play, favoriteButton).forEach { control ->
+        listOf<View>(back, retry, play, restart, favoriteButton).forEach { control ->
             control.installTvFocusAnimation()
         }
         back.setOnClickListener { requireActivity().onBackPressedDispatcher.onBackPressed() }
@@ -163,6 +166,14 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
                             relatedTitle.isVisible = related.isNotEmpty()
                             relatedList.isVisible = related.isNotEmpty()
                             relatedAdapter.submitList(related)
+                            // 高度只留实际用到的行数（最多 2 行）：
+                            // 固定写 2 行会在只有 1 行数据时留一大块空白；
+                            // 而 wrap_content 配 RecyclerView 在 ScrollView 里量不出高度。
+                            val rows = ((related.size + RELATED_COLUMNS - 1) / RELATED_COLUMNS)
+                                .coerceIn(1, RELATED_MAX_ROWS)
+                            relatedList.layoutParams = relatedList.layoutParams.apply {
+                                height = rows * relatedRowHeightPx(view)
+                            }
                             if (!contentRevealed) {
                                 contentRevealed = true
                                 content.revealTvContent()
@@ -193,11 +204,9 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         DetailChips.populateTags(view.findViewById(R.id.detail_chips), scoreText, model.chips)
         // 元信息：标签 muted + 值 secondary（web .jc-detail-tv__meta i{} 口径）
         view.findViewById<TextView>(R.id.detail_meta).text =
-            DetailChips.buildMeta(requireContext(), model.meta)
-        view.findViewById<TextView>(R.id.detail_people).text = listOfNotNull(
-            value.director.ifBlank { null }?.let { "导演：$it" },
-            value.actor.ifBlank { null }?.let { "主演：$it" },
-        ).joinToString("\n")
+            DetailChips.buildMeta(requireContext(), model.meta, model.hotBadge)
+        // 演职人员文字行已删（2026-12-13 用户第 2 条）：演员改由下方圆圈条承载，
+        // 导演行去掉（导演没有可进入的页面，与可点的演员条并列会误导）。
         // 演员姓名条：拆分走 ActorNames，空则整条隐藏（不显示空「演员：」标签）
         val actorNames = ActorNames.split(value.actor)
         view.findViewById<View>(R.id.detail_actor_strip).isVisible = actorNames.isNotEmpty()
@@ -207,7 +216,17 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
 
         val play = view.findViewById<Button>(R.id.detail_play)
         val favoriteButton = view.findViewById<Button>(R.id.detail_favorite)
+        val restart = view.findViewById<Button>(R.id.detail_restart)
         play.setOnClickListener { startPlayback(view) }
+        // 「从头播放」（用户第 3 条）：清掉续播位置再从第 1 集 0 秒起播。
+        // 主按钮是「继续播放」时它才有意义，所以有无进度时自动隐藏（见 bindResume）。
+        restart.setOnClickListener {
+            resumeSec = 0.0
+            resumeEpisode = 0
+            selection = selection.copy(episodeIndex = 0)
+            renderPlaybackChoices(view)
+            startPlayback(view)
+        }
         favoriteButton.setOnClickListener { toggleFavorite(view, value) }
         play.requestFocus()
 
@@ -258,6 +277,8 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         )
         renderPlaybackChoices(view)
         play.text = if (resumeSec > 0) "继续播放" else "播放"
+        // 「从头播放」只在主按钮是「继续播放」时才需要：没有进度时主按钮本身就是从头
+        view.findViewById<View>(R.id.detail_restart)?.isVisible = resumeSec > 0
     }
 
     private fun startPlayback(view: View) {
@@ -472,14 +493,38 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
 
     private fun playableSources(value: FilmDetail) = value.sources.filter { it.episodes.isNotEmpty() }
 
+    /**
+     * 相关推荐的单行高度（px）。
+     *
+     * 不再写死常量：卡片整高依赖**当前列表实测宽**（列宽 → 封面 3:4 高 → 卡片整高），
+     * 写死一个 dp 值在别的视口上就会多留或少留一块空白。
+     * 与 PosterMetrics 同一套算式，和首页面板/网格页完全同源。
+     */
+    private fun relatedRowHeightPx(root: View): Int {
+        val listW = root.findViewById<View>(R.id.detail_related).width
+        val gapPx = resources.getDimensionPixelSize(R.dimen.jc_poster_grid_gap)
+        val usable = if (listW > 0) listW else resources.displayMetrics.widthPixels
+        val col = PosterMetrics.columnWidthPx(usable, RELATED_COLUMNS, gapPx)
+        // 行高 = 卡片整高（含自身底边距）+ 一行内的项间距
+        return PosterMetrics.cardHeightPx(col) + gapPx
+    }
+
     companion object {
         private const val ARG_MID = "mid"
         // 6 列 —— 对齐 web `.jc-detail-tv__section .jc-tv-eps`（截图也是 6 列）。
         // 集格在 960 视口下宽度 ≈ (864 - 5*8)/6 ≈ 137dp，集名「20261022上」放得下。
         private const val EPISODE_COLUMNS = 6
         // 行高跟 item_detail_episode 走：36dp 标签 + 8dp 底距 = 44
-        // 集格 44dp + 上下 gap 8dp（web gap --jc-space-2）→ 行高 52
-        private const val EPISODE_ROW_HEIGHT_DP = 52
+        // 集格 36dp + 上下 gap 8dp（web gap jc-space-2）→ 行高 44
+        private const val EPISODE_ROW_HEIGHT_DP = 44
+
+        /** 相关推荐列数（对齐 web `.jc-detail-tv__relate-grid` 的 6 列） */
+        private const val RELATED_COLUMNS = 6
+
+        /** 相关推荐最多几行（用户第 7 条：2 行即可，不要滚动） */
+        private const val RELATED_MAX_ROWS = 2
+
+
 
         fun newInstance(mid: Long) = DetailFragment().apply {
             arguments = bundleOf(ARG_MID to mid)

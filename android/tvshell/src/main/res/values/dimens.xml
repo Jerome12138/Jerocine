@@ -226,11 +226,18 @@
          poster 宽 clamp(150,16vw,196) 在 960 视口 = 154；3:4 → 205
          tag chip 高 36、源 chip 高 34、集格高 44、按钮高 44（web 更大会更大，用户要求不照抄） -->
     <dimen name="jc_detail_poster_w">154dp</dimen>
+    <!-- 演员圆圈：圈径 / 圈下姓名最大宽 -->
+    <dimen name="jc_actor_avatar_size">44dp</dimen>
+    <dimen name="jc_actor_name_max_w">72dp</dimen>
     <dimen name="jc_detail_poster_h">@dimen/jc_detail_poster_h_raw</dimen>
     <dimen name="jc_detail_poster_h_raw">205dp</dimen>
     <dimen name="jc_detail_tag_h">36dp</dimen>
-    <dimen name="jc_detail_source_h">34dp</dimen>
-    <dimen name="jc_detail_ep_h">44dp</dimen>
+    <dimen name="jc_detail_ep_h">36dp</dimen>
+    <!-- 源按钮（2026-12-13 第 5 条）：高 36、最小宽 72（两个汉字宽） -->
+    <dimen name="jc_detail_source_h">36dp</dimen>
+    <dimen name="jc_detail_source_min_w">72dp</dimen>
+    <!-- 源 chip 容器高 = chip 36 + 角标外露 6（角标要在 chip 右上角，不能浮太高） -->
+    <dimen name="jc_detail_source_slot_h">42dp</dimen>
     <dimen name="jc_detail_ep_row_h">52dp</dimen>
     <dimen name="jc_detail_btn_h">44dp</dimen>
     <dimen name="jc_detail_btn_radius">16dp</dimen>

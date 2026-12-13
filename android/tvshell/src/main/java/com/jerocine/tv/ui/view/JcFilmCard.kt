@@ -124,10 +124,13 @@ class JcFilmCard @JvmOverloads constructor(
         // 早先为了在 95dp 窄卡上塞进两个角标，把文案退化成裸数字（"3"），
         // 但那会被读成评分或集数 —— 语义是错的。改成：完整 "No.N" 放得下才显示，
         // 放不下宁可不显示这个角标。
-        val hasHot = card.hotRank > 0 && hotBadgeFits(card.dbScore > 0.0)
+        // 文案用「短榜名 + 位次」（web 口径：电影 No.1）而不是裸的 No.N ——
+        // 裸数字分不清是哪个榜，用户第 8 条反馈过。短名映射在 HotBoardLabels（有用例）。
+        val hotText = com.jerocine.shell.vm.HotBoardLabels.cardText(card.hotRank, card.hotBoard)
+        val hasHot = hotText.isNotEmpty() && hotBadgeFits(card.dbScore > 0.0, hotText)
         hot.isVisible = hasHot
         if (hasHot) {
-            hot.text = "No.${card.hotRank}"
+            hot.text = hotText
             // 必须用 setCompoundDrawablesRelative（**不带** Intrinsic）：
             // 带 Intrinsic 的版本会忽略我们在 tintedIcon 里设的 bounds、改用矢量固有尺寸，
             // 图标就永远不跟随 textSize —— 这正是用户反馈「图标不能跟随字体大小」的原因。
@@ -217,15 +220,24 @@ class JcFilmCard @JvmOverloads constructor(
      * 用 Paint 实测两段文案宽度（"No.99" 取两位名次的上界），不靠常数猜。
      * 返回 false 时不显示热度角标 —— 宁可缺，也不要长出会被误读的裸数字。
      */
-    private fun hotBadgeFits(showScore: Boolean): Boolean {
+    /**
+     * 角标是否放得下。`hotSample` 传**实际要显示的文案**而不是固定的 "No.99"：
+     * 文案随榜名长短变化（「电影 No.1」比「No.1」宽近一倍），用固定样本会把
+     * 「其实放不下」误判成放得下，真机上就被截断成「电影 No....」。
+     */
+    private fun hotBadgeFits(showScore: Boolean, hotSample: String): Boolean {
         if (columnWidthPx <= 0) return true
         val inner = columnWidthPx -
             dimen(R.dimen.jc_poster_card_padding) * 2 -
             dimen(R.dimen.jc_badge_inset) * 2
         if (inner <= 0) return false
-        val hotW = badgeWidth(hot, "No.99", R.drawable.jc_ic_fire)
+        val hotW = badgeWidth(hot, hotSample, R.drawable.jc_ic_fire)
         val scoreW = if (showScore) badgeWidth(score, "8.6", R.drawable.jc_ic_star) else 0
-        return hotW + scoreW <= inner
+        // 两个角标之间必须留间隙：左上的热度向右长、右上的评分向左长，
+        // 不扣间隙时刚好等宽就会被判「放得下」，真机上两颗角标紧贴成一块，
+        // 看着像一个大角标（截图里「热榜 No.3★ 8.1」就是这么拼出来的）。
+        val gap = if (showScore) dimen(R.dimen.jc_space_1) else 0
+        return hotW + scoreW + gap <= inner
     }
 
     /** 角标宽度估算：左右内距 + 图标 + 图文间距 + 文本宽 */
