@@ -2051,7 +2051,19 @@ private static String failedRequestUrl(Throwable error) {
     }
 
     /** 更多菜单 → 下载管理: 透传影片上下文给 DownloadActivity(选集/下载中/已完成三 tab). */
-    private void openDownloadManager() {        Intent i = new Intent(this, com.jerocine.player.download.DownloadActivity.class);
+    private void openDownloadManager() {
+        // **跳转前**先释放视频 surface 并暂停（2026-12-14 第二次修）。
+        //
+        // 第一版把释放放在 onStop，实测无效：onStop 在 startActivity 之后才触发，
+        // 此时转场已经开始，合成器要同时处理「视频层 + 新页面上滑」——
+        // 这台投影仪（MStar K625 / API 23）在这种组合下稳定崩在 hwcomposer：
+        //   Fatal signal 11 (SIGSEGV) in tid hwcVsyncThread >>> surfaceflinger <<<
+        //   #01 hwcomposer.maxim.so (platform_event_thread+1368) → 整机重启（BootAnimation）
+        // 提前释放后，转场期间台上只剩一个普通界面层，避开那个组合。
+        // 回来时 onStart 会重新挂上 surface，播放位置不变。
+        if (session.player != null && session.player.isPlaying()) session.player.pause();
+        if (playerView != null) playerView.onPause();
+        Intent i = new Intent(this, com.jerocine.player.download.DownloadActivity.class);
         i.putExtra(EXTRA_FILM_ID, filmId());
         i.putExtra(EXTRA_FILM_NAME, getIntent().getStringExtra(EXTRA_FILM_NAME));
         String sourcesJson = getIntent().getStringExtra(EXTRA_SOURCES_JSON);

@@ -48,16 +48,19 @@ class BoundaryGridLayoutManager(
         val lastRow = isInLastRow(pos, focused)
 
         return when (direction) {
+            // 向右：只有「本行右侧确实还有格子」才放行。
+            // 不能只看列号：最后一行常常不满（6 列只排了 4 个），此时列号 3 仍 < 5，
+            // 但右侧已经没有格子了 —— 系统会几何最近地跳到**别的行**（用户报的正是这个）。
             View.FOCUS_RIGHT ->
-                if (!fullSpan && span + spanSize >= spanCount) focused
+                if (!fullSpan && !hasRightNeighbor(pos, focused)) focused
                 else super.onInterceptFocusSearch(focused, direction)
 
             View.FOCUS_LEFT ->
-                if (!fullSpan && span == 0) focused
+                if (!fullSpan && !hasLeftNeighbor(pos, focused)) focused
                 else super.onInterceptFocusSearch(focused, direction)
 
             View.FOCUS_DOWN ->
-                if (lastRow) focused
+                if (!hasDownNeighbor(pos, focused)) focused
                 else super.onInterceptFocusSearch(focused, direction)
 
             else -> super.onInterceptFocusSearch(focused, direction)
@@ -114,6 +117,37 @@ class BoundaryGridLayoutManager(
         val rowHeight = (getDecoratedBottom(itemView) - top).coerceAtLeast(1)
         return kotlin.math.abs(top - getDecoratedTop(lastView)) < rowHeight
     }
+
+    /** 同一行内，右侧是否还有格子（用行分组号判定，跨到下一行就不算） */
+    private fun hasRightNeighbor(position: Int, focused: View): Boolean {
+        val next = if (childContaining(focused) != null) nextCandidate(position) else position + 1
+        if (next < 0 || next >= itemCount) return false
+        return rowOf(next) == rowOf(position)
+    }
+
+    private fun hasLeftNeighbor(position: Int, focused: View): Boolean {
+        val prev = position - 1
+        if (prev < 0) return false
+        return rowOf(prev) == rowOf(position)
+    }
+
+    /** 下一行是否还有格子（跨行才算真正能往下走） */
+    private fun hasDownNeighbor(position: Int, focused: View): Boolean {
+        val last = itemCount - 1
+        if (position >= last) return false
+        val currentRow = rowOf(position)
+        // 从本行末尾往后找第一个格子，它是否落在下一行
+        var probe = position + 1
+        while (probe <= last && rowOf(probe) == currentRow) probe++
+        return probe <= last && rowOf(probe) > currentRow
+    }
+
+    /** 行列分组号（同一行返回同值） */
+    private fun rowOf(position: Int): Int =
+        runCatching { spanSizeLookup.getSpanGroupIndex(position, spanCount) }.getOrDefault(position)
+
+    /** 网格里紧挨着的下一个位置；跨整行条目之后视为换行 */
+    private fun nextCandidate(position: Int): Int = position + 1
 
     /** 供测试与调试：查询某位置上是否会被边界拦下 */
     fun blocksAt(position: Int, direction: Int): Boolean {

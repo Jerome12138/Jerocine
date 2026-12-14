@@ -130,7 +130,9 @@ class TokenStore(private val store: KeyValueStore) {
     }
 
     fun addSearchHistory(keyword: String) {
-        saveSearchHistory(addSearchHistory(searchHistory(), keyword, SEARCH_HISTORY_LIMIT))
+        // 先清掉本词的前缀（X / XZ 之于 XZJ），再按 web 口径去重置顶
+        val pruned = removePrefixesOf(searchHistory(), keyword)
+        saveSearchHistory(addSearchHistory(pruned, keyword, SEARCH_HISTORY_LIMIT))
     }
 
     fun removeSearchHistory(keyword: String): Boolean {

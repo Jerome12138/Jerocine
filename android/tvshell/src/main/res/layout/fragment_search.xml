@@ -71,9 +71,11 @@
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
-                android:layout_marginTop="@dimen/jc_space_1"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/jc_space_2"
+                android:layout_marginBottom="@dimen/jc_space_1"
                 android:gravity="center_vertical"
+                android:minHeight="36dp"
                 android:orientation="horizontal">
 
                 <TextView
@@ -98,7 +100,9 @@
             <LinearLayout
                 android:id="@+id/search_history_row"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal" />
         </LinearLayout>
     </ScrollView>

@@ -7,6 +7,7 @@
     <!-- 列表在 toolbar 之前 → toolbar 位于 z 序上层, 保证触屏能点到返回/登录/管理/清空按钮 -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/history_list"
+        android:nextFocusUp="@id/history_back"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
@@ -26,6 +27,7 @@
         <ImageButton
             android:id="@+id/history_back"
             style="@style/JcIconButton"
+            android:nextFocusDown="@id/history_list"
             android:contentDescription="返回"
             android:src="@drawable/ic_back" />
 

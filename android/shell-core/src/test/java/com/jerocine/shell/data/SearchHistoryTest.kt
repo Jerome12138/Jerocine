@@ -53,4 +53,29 @@ class SearchHistoryTest {
         assertEquals("A ", applySearchKeyboardKey("A", "SPACE"))
         assertEquals("", applySearchKeyboardKey("AB", "CLEAR"))
     }
+
+    /**
+     * 前缀清理（2026-12-14）。
+     * 真机截图里历史出现 XZJ / XZ / X 三条 —— 因为端侧「输入即搜」按停顿记历史。
+     * 现在写入更长的词时清掉它的前缀，历史只剩一条真正要搜的词。
+     */
+    @Test
+    fun removePrefixesOfDropsShorterPrefixes() {
+        val history = listOf("X", "XZ", "XZJ", "其他片")
+        // X / XZ 被清掉；XZJ 本身保留（等长不算前缀），随后由 addSearchHistory 去重置顶
+        assertEquals(listOf("XZJ", "其他片"), removePrefixesOf(history, "XZJ"))
+    }
+
+    @Test
+    fun removePrefixesOfKeepsLongerAndUnrelated() {
+        // 反向不成立：写 "XZ" 不该删掉更长的 "XZJ"（那是用户更早搜过的另一个词）
+        val history = listOf("XZJ", "其他片")
+        assertEquals(listOf("XZJ", "其他片"), removePrefixesOf(history, "XZ"))
+    }
+
+    @Test
+    fun removePrefixesOfIgnoresBlank() {
+        val history = listOf("A")
+        assertEquals(history, removePrefixesOf(history, "   "))
+    }
 }

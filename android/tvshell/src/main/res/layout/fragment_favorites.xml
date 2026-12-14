@@ -8,6 +8,7 @@
          (全屏 RecyclerView 会消费掉覆盖区域的触摸, 此前返回按钮触控失效) -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/favorites_list"
+        android:nextFocusUp="@id/favorites_back"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
@@ -27,6 +28,7 @@
         <ImageButton
             android:id="@+id/favorites_back"
             style="@style/JcIconButton"
+            android:nextFocusDown="@id/favorites_list"
             android:contentDescription="返回"
             android:src="@drawable/ic_back" />
 

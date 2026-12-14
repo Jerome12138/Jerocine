@@ -128,4 +128,24 @@ class BoundaryGridLayoutManagerTest {
         assertTrue(!lm.blocksAt(4, View.FOCUS_RIGHT))
         assertTrue(!lm.blocksAt(4, View.FOCUS_LEFT))
     }
+
+    @Test
+    fun `最后一行不满时 行内末尾按右键原地不动`() {
+        // 6 列、只有 10 个：最后一行只有 4 个（跨度 0..3），第 4/5 列没格子。
+        // 旧实现只看列号（3 < 5 就放行）→ 焦点跳到别的行；这里必须停住。
+        val (rv, lm) = build(columns = 6, count = 10)
+        val focused = lm.findViewByPosition(9)!! // 最后一行第 4 个
+        assertSame(
+            "末行不满时按 → 不能跳到别行",
+            focused,
+            lm.onInterceptFocusSearch(focused, View.FOCUS_RIGHT),
+        )
+    }
+
+    @Test
+    fun `行内还有格子时 右键放行`() {
+        val (rv, lm) = build(columns = 6, count = 10)
+        val focused = lm.findViewByPosition(7)!! // 最后一行第 2 个，右侧还有
+        assertTrue(lm.onInterceptFocusSearch(focused, View.FOCUS_RIGHT) !== focused)
+    }
 }

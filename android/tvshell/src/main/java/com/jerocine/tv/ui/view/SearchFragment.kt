@@ -33,9 +33,6 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
     private val viewModel: SearchViewModel by viewModels()
     private val resultAdapter = FilmCardAdapter(::openDetail, spanCount = 4)
 
-    /** 停顿计时的 Handler 与待执行的记录动作（见 scheduleHistoryRecord） */
-    private val historyHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val historyRecorder = Runnable { recordSearch(keyword.trim()) }
     private var keyword = ""
     private var histories = emptyList<String>()
 
@@ -77,10 +74,10 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             keyword = applySearchKeyboardKey(keyword, command)
             query.text = keyword.ifBlank { "输入关键字 / 拼音首字母" }
             viewModel.search(keyword.trim())
-            // 输入即搜之后**没有提交动作**了，历史必须另有落点（2026-12-14 用户报
-            // 「搜索了但历史没显示」）。这里用「停顿即确认」：最后一次按键 1.5s 后
-            // 把当前词记进历史；期间再按键就取消重排，避免把 A / AB / ABC 全记进去。
-            scheduleHistoryRecord()
+            // 这里**不写历史**（2026-12-14 第二次修正）：
+            // 按输入停顿记会把 X / XZ / XZJ 三条前缀全落下（真机截图可见），
+            // 而 web 的 Tv 模式只在「提交搜索」时记一条。端侧没有提交键，
+            // 等价语义是「点开结果」或「离开搜索页」——见下面两处 recordSearch。
         }
         keyboard.itemAnimator = null
 
@@ -92,7 +89,12 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         clearHistory.installTvFocusAnimation()
         retry.installTvFocusAnimation()
         retry.setOnClickListener { viewModel.search(keyword.trim()) }
-        back.setOnClickListener { requireActivity().onBackPressedDispatcher.onBackPressed() }
+        back.setOnClickListener {
+            // 离开搜索页 = 这次搜索结束，记一条（web 是「提交」时记，端侧没有提交键，
+            // 用「点结果」与「离开页面」两处等价覆盖，避免前缀污染）
+            recordSearch(keyword.trim())
+            requireActivity().onBackPressedDispatcher.onBackPressed()
+        }
         clearHistory.setOnClickListener {
             ServiceLocator.tokenStore.clearSearchHistory()
             histories = emptyList()
@@ -171,8 +173,13 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
                     submitSearch()
                 }
             }
-            container.addView(button, LinearLayout.LayoutParams(0, JcUi.dp(requireContext(), 44), 1f).apply {
-                marginEnd = JcUi.dp(requireContext(), 6)
+            // 统一 36dp（按钮 MD 档）+ 单行省略（2026-12-14：原来 height 44 与 JcChip 的 32 打架，
+            // 长关键字换行后同一排 chip 高低不齐；行高改 wrap_content 后必须给固定高度）
+            button.maxLines = 1
+            button.ellipsize = android.text.TextUtils.TruncateAt.END
+            button.gravity = android.view.Gravity.CENTER
+            container.addView(button, LinearLayout.LayoutParams(0, JcUi.dp(requireContext(), 36), 1f).apply {
+                marginEnd = JcUi.dp(requireContext(), 8)
             })
         }
     }
@@ -189,15 +196,8 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         (requireActivity() as NativeShellActivity).openDetail(mid)
     }
 
-    /** 停顿后记历史：取消上一次排队，1.5s 内不再输入才算「输完了」 */
-    private fun scheduleHistoryRecord() {
-        historyHandler.removeCallbacks(historyRecorder)
-        historyHandler.postDelayed(historyRecorder, HISTORY_RECORD_DELAY_MS)
-    }
-
     private fun recordSearch(value: String) {
         if (value.isBlank()) return
-        historyHandler.removeCallbacks(historyRecorder)
         val before = histories
         ServiceLocator.tokenStore.addSearchHistory(value)
         histories = ServiceLocator.tokenStore.searchHistory()
@@ -205,13 +205,6 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             view?.findViewById<LinearLayout>(R.id.search_history_row)?.let { bindKeywords(it, histories) }
             view?.findViewById<Button>(R.id.search_clear_history)?.isVisible = histories.isNotEmpty()
         }
-    }
-
-    override fun onDestroyView() {
-        // 必须撤掉排队中的记录：视图没了还去 findViewById 会拿 null，且退出页面时
-        // 那次「输入到一半」的关键字不该被当成一次搜索落库
-        historyHandler.removeCallbacks(historyRecorder)
-        super.onDestroyView()
     }
 
     companion object {
@@ -223,8 +216,6 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         /** 字母数字键个数：A-Z + 0-9，各占 1 格 */
         private const val ALNUM_KEY_COUNT = 36
 
-        /** 输入停顿多久算「输完了一次搜索」（见 scheduleHistoryRecord） */
-        private const val HISTORY_RECORD_DELAY_MS = 1500L
 
         /**
          * 功能键跨几格：退格/空格/清空 各 2 格（一行 3 个），「搜索」占满一整行。
