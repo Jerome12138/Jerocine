@@ -20,6 +20,17 @@ package com.jerocine.shell.focus
  */
 object HomeFocusRestorer {
     val restorer = FocusRestorer()
+
+    /**
+     * 首页列表「首个可见项位置 + 顶部偏移」——**也必须跨实例**。
+     *
+     * 2026-12-13 第二次修：只把 `FocusRestorer` 提到 object 是不够的。
+     * 首页恢复分支判据是 `scrollAnchorPos >= 0`，而 scrollAnchorPos 当时仍是
+     * HomeFragment 的实例字段（初值 -1）；新实例恒为 -1 → 每次都走「首次进入」分支
+     * → 滚回顶部 + 焦点交还 hero。用户看到的「返回还是聚焦 hero」就是这个。
+     */
+    var scrollPos: Int = -1
+    var scrollOffset: Int = 0
 }
 /**
  * 列表页「首次进入时把焦点交给内容」的判定（2026-12-13 用户要求）。

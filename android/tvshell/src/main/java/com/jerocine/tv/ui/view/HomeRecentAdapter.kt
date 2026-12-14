@@ -6,6 +6,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.shell.data.HistoryItem
 import com.jerocine.shell.vm.PosterMetrics
+import com.jerocine.shell.vm.historyUpdatedLabel
 import com.jerocine.tv.R
 
 /**
@@ -90,12 +91,13 @@ class HomeRecentAdapter(
                 // 副信息**不显示**：web TV 的历史卡只有「海报 + 片名」，
                 // 多一行「多久之前」会凭空多出 18dp 底距（用户：历史卡片内部底间距太高）。
                 // 只放集号：真机 3 列卡宽约 102dp，加「看到」前缀会被省略成「看到 第 30…」
-                // 集号放到**描述位**（2026-12-13 用户：放大后要能看到「第 xx 集」）。
-                // 原来这里传空串，而封面底部 epText 又因为会被海报水印压住而被清掉 →
-                // 两处都没有集号，用户就完全看不到当前集。现在与历史页同一个口径：
-                // 封面底部留空、白底块的描述位放集号。
-                epText = "",
-                metaText = item.episodeLabel(),
+                // 两处都要有东西（2026-12-13 用户：未放大时底部集号不能空着）：
+                // - 封面底部 epText：**未聚焦**时也能看到「第 30 集」（有 56dp 压暗层压住海报水印）
+                // - 白底块描述位：**聚焦**时显示「第 30 集 · 41 分钟前」，一次给全
+                epText = item.episodeLabel(),
+                metaText = listOf(item.episodeLabel(), historyUpdatedLabel(item))
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · "),
             )
         }
 

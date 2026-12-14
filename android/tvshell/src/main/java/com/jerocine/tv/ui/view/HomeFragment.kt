@@ -77,8 +77,13 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
      * 现在改为**持续记录第一个可见项**（OnScrollListener 里更新），与焦点无关：
      * 只要用户滚过，位置就一定记下来。Fragment 实例留在返回栈里，字段跨视图重建有效。
      */
-    private var scrollAnchorPos: Int = -1
-    private var scrollAnchorOffset: Int = 0
+    /** 位置/偏移的**真实存储**在 HomeFocusRestorer（跨 fragment 实例）；这里只是读写别名 */
+    private var scrollAnchorPos: Int
+        get() = com.jerocine.shell.focus.HomeFocusRestorer.scrollPos
+        set(v) { com.jerocine.shell.focus.HomeFocusRestorer.scrollPos = v }
+    private var scrollAnchorOffset: Int
+        get() = com.jerocine.shell.focus.HomeFocusRestorer.scrollOffset
+        set(v) { com.jerocine.shell.focus.HomeFocusRestorer.scrollOffset = v }
 
     /** 是否已经做过一次滚动恢复（避免每次数据刷新都强行拉回锚点） */
     private var scrollAnchorApplied: Boolean = false
@@ -204,10 +209,19 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                                     // 首次进入的正确行为：滚回顶部、焦点交给头部（hero / 金刚区）。
                                     // 有滚动锚点就回到那里（2026-12-13 第 4 条）；
                                     // 没有（真正首次进入）才回顶部并把焦点交给头部。
-                                    if (scrollAnchorPos >= 0) {
+                                    // 锚点优先级：滚动位置 > 离开时聚焦项的位置。
+                                    // 用户可能一次都没滚过、直接按了首屏某张卡 —— 那时 scrollPos 仍是 -1，
+                                    // 但 onDestroyView 记下的 anchor.position 有值（上面提到 object 里）。
+                                    val anchorPos = when {
+                                        scrollAnchorPos >= 0 -> scrollAnchorPos
+                                        focusRestorer.anchor?.position != null ->
+                                            focusRestorer.anchor!!.position!!
+                                        else -> -1
+                                    }
+                                    if (anchorPos >= 0) {
                                         val lm = sections.layoutManager as LinearLayoutManager
                                         // 位置可能因头部变化而越界，夹到合法范围
-                                        val target = scrollAnchorPos.coerceIn(0, (items.size).coerceAtLeast(1))
+                                        val target = anchorPos.coerceIn(0, (items.size).coerceAtLeast(1))
                                         lm.scrollToPositionWithOffset(target, scrollAnchorOffset)
                                         // 焦点落到该位置上的海报（若它是头部就让头部自己拿）
                                         val headerCount = headerAdapter.itemCount
