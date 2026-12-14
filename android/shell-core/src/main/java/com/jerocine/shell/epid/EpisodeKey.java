@@ -12,29 +12,6 @@ package com.jerocine.shell.epid;
  */
 public final class EpisodeKey {
 
-    /**
-     * `parse` 结果缓存（2026-12-14）。
-     *
-     * 为什么需要：`EpisodeAlign.align` 每次都把**两侧全部集名**各解析一遍，
-     * 而一轮探源要对每个源做一次 align —— 100 集 × 8 源 ≈ 1600 次 parse，
-     * 每次 parse 内含 7 条正则 `replaceAll`。这台投影仪（API 23 / 30MB 堆）上
-     * 实测把主线程拖到 ANR（栈：PlayerActivity.onSourceProbeDone → align → parse → replaceAll）。
-     * 集名高度重复（同一标题在 cur 与 target 两侧都出现、多源同剧命名一致），
-     * 缓存后同一个 title 只解析一次，正则调用量降一个数量级。
-     *
-     * 线程安全：EpisodeKey 字段全 `final`（不可变），缓存用 synchronizedMap + LRU 上限；
-     * 容量取 512 —— 一集 100 条标题量级的两部片就够用，又不会常驻大内存。
-     */
-    private static final int PARSE_CACHE_MAX = 512;
-    private static final java.util.Map<String, EpisodeKey> PARSE_CACHE =
-            java.util.Collections.synchronizedMap(
-                    new java.util.LinkedHashMap<String, EpisodeKey>(64, 0.75f, true) {
-                        @Override
-                        protected boolean removeEldestEntry(java.util.Map.Entry<String, EpisodeKey> eldest) {
-                            return size() > PARSE_CACHE_MAX;
-                        }
-                    });
-
     /** 空标题的共享实例（避免反复 new） */
     private static final EpisodeKey EMPTY = new EpisodeKey("", 0, 0, "", "", 0, "");
 
@@ -71,28 +48,8 @@ public final class EpisodeKey {
         this.series = series;
     }
 
-    /** 解析集名（与 Go/TS v2 语义一致）。带缓存的入口：同一 title 只真正解析一次 */
+    /** 解析集名（与 Go/TS v2 语义一致） */
     public static EpisodeKey parse(String title) {
-        String key = title == null ? "" : title.trim();
-        if (key.isEmpty()) return EMPTY;
-        EpisodeKey cached = PARSE_CACHE.get(key);
-        if (cached != null) return cached;
-        EpisodeKey parsed = parseUncached(key);
-        PARSE_CACHE.put(key, parsed);
-        return parsed;
-    }
-
-    /** 缓存容量（供测试断言用） */
-    public static int parseCacheSize() {
-        return PARSE_CACHE.size();
-    }
-
-    /** 清空缓存（测试隔离用） */
-    public static void clearParseCache() {
-        PARSE_CACHE.clear();
-    }
-
-    private static EpisodeKey parseUncached(String title) {
         String s = title == null ? "" : title.trim();
         if (s.isEmpty()) return EMPTY;
         // 日期格式归一(先于一切提取): 破折/点分 → 8 位

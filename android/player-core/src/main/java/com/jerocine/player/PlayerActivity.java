@@ -1975,7 +1975,8 @@ private static String failedRequestUrl(Throwable error) {
         if (!ok) return;
         // 与 onSourceProbeDone 同一口径（2026-12-14）：epid 严格相等才可切。
         // 这处仍在主线程，但走的是 AlignGate 的 epid 快路径（O(1)，不解析集名）；
-        // 只有整片缺 epid 时才回退 parse，而 parse 已有缓存。
+        // 只有整片缺 epid 时才回退 parse（缓存已按用户口径撤掉：自动切源只认 epid 全等，
+        // parse 只在这一条极少走的回退路径上，量级够小）。
         int best = SourceSpeedRanker.pickBest(
                 alignableIn(lastProbeResults, p.getCurrentMediaItemIndex(),
                         session.currentSourceIndex, session.sourceList).list,

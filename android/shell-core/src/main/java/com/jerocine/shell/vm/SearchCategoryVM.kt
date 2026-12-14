@@ -197,7 +197,7 @@ fun categoryFilterGroups(content: CategoryLibraryContent): List<CategoryFilterGr
             CategoryFilterGroup(
                 key = key,
                 title = content.filters.titles[key].orEmpty().ifBlank { key },
-                options = withAllOption(options),
+                options = withAllOption(key, options),
                 current = content.selections[key].orEmpty(),
             )
         }
@@ -206,14 +206,26 @@ fun categoryFilterGroups(content: CategoryLibraryContent): List<CategoryFilterGr
 /** 「全部」筛选项：value 为空串 ⇒ 请求时不带该维度参数 */
 val ALL_FILTER_TAG = FilterTag(name = "全部", value = "")
 
+/** 排序维度：单选且恒有值，「全部」在这里没有语义（用户 2026-12-14 明确指出） */
+private const val KEY_SORT = "Sort"
+
 /**
- * 保证首项有「全部」，但**不重复**。
+ * 保证**筛选维度**首项有「全部」。
  *
- * 注意：服务端 filters 通常**已经**下发「全部」（实测 tags 形如 `[全部, 大陆]`），
- * 所以这里只在该组缺少「全部」时补 —— 无条件前置会得到 `[全部, 全部, 大陆]`
- * （第一版就是这样，被既有用例 mapsServerOrderTitlesOptionsAndSelection 挡住）。
+ * 事实核对（2026-12-14 实测线上 `GET /v1/categories/1/filters`）：
+ * 服务端 **不下发**「全部」——7 个维度首项都是真实值
+ * （Area=美国 / Category=动作片 / Initial=A / Language=英语 / Plot=剧情 /
+ *   Sort=热度优先 / Year=2027）。
+ * 所以「全部」必须由客户端补，否则用户没法把某个条件清回「不限」。
+ *
+ * 但 **Sort（排序）不补**：排序是单选项、必有一个值，「全部」在那里没有意义，
+ * 只会让人误以为可以「不排序」。
+ *
+ * 另外这里要**去重**：若某天服务端开始下发「全部」，不能再前置一次
+ * （第一版就是无条件前置，得到 `[全部, 全部, 大陆]`，被既有用例挡住）。
  */
-internal fun withAllOption(options: List<FilterTag>): List<FilterTag> {
+internal fun withAllOption(key: String, options: List<FilterTag>): List<FilterTag> {
+    if (key.equals(KEY_SORT, ignoreCase = true)) return options
     val first = options.firstOrNull()
     val hasAll = first != null && (first.value.isEmpty() || first.name == "全部")
     return if (hasAll) options else listOf(ALL_FILTER_TAG) + options

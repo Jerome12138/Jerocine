@@ -32,10 +32,11 @@ class GridGapDecoration(private val gapPx: Int) : RecyclerView.ItemDecoration() 
         val itemCount = state.itemCount
         if (itemCount <= 0) return
 
-        val column = position % span
-        val isLastColumn = column == span - 1
-        // 末行判定：从当前位置往下走 span 个就到底 → 它是最后一行
-        val isLastRow = position + span >= itemCount
+        // 行列判定抽到 GridGapRules（纯函数 + 用例）：
+        // 原来的 `position + span >= itemCount` 在 3n+1 / 3n+2 时会误判末行，
+        // 导致同排某些项没有下间距、被 GridLayoutManager 拉伸到行高（胶囊一高一矮）。
+        val isLastColumn = GridGapRules.isLastColumn(position, span)
+        val isLastRow = GridGapRules.isLastRow(position, span, itemCount)
 
         outRect.right = if (isLastColumn) 0 else gapPx
         outRect.bottom = if (isLastRow) 0 else gapPx

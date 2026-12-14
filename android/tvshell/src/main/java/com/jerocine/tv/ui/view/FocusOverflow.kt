@@ -1,45 +1,59 @@
 package com.jerocine.tv.ui.view
 
-import android.view.View
+import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import com.jerocine.tv.R
 
 /**
- * 让聚焦卡片的放大溢出不被外层容器裁掉（2026-12-13 用户要求）。
+ * 让聚焦卡片的放大溢出**不被裁掉、也不越界盖住兄弟节点**（2026-12-14 重构）。
  *
- * 问题：卡片聚焦时整体放大 1.05，边缘会超出自己的原始边界一小圈。
- * RecyclerView 默认 `clipChildren=true`，父容器（面板 LinearLayout、
- * ScrollView 的 FrameLayout 等）也多是默认裁切 —— 于是放大后的卡片边缘
- * 被「切掉一条」，看起来像卡片缺了一角。
+ * 这一段前后改过三版，把每一版的教训写下来，免得第四次踩同一个坑：
  *
- * 做法：从列表自身往父链上走，把**每一层的 clipChildren 都设为 false**，
- * 直到到达某个「页面级容器」为止。为什么不一路设到根：
- * ViewGroup 关掉裁切会略微增加绘制开销，也没必要越过页面根
- * （页面根外面是 Activity 的 DecorView，那里不需要放开）。
+ * ① 最初只在**卡片自己**身上带 `marginEnd + bottomMargin` —— 让卡片「让出」放大空间。
+ *    问题：每张卡（含最后一张）都带 margin，右侧/下侧被顶成两倍，四边不对称。
  *
- * 调用点：所有展示 [JcFilmCard] 的 RecyclerView 在 attach 时调用一次
- * （[FilmCardAdapter.onAttachedToRecyclerView] 与 [CategoryAdapter] 里统一调用），
- * 这样分类库 / 分类页 / 演员 / 热榜 / 搜索 / 历史 / 收藏 / 详情相关推荐
- * 全部一次覆盖，不需要每个页面各写一遍。
+ * ② 改成把**父链每一层 `clipChildren` 都设为 false** —— 卡片确实不被裁了，
+ *    但列表会把内容画到**兄弟节点之上**：演员页「返回按钮 + 标题」排在列表之前绘制，
+ *    一放开就被列表盖住（用户下滑时撞见）。
+ *
+ * ③ 只放开列表自身 → 边界又回到被裁（用户又看到「放大边缘被遮挡」）。
+ *
+ * 现在的口径（④）：分清 `clipChildren` 与 `clipToPadding` 的语义 ——
+ * - `clipToPadding = true`（ViewGroup 默认）：子级被裁到**padding 盒**；
+ * - `clipChildren = true`：子级被裁到**自身 bounds**。
+ * 放大的溢出量（1.05 ⇒ 单边 2.5%，110dp 卡约 3dp、180dp 高卡约 5dp）本来就应该
+ * 落在**父容器的 padding 里**（各页面横向留白 12~24dp），所以正确做法是：
+ *
+ * - 列表自身：`clipChildren=false` + `clipToPadding=false`（溢出可越过自己边界）；
+ * - **祖先容器：只把 `clipToPadding` 设为 false**，`clipChildren` 保持原值 ——
+ *   这样溢出能进入祖先的 padding 区，但**永远出不了祖先的 bounds**，
+ *   盖不到 padding 之外的兄弟节点（标题栏、工具栏）。
+ * - 列表自身再保证竖向留白 ≥ [jc_focus_overflow_pad]，让首/末行的上下溢出有地方落。
+ *
+ * 为什么竖向 padding 要在这里补、横向不补：竖向 padding 不改变卡片横向对齐；
+ * 横向若自己加 padding 会让卡片相对页面标题**内缩**，视觉上对不齐，横向留白交给页面。
  */
 object FocusOverflow {
 
-    /** 最多向上走几层（防御性上限：真实页面层级远小于这个值） */
-    // 2026-12-13 加强：用户报「各个页面边缘依旧被裁」，说明 8 层不够走到
-    // 真正会裁切的那一层（Fragment 根 → ScrollView → FrameLayout → DecorView …）。
-    // 提高到 32 层，并对每层同时放开 clipToPadding（ScrollView / RecyclerView
-    // 的 padding 区默认会被裁，放大项贴边时正好落在那里）。
+    /** 向上最多走几层（防御性上限） */
     private const val MAX_DEPTH = 32
 
     fun allowOverflow(list: RecyclerView) {
-        // **只放开列表自身**（2026-12-14 修「演员页下滑时影片盖住返回按钮/标题」）。
-        //
-        // 之前把父链每一层 clipChildren 都设为 false，本意是让放大项不被裁，
-        // 但代价是列表会把内容**画到兄弟节点之上** —— 演员页的「返回按钮 + 标题」排在
-        // 列表之前绘制，列表一放开就越界盖住它们（用户实测下滑时出现）。
-        //
-        // 现在：父级保持裁剪（兄弟节点安全），列表内部放开（放大项在列表边界内可溢出），
-        // 边界的容纳交给**各页面自己的 padding**（放大 1.05 时单边溢出约 4~5dp，留 8dp 足够）。
         list.clipChildren = false
         list.clipToPadding = false
+
+        // 竖向留白：首行向上、末行向下各溢出约 5dp，给 8dp 足够
+        val pad = list.resources.getDimensionPixelSize(R.dimen.jc_focus_overflow_pad)
+        if (list.paddingTop < pad) list.setPadding(list.paddingLeft, pad, list.paddingRight, list.paddingBottom)
+        if (list.paddingBottom < pad) list.setPadding(list.paddingLeft, list.paddingTop, list.paddingRight, pad)
+
+        // 祖先：只放开 padding 裁切，不动 clipChildren（否则会盖住兄弟节点）
+        var parent: android.view.ViewParent? = list.parent
+        var depth = 0
+        while (parent is ViewGroup && depth < MAX_DEPTH) {
+            parent.clipToPadding = false
+            parent = parent.parent
+            depth++
+        }
     }
 }
