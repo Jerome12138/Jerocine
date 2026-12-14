@@ -1265,11 +1265,18 @@ private static String failedRequestUrl(Throwable error) {
         return this;
     }
 
+    /**
+     * 提示浮层（倍速/seek/换源/缓冲进度等）。
+     *
+     * 2026-12-14 用户要求：**正在播放时缩小并移到页面顶部**，别挡住主画面；
+     * 暂停/缓冲中仍居中（那时没有画面要看，居中更醒目）。
+     */
     @Override
     public void showCenterToast(String msg, long durationMs) {
         // 与中央图标互斥(防重叠)
         if (centerIcon != null) centerIcon.setVisibility(View.GONE);
         iconHandler.removeCallbacksAndMessages(null);
+        applyToastPlacement(session.player != null && session.player.isPlaying());
         centerToast.setText(msg);
         centerToast.setVisibility(View.VISIBLE);
         toastHandler.removeCallbacksAndMessages(null);
@@ -1281,6 +1288,34 @@ private static String failedRequestUrl(Throwable error) {
                 showCenterIconPersistent(R.drawable.ic_pause);
             }
         }, durationMs);
+    }
+
+    /** 播放中：顶部小号；暂停/缓冲：居中常规（尺寸与内距都由 dimen 令牌给） */
+    private void applyToastPlacement(boolean playing) {
+        if (centerToast == null) return;
+        android.view.ViewGroup.LayoutParams raw = centerToast.getLayoutParams();
+        if (!(raw instanceof android.widget.FrameLayout.LayoutParams)) return;
+        android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) raw;
+        if (playing) {
+            lp.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
+            lp.topMargin = getResources().getDimensionPixelSize(R.dimen.jc_player_toast_top_margin);
+            centerToast.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f);
+            centerToast.setPadding(
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_px_compact),
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_py_compact),
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_px_compact),
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_py_compact));
+        } else {
+            lp.gravity = android.view.Gravity.CENTER;
+            lp.topMargin = 0;
+            centerToast.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 19f);
+            centerToast.setPadding(
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_px_normal),
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_py_normal),
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_px_normal),
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_py_normal));
+        }
+        centerToast.setLayoutParams(lp);
     }
 
     @Override

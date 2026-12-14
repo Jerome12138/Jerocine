@@ -158,29 +158,52 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         keyboard.post { keyboard.requestFocus() }
     }
 
+    /**
+     * 历史搜索：一行最多 2 个、可纵向滚动（2026-12-14 用户要求）。
+     *
+     * 容器是纵向 LinearLayout、每行两个 chip；整块位于左栏 ScrollView 内，
+     * 条目变多时由外层 ScrollView 滚动（不再自己套滚动容器，避免嵌套滚动打架）。
+     */
     private fun bindKeywords(container: LinearLayout, values: List<String>) {
         container.removeAllViews()
-        values.take(4).forEach { value ->
-            val button = Button(requireContext(), null, 0, R.style.JcChip).apply {
-                text = value
-                isAllCaps = false
-                isFocusable = true
-                textSize = 14f
-                installTvFocusAnimation()
-                setOnClickListener {
-                    keyword = value
-                    view?.findViewById<TextView>(R.id.search_query)?.text = value
-                    submitSearch()
-                }
+        if (values.isEmpty()) return
+        val chipHeightPx = JcUi.dp(requireContext(), 36)
+        val gapPx = JcUi.dp(requireContext(), 8)
+        values.take(MAX_HISTORY_CHIPS).chunked(HISTORY_CHIPS_PER_ROW).forEach { rowValues ->
+            val row = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = gapPx }
             }
-            // 统一 36dp（按钮 MD 档）+ 单行省略（2026-12-14：原来 height 44 与 JcChip 的 32 打架，
-            // 长关键字换行后同一排 chip 高低不齐；行高改 wrap_content 后必须给固定高度）
-            button.maxLines = 1
-            button.ellipsize = android.text.TextUtils.TruncateAt.END
-            button.gravity = android.view.Gravity.CENTER
-            container.addView(button, LinearLayout.LayoutParams(0, JcUi.dp(requireContext(), 36), 1f).apply {
-                marginEnd = JcUi.dp(requireContext(), 8)
-            })
+            rowValues.forEachIndexed { index, value ->
+                val button = Button(requireContext(), null, 0, R.style.JcChip).apply {
+                    text = value
+                    isAllCaps = false
+                    isFocusable = true
+                    textSize = 13f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    gravity = android.view.Gravity.CENTER
+                    installTvFocusAnimation()
+                    setOnClickListener {
+                        keyword = value
+                        view?.findViewById<TextView>(R.id.search_query)?.text = value
+                        submitSearch()
+                    }
+                }
+                // 每行 2 个：两个等宽；行内只有一个时也占一半宽，视觉上对齐
+                row.addView(button, LinearLayout.LayoutParams(0, chipHeightPx, 1f).apply {
+                    if (index == 0) marginEnd = gapPx
+                })
+            }
+            // 单数的行补一个空占位，保证最后一个 chip 也是半宽
+            if (rowValues.size == 1) {
+                row.addView(android.view.View(requireContext()),
+                    LinearLayout.LayoutParams(0, chipHeightPx, 1f))
+            }
+            container.addView(row)
         }
     }
 
@@ -215,6 +238,10 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
 
         /** 字母数字键个数：A-Z + 0-9，各占 1 格 */
         private const val ALNUM_KEY_COUNT = 36
+
+        /** 历史搜索：一行 2 个、最多展示 8 个（4 行，超出可滚动） */
+        private const val HISTORY_CHIPS_PER_ROW = 2
+        private const val MAX_HISTORY_CHIPS = 8
 
 
         /**

@@ -23,11 +23,19 @@ import com.jerocine.shell.vm.deriveCategoryTvSections
 import com.jerocine.shell.vm.flattenCategoryRows
 import kotlinx.coroutines.launch
 
-class CategoryFragment : Fragment(R.layout.fragment_category) {
+class CategoryFragment : Fragment(R.layout.fragment_category),
+    com.jerocine.tv.NativeShellActivity.TvRefreshable {
     private val viewModel: CategoryViewModel by viewModels()
     private val categoryAdapter = CategoryAdapter(::openDetail, ::openLibrary)
     private val pid: Long by lazy { requireArguments().getLong(ARG_PID) }
     private var categoryName = "分类"
+
+
+
+    /** 设置抽屉「刷新」入口：清缓存后由宿主调用（见 NativeShellActivity.onRefreshPage） */
+    override fun refreshData() {
+        viewModel.load(pid)
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val list = view.findViewById<RecyclerView>(R.id.category_list)

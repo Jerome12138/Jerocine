@@ -28,6 +28,14 @@ class FilmRepository(
 ) {
 
     /**
+     * 清掉本仓库的内存缓存（2026-12-14 设置抽屉「刷新」用）。
+     *
+     * 为什么必须有：抽屉的刷新原先只是 detach/attach 重建视图，而 ViewModel 活着、
+     * 缓存也在 TTL 内 → 数据原样返回，用户看到的就是「点了刷新没反应」。
+     */
+    fun clearCaches() = caches.clearAll()
+
+    /**
      * 首页数据。成功时顺带把响应**落盘**（[ServiceLocator.homeSnapshot]），
      * 供下次冷启动先填满界面 —— 内存缓存进程一死就没了，冷启动必然要等网络。
      * 落盘失败不影响返回（runCatching）。

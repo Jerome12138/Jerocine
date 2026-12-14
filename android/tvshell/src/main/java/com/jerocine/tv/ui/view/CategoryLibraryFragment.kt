@@ -26,7 +26,8 @@ import com.jerocine.shell.vm.UiState
 import com.jerocine.shell.vm.categoryFilterGroups
 import kotlinx.coroutines.launch
 
-class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
+class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library),
+    com.jerocine.tv.NativeShellActivity.TvRefreshable {
     private val viewModel: CategoryLibraryViewModel by viewModels()
     private val pid by lazy { requireArguments().getLong(ARG_PID) }
     private val categoryName by lazy { requireArguments().getString(ARG_NAME).orEmpty().ifBlank { "分类" } }
@@ -39,6 +40,13 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
     /** 是否已展示过内容：首次加载走骨架，之后切筛选保留旧列表以免焦点被清空 */
     private var revealedOnce = false
     private val filterAdapter = CategoryFilterAdapter(::selectFilter)
+
+
+
+    /** 设置抽屉「刷新」入口：清缓存后由宿主调用（见 NativeShellActivity.onRefreshPage） */
+    override fun refreshData() {
+        viewModel.load(pid, sort)
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val back = view.findViewById<ImageButton>(R.id.category_library_back)

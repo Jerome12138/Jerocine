@@ -36,6 +36,16 @@ class BoundaryGridLayoutManager(
     spanCount: Int,
 ) : GridLayoutManager(context, spanCount) {
 
+    /**
+     * 列表**顶行按 ↑** 时要交给谁（通常是该页工具栏的返回按钮）。
+     *
+     * 为什么需要外部指定：历史页的第一行是跨整行的日期分组标题（不可聚焦），
+     * 按 ↑ 时 RecyclerView 会先走 `onFocusSearchFailed` 想「向上滚并返回一个视图」，
+     * 于是焦点停在列表里出不去（用户实测：回不到返回按钮；收藏页没有分组标题，正常）。
+     * 这里在拦截层直接给出目标，绕开那条回退路径。
+     */
+    var boundaryUpTarget: (() -> View?)? = null
+
     override fun onInterceptFocusSearch(focused: View, direction: Int): View? {
         if (spanCount <= 1) return super.onInterceptFocusSearch(focused, direction)
         val pos = positionOf(focused)
@@ -58,6 +68,15 @@ class BoundaryGridLayoutManager(
             View.FOCUS_LEFT ->
                 if (!fullSpan && !hasLeftNeighbor(pos, focused)) focused
                 else super.onInterceptFocusSearch(focused, direction)
+
+            View.FOCUS_UP ->
+                // 顶行时优先交给页面指定目标（如工具栏返回按钮）；
+                // **没有指定就交回框架**（保持各页原有行为，不要因为没配目标就把用户困住）
+                if (!hasUpNeighbor(pos)) {
+                    boundaryUpTarget?.invoke() ?: super.onInterceptFocusSearch(focused, direction)
+                } else {
+                    super.onInterceptFocusSearch(focused, direction)
+                }
 
             View.FOCUS_DOWN ->
                 if (!hasDownNeighbor(pos, focused)) focused
@@ -129,6 +148,21 @@ class BoundaryGridLayoutManager(
         val prev = position - 1
         if (prev < 0) return false
         return rowOf(prev) == rowOf(position)
+    }
+
+    /** 上方是否还有可聚焦的格子行（跨整行标题不算） */
+    private fun hasUpNeighbor(position: Int): Boolean {
+        val currentRow = rowOf(position)
+        var probe = position - 1
+        while (probe >= 0) {
+            val spanSize = spanSizeLookup.getSpanSize(probe)
+            val row = rowOf(probe)
+            if (row < currentRow && spanSize < spanCount) return true
+            if (spanSize >= spanCount) { probe--; continue }
+            if (row < currentRow) return true
+            probe--
+        }
+        return false
     }
 
     /** 下一行是否还有格子（跨行才算真正能往下走） */

@@ -97,13 +97,14 @@
                     android:textAllCaps="false" />
             </LinearLayout>
 
+            <!-- 历史搜索：一行最多 2 个，纵向可滚（2026-12-14 用户要求）。
+                 放在左栏的 ScrollView 里，内容变高后由外层统一滚动，不需要嵌套滚动容器。 -->
             <LinearLayout
                 android:id="@+id/search_history_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="6dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal" />
+                android:layout_marginBottom="@dimen/jc_space_2"
+                android:orientation="vertical" />
         </LinearLayout>
     </ScrollView>
 

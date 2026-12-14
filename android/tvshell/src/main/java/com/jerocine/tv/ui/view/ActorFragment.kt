@@ -31,7 +31,8 @@ import kotlinx.coroutines.launch
  * 状态只看 [com.jerocine.shell.vm.ActorPage.render]（Task 28 的 ListStatePresenter 口径），
  * 页面内不写第二套状态判断。焦点全部用布局里的静态 `nextFocus*`，不在代码里装动画。
  */
-class ActorFragment : Fragment(R.layout.fragment_actor) {
+class ActorFragment : Fragment(R.layout.fragment_actor),
+    com.jerocine.tv.NativeShellActivity.TvRefreshable {
 
     private val viewModel: ActorViewModel by viewModels()
     private val actorName by lazy { requireArguments().getString(ARG_NAME).orEmpty() }
@@ -61,6 +62,14 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
     /** 筛选行头部（只保留「类型」一个维度，年份维度按用户要求去掉） */
     private val facetHeaderAdapter = FacetHeaderAdapter { chip ->
         selectedPid = chip.key.toLongOrNull()
+        load(1)
+    }
+
+
+
+    /** 设置抽屉「刷新」入口：清缓存后由宿主调用（见 NativeShellActivity.onRefreshPage） */
+    override fun refreshData() {
+        currentPage = 1
         load(1)
     }
 

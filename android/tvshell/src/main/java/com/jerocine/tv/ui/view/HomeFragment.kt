@@ -33,7 +33,8 @@ import com.jerocine.shell.vm.UiState
 import com.jerocine.shell.vm.deriveHomeTvDashboard
 import kotlinx.coroutines.launch
 
-class HomeFragment : Fragment(R.layout.fragment_home) {
+class HomeFragment : Fragment(R.layout.fragment_home),
+    com.jerocine.tv.NativeShellActivity.TvRefreshable {
     private val viewModel: HomeViewModel by viewModels()
     private val sectionAdapter = HomeSectionAdapter(
         onPosterClick = ::openDetail,
@@ -93,6 +94,13 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     /** 是否已经做过一次滚动恢复（避免每次数据刷新都强行拉回锚点） */
     private var scrollAnchorApplied: Boolean = false
+
+
+
+    /** 设置抽屉「刷新」入口：清缓存后由宿主调用（见 NativeShellActivity.onRefreshPage） */
+    override fun refreshData() {
+        viewModel.refresh()
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val sections = view.findViewById<RecyclerView>(R.id.home_sections)

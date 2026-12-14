@@ -17,6 +17,7 @@ import com.jerocine.shell.settings.ShellPrefs
 import com.jerocine.shell.data.isPlayerHistoryEvent
 import com.jerocine.player.JerocinePlayer
 import com.jerocine.shell.vm.reduceMotionLabel
+import com.jerocine.shell.vm.reduceMotionLabelWithTier
 import com.jerocine.tv.ui.view.AccountGuideFragment
 import com.jerocine.tv.ui.view.ActorFragment
 import com.jerocine.tv.ui.view.HotBoardFragment
@@ -312,15 +313,33 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
 
     // ==================== JcSettingsDrawer.JcSettingsHost 实现 ====================
 
+    /**
+     * 设置抽屉的「刷新」（2026-12-14 修「点了没反应」）。
+     *
+     * 原因：原来只做 detach/attach 重建视图，但 ViewModel 活着、响应缓存也在 TTL 内，
+     * 数据原样返回 → 用户看不到任何变化。现在先清掉内存响应缓存，再让页面**主动重载**；
+     * 页面没实现 [TvRefreshable] 时退回重建视图（至少重跑一次 onViewCreated 的加载）。
+     */
     override fun onRefreshPage() {
-        // 原生壳: 重建当前 fragment 以刷新数据
+        runCatching { ServiceLocator.repository.clearCaches() }
         val top = supportFragmentManager.fragments.lastOrNull()
+        if (top is TvRefreshable) {
+            top.refreshData()
+            toast("已刷新")
+            return
+        }
         if (top != null) {
             supportFragmentManager.beginTransaction()
                 .detach(top)
                 .attach(top)
                 .commit()
+            toast("已刷新")
         }
+    }
+
+    /** 各页面「刷新」入口（设置抽屉用）；没实现的页面退回重建视图 */
+    interface TvRefreshable {
+        fun refreshData()
     }
 
     override fun onExitApp() { finishAffinity() }
@@ -399,7 +418,12 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
     // ---- 减少动效(原生壳特有; 抽屉里的唯一入口) ----
     override fun hasMotionRow(): Boolean = true
     override fun getMotionLabel(): String =
-        reduceMotionLabel(com.jerocine.player.ui.JcVisual.currentMotionMode())
+        // 自动档要显示解析出的实际档位（用户：看不出自动用的是哪种 UI）
+        reduceMotionLabelWithTier(
+            com.jerocine.player.ui.JcVisual.currentMotionMode(),
+            liteTier = com.jerocine.player.ui.JcVisual.currentTier() ==
+                com.jerocine.shell.motion.VisualTier.LITE,
+        )
 
     /** 三档循环: 自动 → 减少 → 完整 → 自动; 与全页设置页的三选一写的是同一个键 */
     override fun onCycleMotion() {

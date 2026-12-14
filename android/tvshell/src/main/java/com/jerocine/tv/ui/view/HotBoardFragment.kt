@@ -32,7 +32,8 @@ import kotlinx.coroutines.launch
  * sort 由 `HotBoardQuery.sortOrDefault` 产出，UI **只读不写**。
  * 状态只走 `HotBoardPage.render`；焦点全部静态 `nextFocus*`。
  */
-class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
+class HotBoardFragment : Fragment(R.layout.fragment_hot_board),
+    com.jerocine.tv.NativeShellActivity.TvRefreshable {
 
     private val viewModel: HotBoardViewModel by viewModels()
     private val board by lazy { requireArguments().getString(ARG_BOARD) }
@@ -43,6 +44,13 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
     private val footerAdapter = FooterAdapter()
 
     /** 只抢一次初始焦点（翻页/刷新不再抢，避免把用户移动过的焦点拽回第一项） */
+
+
+
+    /** 设置抽屉「刷新」入口：清缓存后由宿主调用（见 NativeShellActivity.onRefreshPage） */
+    override fun refreshData() {
+        load(1)
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         // 顶部导航栏（与首页同一条）：替换原来的「返回按钮 + 标题」，统计不再显示
