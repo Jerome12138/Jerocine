@@ -42,6 +42,9 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
     /** 列表底部的「加载中 / 没有更多了」（最后一项，随滚动到底才出现） */
     private val footerAdapter = FooterAdapter()
 
+    /** 只抢一次初始焦点（翻页/刷新不再抢，避免把用户移动过的焦点拽回第一项） */
+    private val initialFocus = com.jerocine.shell.focus.InitialContentFocus.Claim()
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         view.findViewById<TextView>(R.id.hot_board_title).text =
             "热榜 · " + (board?.ifBlank { null } ?: "全部榜单")
@@ -110,6 +113,10 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
                             message.text = page.render.message
                             message.isVisible = page.render.messageVisible
                             posterAdapter.submitList(page.items)
+                            // 首次有数据时把焦点交给内容（用户：进入页面不该先停在返回按钮上）
+                            if (initialFocus.claim(page.items.isNotEmpty())) {
+                                grid.post { grid.requestFocus() }
+                            }
                             lastHasNext = page.hasNext
                             // 计数行：服务端真给了总数才显示「共 N 部」，拿不到不编造
                             count.text = if (page.total > 0) "共 " + page.total + " 部影片" else ""

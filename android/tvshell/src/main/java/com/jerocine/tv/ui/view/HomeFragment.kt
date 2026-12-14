@@ -52,7 +52,12 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         onSettings = ::openSettings,
     )
     /** 焦点记忆统一走通用器（原 focusedMid 局部逻辑已删除，避免两套记忆并存） */
-    private val focusRestorer = FocusRestorer()
+    /**
+     * 首页滚动/焦点锚点持有者：**必须跨 fragment 实例存活**（2026-12-13）。
+     * 首页用 replace() 导航，离开即销毁、返回是全新实例 —— 放在本地字段的话
+     * anchor 每次都是 null，于是每次返回都被当成首次进入、焦点回到 hero。
+     */
+    private val focusRestorer: FocusRestorer get() = com.jerocine.shell.focus.HomeFocusRestorer.restorer
     /** 直播源状态（独立流，晚到不影响首屏；到达后只补 header 的显隐） */
     private var liveSources: LiveSourcesState = LiveSourcesState.NotRequested
     private var dashboard: HomeDashboard? = null

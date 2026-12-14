@@ -20,6 +20,7 @@ import com.jerocine.shell.vm.favoriteCards
 import kotlinx.coroutines.launch
 
 class FavoritesFragment : Fragment(R.layout.fragment_favorites) {
+    private val initialFocus = com.jerocine.shell.focus.InitialContentFocus.Claim()
     private val posterAdapter = FilmCardAdapter(::handlePosterClick, spanCount = 6)
     private var items = emptyList<FavoriteItem>()
     private var manageMode = false
@@ -79,6 +80,11 @@ class FavoritesFragment : Fragment(R.layout.fragment_favorites) {
         val model = deriveFavoritesTvModel(ServiceLocator.isLoggedIn, items.size)
         view.findViewById<TextView>(R.id.favorites_subtitle).text = model.subtitle
         posterAdapter.submitList(favoriteCards(items))
+        // 首次有数据时聚焦内容（用户：进入页面不该先停在返回按钮上）
+        if (initialFocus.claim(items.isNotEmpty())) {
+            val list = view.findViewById<RecyclerView>(R.id.favorites_list)
+            list.post { list.requestFocus() }
+        }
         view.findViewById<RecyclerView>(R.id.favorites_list).isVisible = items.isNotEmpty()
         view.findViewById<Button>(R.id.favorites_manage).isVisible = items.isNotEmpty()
         view.findViewById<TextView>(R.id.favorites_message).apply {

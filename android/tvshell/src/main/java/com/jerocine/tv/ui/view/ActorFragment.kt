@@ -45,6 +45,8 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
     /** 列表底部的「加载中 / 没有更多了」（列表最后一项，随内容滚到底才出现） */
     private val footerAdapter = FooterAdapter()
 
+    private val initialFocus = com.jerocine.shell.focus.InitialContentFocus.Claim()
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         view.findViewById<TextView>(R.id.actor_title).text = "$actorName · 参演影片"
         val progress = view.findViewById<ProgressBar>(R.id.actor_progress)
@@ -129,6 +131,9 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
                             message.text = page.render.message
                             message.isVisible = page.render.messageVisible
                             posterAdapter.submitList(page.items)
+                            if (initialFocus.claim(page.items.isNotEmpty())) {
+                                grid.post { grid.requestFocus() }
+                            }
                             lastHasNext = page.hasNext
                             footerAdapter.submitList(
                                 listOf(

@@ -29,6 +29,7 @@ import com.jerocine.shell.vm.flattenHistoryRows
 import kotlinx.coroutines.launch
 
 class HistoryFragment : Fragment(R.layout.fragment_history) {
+    private val initialFocus = com.jerocine.shell.focus.InitialContentFocus.Claim()
     private val historyAdapter = HistoryAdapter(::handleHistoryClick)
     private var items = emptyList<HistoryItem>()
     private var manageMode = false
@@ -126,6 +127,10 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
                     view.findViewById<View>(R.id.history_list)
                 }
                 target.revealTvContent()
+                // 首次有数据时把焦点交给列表（用户：进入页面不该先停在返回按钮上）
+                if (initialFocus.claim(items.isNotEmpty())) {
+                    target.post { target.requestFocus() }
+                }
             }
         }
         view.findViewById<TextView>(R.id.history_subtitle).text = if (ServiceLocator.isLoggedIn) {

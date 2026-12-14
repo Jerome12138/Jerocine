@@ -118,7 +118,12 @@ class JcFilmCard @JvmOverloads constructor(
             // 卡片高度由 titlePlain 那行撑住，所以切换前后高度不变，列表不会跳。
             infoPanel?.visibility = if (focused) android.view.View.VISIBLE else android.view.View.GONE
             titlePlain.visibility = if (focused) android.view.View.INVISIBLE else android.view.View.VISIBLE
-            meta.visibility = if (focused) android.view.View.VISIBLE else android.view.View.GONE
+            // 同样要判空：没有描述时不显示那一行（否则白底块空一块）
+            meta.visibility = if (focused && meta.text.isNotBlank()) {
+                android.view.View.VISIBLE
+            } else {
+                android.view.View.GONE
+            }
         }
         // 圆角裁切显式给 outline provider：不依赖 background 的 outline 实现。
         // 投影仪（API 23 / LITE 档）上之前用 background outline 画圆角不稳，
@@ -167,9 +172,12 @@ class JcFilmCard @JvmOverloads constructor(
             card.area.ifBlank { null },
         ).joinToString(" · ")
         meta.text = metaValue
-        // 描述只在白底块内显示（块本身只在选中时可见），这里跟随当前焦点设置，
-        // 避免复用后重新绑定时把「正在聚焦、该显示描述」的卡片刷成隐藏。
-        meta.visibility = if (isFocused) android.view.View.VISIBLE else android.view.View.GONE
+        // **描述为空时整行 GONE**（2026-12-13 用户：放大时没有描述项，白底别留一大片空白）。
+        // 原来只要 meta 非 null 就无条件 VISIBLE —— 历史卡传的是空串，于是留了一条**空行**：
+        // 既占 16dp 高度，又让白底块看起来一大块空。现在空串/空白一律按「没有描述」处理，
+        // 白底块高度随之自适应（info 是 wrap_content）。
+        val hasMeta = metaValue.isNotBlank()
+        meta.visibility = if (isFocused && hasMeta) android.view.View.VISIBLE else android.view.View.GONE
         titlePlain.visibility = if (isFocused) android.view.View.INVISIBLE else android.view.View.VISIBLE
         infoPanel?.visibility = if (isFocused) android.view.View.VISIBLE else android.view.View.GONE
 
@@ -221,7 +229,11 @@ class JcFilmCard @JvmOverloads constructor(
         scaleY = if (focused) CARD_FOCUS_SCALE else 1f
         translationZ = if (focused) 8f else 0f
         // 绑定时同步选中态视觉，避免复用后残留上一次的状态
-        meta.visibility = if (focused) android.view.View.VISIBLE else android.view.View.GONE
+        meta.visibility = if (focused && meta.text.isNotBlank()) {
+            android.view.View.VISIBLE
+        } else {
+            android.view.View.GONE
+        }
         titlePlain.visibility = if (focused) android.view.View.INVISIBLE else android.view.View.VISIBLE
         infoPanel?.visibility = if (focused) android.view.View.VISIBLE else android.view.View.GONE
     }

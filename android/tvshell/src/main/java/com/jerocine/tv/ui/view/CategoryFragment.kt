@@ -24,6 +24,7 @@ import com.jerocine.shell.vm.flattenCategoryRows
 import kotlinx.coroutines.launch
 
 class CategoryFragment : Fragment(R.layout.fragment_category) {
+    private val initialFocus = com.jerocine.shell.focus.InitialContentFocus.Claim()
     private val viewModel: CategoryViewModel by viewModels()
     private val categoryAdapter = CategoryAdapter(::openDetail, ::openLibrary)
     private val pid: Long by lazy { requireArguments().getLong(ARG_PID) }
@@ -82,6 +83,9 @@ class CategoryFragment : Fragment(R.layout.fragment_category) {
                                 if (!contentRevealed && rows.isNotEmpty()) {
                                     contentRevealed = true
                                     list.revealTvContent()
+                                }
+                                if (initialFocus.claim(rows.isNotEmpty())) {
+                                    list.post { list.requestFocus() }
                                 }
                             }
                             list.isVisible = rows.isNotEmpty()
