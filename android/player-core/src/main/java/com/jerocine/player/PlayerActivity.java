@@ -1276,7 +1276,12 @@ private static String failedRequestUrl(Throwable error) {
         // 与中央图标互斥(防重叠)
         if (centerIcon != null) centerIcon.setVisibility(View.GONE);
         iconHandler.removeCallbacksAndMessages(null);
-        applyToastPlacement(session.player != null && session.player.isPlaying());
+        // 「播放中」的判据要同时满足：正在播 + 已就绪。
+        // 只看 isPlaying() 会把**缓冲**算成播放中（playWhenReady=true + STATE_BUFFERING），
+        // 而缓冲时画面是停住的，提示正该居中让用户看见。
+        ExoPlayer p = session.player;
+        boolean healthyPlayback = p != null && p.isPlaying() && p.getPlaybackState() == Player.STATE_READY;
+        applyToastPlacement(healthyPlayback);
         centerToast.setText(msg);
         centerToast.setVisibility(View.VISIBLE);
         toastHandler.removeCallbacksAndMessages(null);
@@ -1299,7 +1304,8 @@ private static String failedRequestUrl(Throwable error) {
         if (playing) {
             lp.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
             lp.topMargin = getResources().getDimensionPixelSize(R.dimen.jc_player_toast_top_margin);
-            centerToast.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f);
+            centerToast.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                    getResources().getDimension(R.dimen.jc_player_toast_fs_compact));
             centerToast.setPadding(
                     getResources().getDimensionPixelSize(R.dimen.jc_player_toast_px_compact),
                     getResources().getDimensionPixelSize(R.dimen.jc_player_toast_py_compact),
@@ -1308,7 +1314,8 @@ private static String failedRequestUrl(Throwable error) {
         } else {
             lp.gravity = android.view.Gravity.CENTER;
             lp.topMargin = 0;
-            centerToast.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 19f);
+            centerToast.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                    getResources().getDimension(R.dimen.jc_player_toast_fs_normal));
             centerToast.setPadding(
                     getResources().getDimensionPixelSize(R.dimen.jc_player_toast_px_normal),
                     getResources().getDimensionPixelSize(R.dimen.jc_player_toast_py_normal),

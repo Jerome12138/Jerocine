@@ -12,6 +12,9 @@ class LiveRepository(
     private val caches: ResponseCaches = ResponseCaches(),
 ) {
 
+    /** 清掉本仓库的内存缓存（设置抽屉「刷新」用） */
+    fun clearCaches() = caches.clearAll()
+
     suspend fun sources(): List<LiveSource> = call { api.liveSources() }.sources
 
     suspend fun channels(sourceId: Long): List<LiveChannel> =

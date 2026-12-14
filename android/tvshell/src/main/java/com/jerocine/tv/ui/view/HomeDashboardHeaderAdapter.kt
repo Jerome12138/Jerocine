@@ -80,10 +80,20 @@ class HomeDashboardHeaderAdapter(
 
     override fun onViewRecycled(holder: ViewHolder) = holder.recycle()
 
-    fun requestInitialFocus(outer: RecyclerView) {
+    /**
+     * @param retry 失败时是否再试一轮（默认 true）。
+     *
+     * 冷启动时数据刚提交、ViewHolder 往往还没 layout 完，第一次 requestFocus 会落空；
+     * 落空后系统会自己随便挑一个可聚焦元素（真机实测挑到了顶栏导航的「电影片」）。
+     * 所以这里宁可多试两帧，也要把初始焦点抢到「头部第一个元素」上。
+     */
+    fun requestInitialFocus(outer: RecyclerView, retry: Boolean = true) {
         outer.scrollToPosition(0)
         outer.post {
-            (outer.findViewHolderForAdapterPosition(0) as? ViewHolder)?.requestInitialFocus()
+            val holder = outer.findViewHolderForAdapterPosition(0) as? ViewHolder
+            if (holder == null || !holder.requestInitialFocus()) {
+                if (retry) outer.postDelayed({ requestInitialFocus(outer, retry = false) }, 120)
+            }
         }
     }
 
@@ -147,7 +157,7 @@ class HomeDashboardHeaderAdapter(
                     hero.layoutParams = hero.layoutParams?.apply { height = h }
                 }
             }
-            recentList.layoutManager = LinearLayoutManager(itemView.context, RecyclerView.HORIZONTAL, false)
+            recentList.layoutManager = BoundaryHorizontalLayoutManager(itemView.context)
             recentList.adapter = recentAdapter
             recentList.itemAnimator = null
             // ←/→ 手动切换 hero：手动后重新计时（advanceHero 内以「这一刻」为新起点）
@@ -349,8 +359,25 @@ class HomeDashboardHeaderAdapter(
             card.remarks.ifBlank { null },
         ).joinToString(" · ")
 
-        fun requestInitialFocus() {
-            if (hero.isVisible) hero.requestFocus() else favoritesCard.requestFocus()
+        /**
+         * 初始焦点：按**视觉顺序**取头部第一个可聚焦元素（2026-12-14）。
+         *
+         * 之前写死「hero 优先」，冷启动焦点落在右上角的 hero 上，而视觉开头是
+         * 左上第一张近期历史卡（用户报「首页聚焦为什么不在最开头」）。
+         * 现在交给 [FirstFocusableTarget] 深度优先找：有历史 → 第一张历史卡；
+         * 没历史 → 该面板的「全部」按钮 → 再到 hero。
+         *
+         * 返回是否真的落到了某个元素上：false 表示布局还没完成，调用方应 post 重试。
+         */
+        fun requestInitialFocus(): Boolean {
+            // 优先级（2026-12-14 实测校正）：**内容优先于小按钮**。
+            // 第一版直接 `find(recentPanel)`，遍历先到标题行的「全部」按钮，焦点落在那儿 ——
+            // 而视觉上的「开头」是左上第一张历史卡。所以这里显式按内容排。
+            val target = FirstFocusableTarget.find(recentList)   // 1. 第一张历史卡
+                ?: recentAll                                      // 2. 没历史时才退到「全部」
+                ?: FirstFocusableTarget.find(hero)                // 3. 为你推荐
+                ?: favoritesCard                                   // 4. 金刚区收藏卡
+            return target.requestFocus()
         }
 
         fun recycle() {

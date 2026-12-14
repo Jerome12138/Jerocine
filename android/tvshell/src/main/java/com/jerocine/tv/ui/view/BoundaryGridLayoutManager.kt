@@ -62,7 +62,7 @@ class BoundaryGridLayoutManager(
             // 不能只看列号：最后一行常常不满（6 列只排了 4 个），此时列号 3 仍 < 5，
             // 但右侧已经没有格子了 —— 系统会几何最近地跳到**别的行**（用户报的正是这个）。
             View.FOCUS_RIGHT ->
-                if (!fullSpan && !hasRightNeighbor(pos, focused)) focused
+                if (!fullSpan && !hasRightNeighbor(pos)) focused
                 else super.onInterceptFocusSearch(focused, direction)
 
             View.FOCUS_LEFT ->
@@ -79,7 +79,7 @@ class BoundaryGridLayoutManager(
                 }
 
             View.FOCUS_DOWN ->
-                if (!hasDownNeighbor(pos, focused)) focused
+                if (!hasDownNeighbor(pos)) focused
                 else super.onInterceptFocusSearch(focused, direction)
 
             else -> super.onInterceptFocusSearch(focused, direction)
@@ -138,13 +138,21 @@ class BoundaryGridLayoutManager(
     }
 
     /** 同一行内，右侧是否还有格子（用行分组号判定，跨到下一行就不算） */
-    private fun hasRightNeighbor(position: Int, focused: View): Boolean {
-        val next = if (childContaining(focused) != null) nextCandidate(position) else position + 1
+    /**
+     * 本行右侧是否还有格子。
+     *
+     * 只看 `position + 1` 是否同组：RecyclerView 的 item 顺序即阅读顺序，
+     * 下一个位置若还落在同一行，就说明右边有东西。
+     * （上一版这里写了个 `if (childContaining != null)` 的三元，两个分支完全相同 —— 纯残留，
+     *   还白算一次 childContaining；审查时清掉。）
+     */
+    private fun hasRightNeighbor(position: Int, focused: View? = null): Boolean {
+        val next = position + 1
         if (next < 0 || next >= itemCount) return false
         return rowOf(next) == rowOf(position)
     }
 
-    private fun hasLeftNeighbor(position: Int, focused: View): Boolean {
+    private fun hasLeftNeighbor(position: Int, focused: View? = null): Boolean {
         val prev = position - 1
         if (prev < 0) return false
         return rowOf(prev) == rowOf(position)
@@ -166,7 +174,7 @@ class BoundaryGridLayoutManager(
     }
 
     /** 下一行是否还有格子（跨行才算真正能往下走） */
-    private fun hasDownNeighbor(position: Int, focused: View): Boolean {
+    private fun hasDownNeighbor(position: Int, focused: View? = null): Boolean {
         val last = itemCount - 1
         if (position >= last) return false
         val currentRow = rowOf(position)
@@ -180,19 +188,24 @@ class BoundaryGridLayoutManager(
     private fun rowOf(position: Int): Int =
         runCatching { spanSizeLookup.getSpanGroupIndex(position, spanCount) }.getOrDefault(position)
 
-    /** 网格里紧挨着的下一个位置；跨整行条目之后视为换行 */
-    private fun nextCandidate(position: Int): Int = position + 1
-
-    /** 供测试与调试：查询某位置上是否会被边界拦下 */
+    /**
+     * 供测试与调试：某位置在某个方向上是否会被拦下。
+     *
+     * **必须复用上面那套邻居判定**（2026-12-14 审查发现）：上一版这里仍按「列号」算，
+     * 而拦截逻辑已改成「邻居存在性」，两者结论会不一致（末行不满时列号说能走、
+     * 实际没有格子）。测试若只断言这里，等于在验证一份过期逻辑。
+     */
     fun blocksAt(position: Int, direction: Int): Boolean {
         if (spanCount <= 1) return false
-        val span = runCatching { spanSizeLookup.getSpanIndex(position, spanCount) }.getOrDefault(0)
         val spanSize = spanSizeLookup.getSpanSize(position)
-        val fullSpan = spanSize >= spanCount
+        if (spanSize >= spanCount) return false // 整行条目不受列边界约束
         return when (direction) {
-            View.FOCUS_RIGHT -> !fullSpan && span + spanSize >= spanCount
-            View.FOCUS_LEFT -> !fullSpan && span == 0
+            View.FOCUS_RIGHT -> !hasRightNeighbor(position, null)
+            View.FOCUS_LEFT -> !hasLeftNeighbor(position)
+            View.FOCUS_DOWN -> !hasDownNeighbor(position, null)
+            View.FOCUS_UP -> !hasUpNeighbor(position)
             else -> false
         }
     }
+
 }

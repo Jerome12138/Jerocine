@@ -121,7 +121,7 @@ class HomeSectionAdapter(
         private var isHotBoard = false
 
         init {
-            posters.layoutManager = LinearLayoutManager(root.context, RecyclerView.HORIZONTAL, false).apply {
+            posters.layoutManager = BoundaryHorizontalLayoutManager(root.context).apply {
                 initialPrefetchItemCount = 3
             }
             posters.adapter = adapter

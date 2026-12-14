@@ -99,6 +99,16 @@ class HomeFragment : Fragment(R.layout.fragment_home),
 
     /** 设置抽屉「刷新」入口：清缓存后由宿主调用（见 NativeShellActivity.onRefreshPage） */
     override fun refreshData() {
+        // 在 Tab（分类/热榜）上点刷新时，要刷的是 **Tab 里的内容**，不是背后的看板
+        // （2026-12-14 审查修正：原先无条件刷看板，用户在分类 Tab 上刷新会看不到任何变化）。
+        val tag = tabTag
+        if (tag != null) {
+            val tab = childFragmentManager.findFragmentByTag(tag)
+            if (tab is NativeShellActivity.TvRefreshable) {
+                tab.refreshData()
+                return
+            }
+        }
         viewModel.refresh()
     }
 

@@ -489,13 +489,13 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         // （与影片卡用的是同一套规则，用户反复提过「左右上下间距要一致」）。
         val chipGap = resources.getDimensionPixelSize(R.dimen.jc_poster_grid_gap)
         view.findViewById<RecyclerView>(R.id.detail_source_list).apply {
-            layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
+            layoutManager = BoundaryHorizontalLayoutManager(context)
             adapter = sourceAdapter
             itemAnimator = null
             addItemDecoration(CardGapDecoration(chipGap))
         }
         view.findViewById<RecyclerView>(R.id.detail_segment_list).apply {
-            layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
+            layoutManager = BoundaryHorizontalLayoutManager(context)
             adapter = segmentAdapter
             itemAnimator = null
             addItemDecoration(CardGapDecoration(chipGap))

@@ -321,8 +321,16 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
      * 页面没实现 [TvRefreshable] 时退回重建视图（至少重跑一次 onViewCreated 的加载）。
      */
     override fun onRefreshPage() {
+        // **三个仓库都要清**（2026-12-14 审查修正）：原先只清 FilmRepository，
+        // 于是历史/收藏（走 UserRepository）与直播（走 LiveRepository）刷新时
+        // 缓存仍在 TTL 内，数据原样返回 —— 用户看到的就是「点了刷新没反应」。
         runCatching { ServiceLocator.repository.clearCaches() }
-        val top = supportFragmentManager.fragments.lastOrNull()
+        runCatching { ServiceLocator.userRepository.clearUserCache() }
+        runCatching { ServiceLocator.liveRepository.clearCaches() }
+
+        // 取**当前可见**的 fragment：add/hide 方案下容器里会有多个（隐藏的仍留在 FM 里），
+        // lastOrNull() 可能拿到已经 hide 的旧页 —— 那样刷新的是一张看不见的页面。
+        val top = supportFragmentManager.fragments.firstOrNull { !it.isHidden }
         if (top is TvRefreshable) {
             top.refreshData()
             toast("已刷新")
@@ -433,7 +441,13 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
             else -> "on"
         }
         com.jerocine.player.ui.JcVisual.setMotionMode(next)
-        toast("动画已设为${reduceMotionLabel(next)}")
+        // toast 与抽屉行用同一套文案（审查发现：原先 toast 少了档位后缀，
+        // 切到「自动」时提示「自动」而抽屉显示「自动 · 精简（LITE）」，两处口径不一）
+        toast("动画已设为" + reduceMotionLabelWithTier(
+            next,
+            liteTier = com.jerocine.player.ui.JcVisual.currentTier() ==
+                com.jerocine.shell.motion.VisualTier.LITE,
+        ))
     }
 
     override fun toast(msg: String) {

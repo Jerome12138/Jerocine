@@ -167,8 +167,11 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
     private fun bindKeywords(container: LinearLayout, values: List<String>) {
         container.removeAllViews()
         if (values.isEmpty()) return
-        val chipHeightPx = JcUi.dp(requireContext(), 36)
-        val gapPx = JcUi.dp(requireContext(), 8)
+        // 尺寸/字号一律取令牌（审查修正：原先写死 36 / 13f，与全站按钮档位脱钩，
+        // 改档位时这里不会跟着变）。HISTORY chip 属中号档 jc_btn_h_md / jc_btn_fs_md。
+        val chipHeightPx = resources.getDimensionPixelSize(R.dimen.jc_btn_h_md)
+        val chipTextPx = resources.getDimensionPixelSize(R.dimen.jc_btn_fs_md)
+        val gapPx = resources.getDimensionPixelSize(R.dimen.jc_space_2)
         values.take(MAX_HISTORY_CHIPS).chunked(HISTORY_CHIPS_PER_ROW).forEach { rowValues ->
             val row = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -182,7 +185,7 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
                     text = value
                     isAllCaps = false
                     isFocusable = true
-                    textSize = 13f
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, chipTextPx.toFloat())
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     gravity = android.view.Gravity.CENTER
