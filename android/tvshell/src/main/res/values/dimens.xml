@@ -202,9 +202,9 @@
     <!-- 片库左栏筛选胶囊内距：一行 4 个后每列更窄，左右内距 12→8dp（用户：内部左右 padding 有点多） -->
     <dimen name="jc_filter_chip_px">8dp</dimen>
     <!-- 搜索键盘按键（2026-12-14 一行 6 个圆角方块）：高 46→36dp（用户：上下内边距太多） -->
-    <dimen name="jc_tv_key_h">36dp</dimen>
+    <dimen name="jc_tv_key_h">32dp</dimen>
     <!-- 键盘区总高：7 行 × (36 + 6 gap) = 294dp（6 列：字母数字 6 行 + 功能键 1 行） -->
-    <dimen name="jc_search_keyboard_h">294dp</dimen>
+    <dimen name="jc_search_keyboard_h">266dp</dimen>
     <dimen name="jc_body_size">@dimen/jc_fs_base</dimen>
     <dimen name="jc_caption_size">@dimen/jc_fs_xs</dimen>
 

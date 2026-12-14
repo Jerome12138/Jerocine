@@ -167,6 +167,9 @@ class UiTokenGuardTest {
                     // 演员条目：「圆圈」与圈下姓名之间的上间距，属条目内部排版，
                     // 不是项与项之间的间距（项间距由 CardGapDecoration 给）。
                     "item_actor_chip.xml",
+                    // 键盘按键：图标与文字之间的 4dp 是按键**内部**排版（图标+文字整体居中），
+                    // 不是项与项之间的间距（键间距由 CardGapDecoration 给）。
+                    "item_tv_key.xml",
                     // 源 chip：角标叠在 chip 右上角，那 4dp marginEnd 是角标自身内缩，
                     // 不是「项与项的间距」（项间距由 CardGapDecoration 给）。
                     "item_detail_source.xml",

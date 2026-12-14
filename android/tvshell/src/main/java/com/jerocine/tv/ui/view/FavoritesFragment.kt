@@ -32,7 +32,7 @@ class FavoritesFragment : Fragment(R.layout.fragment_favorites) {
         val manage = view.findViewById<Button>(R.id.favorites_manage)
         val back = view.findViewById<ImageButton>(R.id.favorites_back)
         contentRevealed = false
-        list.layoutManager = GridLayoutManager(requireContext(), COLUMN_COUNT)
+        list.layoutManager = BoundaryGridLayoutManager(requireContext(), COLUMN_COUNT)
         list.adapter = posterAdapter
         list.itemAnimator = null
 

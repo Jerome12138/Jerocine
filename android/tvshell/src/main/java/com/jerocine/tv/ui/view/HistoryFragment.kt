@@ -44,7 +44,7 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
         val login = view.findViewById<Button>(R.id.history_login)
         val back = view.findViewById<ImageButton>(R.id.history_back)
         contentRevealed = false
-        val layoutManager = GridLayoutManager(requireContext(), COLUMN_COUNT)
+        val layoutManager = BoundaryGridLayoutManager(requireContext(), COLUMN_COUNT)
         layoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int =
                 if (historyAdapter.getItemViewType(position) == HistoryAdapter.TYPE_HEADER) COLUMN_COUNT else 1

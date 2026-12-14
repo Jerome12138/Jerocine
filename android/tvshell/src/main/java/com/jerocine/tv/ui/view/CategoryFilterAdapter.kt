@@ -35,7 +35,7 @@ class CategoryFilterAdapter(
         init {
             // 一行 4 个（2026-12-14 用户：片库左栏筛选项改为一行 4 个）
             // 左右栏宽度不变，靠收窄胶囊内部左右内距腾出空间（见 item_category_filter_chip）
-            options.layoutManager = GridLayoutManager(itemView.context, FILTER_COLUMNS)
+            options.layoutManager = BoundaryGridLayoutManager(itemView.context, FILTER_COLUMNS)
             // 胶囊的上/下/左/右间距都留出来（2026-12-13 用户要求）。
             // 用双向装饰器：只加在项与项之间，末列/末行不加，四周因此对称。
             options.addItemDecoration(

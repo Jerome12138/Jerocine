@@ -56,7 +56,7 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
         // 一行 6 个（2026-12-13 用户要求，与演员页对齐）
         // footer 作为列表最后一项（用户：「没有更多了」应在滚动区底部，不固定在页面底部），
         // 且它必须占满整行，否则会作为第 7 格挤在最后一行右侧。
-        grid.layoutManager = GridLayoutManager(requireContext(), COLUMNS).apply {
+        grid.layoutManager = BoundaryGridLayoutManager(requireContext(), COLUMNS).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int =
                     if (position >= posterAdapter.itemCount) COLUMNS else 1

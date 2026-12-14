@@ -144,7 +144,7 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         actorStrip.adapter = actorChipAdapter
         actorStrip.itemAnimator = null
         // 相关推荐：6 列网格（最多 2 行），不再横向滚动 —— 遥控器上网格比横向滚动好遍历
-        relatedList.layoutManager = GridLayoutManager(requireContext(), RELATED_COLUMNS)
+        relatedList.layoutManager = BoundaryGridLayoutManager(requireContext(), RELATED_COLUMNS)
         relatedList.adapter = relatedAdapter
         relatedList.itemAnimator = null
         listOf<View>(back, retry, play, restart, favoriteButton).forEach { control ->
@@ -501,7 +501,7 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
             addItemDecoration(CardGapDecoration(chipGap))
         }
         view.findViewById<RecyclerView>(R.id.detail_episode_list).apply {
-            layoutManager = GridLayoutManager(context, EPISODE_COLUMNS)
+            layoutManager = BoundaryGridLayoutManager(context, EPISODE_COLUMNS)
             adapter = episodeAdapter
             itemAnimator = null
             addItemDecoration(CardGapDecoration(chipGap))

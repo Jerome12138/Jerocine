@@ -33,6 +33,7 @@ class SearchKeyboardAdapter(
 
     class ViewHolder(itemView: View, private val onKey: (String) -> Unit) : RecyclerView.ViewHolder(itemView) {
         private val label = itemView.findViewById<TextView>(R.id.tv_key_label)
+        private val icon = itemView.findViewById<android.widget.ImageView>(R.id.tv_key_icon)
         private var key = ""
 
         init {
@@ -45,8 +46,15 @@ class SearchKeyboardAdapter(
             label.text = value
             itemView.contentDescription = value
             // 功能键加图标（2026-12-14 用户要求）：图标在文字左侧。
-            // 字母/数字键 iconRes 为 0 → 清掉 drawable（复用 ViewHolder 时不能残留上一个键的图标）。
-            label.setCompoundDrawablesRelativeWithIntrinsicBounds(iconResFor(value), 0, 0, 0)
+            // 字母/数字键 iconRes 为 0 → 图标隐藏（复用 ViewHolder 时不能残留上一个键的图标）。
+            val res = iconResFor(value)
+            if (res != 0) {
+                icon.setImageResource(res)
+                icon.visibility = View.VISIBLE
+            } else {
+                icon.setImageDrawable(null)
+                icon.visibility = View.GONE
+            }
         }
 
         /** 只有三个功能键有图标；其余返回 0 表示「没有图标」 */

@@ -35,7 +35,7 @@ class CategoryFragment : Fragment(R.layout.fragment_category) {
         val message = view.findViewById<TextView>(R.id.category_message)
         val retry = view.findViewById<Button>(R.id.category_retry)
         var contentRevealed = false
-        val layoutManager = GridLayoutManager(requireContext(), COLUMN_COUNT)
+        val layoutManager = BoundaryGridLayoutManager(requireContext(), COLUMN_COUNT)
         layoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int =
                 if (categoryAdapter.getItemViewType(position) == CategoryAdapter.TYPE_HEADER) COLUMN_COUNT else 1

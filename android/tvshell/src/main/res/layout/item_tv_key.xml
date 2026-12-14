@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  搜索键盘按键（2026-12-14）
+  根用 FrameLayout 承载背景/焦点态；内部再套一层水平 LinearLayout 把「图标 + 文字」
+  作为**一个整体居中**。
+  为什么不用 TextView 的 compound drawable：`drawableStart` + `gravity=center`
+  在真机上并不把「图标+文字」整体居中（实测图标贴左边缘、右侧留大片空白，
+  用户报「图标太靠左」）。改成显式子 View 后居中由 LinearLayout 保证，不依赖渲染细节。
+-->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="@dimen/jc_tv_key_h"
@@ -6,15 +14,33 @@
     android:clickable="true"
     android:focusable="true">
 
-    <TextView
-        android:id="@+id/tv_key_label"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:drawablePadding="@dimen/jc_space_1"
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
         android:duplicateParentState="true"
         android:gravity="center"
-        android:maxLines="1"
-        android:textColor="@color/jc_chip_text"
-        android:textSize="@dimen/jc_fs_sm"
-        android:textStyle="bold" />
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/tv_key_icon"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginEnd="@dimen/jc_space_1"
+            android:contentDescription="@null"
+            android:duplicateParentState="true"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tv_key_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:duplicateParentState="true"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/jc_chip_text"
+            android:textSize="@dimen/jc_fs_sm"
+            android:textStyle="bold" />
+    </LinearLayout>
 </FrameLayout>

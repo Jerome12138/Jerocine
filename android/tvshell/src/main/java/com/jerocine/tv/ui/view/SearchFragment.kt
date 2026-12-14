@@ -32,6 +32,10 @@ import kotlinx.coroutines.launch
 class SearchFragment : Fragment(R.layout.fragment_search) {
     private val viewModel: SearchViewModel by viewModels()
     private val resultAdapter = FilmCardAdapter(::openDetail, spanCount = 4)
+
+    /** 停顿计时的 Handler 与待执行的记录动作（见 scheduleHistoryRecord） */
+    private val historyHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val historyRecorder = Runnable { recordSearch(keyword.trim()) }
     private var keyword = ""
     private var histories = emptyList<String>()
 
@@ -73,10 +77,14 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             keyword = applySearchKeyboardKey(keyword, command)
             query.text = keyword.ifBlank { "输入关键字 / 拼音首字母" }
             viewModel.search(keyword.trim())
+            // 输入即搜之后**没有提交动作**了，历史必须另有落点（2026-12-14 用户报
+            // 「搜索了但历史没显示」）。这里用「停顿即确认」：最后一次按键 1.5s 后
+            // 把当前词记进历史；期间再按键就取消重排，避免把 A / AB / ABC 全记进去。
+            scheduleHistoryRecord()
         }
         keyboard.itemAnimator = null
 
-        results.layoutManager = GridLayoutManager(requireContext(), 4)
+        results.layoutManager = BoundaryGridLayoutManager(requireContext(), 4)
         results.adapter = resultAdapter
         results.itemAnimator = null
 
@@ -171,16 +179,40 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
 
     private fun submitSearch() {
         keyword = keyword.trim()
-        if (keyword.isNotBlank()) {
-            ServiceLocator.tokenStore.addSearchHistory(keyword)
-            histories = ServiceLocator.tokenStore.searchHistory()
-            view?.findViewById<LinearLayout>(R.id.search_history_row)?.let { bindKeywords(it, histories) }
-            view?.findViewById<Button>(R.id.search_clear_history)?.isVisible = histories.isNotEmpty()
-        }
+        recordSearch(keyword)
         viewModel.search(keyword)
     }
 
-    private fun openDetail(mid: Long) = (requireActivity() as NativeShellActivity).openDetail(mid)
+    private fun openDetail(mid: Long) {
+        // 点开结果 = 这次搜索确实有意图，立即记历史（不等停顿计时）
+        recordSearch(keyword.trim())
+        (requireActivity() as NativeShellActivity).openDetail(mid)
+    }
+
+    /** 停顿后记历史：取消上一次排队，1.5s 内不再输入才算「输完了」 */
+    private fun scheduleHistoryRecord() {
+        historyHandler.removeCallbacks(historyRecorder)
+        historyHandler.postDelayed(historyRecorder, HISTORY_RECORD_DELAY_MS)
+    }
+
+    private fun recordSearch(value: String) {
+        if (value.isBlank()) return
+        historyHandler.removeCallbacks(historyRecorder)
+        val before = histories
+        ServiceLocator.tokenStore.addSearchHistory(value)
+        histories = ServiceLocator.tokenStore.searchHistory()
+        if (histories != before) {
+            view?.findViewById<LinearLayout>(R.id.search_history_row)?.let { bindKeywords(it, histories) }
+            view?.findViewById<Button>(R.id.search_clear_history)?.isVisible = histories.isNotEmpty()
+        }
+    }
+
+    override fun onDestroyView() {
+        // 必须撤掉排队中的记录：视图没了还去 findViewById 会拿 null，且退出页面时
+        // 那次「输入到一半」的关键字不该被当成一次搜索落库
+        historyHandler.removeCallbacks(historyRecorder)
+        super.onDestroyView()
+    }
 
     companion object {
         fun newInstance() = SearchFragment()
@@ -190,6 +222,9 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
 
         /** 字母数字键个数：A-Z + 0-9，各占 1 格 */
         private const val ALNUM_KEY_COUNT = 36
+
+        /** 输入停顿多久算「输完了一次搜索」（见 scheduleHistoryRecord） */
+        private const val HISTORY_RECORD_DELAY_MS = 1500L
 
         /**
          * 功能键跨几格：退格/空格/清空 各 2 格（一行 3 个），「搜索」占满一整行。

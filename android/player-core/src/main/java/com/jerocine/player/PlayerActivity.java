@@ -1096,6 +1096,32 @@ private static String failedRequestUrl(Throwable error) {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        // 回到前台：恢复视频 surface 渲染（与下面 onStop 的释放配对）
+        if (playerView != null) playerView.onResume();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // 被其它 Activity 完全遮住（如从「更多 → 下载管理」进了下载页）时释放视频 surface。
+        //
+        // 起因（2026-12-14 真机取证）：投影仪（MStar K625 / Android 6）上「播放器仍在下面、
+        // 上层再叠下载页」时，合成器崩在 hwcomposer：
+        //   Fatal signal 11 (SIGSEGV) in tid hwcVsyncThread  >>> /system/bin/surfaceflinger <<<
+        //   #01 pc ... hwcomposer.maxim.so (platform_event_thread+1368)
+        // 随后系统进入 BootAnimation（整机重启）→ 用户看到的是「卡一下黑屏、应用没了」。
+        // 这是**设备侧图形驱动**的缺陷（tombstone 里没有我们任何一帧），端侧能做的是
+        // 别让视频层一直活着：PlayerView.onPause() 会释放 SurfaceView 的 surface，
+        // 合成器上就只剩上层界面；播放状态不变（音频继续），回来 onStart 重新挂。
+        //
+        // 这与 LivePlayerActivity.onStop 里 `player.stop()` 是同一条教训的另一半：
+        // 那边解决「两个 Activity 抢解码器」，这边解决「两层 surface 压在老合成器上」。
+        if (!isFinishing() && playerView != null) playerView.onPause();
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         // 离开/熄屏/切后台都会走 onPause(比 onDestroy 可靠) → 立即记一次进度

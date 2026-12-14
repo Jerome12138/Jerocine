@@ -71,7 +71,7 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
         val grid = view.findViewById<RecyclerView>(R.id.actor_grid)
         var lastHasNext = true
 
-        grid.layoutManager = GridLayoutManager(requireContext(), ACTOR_COLUMNS)
+        grid.layoutManager = BoundaryGridLayoutManager(requireContext(), ACTOR_COLUMNS)
         // footer 作为列表**最后一项**（2026-12-13 用户：「没有更多了」应在滚动区底部，
         // 而不是固定在页面底部）。footerAdapter 占满整行，所以给 spanSize=列数。
         // 三段：筛选行（跨整行）+ 影片网格 + 「加载中/没有更多了」（跨整行）
