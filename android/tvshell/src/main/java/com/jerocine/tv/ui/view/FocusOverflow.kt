@@ -47,6 +47,22 @@ object FocusOverflow {
         if (list.paddingTop < pad) list.setPadding(list.paddingLeft, pad, list.paddingRight, list.paddingBottom)
         if (list.paddingBottom < pad) list.setPadding(list.paddingLeft, list.paddingTop, list.paddingRight, pad)
 
+        // 聚焦项**最后绘制**：RecyclerView 默认按 child 索引顺序画，
+        // 放大后的卡片会被后面的邻居压在下面 —— 看起来就是「卡片被遮挡」。
+        // 放到这里而不是各 Adapter 里，是因为首页近期历史 / 历史页 / 分类页各自有自己的
+        // Adapter，逐个加必然漏（2026-12-14 用户报「首页卡片内影片卡被遮挡」就是漏了它们）。
+        list.setChildDrawingOrderCallback { childCount, i ->
+            val focused = (0 until childCount).firstOrNull {
+                list.getChildAt(it)?.hasFocus() == true
+            }
+            when {
+                focused == null -> i
+                i == childCount - 1 -> focused
+                i >= focused -> i + 1
+                else -> i
+            }
+        }
+
         // 祖先：只放开 padding 裁切，不动 clipChildren（否则会盖住兄弟节点）
         var parent: android.view.ViewParent? = list.parent
         var depth = 0

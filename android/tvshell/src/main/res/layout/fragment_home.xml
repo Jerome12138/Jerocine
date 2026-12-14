@@ -26,12 +26,15 @@
       内容用 childFragmentManager 承载，已创建的 Tab 用 hide/show 保留视图状态，
       首次选中才创建（懒加载）。
 
-      与首页列表同位置、同顶部内距，避免切换时内容跳动。
+      与首页列表同位置、同顶部内距（jc_home_content_top）—— 顶部导航条压在
+      内容区之上，内容区**必须自己让出导航条高度**，否则第一行会被导航条盖住
+      （2026-12-14 用户实测：进入分类 Tab 后「推荐 + 更多」那一行被遮挡）。
     -->
     <FrameLayout
         android:id="@+id/home_tab_host"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:paddingTop="@dimen/jc_home_content_top"
         android:visibility="gone" />
 
     <!--

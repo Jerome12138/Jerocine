@@ -44,20 +44,6 @@ class FilmCardAdapter(
         // 放大溢出不被外层裁：列表自身 + 父链每一层都放开 clipChildren
         // （分类库/分类页/演员/热榜/搜索/历史/收藏/详情相关推荐全部经这里，一次覆盖）
         FocusOverflow.allowOverflow(recyclerView)
-        // 聚焦卡片会放大到 1.10，四边各溢出约 5%。RecyclerView 默认按 child 索引顺序绘制，
-        // 放大后的卡片会被**后面的**卡片压在下面（用户第 1 条「放大后不能被边上遮挡」）。
-        // 这里把聚焦项挪到最后绘制，它就一定画在邻居之上。
-        recyclerView.setChildDrawingOrderCallback { childCount, i ->
-            val focused = (0 until childCount).firstOrNull {
-                recyclerView.getChildAt(it)?.hasFocus() == true
-            }
-            when {
-                focused == null -> i
-                i == childCount - 1 -> focused
-                i >= focused -> i + 1        // 聚焦项之前的项下标不变
-                else -> i
-            }
-        }
         // 列宽只在列表实测宽可知时算得准；宽度变化（旋屏 / 换档 / 分栏后）重算
         recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> recalc(recyclerView) }
         recyclerView.post { recalc(recyclerView) }

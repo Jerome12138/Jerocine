@@ -308,6 +308,31 @@ class UiTokenGuardTest {
     }
 
     // ------------------------------------------------------------------
+    // 四之二·五、首页内容区必须让出顶部导航条高度
+    //
+    // 这条是拿用户实测换来的：导航 A 方案把分类/热榜做成首页的内容 Tab 后，
+    // home_tab_host 忘了加 paddingTop，于是进入分类 Tab 时第一行（「推荐 + 更多」）
+    // 被顶部导航条整个盖住。导航条是 64dp，内容区必须自己让出 jc_home_content_top。
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `首页内容区必须让出导航条高度`() {
+        val root = parse(File(moduleDir, "src/main/res/layout/fragment_home.xml"))
+        val padTop = attrOfId(root, "home_tab_host", "android:paddingTop")
+        assertEquals(
+            "home_tab_host 的 paddingTop 必须引用 @dimen/jc_home_content_top（否则 Tab 内容被导航条盖住）",
+            "@dimen/jc_home_content_top",
+            padTop,
+        )
+        val topBar = dimen("jc_home_topbar_h")!!.toInt()
+        val contentTop = dimen("jc_home_content_top")!!.toInt()
+        assertTrue(
+            "内容起点（${contentTop}dp）必须大于顶栏高度（${topBar}dp）",
+            contentTop > topBar,
+        )
+    }
+
+    // ------------------------------------------------------------------
     // 四之三、顶栏只剩导航胶囊（2026-12-12 用户定案）
     // ------------------------------------------------------------------
 

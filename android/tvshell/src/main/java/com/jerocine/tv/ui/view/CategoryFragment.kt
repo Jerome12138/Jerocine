@@ -57,8 +57,10 @@ class CategoryFragment : Fragment(R.layout.fragment_category) {
         var topNav: PageTopNav? = null
         if (embedded) {
             topBar.isVisible = false
-            // 嵌入时顶部大留白（jc_page_top_padding）会把内容推得很低：导航条就在上面
-            list.setPadding(list.paddingLeft, resources.getDimensionPixelSize(R.dimen.jc_space_3), list.paddingRight, list.paddingBottom)
+            // 嵌入时顶部留白交给**宿主**（home_tab_host 的 paddingTop 已让出导航条高度）。
+            // 这里若再加一份，就会比首页多出一截（2026-12-14 用户实测：分类 Tab 的留白
+            // 明显比首页高）—— 两处各让一次等于让两次。
+            list.setPadding(list.paddingLeft, 0, list.paddingRight, list.paddingBottom)
         } else {
             topNav = PageTopNav(
                 lifecycleOwner = viewLifecycleOwner,

@@ -90,6 +90,14 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
                     supportFragmentManager.popBackStack()
                     return
                 }
+                // 首页内容区停在分类/热榜 Tab 上：返回先回「首页」看板（用户 2026-12-14：
+                // 返回应直接回首页，而不是退回上一个分类页）。Tab 不占返回栈，故放在判空栈之后。
+                homeFragment?.let { home ->
+                    if (home.isOnTab()) {
+                        home.backToHomeTab()
+                        return
+                    }
+                }
                 if (exitGate.shouldExit(SystemClock.elapsedRealtime())) {
                     finish()
                 } else {

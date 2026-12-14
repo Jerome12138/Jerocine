@@ -124,32 +124,11 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val host = view.findViewById<android.widget.FrameLayout>(R.id.home_tab_host)
         tabHost = host
 
-        // 返回键语义（用户 2026-12-14：返回应直接回首页，而不是退回上一个分类页）：
-        // 内容区在分类/热榜时 → 先回「首页」看板；已在首页 → 交还给 Activity 的退出闸门。
-        requireActivity().onBackPressedDispatcher.addCallback(
-            viewLifecycleOwner,
-            object : androidx.activity.OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    // 被上层页面盖住（add/hide 方案下本 Fragment 仍存活）时不要抢返回键
-                    if (!isVisible) {
-                        // 借「临时禁用 + 转发」把返回键让给上层页面；**必须恢复**，
-                        // 否则本回调此后一直失效，回到首页后返回键就没人接了。
-                        isEnabled = false
-                        requireActivity().onBackPressedDispatcher.onBackPressed()
-                        isEnabled = true
-                        return
-                    }
-                    if (tabTag != null) {
-                        backToHomeTab()
-                        focusNav()
-                    } else {
-                        isEnabled = false
-                        requireActivity().onBackPressedDispatcher.onBackPressed()
-                        isEnabled = true
-                    }
-                }
-            },
-        )
+        // 返回键**不在这里注册**：改用 Activity 已有的返回回调统一处理
+        // （见 NativeShellActivity 里 `homeFragment?.isOnTab()` 分支）。
+        // 原因：Fragment 上用 viewLifecycleOwner 注册的回调在本机（API 23）实测不生效，
+        // 返回被 Activity 的退出闸门吃掉，既不回首页也不退出。
+
 
         sections.layoutManager = LinearLayoutManager(requireContext())
         sections.adapter = ConcatAdapter(headerAdapter, sectionAdapter)
@@ -368,6 +347,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         tabHost?.isVisible = false
         sectionsRef?.isVisible = true
         selectNav(HomeNavTarget.HOME, null)
+        // 焦点交回导航条：用户可以接着按左右继续切，不用先按回内容区
+        focusNav()
     }
 
     fun switchToCategory(pid: Long) {
@@ -404,6 +385,9 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         host.isVisible = true
         sectionsRef?.isVisible = false
     }
+
+    /** 内容区是否停在某个 Tab（分类/热榜）上；返回键据此先回「首页」看板 */
+    fun isOnTab(): Boolean = tabTag != null
 
     /** 把焦点交回顶部导航条（返回首页后用户可以继续按左右切 Tab） */
     private fun focusNav() {
