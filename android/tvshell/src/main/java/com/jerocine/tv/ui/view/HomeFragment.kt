@@ -352,12 +352,12 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     }
 
     fun switchToCategory(pid: Long) {
-        showTab("cat:$pid") { CategoryFragment.newInstance(pid, embedded = true) }
+        showTab("cat:$pid") { CategoryFragment.newInstance(pid) }
         selectNav(HomeNavTarget.CATEGORY, pid)
     }
 
     fun switchToHotBoard() {
-        showTab("hot") { HotBoardFragment.newInstance(embedded = true) }
+        showTab("hot") { HotBoardFragment.newInstance() }
         selectNav(HomeNavTarget.HOT_BOARD, null)
     }
 

@@ -216,8 +216,18 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
      * 不在首页（比如从片库点进来）才退回「推入一页」的旧路径。
      */
     fun openHotBoard() {
-        homeFragment?.let { it.switchToHotBoard(); return }
-        pushPage(HotBoardFragment.newInstance())
+        val home = homeFragment
+        if (home != null) {
+            home.switchToHotBoard()
+            return
+        }
+        // 热榜页只有「嵌入首页内容区」这一种形态（见 HotBoardFragment 注释），
+        // 不能独立推入 —— 否则会出现一个没有导航栏、也没有返回按钮的死页面。
+        // 所以先弹回首页（视图保留着），再切 Tab。
+        supportFragmentManager.popBackStackImmediate(
+            null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE,
+        )
+        window.decorView.post { homeFragment?.switchToHotBoard() }
     }
 
     fun openActor(name: String) {
@@ -228,10 +238,17 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         pushPage(SearchFragment.newInstance())
     }
 
-    /** 分类（同上）：首页在时切 Tab；否则推入独立分类页（自带导航栏的 embedded=false 形态） */
+    /** 分类（同上）：首页在时切 Tab；否则先弹回首页再切（分类页只有嵌入形态） */
     fun openCategory(pid: Long) {
-        homeFragment?.let { it.switchToCategory(pid); return }
-        pushPage(CategoryFragment.newInstance(pid))
+        val home = homeFragment
+        if (home != null) {
+            home.switchToCategory(pid)
+            return
+        }
+        supportFragmentManager.popBackStackImmediate(
+            null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE,
+        )
+        window.decorView.post { homeFragment?.switchToCategory(pid) }
     }
 
     fun openCategoryLibrary(pid: Long, categoryName: String, sort: String = "") {

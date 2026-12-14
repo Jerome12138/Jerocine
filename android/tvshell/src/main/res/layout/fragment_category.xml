@@ -22,12 +22,6 @@
       右上角的「分类库」按钮一并去掉 —— 它与下面每个分组标题右侧的「更多」是同一个页面。
       系统返回键仍然有效（Activity 的 onBackPressed），导航栏点「首页」可直接回首页。
     -->
-    <com.jerocine.tv.ui.view.JcTopBar
-        android:id="@+id/category_top_bar"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/jc_home_content_top"
-        android:background="@color/jc_bg"
-        android:paddingHorizontal="@dimen/jc_page_padding_horizontal" />
 
     <ProgressBar
         android:id="@+id/category_progress"

@@ -14,10 +14,6 @@
           顶部导航栏（2026-12-13 用户：热榜页也用首页那条导航栏，替换掉「返回按钮 + 标题」行）。
           原标题右侧的统计（共 N 部）按用户要求不再显示。
         -->
-        <com.jerocine.tv.ui.view.JcTopBar
-            android:id="@+id/hot_board_top_bar"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/jc_home_content_top" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/hot_board_grid"

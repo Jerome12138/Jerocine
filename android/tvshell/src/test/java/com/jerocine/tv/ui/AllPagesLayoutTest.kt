@@ -103,16 +103,17 @@ class AllPagesLayoutTest {
         R.layout.fragment_favorites to listOf(
             R.id.favorites_list, R.id.favorites_back, R.id.favorites_subtitle,
         ),
-        // 热榜 / 分类页的顶部已换成首页同款导航栏（JcTopBar），不再有返回按钮与标题行
+        // 热榜 / 分类页的顶部导航栏已删除（2026-12-14）：这两页只作为首页内容区的 Tab，
+        // 导航条由首页的 JcTopBar 统一持有，页面内不再自带一条
         R.layout.fragment_hot_board to listOf(
-            R.id.hot_board_top_bar, R.id.hot_board_grid,
+            R.id.hot_board_grid,
         ),
         // 演员页：筛选行已并入网格首项（FacetHeaderAdapter），年份维度去掉
         R.layout.fragment_actor to listOf(
             R.id.actor_title, R.id.actor_grid, R.id.actor_back,
         ),
         R.layout.fragment_category to listOf(
-            R.id.category_list, R.id.category_top_bar,
+            R.id.category_list,
         ),
         R.layout.fragment_category_library to listOf(
             R.id.category_library_split, R.id.category_library_filters,

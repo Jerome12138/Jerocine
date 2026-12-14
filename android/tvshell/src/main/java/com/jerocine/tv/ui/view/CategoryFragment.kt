@@ -24,14 +24,10 @@ import com.jerocine.shell.vm.flattenCategoryRows
 import kotlinx.coroutines.launch
 
 class CategoryFragment : Fragment(R.layout.fragment_category) {
-    private val initialFocus = com.jerocine.shell.focus.InitialContentFocus.Claim()
     private val viewModel: CategoryViewModel by viewModels()
     private val categoryAdapter = CategoryAdapter(::openDetail, ::openLibrary)
     private val pid: Long by lazy { requireArguments().getLong(ARG_PID) }
     private var categoryName = "分类"
-
-    /** 导航栏是否已用真实分类名重绑过（只在第一次成功后绑一次，翻页/刷新不重复请求） */
-    private var navRebound = false
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val list = view.findViewById<RecyclerView>(R.id.category_list)
@@ -49,27 +45,15 @@ class CategoryFragment : Fragment(R.layout.fragment_category) {
         list.itemAnimator = null
         retry.installTvFocusAnimation()
         retry.setOnClickListener { viewModel.load(pid) }
-        // 顶部导航栏（2026-12-14 导航 A 方案）：**嵌入首页内容区时不要自带的导航栏** ——
-        // 导航条由首页统一持有；这里只保留内容。独立推入（未嵌入）时仍然自建一条，
-        // 保证从别处直接进入分类页也有导航可回。
-        val embedded = arguments?.getBoolean(ARG_EMBEDDED) == true
-        val topBar = view.findViewById<JcTopBar>(R.id.category_top_bar)
-        var topNav: PageTopNav? = null
-        if (embedded) {
-            topBar.isVisible = false
-            // 嵌入时顶部留白交给**宿主**（home_tab_host 的 paddingTop 已让出导航条高度）。
-            // 这里若再加一份，就会比首页多出一截（2026-12-14 用户实测：分类 Tab 的留白
-            // 明显比首页高）—— 两处各让一次等于让两次。
-            list.setPadding(list.paddingLeft, 0, list.paddingRight, list.paddingBottom)
-        } else {
-            topNav = PageTopNav(
-                lifecycleOwner = viewLifecycleOwner,
-                topBar = topBar,
-                onHome = { (requireActivity() as NativeShellActivity).openHome() },
-                onCategory = { id -> (requireActivity() as NativeShellActivity).openCategory(id) },
-                onHotBoard = { (requireActivity() as NativeShellActivity).openHotBoard() },
-            ).also { it.bind(currentCategoryId = pid, currentCategoryName = categoryName) }
-        }
+        // 分类页**只作为首页内容区的一个 Tab 存在**（2026-12-14 用户确认：
+        // 「分类页面以后都是嵌入页面了吧？需要单独加开关吗？」→ 不需要）。
+        //
+        // 所以这里没有 embedded 开关，形态是唯一的：
+        // - 不自建顶部导航栏（导航由首页统一持有，自带一条会出现两条导航）；
+        // - 顶部留白交给宿主 `home_tab_host`（它已按 jc_home_content_top 让出导航条高度）。
+        //   之前这里有开关、嵌入时页面又保留一份 12dp，两处各让一次 → 留白比首页多，
+        //   正是用户看到的「分类 Tab 留白比首页高」。去掉开关后这种事不可能再发生。
+        list.setPadding(list.paddingLeft, 0, list.paddingRight, list.paddingBottom)
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -92,23 +76,16 @@ class CategoryFragment : Fragment(R.layout.fragment_category) {
                             val rows = flattenCategoryRows(deriveCategoryTvSections(state.data))
                             categoryName = state.data.title?.name?.ifBlank { "分类" } ?: "分类"
                             // 「分类库」按钮已删（用户：它与分组标题右侧的「更多」是同一个页面）。
-                            // 标题也已并入顶部导航栏，这里不再更新 TextView。
-                            // 但「补一项」需要**真实分类名**，而它要等数据回来才知道 —— 重绑一次。
-                            if (!navRebound) {
-                                navRebound = true
-                                topNav?.bind(currentCategoryId = pid, currentCategoryName = categoryName)
-                            }
                             progress.isVisible = false
                             categoryAdapter.submitList(rows) {
                                 if (!contentRevealed && rows.isNotEmpty()) {
                                     contentRevealed = true
                                     list.revealTvContent()
                                 }
-                                // 嵌入首页内容区时**不抢焦点**：焦点要留在导航条上，
-                                // 否则一点 Tab 焦点就被拽进内容，「连续切导航」又断了。
-                                if (!embedded && initialFocus.claim(rows.isNotEmpty())) {
-                                    list.post { list.requestFocus() }
-                                }
+                                // 不抢焦点：焦点要留在导航条上，否则一点 Tab 焦点就被拽进内容，
+                                // 「连续切导航」又断了。initialFocus 因此在分类页已无用处，
+                                // 保留字段会被 lint 判未使用 —— 一并删掉（见下）。
+
                             }
                             list.isVisible = rows.isNotEmpty()
                             message.text = if (rows.isEmpty()) "暂无分类内容" else ""
@@ -128,17 +105,12 @@ class CategoryFragment : Fragment(R.layout.fragment_category) {
         (requireActivity() as NativeShellActivity).openCategoryLibrary(pid, categoryName, sort)
 
     companion object {
-        /** true = 作为首页内容区的 Tab 嵌入（不自建导航栏） */
-        private const val ARG_EMBEDDED = "embedded"
 
         private const val ARG_PID = "pid"
         private const val COLUMN_COUNT = 6
 
-        fun newInstance(pid: Long, embedded: Boolean = false) = CategoryFragment().apply {
-            arguments = Bundle().apply {
-                putLong(ARG_PID, pid)
-                putBoolean(ARG_EMBEDDED, embedded)
-            }
+        fun newInstance(pid: Long) = CategoryFragment().apply {
+            arguments = Bundle().apply { putLong(ARG_PID, pid) }
         }
     }
 }
