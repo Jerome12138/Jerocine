@@ -193,6 +193,23 @@
       壳内不再重复定义 —— 重复定义会覆盖库资源, 改了 core 不生效.
     -->
 
+    <!--
+      透明全屏弹窗主题（2026-12-14 登录改弹窗）。
+      登录弹窗自己的根布局里已经画了「压暗层 + 居中卡片」，所以窗口本身必须**全透明**，
+      否则外面会再套一层 Dialog 默认的白色/深色圆角底，卡片外圈多出一圈不该有的边。
+      windowIsFloating=false + 全屏尺寸：让压暗层能铺满整屏（modal 语义也更明确）。
+    -->
+    <style name="JcTransparentFullscreenDialog" parent="Theme.AppCompat.Dialog">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <!-- 压暗由弹窗内容自己做，系统那层 dim 会叠加成双倍黑 -->
+        <item name="android:windowCloseOnTouchOutside">true</item>
+        <item name="android:colorAccent">@color/jc_accent</item>
+    </style>
+
     <!-- 分块骨架块（2026-12-13）：详情页预览层用。白色 8% 圆角块，
          与 SkeletonView 的占位色同一族，但尺寸由调用方逐块指定。 -->
     <style name="JcSkeletonBlock">

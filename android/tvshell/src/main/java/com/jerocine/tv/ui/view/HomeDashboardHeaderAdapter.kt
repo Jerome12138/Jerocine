@@ -81,20 +81,70 @@ class HomeDashboardHeaderAdapter(
     override fun onViewRecycled(holder: ViewHolder) = holder.recycle()
 
     /**
-     * @param retry 失败时是否再试一轮（默认 true）。
+     * 请求初始焦点（2026-12-14 重写）。
      *
-     * 冷启动时数据刚提交、ViewHolder 往往还没 layout 完，第一次 requestFocus 会落空；
-     * 落空后系统会自己随便挑一个可聚焦元素（真机实测挑到了顶栏导航的「电影片」）。
-     * 所以这里宁可多试两帧，也要把初始焦点抢到「头部第一个元素」上。
+     * 旧实现是「post 一次 + 120ms 再试一次」：冷启动时常常两轮都不满足
+     * （数据来两次、嵌套水平列表还没有子项），落空后**系统自己随便挑**可聚焦元素
+     * —— 真机落点之一是顶栏导航的「电影片」，用户看到的就是「焦点随机」。
+     *
+     * 现在按 [InitialFocusAttempt] 的判定循环：
+     * - 条件不齐（头部未绑定 / 头部内还没有可聚焦内容）→ 等下一帧；
+     * - 用户已经到内容区 → 立刻收手，不再跟他抢；
+     * - 条件齐 → 抢一次，成功即结束。
+     *
+     * @param scrollToTop 是否先把列表滚到顶部。**默认 false**：
+     *   上一版内部无条件 `scrollToPosition(0)`，在「恢复离开位置」的分支里会把
+     *   刚恢复好的滚动位置又拽回顶部（同一处代码里两个功能互相打架）。
      */
-    fun requestInitialFocus(outer: RecyclerView, retry: Boolean = true) {
-        outer.scrollToPosition(0)
-        outer.post {
-            val holder = outer.findViewHolderForAdapterPosition(0) as? ViewHolder
-            if (holder == null || !holder.requestInitialFocus()) {
-                if (retry) outer.postDelayed({ requestInitialFocus(outer, retry = false) }, 120)
-            }
+    fun requestInitialFocus(outer: RecyclerView, scrollToTop: Boolean = false) {
+        if (scrollToTop) outer.scrollToPosition(0)
+        tryApplyInitialFocus(outer, round = 0)
+    }
+
+    private fun tryApplyInitialFocus(outer: RecyclerView, round: Int) {
+        val holder = outer.findViewHolderForAdapterPosition(0) as? ViewHolder
+        val region = focusRegionOf(outer)
+        val decision = com.jerocine.shell.focus.InitialFocusAttempt.decide(
+            round = round,
+            maxRounds = FOCUS_MAX_ROUNDS,
+            hasHeader = holder != null,
+            hasTarget = holder?.hasInitialTarget() == true,
+            region = region,
+        )
+        when (decision) {
+            com.jerocine.shell.focus.InitialFocusAttempt.Decision.APPLY ->
+                holder?.requestInitialFocus()
+            com.jerocine.shell.focus.InitialFocusAttempt.Decision.WAIT ->
+                outer.postDelayed({ tryApplyInitialFocus(outer, round + 1) }, FOCUS_RETRY_MS)
+            com.jerocine.shell.focus.InitialFocusAttempt.Decision.GIVE_UP -> Unit
         }
+    }
+
+    /**
+     * 焦点落在哪个区域。区分「顶栏」与「内容区」是关键：
+     * 顶栏是系统乱分配时的落点、仍应纠正；内容区说明已经是用户自己走到的位置、不该再动。
+     */
+    private fun focusRegionOf(outer: RecyclerView): com.jerocine.shell.focus.InitialFocusAttempt.Region {
+        val focused = outer.rootView?.findFocus() ?: return com.jerocine.shell.focus.InitialFocusAttempt.Region.NONE
+        var p: android.view.View? = focused
+        while (p != null) {
+            if (p === outer) return com.jerocine.shell.focus.InitialFocusAttempt.Region.CONTENT
+            p = p.parent as? android.view.View
+        }
+        // 顶栏：导航胶囊与它的子项
+        val topBar = outer.rootView?.findViewById<View>(R.id.home_top_bar)
+        p = focused
+        while (p != null) {
+            if (p === topBar) return com.jerocine.shell.focus.InitialFocusAttempt.Region.TOP_BAR
+            p = p.parent as? android.view.View
+        }
+        return com.jerocine.shell.focus.InitialFocusAttempt.Region.OTHER
+    }
+
+    private companion object {
+        /** 最多等多少帧（50ms × 10 = 500ms，覆盖冷启动「快照 → 网络」两次数据） */
+        const val FOCUS_MAX_ROUNDS = 10
+        const val FOCUS_RETRY_MS = 50L
     }
 
     class ViewHolder(
@@ -369,14 +419,33 @@ class HomeDashboardHeaderAdapter(
          *
          * 返回是否真的落到了某个元素上：false 表示布局还没完成，调用方应 post 重试。
          */
+        /**
+         * **首选**初始目标是否已就绪。
+         *
+         * 关键区分（2026-12-14 实测第 3 次修正）：
+         * 上一版把「全部」按钮也算作就绪目标，于是卡片还没 layout 出来时就直接聚焦「全部」——
+         * 真机第 1 次冷启动就落在那儿，看起来仍然「不在最开头」。
+         *
+         * 现在只认首选目标：**有历史 → 等第一张历史卡真正出现**（recentPanel 可见说明历史非空，
+         * 只是水平 RecyclerView 还没 layout 出子项）；无历史 → hero。
+         * 没就绪就返回 null，让判定层继续等下一帧，而不是退而求其次。
+         */
+        fun hasInitialTarget(): Boolean = primaryInitialTarget() != null
+
+        private fun primaryInitialTarget(): View? =
+            if (recentPanel.visibility == View.VISIBLE) FirstFocusableTarget.find(recentList)
+            else FirstFocusableTarget.find(hero)
+
         fun requestInitialFocus(): Boolean {
             // 优先级（2026-12-14 实测校正）：**内容优先于小按钮**。
             // 第一版直接 `find(recentPanel)`，遍历先到标题行的「全部」按钮，焦点落在那儿 ——
             // 而视觉上的「开头」是左上第一张历史卡。所以这里显式按内容排。
-            val target = FirstFocusableTarget.find(recentList)   // 1. 第一张历史卡
-                ?: recentAll                                      // 2. 没历史时才退到「全部」
-                ?: FirstFocusableTarget.find(hero)                // 3. 为你推荐
-                ?: favoritesCard                                   // 4. 金刚区收藏卡
+            // 首选目标（调用方已确认就绪）；万一此刻又失效，再用兜底链路，避免什么都不聚焦
+            val target = primaryInitialTarget()
+                ?: recentAll.takeIf { it.isFocusable }
+                ?: FirstFocusableTarget.find(hero)
+                ?: favoritesCard.takeIf { it.isFocusable }
+                ?: return false
             return target.requestFocus()
         }
 

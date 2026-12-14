@@ -274,7 +274,22 @@ class HomeFragment : Fragment(R.layout.fragment_home),
                                     // （注：submitList 的 commit 回调是 lambda，不能用 return@submitList，
                                     //  这里用 if 包裹代替早退。）
                                     if (scrollAnchorApplied) {
-                                        // 已经恢复过：什么都不做，保持用户当前看到的位置
+                                        // 已经恢复过：位置不动。但**数据可能来第二次**
+                                        // （落盘快照 → 网络），第二次 submitList 会重建头部
+                                        // ViewHolder，焦点会丢 → 系统乱挑（这也是「焦点随机」的来源）。
+                                        // 只在「焦点完全没了」时补一次，且延后一帧确认
+                                        // （commit 回调里 layout 未必完成，立即查会误判）。
+                                        val focusedMid = focusRestorer.anchor?.stableId
+                                        if (focusedMid != null && hasPosters) {
+                                            sections.post {
+                                                if (sections.findFocus() == null) {
+                                                    val back = sectionAdapter.requestPosterFocus(
+                                                        sections, focusedMid, headerAdapter.itemCount, 0,
+                                                    )
+                                                    if (!back) headerAdapter.requestInitialFocus(sections)
+                                                }
+                                            }
+                                        }
                                     } else if (anchorPos >= 0) {
                                         scrollAnchorApplied = true
                                         val lm = sections.layoutManager as LinearLayoutManager
@@ -290,13 +305,25 @@ class HomeFragment : Fragment(R.layout.fragment_home),
                                             )
                                         if (!restored) {
                                             lm.scrollToPositionWithOffset(target, scrollAnchorOffset)
+                                            // **不要**在这里让 requestInitialFocus 再滚顶：
+                                            // 上面刚按锚点恢复好位置，再滚一次会把恢复结果冲掉
                                             headerAdapter.requestInitialFocus(sections)
                                         }
                                     } else {
                                         scrollAnchorApplied = true
                                         (sections.layoutManager as LinearLayoutManager)
                                             .scrollToPositionWithOffset(0, 0)
-                                        headerAdapter.requestInitialFocus(sections)
+                                        // 首次进入（新开一次应用 / 锚点已清）：**直接聚焦顶部导航的「首页」**。
+                                        //
+                                        // 为什么不再去抢「第一张历史卡」（2026-12-14 用户拍板
+                                        // 「甚至为了稳妥你可以直接聚焦在首页都行」）：
+                                        // 卡片焦点依赖「数据到达 + header 绑定 + 嵌套水平列表 layout」三件事，
+                                        // 冷启动时这三件事的先后顺序不确定，抢早了就落空，落空后系统会
+                                        // **自己随便挑**一个可聚焦元素（真机挑到过顶栏的「电影片」）——
+                                        // 表现就是「焦点随机」。导航第一项位置固定、永远可聚焦，
+                                        // 不存在这种竞态，从它按 ↓ 再进内容区也是自然的阅读顺序。
+                                        navAdapter.select(0)
+                                        focusNav()
                                     }
                                 }
                             }

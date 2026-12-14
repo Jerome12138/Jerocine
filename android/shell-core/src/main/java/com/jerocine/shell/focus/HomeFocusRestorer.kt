@@ -31,6 +31,23 @@ object HomeFocusRestorer {
      */
     var scrollPos: Int = -1
     var scrollOffset: Int = 0
+
+    /**
+     * 清空全部首页锚点（2026-12-14）。
+     *
+     * 时机：`NativeShellActivity.onCreate` 且 `savedInstanceState == null` —— 即「用户新开一次
+     * 应用」，而不是「从后台切回来」或「从二级页返回」。
+     *
+     * 为什么必须清：这是个**进程级** object，进程不退出就一直活着。用户从桌面重新打开时
+     * 进程往往还在，于是锚点还在 → 首页直接恢复到「上次关闭前的焦点」，
+     * 而用户期望的是「重新打开从开头开始」（用户明确要求）。
+     * 从二级页返回时不会走 onCreate，所以那条路径的「回到离开位置」不受影响。
+     */
+    fun reset() {
+        restorer.clear()
+        scrollPos = -1
+        scrollOffset = 0
+    }
 }
 /**
  * 列表页「首次进入时把焦点交给内容」的判定（2026-12-13 用户要求）。

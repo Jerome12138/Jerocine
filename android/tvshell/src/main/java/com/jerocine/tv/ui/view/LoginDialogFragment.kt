@@ -6,8 +6,9 @@ import android.view.View
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
+import android.app.Dialog
 import androidx.core.view.isVisible
-import androidx.fragment.app.Fragment
+import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -24,16 +25,46 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 登录弹层（2026-12-12 item6）。
+ * 扫码登录**弹窗**（2026-12-14 用户要求：做成弹窗，不要独立页面）。
  *
- * 从「整页登录（扫码 + 账号密码 + 软键盘 + 模式切换）」改成「居中弹层 + 只扫码」：
- * - 电视遥控器逐字输入账号密码体验极差，web TV 端本身也只提供扫码；
- * - 一进页面焦点就落在「关闭」以外的操作上，二维码首屏可见，不用翻页找。
+ * 上一版是普通 Fragment + `pushPage()`，靠 `onBackPressedDispatcher.onBackPressed()` 模拟关闭：
+ * 视觉上像弹层，但**实际进了返回栈** —— 按返回会退一层页面栈、背景页面也被整个替换掉。
+ * 现在改成真正的 `DialogFragment`：
+ * - 不占返回栈：背景页面原样留着（弹窗自己画的压暗层就在它上面）
+ * - modal：焦点被限制在弹窗内，关掉即回到原来的焦点
+ * - 返回键关闭（Dialog 默认 cancelable），不触发页面导航
  *
- * QR 生成与轮询逻辑沿用原实现（[LoginViewModel]），本次只改版式与入口集合。
+ * 内容仍只有扫码（电视遥控器逐字输密码体验极差，web TV 端同样只提供扫码）。
+ * QR 生成与配对轮询沿用 [LoginViewModel]，本轮只改窗口形态。
  */
-class LoginFragment : Fragment(R.layout.fragment_login) {
+class LoginDialogFragment : DialogFragment() {
     private val viewModel: LoginViewModel by viewModels()
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        // 全透明的全屏窗口：压暗层由弹窗自己的根布局画（fragment_login 的 #CC000000），
+        // 窗口本身不能再有底色，否则卡片外圈会多出一层边。
+        return Dialog(requireContext(), R.style.JcTransparentFullscreenDialog)
+    }
+
+    override fun onCreateView(
+        inflater: android.view.LayoutInflater,
+        container: android.view.ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View = inflater.inflate(R.layout.fragment_login, container, false)
+
+    override fun onStart() {
+        super.onStart()
+        // 显式铺满整屏并把窗口底置透明。
+        // `windowIsFloating=false` 在多数机型已是全屏，但部分 TV ROM 会按内容宽度收窄，
+        // 压暗层就只盖住中间一块、四周露出底下的页面 —— 看着像「一个半透明小窗」。
+        dialog?.window?.apply {
+            setLayout(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        }
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val status = view.findViewById<TextView>(R.id.login_status)
@@ -44,10 +75,12 @@ class LoginFragment : Fragment(R.layout.fragment_login) {
         listOf<View>(retry, close, guide).forEach { it.installTvFocusAnimation() }
 
         // 弹层语义：返回键 = 关闭，不进入下一层
-        close.setOnClickListener { dismiss() }
+        close.setOnClickListener { closeDialog() }
         retry.setOnClickListener { viewModel.start() }
         guide.setOnClickListener {
-            // 注册引导页是账号体系的唯一入口（Task 37）
+            // 注册引导页是账号体系的唯一入口（Task 37）。
+            // 先关弹窗再跳：不然弹窗会压在新页面上，用户得先按一次返回。
+            closeDialog()
             (requireActivity() as NativeShellActivity).openAccountGuide(AccountGuideKind.REGISTER)
         }
 
@@ -64,8 +97,13 @@ class LoginFragment : Fragment(R.layout.fragment_login) {
                             retry.isVisible = false
                             bindQr(view, state.userCode)
                         }
-                        // 已批准：弹层关掉即回到来源页（不 popBackStack，避免把来源页也弹掉）
-                        LoginUi.Approved -> dismiss()
+                        // 已批准：关窗 + **通知底层页面按新登录态刷新**。
+                        // 弹窗关掉不会重建底层页面，不通知的话金刚区还写着「登录」。
+                        LoginUi.Approved -> {
+                            val host = activity as? NativeShellActivity
+                            closeDialog()
+                            host?.onLoginSucceeded()
+                        }
                         is LoginUi.Error -> {
                             status.text = state.message
                             retry.isVisible = true
@@ -76,8 +114,13 @@ class LoginFragment : Fragment(R.layout.fragment_login) {
         }
     }
 
-    private fun dismiss() {
-        runCatching { requireActivity().onBackPressedDispatcher.onBackPressed() }
+    /**
+     * 关窗。用私有名而不是 override `dismiss()`：
+     * DialogFragment 自带 `dismiss()` / `dismissAllowingStateLoss()`，同名会被判「隐藏父类成员」；
+     * 走 allowingStateLoss 是为了已批准/点关闭时即使此刻在保存状态也能关掉（不会抛异常）。
+     */
+    private fun closeDialog() {
+        runCatching { dismissAllowingStateLoss() }
     }
 
     private fun bindQr(view: View, userCode: String) {
@@ -104,6 +147,6 @@ class LoginFragment : Fragment(R.layout.fragment_login) {
     }
 
     companion object {
-        fun newInstance() = LoginFragment()
+        const val TAG = "LoginDialog"
     }
 }

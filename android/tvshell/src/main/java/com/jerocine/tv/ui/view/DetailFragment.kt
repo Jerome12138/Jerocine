@@ -66,6 +66,8 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
     private var resumeSec = 0.0
     /** 入口带来的预览信息（片名/封面）：首帧就能画出来，不必等接口 */
     private var hasPreview = false
+    /** 自动起播只做一次（数据可能刷新两次） */
+    private var autoPlayTriggered = false
     private var favorite = false
     private var selection = DetailPlaybackSelection("", 0, 0)
     private var selectionTouched = false
@@ -333,6 +335,14 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         play.text = playbackButtonText()
         // 「从头播放」只在主按钮是「继续播放」时才需要：没有进度时主按钮本身就是从头
         view.findViewById<View>(R.id.detail_restart)?.isVisible = resumeSec > 0
+        // 冷启动「继续观看」确认后直接起播（与 web「确认后直接进播放页」等价）。
+        // 只做一次：数据可能刷新两次，重复起播会重启播放器。
+        if (arguments?.getBoolean(ARG_AUTO_PLAY) == true && !autoPlayTriggered &&
+            playableSources(detail).isNotEmpty()
+        ) {
+            autoPlayTriggered = true
+            view.post { startPlayback(view) }
+        }
     }
 
     /**
@@ -588,6 +598,7 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         private const val ARG_MID = "mid"
         private const val ARG_PREVIEW_NAME = "previewName"
         private const val ARG_PREVIEW_COVER = "previewCover"
+        private const val ARG_AUTO_PLAY = "autoPlay"
         // 6 列 —— 对齐 web `.jc-detail-tv__section .jc-tv-eps`（截图也是 6 列）。
         // 集格在 960 视口下宽度 ≈ (864 - 5*8)/6 ≈ 137dp，集名「20261022上」放得下。
         private const val EPISODE_COLUMNS = 6
@@ -607,13 +618,22 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
          * @param previewName  入口卡片上的片名（渐进式加载：首帧就能显示）
          * @param previewCover 入口卡片上的封面
          */
-        fun newInstance(mid: Long, previewName: String = "", previewCover: String = "") =
-            DetailFragment().apply {
-                arguments = bundleOf(
-                    ARG_MID to mid,
-                    ARG_PREVIEW_NAME to previewName,
-                    ARG_PREVIEW_COVER to previewCover,
-                )
-            }
+        /**
+         * @param autoPlay 数据绑定完直接起播（冷启动「继续观看」确认后走这条，
+         *   与 web「确认后直接进播放页」等价；用户不必再按一次「继续观看」）。
+         */
+        fun newInstance(
+            mid: Long,
+            previewName: String = "",
+            previewCover: String = "",
+            autoPlay: Boolean = false,
+        ) = DetailFragment().apply {
+            arguments = bundleOf(
+                ARG_MID to mid,
+                ARG_PREVIEW_NAME to previewName,
+                ARG_PREVIEW_COVER to previewCover,
+                ARG_AUTO_PLAY to autoPlay,
+            )
+        }
     }
 }

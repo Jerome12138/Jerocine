@@ -26,7 +26,7 @@ import com.jerocine.tv.ui.view.HomeFragment
 import com.jerocine.tv.ui.view.SearchFragment
 import com.jerocine.tv.ui.view.CategoryFragment
 import com.jerocine.tv.ui.view.CategoryLibraryFragment
-import com.jerocine.tv.ui.view.LoginFragment
+import com.jerocine.tv.ui.view.LoginDialogFragment
 import com.jerocine.tv.ui.view.HistoryFragment
 import com.jerocine.tv.ui.view.FavoritesFragment
 import com.jerocine.shell.data.LiveLastViewed
@@ -40,6 +40,9 @@ import kotlinx.coroutines.launch
 class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost {
     private val exitGate = DoubleBackExitGate()
     private var settingsDrawer: JcSettingsDrawer? = null
+
+    /** 「继续观看」每次冷启动只提示一次（web 的 sessionStorage 去重等价物） */
+    private val resumePromptOnce = com.jerocine.shell.vm.ResumePrompt.Once()
     /** 直播起播在途标志：防连点重复拉数据/重复起播放器 */
     private var liveLaunching = false
 
@@ -111,11 +114,91 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         }
 
         if (savedInstanceState == null) {
+            // **新开一次应用**：清掉首页锚点，让首页从开头开始。
+            // 这是个进程级 object（见 HomeFocusRestorer 注释）：用户从桌面重开时进程往往还在，
+            // 不清就会「恢复上次关闭前的焦点」，而用户要的是重新打开从头开始。
+            // 从二级页返回 / 从后台切回来不会走到这里，那条路径的「回到离开位置」不受影响。
+            com.jerocine.shell.focus.HomeFocusRestorer.reset()
             supportFragmentManager.beginTransaction()
                 .replace(R.id.page_container, HomeFragment.newInstance())
                 .commit()
         }
         maybeResumeLive(savedInstanceState)
+        // 冷启动「继续观看」提示（web 壳 App.vue 的 maybePromptResume，迁原生壳时漏搬了）
+        maybePromptResume(savedInstanceState)
+    }
+
+    /**
+     * 冷启动「继续观看」提示（2026-12-14 补）。
+     *
+     * 等价物是 web 壳的 `maybePromptResume`：仅冷启动一次、取最近一条观看历史、
+     * 弹「继续观看 / 取消」，确认后**直接续播**（不是跳详情页再点一次）。
+     *
+     * 数据来源优先本地历史（播放时就会写本地，冷启动立刻有），
+     * 本地为空且已登录时再等一次远程同步（web 那边也是最多等 ~4s）。
+     * 判定与文案在 `ResumePrompt`（纯逻辑、5 条用例）。
+     */
+    private fun maybePromptResume(savedInstanceState: android.os.Bundle?) {
+        if (savedInstanceState != null) return
+        // 直播续播已经把人带走了，就不要再压一个点播弹窗
+        if (isFinishing() || isDestroyed()) return
+        val once = resumePromptOnce
+        if (once.alreadyPrompted()) return
+        // 首页要先挂上：弹窗压在空窗口上会闪一下
+        window.decorView.postDelayed({
+            if (isFinishing() || isDestroyed()) return@postDelayed
+            waitForResumeRecord(deadlineMs = 4000) { rec ->
+                if (rec == null) return@waitForResumeRecord
+                val content = com.jerocine.shell.vm.ResumePrompt.plan(
+                    name = rec.name,
+                    mid = rec.mid,
+                    episodeLabel = "",
+                    episodeIndex = rec.episodeIndex,
+                    once = once,
+                ) ?: return@waitForResumeRecord
+                once.markPrompted()
+                com.jerocine.player.ui.JcDialog.message(this)
+                    .title(content.title)
+                    .message(content.desc)
+                    .confirmButton("继续观看") { openDetail(content.mid, autoPlay = true) }
+                    .cancelButton("取消")
+                    .show()
+            }
+        }, RESUME_PROMPT_DELAY_MS)
+    }
+
+    /**
+     * 等一条可用的观看记录：先看本地，立刻就有；没有且已登录再每 250ms 轮询远程，
+     * 最多等到 deadlineMs（与 web「最多等 ~4s」同口径）。
+     */
+    private fun waitForResumeRecord(
+        deadlineMs: Long,
+        attempt: Int = 0,
+        onReady: (com.jerocine.shell.data.LocalHistoryRecord?) -> Unit,
+    ) {
+        val local = runCatching { ServiceLocator.tokenStore.localHistories() }.getOrDefault(emptyList())
+        val hit = local.firstOrNull { it.mid > 0 && it.name.isNotBlank() }
+        if (hit != null) {
+            onReady(hit)
+            return
+        }
+        if (!ServiceLocator.isLoggedIn || attempt * RESUME_PROMPT_POLL_MS >= deadlineMs) {
+            onReady(null)
+            return
+        }
+        // 已登录但没有本地记录：请求一次远程历史，回来后写本地缓存再读
+        lifecycleScope.launch {
+            runCatching { ServiceLocator.userRepository.historyList(page = 1, size = 5) }
+            val again = runCatching { ServiceLocator.tokenStore.localHistories() }.getOrDefault(emptyList())
+            val r = again.firstOrNull { it.mid > 0 && it.name.isNotBlank() }
+            if (r != null) {
+                onReady(r)
+            } else {
+                window.decorView.postDelayed({
+                    waitForResumeRecord(deadlineMs, attempt + 1, onReady)
+                }, RESUME_PROMPT_POLL_MS)
+            }
+        }
     }
 
     /**
@@ -194,7 +277,7 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
     private val homeFragment: HomeFragment?
         get() = supportFragmentManager.fragments.firstOrNull { it is HomeFragment && !it.isHidden } as? HomeFragment
 
-    fun openDetail(mid: Long) {
+    fun openDetail(mid: Long, autoPlay: Boolean = false) {
         // 渐进式加载：把入口卡片的片名/封面一并带过去，详情页首帧就能画出来，
         // 不必等 /film/detail（见 CardPreviewCache 与 DetailFragment 的 hasPreview）。
         val preview = com.jerocine.shell.vm.CardPreviewCache.get(mid)
@@ -203,6 +286,7 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
                 mid,
                 previewName = preview?.name.orEmpty(),
                 previewCover = preview?.cover.orEmpty(),
+                autoPlay = autoPlay,
             ),
         )
     }
@@ -256,8 +340,16 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         pushPage(CategoryLibraryFragment.newInstance(pid, categoryName, sort))
     }
 
+    /**
+     * 打开扫码登录**弹窗**（2026-12-14 用户要求：不要独立页面）。
+     *
+     * 用 DialogFragment 而不是 pushPage：登录是「临时操作」，不该进返回栈 ——
+     * 否则按返回会退一层页面栈、背景页面也被替换掉。现在背景留在下面，关窗即回到原焦点。
+     * 已在显示时不重复弹（金刚区多点两下不会叠出两层）。
+     */
     fun openLogin() {
-        pushPage(LoginFragment.newInstance())
+        if (supportFragmentManager.findFragmentByTag(LoginDialogFragment.TAG) != null) return
+        LoginDialogFragment().show(supportFragmentManager, LoginDialogFragment.TAG)
     }
 
     fun openHistory() {
@@ -343,6 +435,21 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
                 .commit()
             toast("已刷新")
         }
+    }
+
+    /**
+     * 登录成功（弹窗已关）：让底层页面按新登录态刷新一次（2026-12-14）。
+     *
+     * 为什么必须有：登录从「pushPage 整页」改成「DialogFragment 弹窗」后，
+     * 关窗**不会重建底层页面**，于是金刚区的「登录」还写着登录、收藏/历史页的登录按钮还亮着 ——
+     * 用户会以为没登上。这里复用已有的刷新通道（[TvRefreshable]）显式通知一次。
+     */
+    fun onLoginSucceeded() {
+        val top = supportFragmentManager.fragments.firstOrNull { !it.isHidden } ?: return
+        if (top is TvRefreshable) {
+            runCatching { top.refreshData() }
+        }
+        // 首页可能有 Tab（分类/热榜）在内层，交给 HomeFragment.refreshData 自己分流
     }
 
     /** 各页面「刷新」入口（设置抽屉用）；没实现的页面退回重建视图 */
@@ -541,5 +648,12 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         lifecycleScope.launch(Dispatchers.IO) {
             ServiceLocator.userRepository.saveSkipSetting(mid, intro, outro)
         }
+    }
+
+    private companion object {
+        /** 首页首帧挂完再弹，避免压空窗口 */
+        const val RESUME_PROMPT_DELAY_MS = 600L
+        /** 远程历史轮询间隔 */
+        const val RESUME_PROMPT_POLL_MS = 250L
     }
 }
