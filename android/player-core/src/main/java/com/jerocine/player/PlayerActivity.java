@@ -206,6 +206,12 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
     /** 本集内看门狗已换源次数(切集归零; 上限/冷却口径见 StallFailoverPolicy) */
     private int stallFailoverCount;
     private long lastStallFailoverAt;
+    /**
+     * 最近一次**进入卡顿计时**的时刻（elapsedRealtime；0 = 从未卡过）。
+     * 测速探针完成时用它判断「近期是否真的卡过」—— 没卡过就只缓存测速结果，不主动换源
+     * （用户 2026-12-14：明明当前不卡也会自动切，切得太频繁）。
+     */
+    private long lastStallDetectedAt;
     /** 上次看门狗换到的源下标(-1=无): 测速结果不变时 pickBest 恒定, 防止同一目标反复横跳 */
     private int lastFailoverTarget = -1;
     /** P3 观测: 上次候选预过滤后「可精确对齐」的源个数（写进决策日志/事件, 便于线上看错切率） */
@@ -1778,30 +1784,60 @@ private static String failedRequestUrl(Throwable error) {
      *
      * <p>当前源的结果**必须保留**（{@code pickBest} 的 margin 比较需要它）。
      */
-    private List<SourceSpeedRanker.Result> alignableOnly(List<SourceSpeedRanker.Result> results, int curEp) {
-        if (results == null || results.isEmpty() || session.sourceList.isEmpty() || curEp < 0) {
-            return results;
+    /**
+     * 可自动切的候选（纯函数，2026-12-14）。
+     *
+     * **不再碰 session**、也不再在主线程跑：只吃「结果 + 当前集 + 当前源 + 源列表快照」，
+     * 判定交给 {@link AlignGate}（epid 严格相等，缺数据才回退集名现算且只认 EXACT）。
+     * 这里之所以要挪出主线程：一集 100 条标题 × 多个源的对齐计算会触发 ANR
+     * （投影仪 API 23，栈见 EpisodeKey.PARSE_CACHE 注释）。
+     */
+    private static AlignableOutcome alignableIn(
+            List<SourceSpeedRanker.Result> results,
+            int curEp,
+            int curSourceIndex,
+            List<PlayerSession.SourceData> sources) {
+        if (results == null || results.isEmpty() || sources.isEmpty() || curEp < 0) {
+            return new AlignableOutcome(results, 0);
         }
-        int curIdx = Math.max(0, Math.min(session.currentSourceIndex, session.sourceList.size() - 1));
-        List<String> curTitles = session.sourceList.get(curIdx).titles;
+        int curIdx = Math.max(0, Math.min(curSourceIndex, sources.size() - 1));
+        PlayerSession.SourceData cur = sources.get(curIdx);
         List<SourceSpeedRanker.Result> out = new ArrayList<>();
         int alignable = 0;
         for (SourceSpeedRanker.Result r : results) {
-            if (r.sourceIndex < 0 || r.sourceIndex >= session.sourceList.size()) continue;
-            if (r.sourceIndex == session.currentSourceIndex) {
+            if (r.sourceIndex < 0 || r.sourceIndex >= sources.size()) continue;
+            // 当前源的结果必须保留（pickBest 的 margin 比较要用它）
+            if (r.sourceIndex == curSourceIndex) {
                 out.add(r);
                 continue;
             }
-            EpisodeAlign.Tier t = EpisodeAlign.align(
-                    curEp, curTitles, session.sourceList.get(r.sourceIndex).titles).tier;
-            if (EpisodeAlign.canAutoSwitch(t)) {
+            PlayerSession.SourceData tgt = sources.get(r.sourceIndex);
+            if (AlignGate.canAutoSwitch(curEp, cur.epids, cur.titles, tgt.epids, tgt.titles)) {
                 out.add(r);
                 alignable++;
             }
         }
-        lastAlignableCount = alignable;
-        return out;
+        return new AlignableOutcome(out, alignable);
     }
+
+    /** 后台对齐结果（可切候选 + 可切数量，数量只用于日志） */
+    private static final class AlignableOutcome {
+        final List<SourceSpeedRanker.Result> list;
+        final int count;
+
+        AlignableOutcome(List<SourceSpeedRanker.Result> list, int count) {
+            this.list = list;
+            this.count = count;
+        }
+    }
+
+    /** 对齐判定专用后台线程（单线程守护）：避免把集名/epid 归一压在主线程 */
+    private static final java.util.concurrent.ExecutorService ALIGN_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "episode-align");
+                t.setDaemon(true);
+                return t;
+            });
 
     private void onSourceProbeDone(String probedFilmId, List<SourceSpeedRanker.Result> results) {
         // 探测批次确实跑完了一轮 → 无论切不切都记录节流(探测流量已发生)
@@ -1815,8 +1851,41 @@ private static String failedRequestUrl(Throwable error) {
         lastProbeFilmId = probedFilmId;
         SourceProbeThrottle.processWide().recordRound(SystemClock.elapsedRealtime(), anySuccess);
         if (isFinishing() || isDestroyed()) return;
+
+        // **主线程只做快照**（2026-12-14）：对齐判定（集名/epid 归一）挪到后台线程，
+        // 否则一集 100 条标题在多源上现算会把主线程拖到 ANR（投影仪实测）。
         final int probeCurEp = session.player != null ? session.player.getCurrentMediaItemIndex() : -1;
-        int best = SourceSpeedRanker.pickBest(alignableOnly(results, probeCurEp), session.currentSourceIndex);
+        final int snapshotCurSourceIndex = session.currentSourceIndex;
+        final List<PlayerSession.SourceData> sources = new ArrayList<>(session.sourceList);
+        ALIGN_EXECUTOR.execute(() -> {
+            AlignableOutcome outcome = alignableIn(results, probeCurEp, snapshotCurSourceIndex, sources);
+            runOnUiThread(() -> applyProbeDecision(
+                    probedFilmId, results, outcome, snapshotCurSourceIndex));
+        });
+    }
+
+    /**
+     * 后台算完对齐后的决策与执行（回到主线程）。
+     *
+     * @param snapshotCurSourceIndex 快照时刻的当前源；与此刻不一致说明期间已手动换源/换片，
+     *                               直接丢弃这次探源结果（否则会把用户刚选的源又切走）。
+     */
+    private void applyProbeDecision(
+            String probedFilmId,
+            List<SourceSpeedRanker.Result> results,
+            AlignableOutcome outcome,
+            int snapshotCurSourceIndex) {
+        if (isFinishing() || isDestroyed() || session == null || session.sourceList.isEmpty()) return;
+        if (snapshotCurSourceIndex != session.currentSourceIndex) return;
+        lastAlignableCount = outcome.count;
+        int best = SourceSpeedRanker.pickBest(outcome.list, session.currentSourceIndex);
+        // 探针是**周期性**跑的，不代表用户此刻卡。没有近期卡顿证据就只把测速结果留下来
+        // （看门狗真卡时会复用 lastProbeResults），不主动换源 —— 否则「明明流畅也被切走」。
+        if (!StallEvidence.fresh(lastStallDetectedAt, SystemClock.elapsedRealtime())) {
+            android.util.Log.i(SourceProbeHelper.TAG,
+                    "decision: no switch (no recent stall; probe results cached only) best=" + best);
+            return;
+        }
         String blockReason = autoSwitchBlockReason(probedFilmId, best);
         if (blockReason != null) {
             android.util.Log.i(SourceProbeHelper.TAG, "decision: no switch (reason="
@@ -1871,6 +1940,8 @@ private static String failedRequestUrl(Throwable error) {
     private void armStallWatchdog() {
         stallHandler.removeCallbacksAndMessages(null);
         stallSince = android.os.SystemClock.elapsedRealtime();
+        // 记录「确实进入过卡顿计时」——探源路径据此判断是否允许主动换源（见 lastStallDetectedAt）
+        lastStallDetectedAt = stallSince;
         stallHandler.postDelayed(this::onStallFire, StallFailoverPolicy.STALL_THRESHOLD_MS);
     }
 
@@ -1902,7 +1973,12 @@ private static String failedRequestUrl(Throwable error) {
                 session.sourceList.size() - 1,
                 session.episodeSwitching || bufferInProgress);
         if (!ok) return;
-        int best = SourceSpeedRanker.pickBest(alignableOnly(lastProbeResults, p.getCurrentMediaItemIndex()),
+        // 与 onSourceProbeDone 同一口径（2026-12-14）：epid 严格相等才可切。
+        // 这处仍在主线程，但走的是 AlignGate 的 epid 快路径（O(1)，不解析集名）；
+        // 只有整片缺 epid 时才回退 parse，而 parse 已有缓存。
+        int best = SourceSpeedRanker.pickBest(
+                alignableIn(lastProbeResults, p.getCurrentMediaItemIndex(),
+                        session.currentSourceIndex, session.sourceList).list,
                 session.currentSourceIndex);
         String blockReason = (best == SourceSpeedRanker.NONE) ? "no faster source in probe results"
                 : (best == lastFailoverTarget) ? "same as last failover target (dedup)"

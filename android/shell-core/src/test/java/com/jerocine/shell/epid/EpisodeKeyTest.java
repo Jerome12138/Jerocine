@@ -5,6 +5,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -253,5 +254,46 @@ public class EpisodeKeyTest {
         EpisodeKey k3 = EpisodeKey.parse("20240101113");
         assertEquals("20240101", k3.date);
         assertEquals("", k3.part);
+    }
+
+    /**
+     * 解析缓存（2026-12-14）。
+     *
+     * 挡的是「播放器自动切源把主线程拖到 ANR」：align 每次都要把两侧全部集名各解析一遍，
+     * 每条 parse 内含 7 次正则 replaceAll。缓存后同一 title 只解析一次。
+     * 这里锁住：同串返回同一实例（证明真的走了缓存）、缓存不会无限增长、清空后重新解析结果一致。
+     */
+    @Test
+    public void parseCache() {
+        EpisodeKey.clearParseCache();
+        assertEquals(0, EpisodeKey.parseCacheSize());
+
+        EpisodeKey a = EpisodeKey.parse("剧 · 第12期");
+        assertSame("同一 title 必须命中缓存（返回同一实例）", a, EpisodeKey.parse("剧 · 第12期"));
+        // 前后空白也应命中同一 key（parse 入口先 trim）
+        assertSame(a, EpisodeKey.parse("  剧 · 第12期  "));
+        assertEquals(1, EpisodeKey.parseCacheSize());
+
+        // 不同的标题各自占一条
+        EpisodeKey.parse("剧 · 第13期");
+        assertEquals(2, EpisodeKey.parseCacheSize());
+
+        // 空标题不占缓存（用共享 EMPTY 实例）
+        EpisodeKey empty = EpisodeKey.parse("");
+        assertSame("空标题应复用共享实例", empty, EpisodeKey.parse(null));
+        assertEquals(2, EpisodeKey.parseCacheSize());
+
+        // 容量上限：塞满后不会无限增长
+        for (int i = 0; i < 800; i++) {
+            EpisodeKey.parse("填充标题" + i);
+        }
+        assertTrue("缓存必须有上限（实际=" + EpisodeKey.parseCacheSize() + "）",
+                EpisodeKey.parseCacheSize() <= 512);
+
+        // 清空后重新解析，语义不变
+        EpisodeKey.clearParseCache();
+        EpisodeKey again = EpisodeKey.parse("剧 · 第12期");
+        assertEquals(a.epid(), again.epid());
+        assertEquals(a.num, again.num);
     }
 }
