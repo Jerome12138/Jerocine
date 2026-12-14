@@ -41,7 +41,7 @@
                     android:includeFontPadding="false"
                     android:text="近期历史"
                     android:textColor="@color/jc_text"
-                    android:textSize="@dimen/jc_fs_md"
+                    android:textSize="@dimen/jc_fs_base"
                     android:textStyle="bold" />
 
                 <!-- 「全部」与面板「更多」统一为同一颗胶囊（用户第 15 条：

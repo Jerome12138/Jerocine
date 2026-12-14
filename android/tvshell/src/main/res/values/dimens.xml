@@ -171,12 +171,12 @@
     <dimen name="jc_page_padding_horizontal">@dimen/jc_tv_safe</dimen>
     <dimen name="jc_page_padding_vertical">@dimen/jc_tv_safe_y</dimen>
     <!-- 页面内容起始 y = 工具栏(68) + 间距(16) -->
-    <dimen name="jc_page_top_padding">84dp</dimen>
+    <dimen name="jc_page_top_padding">60dp</dimen>
 
     <!-- ============================================================
          八、旧名别名（保持既有布局可用；新代码请直接用上面的一级令牌）
          ============================================================ -->
-    <dimen name="jc_toolbar_height">68dp</dimen>
+    <dimen name="jc_toolbar_height">56dp</dimen>
     <dimen name="jc_toolbar_button_inset">10dp</dimen>
 
     <dimen name="jc_page_title_size">@dimen/jc_fs_page_title</dimen>
@@ -314,6 +314,9 @@
     <dimen name="jc_detail_poster_h_raw">267dp</dimen>
     <!-- 标签胶囊高 30dp（2026-12-13 用户第 2 条：上下内距缩小一半）
          40dp 时 15sp 文字上下各剩 11dp，肉眼显高；30dp 后各剩约 5.5dp，是胶囊的常规比例 -->
+    <!-- 详情页内容起始 y（避开返回按钮：按钮在 24dp 起、48dp 高 → 72dp，取 76dp 留 4dp）。
+         content 与「预览层」必须同源，否则预览的海报会被返回按钮压住（用户报过）。 -->
+    <dimen name="jc_detail_content_top">76dp</dimen>
     <dimen name="jc_detail_tag_h">30dp</dimen>
     <dimen name="jc_detail_ep_h">36dp</dimen>
     <!-- 源按钮（2026-12-13 第 5 条）：高 36、最小宽 72（两个汉字宽） -->

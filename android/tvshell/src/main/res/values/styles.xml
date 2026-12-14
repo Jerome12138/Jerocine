@@ -192,4 +192,10 @@
       播放器样式(JcPlayerDialog / JcDialogBtn / JcPlayerCtlBtn)由 player-core 提供,
       壳内不再重复定义 —— 重复定义会覆盖库资源, 改了 core 不生效.
     -->
+
+    <!-- 分块骨架块（2026-12-13）：详情页预览层用。白色 8% 圆角块，
+         与 SkeletonView 的占位色同一族，但尺寸由调用方逐块指定。 -->
+    <style name="JcSkeletonBlock">
+        <item name="android:background">@drawable/jc_skeleton_block</item>
+    </style>
 </resources>

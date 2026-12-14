@@ -119,7 +119,17 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         hasPreview = previewName.isNotBlank()
         if (hasPreview) {
             view.findViewById<TextView>(R.id.detail_preview_title).text = previewName
-            view.findViewById<ImageView>(R.id.detail_preview_poster).loadTvPoster(previewCover, previewName)
+            val previewPoster = view.findViewById<ImageView>(R.id.detail_preview_poster)
+            previewPoster.loadTvPoster(previewCover, previewName)
+            // 圆角必须显式给 outline provider：background outline 在 API 23（投影仪）
+            // 对带描边的 shape 取不稳，预览海报会变直角（用户报「图片没加圆角」）。
+            // 与 JcFilmCard 的封面同一个做法。
+            previewPoster.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: android.view.View, outline: android.graphics.Outline) {
+                    val r = resources.getDimension(R.dimen.jc_radius_lg)
+                    outline.setRoundRect(0, 0, v.width, v.height, r)
+                }
+            }
             preview.isVisible = true
         }
         var contentRevealed = false

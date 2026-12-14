@@ -126,8 +126,10 @@ class HistoryAdapter(
                 metaText = if (isLive) {
                     listOf(h.cName, historyUpdatedLabel(h)).filter { it.isNotBlank() }.joinToString(" · ")
                 } else {
-                    listOf("看到 ${h.episodeLabel()}", historyUpdatedLabel(h))
-                        .filter { it.isNotBlank() }.joinToString(" · ")
+                    // 只放集号（2026-12-13）：卡宽约 129dp，11sp 下「看到 第 30 集 · 41 分钟前」
+                    // 会被省略成「看到 第 30…」—— 用户正是因为这个看不到「第 30 集」。
+                    // 时间戳在历史页列表里有，这里不重复。
+                    h.episodeLabel()
                 },
             )
             if (isLive) card.setCoverResource(R.drawable.ic_live)

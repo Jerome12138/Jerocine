@@ -58,7 +58,7 @@
             android:clipChildren="false"
             android:orientation="vertical"
             android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
-            android:paddingTop="76dp"
+            android:paddingTop="@dimen/jc_detail_content_top"
             android:paddingBottom="28dp">
 
             <!-- ================= Hero：左海报 + 右信息 ================= -->
@@ -414,7 +414,7 @@
         android:layout_gravity="top"
         android:orientation="horizontal"
         android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
-        android:paddingTop="@dimen/jc_space_8"
+        android:paddingTop="@dimen/jc_detail_content_top"
         android:visibility="gone">
 
         <ImageView
@@ -426,17 +426,55 @@
             android:outlineProvider="background"
             android:scaleType="centerCrop" />
 
-        <TextView
-            android:id="@+id/detail_preview_title"
+        <!-- 右侧信息区：片名（真实数据）+ 其余分块骨架 -->
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/jc_space_6"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:textColor="@color/jc_text"
-            android:textSize="@dimen/jc_fs_xl"
-            android:textStyle="bold" />
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/detail_preview_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="@color/jc_text"
+                android:textSize="@dimen/jc_fs_xl"
+                android:textStyle="bold" />
+
+            <!-- chips 行骨架 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/jc_space_2"
+                android:orientation="horizontal">
+                <View style="@style/JcSkeletonBlock" android:layout_width="72dp" android:layout_height="@dimen/jc_detail_tag_h" />
+                <View style="@style/JcSkeletonBlock" android:layout_width="96dp" android:layout_height="@dimen/jc_detail_tag_h" android:layout_marginStart="@dimen/jc_space_2" />
+                <View style="@style/JcSkeletonBlock" android:layout_width="80dp" android:layout_height="@dimen/jc_detail_tag_h" android:layout_marginStart="@dimen/jc_space_2" />
+            </LinearLayout>
+
+            <!-- 元信息两行骨架 -->
+            <View style="@style/JcSkeletonBlock" android:layout_width="320dp" android:layout_height="14dp" android:layout_marginTop="@dimen/jc_space_3" />
+            <View style="@style/JcSkeletonBlock" android:layout_width="240dp" android:layout_height="14dp" android:layout_marginTop="@dimen/jc_space_1" />
+
+            <!-- 简介三行骨架 -->
+            <View style="@style/JcSkeletonBlock" android:layout_width="match_parent" android:layout_height="12dp" android:layout_marginTop="@dimen/jc_space_3" />
+            <View style="@style/JcSkeletonBlock" android:layout_width="match_parent" android:layout_height="12dp" android:layout_marginTop="@dimen/jc_space_1" />
+            <View style="@style/JcSkeletonBlock" android:layout_width="200dp" android:layout_height="12dp" android:layout_marginTop="@dimen/jc_space_1" />
+
+            <!-- 播放/收藏按钮骨架 -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/jc_space_4"
+                android:orientation="horizontal">
+                <View style="@style/JcSkeletonBlock" android:layout_width="132dp" android:layout_height="@dimen/jc_detail_btn_h" />
+                <View style="@style/JcSkeletonBlock" android:layout_width="110dp" android:layout_height="@dimen/jc_detail_btn_h" android:layout_marginStart="@dimen/jc_space_2" />
+                <View style="@style/JcSkeletonBlock" android:layout_width="96dp" android:layout_height="@dimen/jc_detail_btn_h" android:layout_marginStart="@dimen/jc_space_2" />
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 
     <LinearLayout

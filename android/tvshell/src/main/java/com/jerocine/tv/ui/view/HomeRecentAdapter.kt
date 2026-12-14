@@ -49,7 +49,11 @@ class HomeRecentAdapter(
         // 「卡片顶部/底部看不全」）。原来用固定 176dp，而 960dp 视口下 3 列卡片整高约 225dp，
         // 直接裁掉约 49dp。这里按同一套 PosterMetrics 算出来写回，与卡片完全同源。
         val cardH = PosterMetrics.cardHeightPx(next)
-        val wantH = cardH + rv.paddingTop + rv.paddingBottom
+        // **底部再留一份 gap**（2026-12-13 用户：历史卡底部间距明显比其它卡片小）。
+        // 原来 wantH = cardH + paddingTop：卡片片名行紧贴列表底，下面只剩面板 padding 12dp；
+        // 而纵向列表里卡片之间还有 8dp gap，两处视觉密度不一致。
+        // 这里补一份 gapPx，让「卡片→容器底」与「卡片→卡片」同值。
+        val wantH = cardH + rv.paddingTop + rv.paddingBottom + gapPx
         if (wantH > 0 && rv.layoutParams?.height != wantH) {
             rv.layoutParams = rv.layoutParams?.apply { height = wantH }
         }
