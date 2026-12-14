@@ -49,6 +49,15 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
 
     private val initialFocus = com.jerocine.shell.focus.InitialContentFocus.Claim()
 
+    /**
+     * 是否已经展示过内容。
+     *
+     * 用途（2026-12-14 用户：切筛选项时不要刷新返回按钮/标题/筛选组，只刷影片，以免焦点抖动）：
+     * 首次加载隐藏列表显示转圈；**之后的筛选/刷新保留列表**，只在顶部显示进度，
+     * 这样焦点不会被「列表突然 GONE」清空再被系统随手塞回返回按钮。
+     */
+    private var revealedOnce = false
+
     /** 筛选行头部（只保留「类型」一个维度，年份维度按用户要求去掉） */
     private val facetHeaderAdapter = FacetHeaderAdapter { chip ->
         selectedPid = chip.key.toLongOrNull()
@@ -119,8 +128,9 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
                 viewModel.state.collect { state ->
                     when (state) {
                         UiState.Loading -> {
-                            progress.isVisible = true
-                            grid.isVisible = false
+                            // 首次才整列表隐藏；筛选/刷新保留旧内容（否则焦点会丢）
+                            progress.isVisible = !revealedOnce
+                            if (!revealedOnce) grid.isVisible = false
                             message.isVisible = false
                         }
                         is UiState.Error -> {
@@ -138,6 +148,7 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
                             page.items.forEach { item ->
                                 if (item.pid > 0 && item.cName.isNotBlank()) pidToName[item.pid] = item.cName
                             }
+                            revealedOnce = true
                             posterAdapter.submitList(page.items)
                             // 分类名补全后刷新 chip 文案（facets 可能比首屏影片先到）
                             refreshFacetSelection()
@@ -167,7 +178,13 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
         val facets = viewModel.facets.value ?: return
         facetHeaderAdapter.submit(
             listOf(FacetChip(PID_ALL, "全部", selectedPid == null)) +
-                facets.categories.map { FacetChip(it.pid.toString(), categoryLabel(it.pid), selectedPid == it.pid) },
+                facets.categories.map {
+                    // 分类后面带影片数量（接口给了 count）：`电影片 (128)`
+                    // 数量只作**展示**，不参与判定；为 0 时不显示括号，避免「(0)」噪声
+                    val name = categoryLabel(it.pid)
+                    val label = if (it.count > 0) "$name (${it.count})" else name
+                    FacetChip(it.pid.toString(), label, selectedPid == it.pid)
+                },
         )
     }
 

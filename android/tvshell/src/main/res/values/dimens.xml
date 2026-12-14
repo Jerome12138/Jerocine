@@ -47,6 +47,9 @@
     <dimen name="jc_space_1">4dp</dimen>
     <!-- 半档（2dp）：卡片信息块上下内距这类「比最小档还小一点」的场景 -->
     <dimen name="jc_space_half">2dp</dimen>
+    <!-- 聚焦卡片放大 1.05 时单边溢出约 4~5dp；列表上下各留 8dp 容纳它，
+         避免首/末行卡片被列表边界裁掉一角（父级仍保持裁剪，兄弟节点不受影响）。 -->
+    <dimen name="jc_focus_overflow_pad">8dp</dimen>
     <dimen name="jc_space_2">8dp</dimen>
     <dimen name="jc_space_3">12dp</dimen>
     <dimen name="jc_space_4">20dp</dimen>

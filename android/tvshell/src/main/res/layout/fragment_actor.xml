@@ -54,6 +54,8 @@
             android:layout_weight="1"
             android:clipChildren="false"
             android:clipToPadding="false"
+            android:paddingTop="@dimen/jc_focus_overflow_pad"
+            android:paddingBottom="@dimen/jc_focus_overflow_pad"
             android:nextFocusUp="@id/actor_back"
             android:scrollbars="none" />
 

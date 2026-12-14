@@ -183,14 +183,38 @@ data class CategoryFilterGroup(
     val current: String,
 )
 
+/**
+ * 片库左栏的筛选组。
+ *
+ * 2026-12-14 用户：**每组前面都要有「全部」作为默认选项**。
+ * 服务端只下发具体取值（年份/地区/类型…），取消筛选在原实现里没有入口 ——
+ * 选中某个值之后就只能选另一个值，回不到「不筛」。这里统一在首位补一项
+ * `value = ""`（空串 = 不带该参数，「全部」因此天然是默认选中项）。
+ */
 fun categoryFilterGroups(content: CategoryLibraryContent): List<CategoryFilterGroup> =
     content.filters.sortList.mapNotNull { key ->
         content.filters.tags[key]?.takeIf { it.isNotEmpty() }?.let { options ->
             CategoryFilterGroup(
                 key = key,
                 title = content.filters.titles[key].orEmpty().ifBlank { key },
-                options = options,
+                options = withAllOption(options),
                 current = content.selections[key].orEmpty(),
             )
         }
     }
+
+/** 「全部」筛选项：value 为空串 ⇒ 请求时不带该维度参数 */
+val ALL_FILTER_TAG = FilterTag(name = "全部", value = "")
+
+/**
+ * 保证首项有「全部」，但**不重复**。
+ *
+ * 注意：服务端 filters 通常**已经**下发「全部」（实测 tags 形如 `[全部, 大陆]`），
+ * 所以这里只在该组缺少「全部」时补 —— 无条件前置会得到 `[全部, 全部, 大陆]`
+ * （第一版就是这样，被既有用例 mapsServerOrderTitlesOptionsAndSelection 挡住）。
+ */
+internal fun withAllOption(options: List<FilterTag>): List<FilterTag> {
+    val first = options.firstOrNull()
+    val hasAll = first != null && (first.value.isEmpty() || first.name == "全部")
+    return if (hasAll) options else listOf(ALL_FILTER_TAG) + options
+}

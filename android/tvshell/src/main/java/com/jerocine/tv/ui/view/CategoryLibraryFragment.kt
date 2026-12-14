@@ -35,6 +35,9 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
     private val focusRestorer = FocusRestorer()
     // 统一用 JcFilmCard 组件（带榜位/评分/集数三处角标），4 列按可用宽反算，不再用固定宽的另一个卡片布局
     private val posterAdapter = FilmCardAdapter(::openDetail, spanCount = 4)
+
+    /** 是否已展示过内容：首次加载走骨架，之后切筛选保留旧列表以免焦点被清空 */
+    private var revealedOnce = false
     private val filterAdapter = CategoryFilterAdapter(::selectFilter)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -87,10 +90,13 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
                             // 骨架替代转圈（位来自 LoadingPresenter，不在此另写判断）
                             val loadingRender = LoadingPresenter.present(true)
                             skeleton.setMode(SkeletonView.Mode.CATALOG)
-                            skeleton.isVisible = loadingRender.skeletonVisible
-                            progress.isVisible = loadingRender.progressVisible
-                            list.isVisible = false
-                            filters.isVisible = false
+                            // 切筛选时保留旧列表与左栏（2026-12-14）：否则 list/filters 一起 GONE，
+                            // 焦点被清空，回来后系统随手塞给返回按钮 —— 用户说的「焦点抖动丢失」。
+                            // 首次加载仍走骨架（此时本来没有内容可保）。
+                            skeleton.isVisible = loadingRender.skeletonVisible && !revealedOnce
+                            progress.isVisible = !revealedOnce
+                            list.isVisible = revealedOnce
+                            filters.isVisible = revealedOnce
                             message.isVisible = false
                             retry.isVisible = false
                         }
@@ -131,6 +137,7 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
                                     },
                                 )
                             }
+                            revealedOnce = true
                             list.isVisible = cards.isNotEmpty()
                             val hasMore = if (page.pageCount > 0) {
                                 page.current.toLong() < page.pageCount
