@@ -50,7 +50,15 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         var resultsRevealed = false
 
         histories = ServiceLocator.tokenStore.searchHistory()
-        keyboard.layoutManager = GridLayoutManager(requireContext(), 8)
+        // 一行 6 个圆角方块（2026-12-14 用户要求，参考图：A-Z/0-9 六列）。
+        // 36 个字母数字正好 6 行；功能键退格/空格/清空各跨 2 格（一行 3 个），
+        // 「搜索」跨整行 6 格 —— 它是提交动作，独占一行更醒目。
+        keyboard.layoutManager = GridLayoutManager(requireContext(), KEY_COLUMNS).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int =
+                    if (position < ALNUM_KEY_COUNT) 1 else keySpanAt(position)
+            }
+        }
         // 键盘键间距走装饰器（原每键 margin 3dp → 相邻 6dp，改后同值且边缘不多留）
         keyboard.addItemDecoration(
             CardGapDecoration(resources.getDimensionPixelSize(R.dimen.jc_tv_key_gap)),
@@ -180,5 +188,18 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
 
     companion object {
         fun newInstance() = SearchFragment()
+
+        /** 键盘列数（2026-12-14 由 8 改 6，对齐参考图的六列方块） */
+        private const val KEY_COLUMNS = 6
+
+        /** 字母数字键个数：A-Z + 0-9，各占 1 格 */
+        private const val ALNUM_KEY_COUNT = 36
+
+        /**
+         * 功能键跨几格：退格/空格/清空 各 2 格（一行 3 个），「搜索」占满一整行。
+         * 用位置推算而不是给数据加字段 —— 键盘键位是固定序列（见 searchKeyboardKeys()）。
+         */
+        private fun keySpanAt(position: Int): Int =
+            if (position - ALNUM_KEY_COUNT == 3) KEY_COLUMNS else 2
     }
 }

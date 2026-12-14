@@ -66,7 +66,7 @@ class CategoryAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val row = getItem(position)) {
-            is CategoryRow.Header -> (holder as HeaderHolder).bind(row)
+            is CategoryRow.Header -> (holder as HeaderHolder).bind(row, compact = position == 0)
             is CategoryRow.Poster -> (holder as PosterHolder).bind(row.card, itemWidthPx)
         }
     }
@@ -96,17 +96,40 @@ class CategoryAdapter(
         private val subtitle = itemView.findViewById<TextView>(R.id.category_section_subtitle)
         private val more = itemView.findViewById<View>(R.id.category_section_more)
         private var sort = ""
+        private val regularHeaderHeightPx =
+            itemView.resources.getDimensionPixelSize(R.dimen.jc_category_header_h)
+        private val compactHeaderHeightPx =
+            itemView.resources.getDimensionPixelSize(R.dimen.jc_category_header_h_compact)
 
         init {
             more.installTvFocusAnimation()
             more.setOnClickListener { onMoreClick(sort) }
         }
 
-        fun bind(row: CategoryRow.Header) {
+        /**
+         * @param compact 首行紧凑版（2026-12-14）
+         *
+         * 分类页作为首页内容区的一个 Tab 时，页面顶部留白由宿主让出（76dp），
+         * 而 `item_category_header` 是 **72dp 固定高 + gravity=bottom** —— 标题被压到行底，
+         * 于是 76dp 起点到标题之间出现约 26dp 的**纯黑空档**（首页那段立刻有面板底色，
+         * 所以没有这个观感）。实测：首页内容起点 152px、分类 Tab 首行标题 205px。
+         *
+         * 首行没有「上一组内容」，不需要这段间距 → 用紧凑高度 + 垂直居中；
+         * **后续分组保持 72dp + 底部对齐**，分类页内部的组间距观感不变。
+         */
+        fun bind(row: CategoryRow.Header, compact: Boolean = false) {
             title.text = row.title
             subtitle.text = row.subtitle
             sort = row.sort
             more.visibility = View.VISIBLE
+            itemView.layoutParams = itemView.layoutParams.apply {
+                height = if (compact) compactHeaderHeightPx else regularHeaderHeightPx
+            }
+            (itemView as android.widget.LinearLayout).gravity = if (compact) {
+                android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
+            } else {
+                android.view.Gravity.BOTTOM or android.view.Gravity.START
+            }
         }
     }
 

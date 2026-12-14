@@ -47,13 +47,14 @@
             <TextView
                 android:id="@+id/search_query"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:layout_marginTop="12dp"
+                android:layout_height="@dimen/jc_search_field_h"
+                android:layout_marginTop="@dimen/jc_space_2"
                 android:background="@drawable/jc_input"
                 android:ellipsize="end"
                 android:gravity="center_vertical"
                 android:maxLines="1"
-                android:paddingHorizontal="16dp"
+                android:paddingHorizontal="@dimen/jc_space_3"
+                android:paddingVertical="0dp"
                 android:text="输入关键字 / 拼音首字母"
                 android:textColor="@color/jc_tv_text_secondary"
                 android:textSize="@dimen/jc_fs_base" />
@@ -61,7 +62,7 @@
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/search_keyboard"
                 android:layout_width="match_parent"
-                android:layout_height="254dp"
+                android:layout_height="@dimen/jc_search_keyboard_h"
                 android:layout_marginTop="10dp"
                 android:descendantFocusability="afterDescendants"
                 android:nestedScrollingEnabled="false"

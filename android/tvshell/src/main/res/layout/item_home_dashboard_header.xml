@@ -24,6 +24,8 @@
             android:layout_marginEnd="@dimen/jc_panel_gap"
             android:layout_weight="1"
             android:background="@drawable/jc_tv_panel_cyan"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="vertical"
             android:paddingHorizontal="@dimen/jc_panel_padding_h"
             android:paddingVertical="@dimen/jc_panel_padding_v">

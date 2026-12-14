@@ -241,7 +241,9 @@ class SkeletonView @JvmOverloads constructor(
         val titleGap = dimenPx(R.dimen.jc_space_1)
         val chipH = dimenPx(R.dimen.jc_btn_h_sm)
         val chipGap = dimenPx(R.dimen.jc_space_2)
-        val perRow = 3
+        // 与真实筛选列数同源（2026-12-14 由 3 改 4）：骨架必须和内容一样排布，
+        // 否则加载完成那一下会跳（这正是当初「占位卡尺寸和位置不对」的同类问题）
+        val perRow = 4
         val chipW = ((widthPx - chipGap * (perRow - 1)) / perRow).coerceAtLeast(0)
         repeat(3) {
             val group = LinearLayout(context).apply {

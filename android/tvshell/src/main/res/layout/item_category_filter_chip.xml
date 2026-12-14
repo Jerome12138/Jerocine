@@ -17,6 +17,6 @@
     android:focusable="true"
     android:gravity="center"
     android:maxLines="1"
-    android:minWidth="@dimen/jc_btn_min_w"
-    android:paddingHorizontal="@dimen/jc_btn_px_sm"
+    android:minWidth="0dp"
+    android:paddingHorizontal="@dimen/jc_filter_chip_px"
     android:textSize="@dimen/jc_btn_fs_sm" />
