@@ -11,16 +11,16 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="horizontal"
-        android:paddingStart="@dimen/jc_page_padding_horizontal"
+        android:paddingStart="@dimen/jc_space_3"
         android:paddingTop="@dimen/jc_page_top_padding"
-        android:paddingEnd="@dimen/jc_page_padding_horizontal"
+        android:paddingEnd="@dimen/jc_space_3"
         android:paddingBottom="24dp">
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/category_library_filters"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginEnd="12dp"
+            android:layout_marginEnd="0dp"
             android:layout_weight="2"
             android:clipChildren="false"
             android:clipToPadding="false"
@@ -30,7 +30,7 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="@dimen/jc_space_2"
             android:layout_weight="4"
             android:clipChildren="false"
             android:orientation="vertical">
@@ -112,7 +112,7 @@
                 android:layout_height="wrap_content"
                 android:layout_gravity="top"
                 android:layout_marginStart="@dimen/jc_page_padding_horizontal"
-                android:layout_marginTop="@dimen/jc_page_padding_vertical"
+                android:layout_marginTop="@dimen/jc_page_top_padding"
                 android:layout_marginEnd="@dimen/jc_page_padding_horizontal"
                 android:visibility="gone" />
 

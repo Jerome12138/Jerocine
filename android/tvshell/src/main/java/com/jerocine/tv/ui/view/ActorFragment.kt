@@ -38,7 +38,6 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
     // 演员页 6 列（2026-12-13 用户：影片按一排 6 个展示）。
     // spanCount 必须与下面 GridLayoutManager 的列数一致，否则列宽算错、卡片溢出。
     private val posterAdapter = FilmCardAdapter(::openDetail, spanCount = ACTOR_COLUMNS)
-    private var selectedYear: Int? = null
     private var selectedPid: Long? = null
     private var currentPage = 1
 
@@ -50,14 +49,8 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
 
     private val initialFocus = com.jerocine.shell.focus.InitialContentFocus.Claim()
 
-    /** 年份 chip 行（含首位「全部」） */
-    private val yearAdapter = FacetChipAdapter { chip ->
-        selectedYear = chip.key.toIntOrNull()
-        load(1)
-    }
-
-    /** 分类 chip 行（含首位「全部」）。label 用分类名，key 用 pid。 */
-    private val categoryAdapter = FacetChipAdapter { chip ->
+    /** 筛选行头部（只保留「类型」一个维度，年份维度按用户要求去掉） */
+    private val facetHeaderAdapter = FacetHeaderAdapter { chip ->
         selectedPid = chip.key.toLongOrNull()
         load(1)
     }
@@ -66,30 +59,23 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
         view.findViewById<TextView>(R.id.actor_title).text = "$actorName · 参演影片"
         val progress = view.findViewById<ProgressBar>(R.id.actor_progress)
         val message = view.findViewById<TextView>(R.id.actor_message)
-        val filters = view.findViewById<View>(R.id.actor_filters)
-        val yearList = view.findViewById<RecyclerView>(R.id.actor_year_list)
-        val categoryList = view.findViewById<RecyclerView>(R.id.actor_category_list)
         val grid = view.findViewById<RecyclerView>(R.id.actor_grid)
         var lastHasNext = true
 
         grid.layoutManager = GridLayoutManager(requireContext(), ACTOR_COLUMNS)
         // footer 作为列表**最后一项**（2026-12-13 用户：「没有更多了」应在滚动区底部，
         // 而不是固定在页面底部）。footerAdapter 占满整行，所以给 spanSize=列数。
-        grid.adapter = ConcatAdapter(posterAdapter, footerAdapter)
+        // 三段：筛选行（跨整行）+ 影片网格 + 「加载中/没有更多了」（跨整行）
+        grid.adapter = ConcatAdapter(facetHeaderAdapter, posterAdapter, footerAdapter)
         val lm = grid.layoutManager as GridLayoutManager
         lm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-            override fun getSpanSize(position: Int): Int =
-                if (position >= posterAdapter.itemCount) ACTOR_COLUMNS else 1
+            override fun getSpanSize(position: Int): Int {
+                val header = facetHeaderAdapter.itemCount
+                if (position < header) return ACTOR_COLUMNS
+                return if (position >= header + posterAdapter.itemCount) ACTOR_COLUMNS else 1
+            }
         }
         grid.itemAnimator = null
-        yearList.layoutManager = LinearLayoutManager(requireContext(), RecyclerView.HORIZONTAL, false)
-        categoryList.layoutManager = LinearLayoutManager(requireContext(), RecyclerView.HORIZONTAL, false)
-        // **这两个列表此前只有 layoutManager、没有 adapter** —— 容器就算可见也是空的，
-        // 用户既看不到筛选条，又会在那条空白带上停住焦点（2026-12-13 修）。
-        yearList.adapter = yearAdapter
-        categoryList.adapter = categoryAdapter
-        yearList.itemAnimator = null
-        categoryList.itemAnimator = null
 
         view.findViewById<ImageButton>(R.id.actor_back).setOnClickListener {
             requireActivity().onBackPressedDispatcher.onBackPressed()
@@ -120,21 +106,10 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
         // facets 只取一次（ViewModel 内保证），空则整个筛选区隐藏
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.facets.collect { facets ->
-                    val years = facets?.years.orEmpty()
-                    val cats = facets?.categories.orEmpty()
-                    // 「全部」恒在首位：选中它等于清掉该维度条件
-                    yearAdapter.submitList(
-                        listOf(FacetChip(YEAR_ALL, "全部", selectedYear == null)) +
-                            years.map { FacetChip(it.year.toString(), it.year.toString(), selectedYear == it.year) },
-                    )
-                    categoryAdapter.submitList(
-                        listOf(FacetChip(PID_ALL, "全部", selectedPid == null)) +
-                            cats.map { FacetChip(it.pid.toString(), categoryLabel(it.pid), selectedPid == it.pid) },
-                    )
-                    filters.isVisible = years.isNotEmpty() || cats.isNotEmpty()
-                    yearList.isVisible = years.isNotEmpty()
-                    categoryList.isVisible = cats.isNotEmpty()
+                viewModel.facets.collect {
+                    // 只渲染「类型」维度；年份维度已按用户要求去掉。
+                    // chips 为空时 submit(empty) → 头部整个不参与列表（不留一条空行）。
+                    refreshFacetSelection()
                 }
             }
         }
@@ -190,11 +165,7 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
      */
     private fun refreshFacetSelection() {
         val facets = viewModel.facets.value ?: return
-        yearAdapter.submitList(
-            listOf(FacetChip(YEAR_ALL, "全部", selectedYear == null)) +
-                facets.years.map { FacetChip(it.year.toString(), it.year.toString(), selectedYear == it.year) },
-        )
-        categoryAdapter.submitList(
+        facetHeaderAdapter.submit(
             listOf(FacetChip(PID_ALL, "全部", selectedPid == null)) +
                 facets.categories.map { FacetChip(it.pid.toString(), categoryLabel(it.pid), selectedPid == it.pid) },
         )
@@ -211,7 +182,7 @@ class ActorFragment : Fragment(R.layout.fragment_actor) {
     private fun load(page: Int) {
         if (page < 1) return
         currentPage = page
-        viewModel.load(actorName, yearFrom = selectedYear, pid = selectedPid, page = page)
+        viewModel.load(actorName, pid = selectedPid, page = page)
     }
 
     private fun openDetail(mid: Long) {

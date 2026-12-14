@@ -386,6 +386,29 @@ class PageScreenshotTest {
         capture(row, "26-演职人员圆圈")
     }
 
+    /** 片库加载态（CATALOG 骨架）：左栏筛选 + 右栏海报网格，用来目检「占位是否像真实版式」 */
+    @Test
+    fun `骨架屏片库`() {
+        val v = com.jerocine.tv.ui.view.SkeletonView(context)
+        v.setMode(com.jerocine.tv.ui.view.SkeletonView.Mode.CATALOG)
+        v.visibility = View.VISIBLE
+        v.measure(
+            View.MeasureSpec.makeMeasureSpec(screenW, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(screenH, View.MeasureSpec.AT_MOST),
+        )
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        val wrapper = android.widget.FrameLayout(context)
+        wrapper.setBackgroundColor(0xFF0B0B0F.toInt())
+        wrapper.addView(v)
+        wrapper.measure(
+            View.MeasureSpec.makeMeasureSpec(screenW, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(screenH, View.MeasureSpec.EXACTLY),
+        )
+        wrapper.layout(0, 0, screenW, screenH)
+        capture(wrapper, "26-骨架屏片库")
+        assertTrue("片库骨架应有内容高度", v.measuredHeight > 0)
+    }
+
     @Test
     fun `骨架屏首页`() {
         val v = com.jerocine.tv.ui.view.SkeletonView(context)

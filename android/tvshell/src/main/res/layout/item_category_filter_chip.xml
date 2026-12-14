@@ -1,12 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  片库左栏筛选胶囊（2026-12-13 用户：改成小号按钮）
+
+  尺寸档：高 jc_btn_h_sm(32dp) / 内距 jc_btn_px_sm(12dp) / 字 jc_btn_fs_sm(13sp)
+  （原来是 40dp + 8dp 内距，偏大且左右很挤）
+  minWidth 60dp：让「全部」「电影」这类 2 字项宽度一致，一排看起来是整齐的网格，
+  而不是参差的小块。
+  胶囊之间的间距（上下左右）由 GridGapDecoration 只加在项与项之间，自身不带 margin。
+-->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     style="@style/JcChip"
     android:layout_width="match_parent"
-    android:layout_height="40dp"
+    android:layout_height="@dimen/jc_btn_h_sm"
     android:clickable="true"
     android:ellipsize="end"
     android:focusable="true"
     android:gravity="center"
     android:maxLines="1"
-    android:paddingHorizontal="8dp"
-    android:textSize="@dimen/jc_fs_xs" />
+    android:minWidth="@dimen/jc_btn_min_w"
+    android:paddingHorizontal="@dimen/jc_btn_px_sm"
+    android:textSize="@dimen/jc_btn_fs_sm" />

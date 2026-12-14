@@ -41,13 +41,29 @@ class HomeSectionAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(getItem(position))
 
-    fun requestPosterFocus(outer: RecyclerView, mid: Long, adapterOffset: Int): Boolean {
+    /**
+     * 按 mid 反查所在行并聚焦那张卡（用于从二级页返回时恢复焦点）。
+     *
+     * @param offset 该行相对列表顶部的偏移（负数 = 已滚过一段）。传 [Int.MIN_VALUE] 时
+     *               退回 `scrollToPosition`（对齐到顶），供不需要保位置的调用方使用。
+     */
+    fun requestPosterFocus(
+        outer: RecyclerView,
+        mid: Long,
+        adapterOffset: Int,
+        offset: Int = Int.MIN_VALUE,
+    ): Boolean {
         val pairIndex = currentList.indexOfFirst { pair ->
             pair.left.items.any { it.mid == mid } || pair.right?.items?.any { it.mid == mid } == true
         }
         if (pairIndex < 0) return false
         val outerPosition = pairIndex + adapterOffset
-        outer.scrollToPosition(outerPosition)
+        val lm = outer.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
+        if (offset != Int.MIN_VALUE && lm != null) {
+            lm.scrollToPositionWithOffset(outerPosition, offset)
+        } else {
+            outer.scrollToPosition(outerPosition)
+        }
         outer.post {
             (outer.findViewHolderForAdapterPosition(outerPosition) as? ViewHolder)
                 ?.requestPosterFocus(mid)

@@ -33,7 +33,6 @@
                 android:id="@+id/actor_back"
                 style="@style/JcIconButton"
                 android:contentDescription="返回"
-                android:nextFocusDown="@id/actor_grid"
                 android:src="@drawable/ic_back" />
 
             <TextView
@@ -46,42 +45,6 @@
                 android:maxLines="1"
                 android:textColor="@color/jc_text"
                 android:textSize="@dimen/jc_page_title_size" />
-        </LinearLayout>
-
-        <!--
-          facets 筛选区（2026-12-13）：只在真的取到年份/分类数据时显示。
-          两个 RecyclerView 显式 focusable=false —— 否则**它们自己会成为焦点目标**：
-          数据为空/未撑满时焦点停在一片肉眼看不到内容的空白条上（用户报的「有一个焦点
-          会经过但看不到」）。设 false 后 child（chip）仍可被方向键选中，功能不丢。
-        -->
-        <LinearLayout
-            android:id="@+id/actor_filters"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal"
-            android:visibility="gone">
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/actor_year_list"
-                android:focusable="false"
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_weight="1"
-                android:nextFocusDown="@id/actor_grid"
-                android:orientation="horizontal"
-                android:scrollbars="none" />
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/actor_category_list"
-                android:focusable="false"
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_marginStart="12dp"
-                android:layout_weight="1"
-                android:nextFocusDown="@id/actor_grid"
-                android:orientation="horizontal"
-                android:scrollbars="none" />
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView

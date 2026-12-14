@@ -30,10 +30,10 @@ class CategoryFragment : Fragment(R.layout.fragment_category) {
     private val pid: Long by lazy { requireArguments().getLong(ARG_PID) }
     private var categoryName = "分类"
 
+    /** 导航栏是否已用真实分类名重绑过（只在第一次成功后绑一次，翻页/刷新不重复请求） */
+    private var navRebound = false
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        val title = view.findViewById<TextView>(R.id.category_title)
-        val library = view.findViewById<Button>(R.id.category_library)
-        val back = view.findViewById<ImageButton>(R.id.category_back)
         val list = view.findViewById<RecyclerView>(R.id.category_list)
         val progress = view.findViewById<ProgressBar>(R.id.category_progress)
         val message = view.findViewById<TextView>(R.id.category_message)
@@ -47,12 +47,19 @@ class CategoryFragment : Fragment(R.layout.fragment_category) {
         list.layoutManager = layoutManager
         list.adapter = categoryAdapter
         list.itemAnimator = null
-        back.installTvFocusAnimation()
         retry.installTvFocusAnimation()
-        library.installTvFocusAnimation()
-        library.isEnabled = false
-        back.setOnClickListener { requireActivity().onBackPressedDispatcher.onBackPressed() }
         retry.setOnClickListener { viewModel.load(pid) }
+        // 顶部导航栏与首页同款（2026-12-13）：替换掉原来的「返回 + 标题 + 分类库按钮」行。
+        // 返回仍可用系统返回键；点导航里的「首页」直接回首页。
+        // 本分类若不在前 4 个里，会自动在最右侧补一项并高亮（见 PageTopNav 注释）。
+        val topNav = PageTopNav(
+            lifecycleOwner = viewLifecycleOwner,
+            topBar = view.findViewById(R.id.category_top_bar),
+            onHome = { (requireActivity() as NativeShellActivity).openHome() },
+            onCategory = { id -> (requireActivity() as NativeShellActivity).openCategory(id) },
+            onHotBoard = { (requireActivity() as NativeShellActivity).openHotBoard() },
+        )
+        topNav.bind(currentCategoryId = pid, currentCategoryName = categoryName)
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -74,10 +81,13 @@ class CategoryFragment : Fragment(R.layout.fragment_category) {
                         is UiState.Success -> {
                             val rows = flattenCategoryRows(deriveCategoryTvSections(state.data))
                             categoryName = state.data.title?.name?.ifBlank { "分类" } ?: "分类"
-                            title.text = categoryName
-                            library.text = "${title.text}库 ›"
-                            library.isEnabled = true
-                            library.setOnClickListener { openLibrary("") }
+                            // 「分类库」按钮已删（用户：它与分组标题右侧的「更多」是同一个页面）。
+                            // 标题也已并入顶部导航栏，这里不再更新 TextView。
+                            // 但「补一项」需要**真实分类名**，而它要等数据回来才知道 —— 重绑一次。
+                            if (!navRebound) {
+                                navRebound = true
+                                topNav.bind(currentCategoryId = pid, currentCategoryName = categoryName)
+                            }
                             progress.isVisible = false
                             categoryAdapter.submitList(rows) {
                                 if (!contentRevealed && rows.isNotEmpty()) {

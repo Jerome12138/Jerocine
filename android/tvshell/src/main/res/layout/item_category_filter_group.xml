@@ -3,8 +3,8 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingHorizontal="16dp"
-    android:paddingVertical="12dp">
+    android:paddingHorizontal="0dp"
+    android:paddingVertical="@dimen/jc_space_1">
 
     <TextView
         android:id="@+id/category_filter_group_title"
@@ -19,7 +19,7 @@
         android:id="@+id/category_filter_options"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="@dimen/jc_space_1"
         android:clipChildren="false"
         android:clipToPadding="false"
         android:scrollbars="none" />

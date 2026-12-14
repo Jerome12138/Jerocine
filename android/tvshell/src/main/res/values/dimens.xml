@@ -217,6 +217,9 @@
     <!-- chip 之间的横向间距（JcFlowLayout 用；行间取一半） -->
     <dimen name="jc_chip_gap">@dimen/jc_space_2</dimen>
     <dimen name="jc_btn_px_sm">12dp</dimen>
+    <!-- 按钮最小宽度（2026-12-13）：2 字按钮在 chip 网格里宽度一致，一排才整齐。
+         取小号档下「两汉字 + 两侧内距」的宽度 ≈ 26 + 24 = 50，留到 56 更稳。 -->
+    <dimen name="jc_btn_min_w">56dp</dimen>
     <dimen name="jc_btn_px_md">14dp</dimen>
     <dimen name="jc_btn_px_lg">@dimen/jc_space_4</dimen>
 

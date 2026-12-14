@@ -33,6 +33,11 @@ class CategoryFilterAdapter(
 
         init {
             options.layoutManager = GridLayoutManager(itemView.context, 3)
+            // 胶囊的上/下/左/右间距都留出来（2026-12-13 用户要求）。
+            // 用双向装饰器：只加在项与项之间，末列/末行不加，四周因此对称。
+            options.addItemDecoration(
+                GridGapDecoration(itemView.resources.getDimensionPixelSize(R.dimen.jc_space_2)),
+            )
             options.adapter = adapter
             options.itemAnimator = null
         }

@@ -46,15 +46,19 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
     private val initialFocus = com.jerocine.shell.focus.InitialContentFocus.Claim()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        view.findViewById<TextView>(R.id.hot_board_title).text =
-            "热榜 · " + (board?.ifBlank { null } ?: "全部榜单")
+        // 顶部导航栏（与首页同一条）：替换原来的「返回按钮 + 标题」，统计不再显示
+        com.jerocine.tv.ui.view.PageTopNav(
+            viewLifecycleOwner,
+            view.findViewById(R.id.hot_board_top_bar),
+            onHome = { (requireActivity() as NativeShellActivity).openHome() },
+            onCategory = { pid -> (requireActivity() as NativeShellActivity).openCategory(pid) },
+            onHotBoard = { /* 已经在热榜页：不重复压栈 */ },
+        ).bind(currentCategoryId = null, currentCategoryName = null, hotBoard = true)
         val progress = view.findViewById<ProgressBar>(R.id.hot_board_progress)
-        val count = view.findViewById<TextView>(R.id.hot_board_count)
         val message = view.findViewById<TextView>(R.id.hot_board_message)
         val grid = view.findViewById<RecyclerView>(R.id.hot_board_grid)
         var lastHasNext = true
 
-        // 一行 6 个（2026-12-13 用户要求，与演员页对齐）
         // 一行 6 个（2026-12-13 用户要求，与演员页对齐）
         // footer 作为列表最后一项（用户：「没有更多了」应在滚动区底部，不固定在页面底部），
         // 且它必须占满整行，否则会作为第 7 格挤在最后一行右侧。
@@ -67,9 +71,6 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
         grid.adapter = ConcatAdapter(posterAdapter, footerAdapter)
         grid.itemAnimator = null
 
-        view.findViewById<ImageButton>(R.id.hot_board_back).setOnClickListener {
-            requireActivity().onBackPressedDispatcher.onBackPressed()
-        }
         // 下拉加载：滚到底部自动续页（本页没有分页按钮）
         grid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
@@ -119,7 +120,6 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
                             }
                             lastHasNext = page.hasNext
                             // 计数行：服务端真给了总数才显示「共 N 部」，拿不到不编造
-                            count.text = if (page.total > 0) "共 " + page.total + " 部影片" else ""
                             footerAdapter.submitList(
                                 listOf(
                                     FooterAdapter.Text(

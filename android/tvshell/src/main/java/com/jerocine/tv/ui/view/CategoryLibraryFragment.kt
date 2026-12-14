@@ -86,7 +86,7 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library) {
                         UiState.Loading -> {
                             // 骨架替代转圈（位来自 LoadingPresenter，不在此另写判断）
                             val loadingRender = LoadingPresenter.present(true)
-                            skeleton.setMode(SkeletonView.Mode.GRID)
+                            skeleton.setMode(SkeletonView.Mode.CATALOG)
                             skeleton.isVisible = loadingRender.skeletonVisible
                             progress.isVisible = loadingRender.progressVisible
                             list.isVisible = false

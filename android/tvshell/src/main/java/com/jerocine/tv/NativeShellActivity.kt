@@ -125,6 +125,20 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         window.decorView.post { openLive() }
     }
 
+    /**
+     * 回首页（2026-12-13）：分类页 / 热榜页的顶部导航栏里点「首页」走这里。
+     *
+     * 用 replace 而不是 popBackStack —— 顶层导航栏是「平级切换」语义，
+     * 不是「返回上一级」；返回仍由系统返回键负责。
+     * 首页的滚动位置与焦点由 HomeFocusRestorer（跨实例）恢复，不会被这次 replace 丢掉。
+     */
+    fun openHome() {
+        if (supportFragmentManager.findFragmentById(R.id.page_container) is HomeFragment) return
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.page_container, HomeFragment.newInstance())
+            .commit()
+    }
+
     fun openDetail(mid: Long) {
         supportFragmentManager.beginTransaction()
             .replace(

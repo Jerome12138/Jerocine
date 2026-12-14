@@ -1,8 +1,8 @@
 package com.jerocine.shell.vm
 
 import com.jerocine.shell.data.Card
-import com.jerocine.shell.vm.HomeDashboard
-import com.jerocine.shell.vm.deriveHomeTvDashboard
+import com.jerocine.shell.data.HomeRow
+import com.jerocine.shell.data.NavCategory
 
 data class HomeSectionItem(
     val stableKey: String,
@@ -43,10 +43,18 @@ private val HOME_NAV = listOf(HomeNavItem(id = -1L, title = "首页", target = H
 /** 导航条末尾固定的「热榜」项（规格 §5.12）。id 用 0 占位——跳转靠 target，不靠 id */
 private val HOT_BOARD_NAV = listOf(HomeNavItem(id = 0L, title = "热榜", target = HomeNavTarget.HOT_BOARD))
 
-fun mapHomeNavigation(dashboard: HomeDashboard): List<HomeNavItem> {
-    // 一级分类优先：/home 的 rows[] 可能是空的（线上实测 rows=0，分类全在 categories 里），
-    // 只读 rows[].nav 会让顶栏永远空白（与 Web 顶栏不一致）。
-    val fromCategories = dashboard.home.categories
+/**
+ * 从**分类表**构造顶栏导航（2026-12-13）。
+ *
+ * 为什么要单独抽出来：分类页 / 热榜页现在也用同一条顶部导航栏（用户要求与首页一致），
+ * 但那两个页面手上没有 [HomeDashboard]（只有 pid）。把「分类表 → 导航项」这段逻辑
+ * 独立出来，三处共用同一口径：首页 =  首页 + 前 4 个一级分类 + 热榜。
+ */
+fun mapHomeNavigationFromCategories(
+    categories: List<NavCategory>,
+    rows: List<HomeRow> = emptyList(),
+): List<HomeNavItem> {
+    val fromCategories = categories
         .asSequence()
         .filter { it.pid == 0L }          // 只要一级（二级是子分类，不进顶栏）
         // 000037: show=顶栏导航显示(仅一级有意义; 旧 server 不返回时 show=true 默认 true 兼容)
@@ -57,7 +65,7 @@ fun mapHomeNavigation(dashboard: HomeDashboard): List<HomeNavItem> {
         .toList()
     if (fromCategories.isNotEmpty()) return HOME_NAV + fromCategories + HOT_BOARD_NAV
     // 兼容：极老接口只返回 rows[].nav
-    return HOME_NAV + dashboard.home.rows
+    return HOME_NAV + rows
         .asSequence()
         .filter { it.nav.show }
         .map { HomeNavItem(it.nav.id, it.nav.name.ifBlank { "分类" }) }
@@ -65,6 +73,10 @@ fun mapHomeNavigation(dashboard: HomeDashboard): List<HomeNavItem> {
         .take(4)
         .toList() + HOT_BOARD_NAV
 }
+
+fun mapHomeNavigation(dashboard: HomeDashboard): List<HomeNavItem> =
+    mapHomeNavigationFromCategories(dashboard.home.categories, dashboard.home.rows)
+
 
 fun mapHomeSections(dashboard: HomeDashboard): List<HomeSectionPair> {
     val model = deriveHomeTvDashboard(dashboard)

@@ -8,42 +8,16 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
-        android:paddingTop="@dimen/jc_space_3">
+        android:paddingHorizontal="@dimen/jc_page_padding_horizontal">
 
-        <!-- 页面标题栏（2026-12-13 用户：标题统一在返回按钮右侧、与按钮垂直居中） -->
-        <LinearLayout
+        <!--
+          顶部导航栏（2026-12-13 用户：热榜页也用首页那条导航栏，替换掉「返回按钮 + 标题」行）。
+          原标题右侧的统计（共 N 部）按用户要求不再显示。
+        -->
+        <com.jerocine.tv.ui.view.JcTopBar
+            android:id="@+id/hot_board_top_bar"
             android:layout_width="match_parent"
-            android:layout_height="@dimen/jc_ctrl_h_lg"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <ImageButton
-                android:id="@+id/hot_board_back"
-                style="@style/JcIconButton"
-                android:contentDescription="返回"
-                android:src="@drawable/ic_back" />
-
-            <TextView
-                android:id="@+id/hot_board_title"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/jc_space_3"
-                android:maxLines="1"
-                android:textColor="@color/jc_text"
-                android:textSize="@dimen/jc_page_title_size" />
-
-            <TextView
-                android:id="@+id/hot_board_count"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/jc_space_3"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="@color/jc_tv_text_secondary"
-                android:textSize="@dimen/jc_fs_sm" />
-        </LinearLayout>
+            android:layout_height="@dimen/jc_home_content_top" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/hot_board_grid"

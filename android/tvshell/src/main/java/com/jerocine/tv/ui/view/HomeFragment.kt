@@ -118,6 +118,20 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         sections.layoutManager = LinearLayoutManager(requireContext())
         sections.adapter = ConcatAdapter(headerAdapter, sectionAdapter)
         sections.itemAnimator = null
+        // **焦点一变就记锚点**（2026-12-13 第三次修，这次是根因）
+        // 原来只在 onDestroyView 里用 `view.findFocus()` 取焦点 —— 但那时视图已经
+        // 从窗口分离，findFocus() 恒为 null，于是 mid 永远记不下来。
+        // 表现：滚动位置能恢复，但「哪张卡」丢了 → 恢复分支走 requestInitialFocus
+        // → 焦点回到 hero。这就是「每次返回都聚焦 hero」的真正原因。
+        // 改成监听整棵视图树的全局焦点变化：卡片一拿到焦点就记下 (pos, mid, offset)，
+        // 离开时不需要再去问「现在焦点在哪」。
+        sections.viewTreeObserver.addOnGlobalFocusChangeListener { _, newFocus ->
+            val mid = newFocus?.tag as? Long ?: return@addOnGlobalFocusChangeListener
+            val lm = sections.layoutManager as? LinearLayoutManager ?: return@addOnGlobalFocusChangeListener
+            val pos = lm.getPosition(newFocus)
+            if (pos == RecyclerView.NO_POSITION) return@addOnGlobalFocusChangeListener
+            focusRestorer.record(pos, mid, newFocus.top - sections.paddingTop)
+        }
         // 持续记录第一个可见项与它的顶部偏移（见 scrollAnchorPos 注释）
         sections.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
@@ -195,40 +209,41 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                                         contentRevealed = true
                                         sections.revealTvContent()
                                     }
-                                    // 扁平后的海报 mid 序列即「稳定标识列表」；恢复在本提交回调内执行
-                                    val mids = items.flatMap { pair ->
-                                        buildList {
-                                            add(pair.left)
-                                            pair.right?.let { add(it) }
-                                        }.flatMap { panel -> panel.items.map { it.mid } }
-                                    }
+                                    // 扁平后的海报 mid 序列 —— **只用于判定「有没有海报」**。
+                                    // ⚠️ 不能拿它按「行下标」取 mid：这里每一项是 HomeSectionItem（一行的双面板），
+                                    // 而 mids 是**扁平后的海报序列**，两者下标语义完全不同。
+                                    // 早先写成 mids[posterIdx] 就是把「行下标」当「海报下标」用，
+                                    // 取到的是别行（甚至第一行）的 mid → requestPosterFocus 滚到那一行并聚焦，
+                                    // 表现就是「回到首页总是落在 hero / 首屏」。（2026-12-13 定位）
+                                    val hasPosters = items.any { it.left.items.isNotEmpty() || it.right?.items?.isNotEmpty() == true }
                                     // 首次进入（没有锚点）**不能**跑恢复：
                                     // 决策层会把「无锚点」判成 FIRST_ITEM → 焦点给到第 0 个海报，
                                     // 而第 0 个海报在头部之下，RecyclerView 为了露出它会把整个头部
                                     // （近期历史 + hero + 金刚区）滚出视口 —— 真机首屏直接从卡片中间开始。
                                     // 首次进入的正确行为：滚回顶部、焦点交给头部（hero / 金刚区）。
-                                    // 有滚动锚点就回到那里（2026-12-13 第 4 条）；
-                                    // 没有（真正首次进入）才回顶部并把焦点交给头部。
                                     // 锚点优先级：滚动位置 > 离开时聚焦项的位置。
                                     // 用户可能一次都没滚过、直接按了首屏某张卡 —— 那时 scrollPos 仍是 -1，
-                                    // 但 onDestroyView 记下的 anchor.position 有值（上面提到 object 里）。
+                                    // 但 onDestroyView 记下的 anchor.position 有值。
+                                    val anchor = focusRestorer.anchor
                                     val anchorPos = when {
                                         scrollAnchorPos >= 0 -> scrollAnchorPos
-                                        focusRestorer.anchor?.position != null ->
-                                            focusRestorer.anchor!!.position!!
+                                        anchor?.position != null -> anchor.position!!
                                         else -> -1
                                     }
                                     if (anchorPos >= 0) {
                                         val lm = sections.layoutManager as LinearLayoutManager
                                         // 位置可能因头部变化而越界，夹到合法范围
-                                        val target = anchorPos.coerceIn(0, (items.size).coerceAtLeast(1))
-                                        lm.scrollToPositionWithOffset(target, scrollAnchorOffset)
-                                        // 焦点落到该位置上的海报（若它是头部就让头部自己拿）
-                                        val headerCount = headerAdapter.itemCount
-                                        val posterIdx = target - headerCount
-                                        if (posterIdx in mids.indices) {
-                                            sectionAdapter.requestPosterFocus(sections, mids[posterIdx], headerCount)
-                                        } else {
+                                        val target = anchorPos.coerceIn(0, items.size.coerceAtLeast(1))
+                                        // 焦点：优先按**离开时那张卡的 mid**回到它（requestPosterFocus 自己
+                                        // 会按 mid 反查所在行并滚动，不需要我们用下标去猜）。
+                                        // mid 为空（离开时焦点在 hero/金刚区/导航上）时只恢复滚动位置。
+                                        val focusedMid = anchor?.stableId
+                                        val restored = focusedMid != null && hasPosters &&
+                                            sectionAdapter.requestPosterFocus(
+                                                sections, focusedMid, headerAdapter.itemCount, scrollAnchorOffset,
+                                            )
+                                        if (!restored) {
+                                            lm.scrollToPositionWithOffset(target, scrollAnchorOffset)
                                             headerAdapter.requestInitialFocus(sections)
                                         }
                                     } else {
@@ -253,6 +268,9 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         // 注意不能用「首个可见项」兜底：首个可见项常常是头部（tag 为 null），
         // 那样会记出「位置取自头部、标识取自影片」的错配，恢复时直接跳错地方。
         // 焦点真的丢了就只记标识（位置留空），让决策层按标识重算。
+        // 兜底：全局焦点监听已经记过锚点（见 onViewCreated 里的 addOnGlobalFocusChangeListener）。
+        // 这里的 findFocus() 在 replace() 时通常为 null（视图已从窗口分离），
+        // 所以**不要**指望它；有值时才覆盖更精确的 position/offset。
         val rv = sectionsRef
         val focused = view?.findFocus()
         val mid = focused?.tag as? Long
