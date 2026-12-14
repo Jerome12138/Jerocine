@@ -47,13 +47,18 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         // 顶部导航栏（与首页同一条）：替换原来的「返回按钮 + 标题」，统计不再显示
-        com.jerocine.tv.ui.view.PageTopNav(
-            viewLifecycleOwner,
-            view.findViewById(R.id.hot_board_top_bar),
-            onHome = { (requireActivity() as NativeShellActivity).openHome() },
-            onCategory = { pid -> (requireActivity() as NativeShellActivity).openCategory(pid) },
-            onHotBoard = { /* 已经在热榜页：不重复压栈 */ },
-        ).bind(currentCategoryId = null, currentCategoryName = null, hotBoard = true)
+        // 嵌入首页内容区时不建自己的导航栏（导航由首页统一持有），并去掉顶部大留白
+        if (arguments?.getBoolean(ARG_EMBEDDED) == true) {
+            view.findViewById<com.jerocine.tv.ui.view.JcTopBar>(R.id.hot_board_top_bar).isVisible = false
+        } else {
+            com.jerocine.tv.ui.view.PageTopNav(
+                viewLifecycleOwner,
+                view.findViewById(R.id.hot_board_top_bar),
+                onHome = { (requireActivity() as NativeShellActivity).openHome() },
+                onCategory = { pid -> (requireActivity() as NativeShellActivity).openCategory(pid) },
+                onHotBoard = { /* 已经在热榜页：不重复压栈 */ },
+            ).bind(currentCategoryId = null, currentCategoryName = null, hotBoard = true)
+        }
         val progress = view.findViewById<ProgressBar>(R.id.hot_board_progress)
         val message = view.findViewById<TextView>(R.id.hot_board_message)
         val grid = view.findViewById<RecyclerView>(R.id.hot_board_grid)
@@ -115,7 +120,10 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
                             message.isVisible = page.render.messageVisible
                             posterAdapter.submitList(page.items)
                             // 首次有数据时把焦点交给内容（用户：进入页面不该先停在返回按钮上）
-                            if (initialFocus.claim(page.items.isNotEmpty())) {
+                            // 嵌入首页内容区时不抢焦点（焦点留在导航条上，可连续切 Tab）
+                            if (!arguments?.getBoolean(ARG_EMBEDDED).let { it == true } &&
+                                initialFocus.claim(page.items.isNotEmpty())
+                            ) {
                                 grid.post { grid.requestFocus() }
                             }
                             lastHasNext = page.hasNext
@@ -150,8 +158,11 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board) {
         private const val COLUMNS = 6
         private const val ARG_BOARD = "board"
 
-        fun newInstance(board: String? = null) = HotBoardFragment().apply {
-            arguments = bundleOf(ARG_BOARD to board)
+        fun newInstance(board: String? = null, embedded: Boolean = false) = HotBoardFragment().apply {
+            arguments = bundleOf(ARG_BOARD to board, ARG_EMBEDDED to embedded)
         }
+
+        /** true = 作为首页内容区的 Tab 嵌入（不自建导航栏） */
+        private const val ARG_EMBEDDED = "embedded"
     }
 }

@@ -3,6 +3,7 @@ package com.jerocine.tv
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.OnBackPressedCallback
+import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.jerocine.player.ui.GlassToast
@@ -133,91 +134,112 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
      * 首页的滚动位置与焦点由 HomeFocusRestorer（跨实例）恢复，不会被这次 replace 丢掉。
      */
     fun openHome() {
-        if (supportFragmentManager.findFragmentById(R.id.page_container) is HomeFragment) return
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.page_container, HomeFragment.newInstance())
-            .commit()
+        // 已在首页：只把内容区切回看板
+        homeFragment?.let { it.backToHomeTab(); return }
+        // 否则把栈弹空 —— 首页是第一页、其视图被 hide 保留着，pop 回来即原状态
+        // （2026-12-14：原来用 replace 新建首页，等于把滚动/焦点全丢了）
+        if (!supportFragmentManager.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)) {
+            // 栈空但仍不是首页（例如从冷启动续播直播直接进播放器后返回）：重建首页
+            supportFragmentManager.beginTransaction()
+                .replace(R.id.page_container, HomeFragment.newInstance())
+                .commit()
+        }
     }
 
+    /**
+     * 推入一个二级页面（2026-12-14，B 方案：`add + hide` 而不是 `replace`）。
+     *
+     * 为什么改：`replace` 会**销毁**上一页的视图，回来时是一个全新实例 ——
+     * 滚动位置、焦点、已加载的数据全都要靠手工恢复（我前几轮一直在补这些补丁，
+     * 首页锚点、InitialContentFocus、跨实例 FocusRestorer 都是为它打的）。
+     * 改成 `add + hide` 后上一页的视图**原地保留**，pop 回来时 hide/show 反转，
+     * 焦点与滚动天然回到离开时的样子 —— 这就是用户要的「返回时回到之前点击的焦点」。
+     *
+     * 代价是内存：栈里各页视图常驻。本机投影仪堆上限仅 30MB，
+     * 所以把隐藏页的 maxLifecycle 压到 STARTED（停掉动画/协程刷新），避免继续占 CPU。
+     */
+    private fun pushPage(fragment: Fragment) {
+        val fm = supportFragmentManager
+        val tx = fm.beginTransaction().setReorderingAllowed(true)
+        // 取**当前可见**的那个（add/hide 之后容器里会有多个 fragment，
+        // findFragmentById 可能返回已经被 hide 的旧页，那样新页会叠在可见页上面）
+        val current = fm.fragments.firstOrNull { !it.isHidden }
+        if (current != null) {
+            tx.hide(current)
+            tx.setMaxLifecycle(current, androidx.lifecycle.Lifecycle.State.STARTED)
+            tx.add(R.id.page_container, fragment, fragment.javaClass.simpleName + "#" + (++pageSeq))
+        } else {
+            tx.replace(R.id.page_container, fragment)
+        }
+        tx.addToBackStack(fragment.javaClass.simpleName)
+        tx.commit()
+    }
+
+    private var pageSeq = 0
+
+    /**
+     * **当前可见的**首页（add/hide 方案下容器里可能同时躺着多个 fragment，
+     * `findFragmentById` 只保证「找到第一个」，可能是被 hide 的首页 ——
+     * 用它会误判「首页在显示」，于是点分类时不切页面也不切 Tab，什么都不发生）。
+     */
+    private val homeFragment: HomeFragment?
+        get() = supportFragmentManager.fragments.firstOrNull { it is HomeFragment && !it.isHidden } as? HomeFragment
+
     fun openDetail(mid: Long) {
-        supportFragmentManager.beginTransaction()
-            .replace(
-                R.id.page_container,
-                // 渐进式加载：把入口卡片的片名/封面一并带过去，详情页首帧就能画出来，
-                // 不必等 /film/detail（见 CardPreviewCache 与 DetailFragment 的 hasPreview）。
-                com.jerocine.shell.vm.CardPreviewCache.get(mid).let { preview ->
-                    DetailFragment.newInstance(
-                        mid,
-                        previewName = preview?.name.orEmpty(),
-                        previewCover = preview?.cover.orEmpty(),
-                    )
-                },
-            )
-            .addToBackStack(DetailFragment::class.java.simpleName)
-            .commit()
+        // 渐进式加载：把入口卡片的片名/封面一并带过去，详情页首帧就能画出来，
+        // 不必等 /film/detail（见 CardPreviewCache 与 DetailFragment 的 hasPreview）。
+        val preview = com.jerocine.shell.vm.CardPreviewCache.get(mid)
+        pushPage(
+            DetailFragment.newInstance(
+                mid,
+                previewName = preview?.name.orEmpty(),
+                previewCover = preview?.cover.orEmpty(),
+            ),
+        )
     }
 
     fun openAccountGuide(kind: com.jerocine.shell.vm.AccountGuideKind) {
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.page_container, AccountGuideFragment.newInstance(kind))
-            .addToBackStack(AccountGuideFragment::class.java.simpleName)
-            .commit()
+        pushPage(AccountGuideFragment.newInstance(kind))
     }
 
+    /**
+     * 热榜（2026-12-14 导航 A 方案）：首页在时**切内容区 Tab**，不换页面 ——
+     * 这样导航条与焦点都不重建，也能连续切 Tab。
+     * 不在首页（比如从片库点进来）才退回「推入一页」的旧路径。
+     */
     fun openHotBoard() {
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.page_container, HotBoardFragment.newInstance())
-            .addToBackStack(HotBoardFragment::class.java.simpleName)
-            .commit()
+        homeFragment?.let { it.switchToHotBoard(); return }
+        pushPage(HotBoardFragment.newInstance())
     }
 
     fun openActor(name: String) {
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.page_container, ActorFragment.newInstance(name))
-            .addToBackStack(ActorFragment::class.java.simpleName)
-            .commit()
+        pushPage(ActorFragment.newInstance(name))
     }
 
     fun openSearch() {
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.page_container, SearchFragment.newInstance())
-            .addToBackStack(SearchFragment::class.java.simpleName)
-            .commit()
+        pushPage(SearchFragment.newInstance())
     }
 
+    /** 分类（同上）：首页在时切 Tab；否则推入独立分类页（自带导航栏的 embedded=false 形态） */
     fun openCategory(pid: Long) {
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.page_container, CategoryFragment.newInstance(pid))
-            .addToBackStack(CategoryFragment::class.java.simpleName)
-            .commit()
+        homeFragment?.let { it.switchToCategory(pid); return }
+        pushPage(CategoryFragment.newInstance(pid))
     }
 
     fun openCategoryLibrary(pid: Long, categoryName: String, sort: String = "") {
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.page_container, CategoryLibraryFragment.newInstance(pid, categoryName, sort))
-            .addToBackStack(CategoryLibraryFragment::class.java.simpleName)
-            .commit()
+        pushPage(CategoryLibraryFragment.newInstance(pid, categoryName, sort))
     }
 
     fun openLogin() {
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.page_container, LoginFragment.newInstance())
-            .addToBackStack(LoginFragment::class.java.simpleName)
-            .commit()
+        pushPage(LoginFragment.newInstance())
     }
 
     fun openHistory() {
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.page_container, HistoryFragment.newInstance())
-            .addToBackStack(HistoryFragment::class.java.simpleName)
-            .commit()
+        pushPage(HistoryFragment.newInstance())
     }
 
     fun openFavorites() {
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.page_container, FavoritesFragment.newInstance())
-            .addToBackStack(FavoritesFragment::class.java.simpleName)
-            .commit()
+        pushPage(FavoritesFragment.newInstance())
     }
 
     /**

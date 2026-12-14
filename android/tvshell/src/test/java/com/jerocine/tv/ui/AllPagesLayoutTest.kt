@@ -307,7 +307,10 @@ class AllPagesLayoutTest {
             View.MeasureSpec.makeMeasureSpec(394 * 2, View.MeasureSpec.EXACTLY),
         )
         root.layout(0, 0, root.measuredWidth, root.measuredHeight)
-        val bar = (root as ViewGroup).getChildAt(1) as ViewGroup
+        // 按 id 取（2026-12-14）：首页根下新增了内容区宿主 home_tab_host，
+        // 「第二个子元素就是工具条」这个下标假设不再成立。
+        val bar = root.findViewById<ViewGroup>(R.id.home_top_bar)
+            ?: error("首页布局里找不到 home_top_bar")
         val sb = StringBuilder("工具条可用宽 ${realW}px：")
         for (i in 0 until bar.childCount) {
             val c = bar.getChildAt(i)

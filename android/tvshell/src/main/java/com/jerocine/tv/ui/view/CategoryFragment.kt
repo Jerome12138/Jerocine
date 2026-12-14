@@ -49,17 +49,25 @@ class CategoryFragment : Fragment(R.layout.fragment_category) {
         list.itemAnimator = null
         retry.installTvFocusAnimation()
         retry.setOnClickListener { viewModel.load(pid) }
-        // 顶部导航栏与首页同款（2026-12-13）：替换掉原来的「返回 + 标题 + 分类库按钮」行。
-        // 返回仍可用系统返回键；点导航里的「首页」直接回首页。
-        // 本分类若不在前 4 个里，会自动在最右侧补一项并高亮（见 PageTopNav 注释）。
-        val topNav = PageTopNav(
-            lifecycleOwner = viewLifecycleOwner,
-            topBar = view.findViewById(R.id.category_top_bar),
-            onHome = { (requireActivity() as NativeShellActivity).openHome() },
-            onCategory = { id -> (requireActivity() as NativeShellActivity).openCategory(id) },
-            onHotBoard = { (requireActivity() as NativeShellActivity).openHotBoard() },
-        )
-        topNav.bind(currentCategoryId = pid, currentCategoryName = categoryName)
+        // 顶部导航栏（2026-12-14 导航 A 方案）：**嵌入首页内容区时不要自带的导航栏** ——
+        // 导航条由首页统一持有；这里只保留内容。独立推入（未嵌入）时仍然自建一条，
+        // 保证从别处直接进入分类页也有导航可回。
+        val embedded = arguments?.getBoolean(ARG_EMBEDDED) == true
+        val topBar = view.findViewById<JcTopBar>(R.id.category_top_bar)
+        var topNav: PageTopNav? = null
+        if (embedded) {
+            topBar.isVisible = false
+            // 嵌入时顶部大留白（jc_page_top_padding）会把内容推得很低：导航条就在上面
+            list.setPadding(list.paddingLeft, resources.getDimensionPixelSize(R.dimen.jc_space_3), list.paddingRight, list.paddingBottom)
+        } else {
+            topNav = PageTopNav(
+                lifecycleOwner = viewLifecycleOwner,
+                topBar = topBar,
+                onHome = { (requireActivity() as NativeShellActivity).openHome() },
+                onCategory = { id -> (requireActivity() as NativeShellActivity).openCategory(id) },
+                onHotBoard = { (requireActivity() as NativeShellActivity).openHotBoard() },
+            ).also { it.bind(currentCategoryId = pid, currentCategoryName = categoryName) }
+        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -86,7 +94,7 @@ class CategoryFragment : Fragment(R.layout.fragment_category) {
                             // 但「补一项」需要**真实分类名**，而它要等数据回来才知道 —— 重绑一次。
                             if (!navRebound) {
                                 navRebound = true
-                                topNav.bind(currentCategoryId = pid, currentCategoryName = categoryName)
+                                topNav?.bind(currentCategoryId = pid, currentCategoryName = categoryName)
                             }
                             progress.isVisible = false
                             categoryAdapter.submitList(rows) {
@@ -94,7 +102,9 @@ class CategoryFragment : Fragment(R.layout.fragment_category) {
                                     contentRevealed = true
                                     list.revealTvContent()
                                 }
-                                if (initialFocus.claim(rows.isNotEmpty())) {
+                                // 嵌入首页内容区时**不抢焦点**：焦点要留在导航条上，
+                                // 否则一点 Tab 焦点就被拽进内容，「连续切导航」又断了。
+                                if (!embedded && initialFocus.claim(rows.isNotEmpty())) {
                                     list.post { list.requestFocus() }
                                 }
                             }
@@ -116,11 +126,17 @@ class CategoryFragment : Fragment(R.layout.fragment_category) {
         (requireActivity() as NativeShellActivity).openCategoryLibrary(pid, categoryName, sort)
 
     companion object {
+        /** true = 作为首页内容区的 Tab 嵌入（不自建导航栏） */
+        private const val ARG_EMBEDDED = "embedded"
+
         private const val ARG_PID = "pid"
         private const val COLUMN_COUNT = 6
 
-        fun newInstance(pid: Long) = CategoryFragment().apply {
-            arguments = Bundle().apply { putLong(ARG_PID, pid) }
+        fun newInstance(pid: Long, embedded: Boolean = false) = CategoryFragment().apply {
+            arguments = Bundle().apply {
+                putLong(ARG_PID, pid)
+                putBoolean(ARG_EMBEDDED, embedded)
+            }
         }
     }
 }

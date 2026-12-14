@@ -60,7 +60,7 @@ class HomeSectionMapperTest {
     }
 
     @Test
-    fun mapsAtMostFourTopLevelNavigationItems() {
+    fun mapsAllTopLevelNavigationItems() {
         val dashboard = HomeDashboard(
             home = HomeResp(
                 rows = (1L..6L).map { id ->
@@ -69,16 +69,24 @@ class HomeSectionMapperTest {
             ),
         )
 
-        // 顶栏导航结构（2026-12-12 起）：首项「首页」 + 最多 4 个一级分类 + 末项「热榜」。
+        // 顶栏导航结构（2026-12-14 起）：首项「首页」 + **全部**一级分类 + 末项「热榜」。
+        // 原先是「最多 4 个」：线上有 7 条一级分类，后面几个永远点不到（用户要求全部放开）。
         // 「直播」已改为金刚区卡片，不再占导航位。
         val nav = mapHomeNavigation(dashboard)
         assertEquals(
-            listOf(HomeNavTarget.HOME, HomeNavTarget.CATEGORY, HomeNavTarget.CATEGORY,
-                HomeNavTarget.CATEGORY, HomeNavTarget.CATEGORY, HomeNavTarget.HOT_BOARD),
+            listOf(
+                HomeNavTarget.HOME,
+                HomeNavTarget.CATEGORY, HomeNavTarget.CATEGORY, HomeNavTarget.CATEGORY,
+                HomeNavTarget.CATEGORY, HomeNavTarget.CATEGORY, HomeNavTarget.CATEGORY,
+                HomeNavTarget.HOT_BOARD,
+            ),
             nav.map { it.target },
         )
-        // 中间四项才是一级分类，必须是真实 id（> 0）；首尾两项是占位 id
-        assertEquals(listOf(1L, 2L, 3L, 4L), nav.filter { it.target == HomeNavTarget.CATEGORY }.map { it.id })
+        // 中间六项是一级分类，必须是真实 id（> 0）；首尾两项是占位 id
+        assertEquals(
+            listOf(1L, 2L, 3L, 4L, 5L, 6L),
+            nav.filter { it.target == HomeNavTarget.CATEGORY }.map { it.id },
+        )
         assertTrue("首页/热榜项 id 是占位，不得为正", nav.first().id < 0 && nav.last().id == 0L)
     }
     // 000037: show=false 的分类不出现在顶栏导航(旧 server 默认 true, 兼容).

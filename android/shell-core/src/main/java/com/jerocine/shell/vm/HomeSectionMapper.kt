@@ -48,7 +48,7 @@ private val HOT_BOARD_NAV = listOf(HomeNavItem(id = 0L, title = "热榜", target
  *
  * 为什么要单独抽出来：分类页 / 热榜页现在也用同一条顶部导航栏（用户要求与首页一致），
  * 但那两个页面手上没有 [HomeDashboard]（只有 pid）。把「分类表 → 导航项」这段逻辑
- * 独立出来，三处共用同一口径：首页 =  首页 + 前 4 个一级分类 + 热榜。
+ * 独立出来，三处共用同一口径：首页 = 首页 + **全部**一级分类 + 热榜。
  */
 fun mapHomeNavigationFromCategories(
     categories: List<NavCategory>,
@@ -61,7 +61,8 @@ fun mapHomeNavigationFromCategories(
         .filter { it.show }
         .map { HomeNavItem(it.id, it.name.ifBlank { "分类" }) }
         .distinctBy(HomeNavItem::id)
-        .take(4)
+        // 原来 take(4)：线上有 7 条一级分类（电影片/连续剧/综艺片/动漫片/短剧/AI漫剧…），
+        // 后面几个既进不了导航、也就永远点不到。用户 2026-12-14 要求全部放开。
         .toList()
     if (fromCategories.isNotEmpty()) return HOME_NAV + fromCategories + HOT_BOARD_NAV
     // 兼容：极老接口只返回 rows[].nav
@@ -70,7 +71,6 @@ fun mapHomeNavigationFromCategories(
         .filter { it.nav.show }
         .map { HomeNavItem(it.nav.id, it.nav.name.ifBlank { "分类" }) }
         .distinctBy(HomeNavItem::id)
-        .take(4)
         .toList() + HOT_BOARD_NAV
 }
 

@@ -67,6 +67,12 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     /** onDestroyView 里 view 已不可靠，锚点计算靠这个引用 */
     private var sectionsRef: RecyclerView? = null
 
+    /** 导航 A 方案：内容区宿主（分类 / 热榜 Tab）。null = 内容区未创建 */
+    private var tabHost: android.widget.FrameLayout? = null
+
+    /** 当前 Tab 的 tag；null = 正在显示「首页」看板 */
+    private var tabTag: String? = null
+
     /**
      * 首页滚动锚点（2026-12-13 第 4 条）。
      *
@@ -114,6 +120,36 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val nav = topBar.navigation
         var contentRevealed = false
         sectionsRef = sections
+        // 内容区宿主：导航 Tab 的容器（首页看板与 Tab 内容只切 visibility，不重建）
+        val host = view.findViewById<android.widget.FrameLayout>(R.id.home_tab_host)
+        tabHost = host
+
+        // 返回键语义（用户 2026-12-14：返回应直接回首页，而不是退回上一个分类页）：
+        // 内容区在分类/热榜时 → 先回「首页」看板；已在首页 → 交还给 Activity 的退出闸门。
+        requireActivity().onBackPressedDispatcher.addCallback(
+            viewLifecycleOwner,
+            object : androidx.activity.OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    // 被上层页面盖住（add/hide 方案下本 Fragment 仍存活）时不要抢返回键
+                    if (!isVisible) {
+                        // 借「临时禁用 + 转发」把返回键让给上层页面；**必须恢复**，
+                        // 否则本回调此后一直失效，回到首页后返回键就没人接了。
+                        isEnabled = false
+                        requireActivity().onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                        return
+                    }
+                    if (tabTag != null) {
+                        backToHomeTab()
+                        focusNav()
+                    } else {
+                        isEnabled = false
+                        requireActivity().onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                    }
+                }
+            },
+        )
 
         sections.layoutManager = LinearLayoutManager(requireContext())
         sections.adapter = ConcatAdapter(headerAdapter, sectionAdapter)
@@ -310,25 +346,75 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     }
 
     /** 导航条：分类项进分类页、热榜项进热榜页（target 决定，不看 id） */
+    /**
+     * 导航点击 → **切换内容区**，不换页面（2026-12-14 导航 A 方案）。
+     *
+     * 原来每点一次导航就 `replace()` 掉整个首页，于是：焦点丢失、不能连续切、
+     * 返回时一路退回到「上一个分类页」。现在导航条是首页的一部分、内容只换右边，
+     * 焦点始终留在导航上，可以连续按左右切；返回键由 [backToHomeTab] 处理。
+     */
     private fun openNav(item: HomeNavItem) {
         when (item.target) {
-            // 「首页」＝回到列表顶部并把焦点留在「首页」这项导航上
-            // （品牌字已从顶栏移除，焦点不再转交给它；不重建页面，避免丢滚动位置与状态）
-            HomeNavTarget.HOME -> {
-                view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.home_sections)
-                    ?.scrollToPosition(0)
-                view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.home_top_bar)
-                    ?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.top_bar_nav)
-                    ?.requestFocus()
-            }
-            HomeNavTarget.CATEGORY -> openCategory(item.id)
-            HomeNavTarget.HOT_BOARD -> (requireActivity() as NativeShellActivity).openHotBoard()
+            HomeNavTarget.HOME -> backToHomeTab()
+            HomeNavTarget.CATEGORY -> switchToCategory(item.id)
+            HomeNavTarget.HOT_BOARD -> switchToHotBoard()
         }
-        // 选中态跟随点击项（2026-12-13 第 5 条）。
-        // 这里只标记「用户点了哪一项」，不猜测远端页面最终停在哪：
-        // 分类页/热榜页返回首页时，HomeFragment 会重新走 onCreateView，
-        // 导航条回到默认的「首页」选中，与返回后实际展示的内容一致。
-        val pos = navAdapter.currentList.indexOfFirst { it.id == item.id && it.target == item.target }
+        selectNav(item.target, if (item.target == HomeNavTarget.CATEGORY) item.id else null)
+    }
+
+    /** 回到「首页」看板：内容区隐藏、看板显示（两者都只切 visibility，状态原样保留） */
+    fun backToHomeTab() {
+        tabTag = null
+        tabHost?.isVisible = false
+        sectionsRef?.isVisible = true
+        selectNav(HomeNavTarget.HOME, null)
+    }
+
+    fun switchToCategory(pid: Long) {
+        showTab("cat:$pid") { CategoryFragment.newInstance(pid, embedded = true) }
+        selectNav(HomeNavTarget.CATEGORY, pid)
+    }
+
+    fun switchToHotBoard() {
+        showTab("hot") { HotBoardFragment.newInstance(embedded = true) }
+        selectNav(HomeNavTarget.HOT_BOARD, null)
+    }
+
+    /**
+     * 显示某个 Tab 的内容。
+     *
+     * - 已创建过 → `show`（视图状态、滚动、焦点都还在）
+     * - 首次进入 → `add`（懒加载：没点过的 Tab 不请求数据）
+     * - 其余 Tab → `hide`（不销毁，切回来不用重新加载）
+     *
+     * 用 `commitNowAllowingStateLoss`：导航的高亮与内容显隐必须同一帧生效，
+     * 否则会出现「高亮已切、内容还是旧的」这种一帧错位。
+     */
+    private fun showTab(tag: String, factory: () -> Fragment) {
+        val host = tabHost ?: return
+        if (tag != tabTag) {
+            val fm = childFragmentManager
+            val tx = fm.beginTransaction().setReorderingAllowed(true)
+            fm.fragments.forEach { existing -> if (existing.tag != tag) tx.hide(existing) }
+            val existed = fm.findFragmentByTag(tag)
+            if (existed == null) tx.add(R.id.home_tab_host, factory(), tag) else tx.show(existed)
+            tx.commitNowAllowingStateLoss()
+            tabTag = tag
+        }
+        host.isVisible = true
+        sectionsRef?.isVisible = false
+    }
+
+    /** 把焦点交回顶部导航条（返回首页后用户可以继续按左右切 Tab） */
+    private fun focusNav() {
+        view?.findViewById<JcTopBar>(R.id.home_top_bar)?.navigation?.requestFocus()
+    }
+
+    /** 导航高亮跟随当前内容（用户 2026-12-13：选中项要高亮加深） */
+    private fun selectNav(target: HomeNavTarget, id: Long?) {
+        val pos = navAdapter.currentList.indexOfFirst {
+            it.target == target && (id == null || it.id == id)
+        }
         if (pos >= 0) navAdapter.select(pos)
     }
 

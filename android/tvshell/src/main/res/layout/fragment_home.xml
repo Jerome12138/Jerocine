@@ -17,6 +17,24 @@
         android:scrollbars="none" />
 
     <!--
+      导航内容区（2026-12-14 导航 A 方案）
+
+      首页 = 「固定顶部导航 + 内容区」。切导航只换这里的内容（分类 / 热榜），
+      **不换页面**，所以：
+      - 导航条永远在、永远可连续切换（焦点不用离场）；
+      - 首页自身的滚动/焦点在切回「首页」时原样保留（只切 visibility）。
+      内容用 childFragmentManager 承载，已创建的 Tab 用 hide/show 保留视图状态，
+      首次选中才创建（懒加载）。
+
+      与首页列表同位置、同顶部内距，避免切换时内容跳动。
+    -->
+    <FrameLayout
+        android:id="@+id/home_tab_host"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <!--
       顶部状态栏：2026-12-12 抽成 JcTopBar 组件。
       原来这段（品牌 + 导航 + 登录 + 4 个图标）内联近 90 行，现在只剩一个组件标签。
       尺寸/样式/焦点动画都在组件与 JcTextButton、JcIconButton 里，此处只管定位。
