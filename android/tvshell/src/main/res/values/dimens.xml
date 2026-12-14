@@ -98,7 +98,9 @@
          原来横 18 / 纵 12 会让卡片相对面板的左右留白比上下宽一半）。
          v/h 两个旧名保留为别名，指向同一值。 -->
     <dimen name="jc_panel_padding">12dp</dimen>
-    <dimen name="jc_panel_padding_v">@dimen/jc_panel_padding</dimen>
+    <!-- 面板上下内距 12→8dp（2026-12-14 用户：首页热门榜单等卡片上下内间距太高）。
+         左右仍走 jc_panel_padding(12dp)，横向留白观感不变。 -->
+    <dimen name="jc_panel_padding_v">@dimen/jc_space_2</dimen>
     <dimen name="jc_panel_padding_h">@dimen/jc_panel_padding</dimen>
     
     <!-- .jc-tv-cat 分类卡：min-height 84 / padding 16 18 -->
@@ -192,14 +194,17 @@
          否则导航条下方会出现一段纯黑空档。 -->
     <dimen name="jc_category_header_h">72dp</dimen>
     <dimen name="jc_category_header_h_compact">40dp</dimen>
+    <!-- 首行紧凑形态：不压缩内部元素（右侧「更多」按钮本身 38dp），只缩小外部留白 -->
+    <dimen name="jc_category_header_compact_pad_top">4dp</dimen>
+    <dimen name="jc_category_header_pad_bottom">8dp</dimen>
     <!-- 搜索框高 56→44dp（2026-12-14 用户：搜索框高度内边距改小） -->
     <dimen name="jc_search_field_h">44dp</dimen>
     <!-- 片库左栏筛选胶囊内距：一行 4 个后每列更窄，左右内距 12→8dp（用户：内部左右 padding 有点多） -->
     <dimen name="jc_filter_chip_px">8dp</dimen>
     <!-- 搜索键盘按键（2026-12-14 一行 6 个圆角方块）：高 46→36dp（用户：上下内边距太多） -->
     <dimen name="jc_tv_key_h">36dp</dimen>
-    <!-- 键盘区总高：8 行 × (36 + 6 gap) = 336dp（6 列：字母数字 6 行 + 功能键 1 行 + 搜索 1 行） -->
-    <dimen name="jc_search_keyboard_h">336dp</dimen>
+    <!-- 键盘区总高：7 行 × (36 + 6 gap) = 294dp（6 列：字母数字 6 行 + 功能键 1 行） -->
+    <dimen name="jc_search_keyboard_h">294dp</dimen>
     <dimen name="jc_body_size">@dimen/jc_fs_base</dimen>
     <dimen name="jc_caption_size">@dimen/jc_fs_xs</dimen>
 

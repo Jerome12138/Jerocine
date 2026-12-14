@@ -10,7 +10,7 @@ class SearchTvModelTest {
     @Test
     fun keyboardKeysKeepTvOrder() {
         assertEquals("A", searchKeyboardKeys().first())
-        assertEquals(listOf("退格", "空格", "清空", "搜索"), searchKeyboardKeys().takeLast(4))
+        assertEquals(listOf("退格", "空格", "清空"), searchKeyboardKeys().takeLast(3))
     }
 
     @Test

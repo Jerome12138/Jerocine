@@ -51,8 +51,7 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
 
         histories = ServiceLocator.tokenStore.searchHistory()
         // 一行 6 个圆角方块（2026-12-14 用户要求，参考图：A-Z/0-9 六列）。
-        // 36 个字母数字正好 6 行；功能键退格/空格/清空各跨 2 格（一行 3 个），
-        // 「搜索」跨整行 6 格 —— 它是提交动作，独占一行更醒目。
+        // 36 个字母数字 = 6 行；功能键退格/空格/清空 各跨 2 格，正好占满一行。
         keyboard.layoutManager = GridLayoutManager(requireContext(), KEY_COLUMNS).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int =
@@ -63,20 +62,17 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         keyboard.addItemDecoration(
             CardGapDecoration(resources.getDimensionPixelSize(R.dimen.jc_tv_key_gap)),
         )
+        // 输入即搜（2026-12-14）：**没有单独的「搜索」键** —— 每敲一个字母/功能键都立即刷新结果。
         keyboard.adapter = SearchKeyboardAdapter(searchKeyboardKeys()) { key ->
-            if (key == "搜索") {
-                submitSearch()
-            } else {
-                val command = when (key) {
-                    "退格" -> "BACKSPACE"
-                    "空格" -> "SPACE"
-                    "清空" -> "CLEAR"
-                    else -> key
-                }
-                keyword = applySearchKeyboardKey(keyword, command)
-                query.text = keyword.ifBlank { "输入关键字 / 拼音首字母" }
-                viewModel.search(keyword.trim())
+            val command = when (key) {
+                "退格" -> "BACKSPACE"
+                "空格" -> "SPACE"
+                "清空" -> "CLEAR"
+                else -> key
             }
+            keyword = applySearchKeyboardKey(keyword, command)
+            query.text = keyword.ifBlank { "输入关键字 / 拼音首字母" }
+            viewModel.search(keyword.trim())
         }
         keyboard.itemAnimator = null
 
@@ -199,7 +195,6 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
          * 功能键跨几格：退格/空格/清空 各 2 格（一行 3 个），「搜索」占满一整行。
          * 用位置推算而不是给数据加字段 —— 键盘键位是固定序列（见 searchKeyboardKeys()）。
          */
-        private fun keySpanAt(position: Int): Int =
-            if (position - ALNUM_KEY_COUNT == 3) KEY_COLUMNS else 2
+        private fun keySpanAt(position: Int): Int = 2
     }
 }

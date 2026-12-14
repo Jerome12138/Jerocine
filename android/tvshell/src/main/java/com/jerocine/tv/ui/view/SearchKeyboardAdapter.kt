@@ -44,6 +44,17 @@ class SearchKeyboardAdapter(
             key = value
             label.text = value
             itemView.contentDescription = value
+            // 功能键加图标（2026-12-14 用户要求）：图标在文字左侧。
+            // 字母/数字键 iconRes 为 0 → 清掉 drawable（复用 ViewHolder 时不能残留上一个键的图标）。
+            label.setCompoundDrawablesRelativeWithIntrinsicBounds(iconResFor(value), 0, 0, 0)
+        }
+
+        /** 只有三个功能键有图标；其余返回 0 表示「没有图标」 */
+        private fun iconResFor(value: String): Int = when (value) {
+            "退格" -> R.drawable.ic_key_backspace
+            "空格" -> R.drawable.ic_key_space
+            "清空" -> R.drawable.ic_key_clear
+            else -> 0
         }
     }
 }

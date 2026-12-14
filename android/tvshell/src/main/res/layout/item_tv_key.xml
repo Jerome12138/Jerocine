@@ -10,6 +10,7 @@
         android:id="@+id/tv_key_label"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:drawablePadding="@dimen/jc_space_1"
         android:duplicateParentState="true"
         android:gravity="center"
         android:maxLines="1"

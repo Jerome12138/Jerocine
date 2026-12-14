@@ -98,8 +98,10 @@ class CategoryAdapter(
         private var sort = ""
         private val regularHeaderHeightPx =
             itemView.resources.getDimensionPixelSize(R.dimen.jc_category_header_h)
-        private val compactHeaderHeightPx =
-            itemView.resources.getDimensionPixelSize(R.dimen.jc_category_header_h_compact)
+        private val compactPadTopPx =
+            itemView.resources.getDimensionPixelSize(R.dimen.jc_category_header_compact_pad_top)
+        private val compactPadBottomPx =
+            itemView.resources.getDimensionPixelSize(R.dimen.jc_category_header_pad_bottom)
 
         init {
             more.installTvFocusAnimation()
@@ -122,13 +124,30 @@ class CategoryAdapter(
             subtitle.text = row.subtitle
             sort = row.sort
             more.visibility = View.VISIBLE
+            // 首行「紧凑」只压缩**外部留白**，绝不动内部元素高度。
+            // 上一版把整行压到 40dp，而右侧「更多」按钮本身 38dp、又底部对齐 + paddingBottom 12dp，
+            // 可用空间只剩 28dp → 按钮上下被裁（用户实测发现）。
+            // 现在首行改 wrap_content + 小内距：高度由 38dp 按钮 + 上下内距自然撑出，
+            // 常规行仍回到 72dp 固定 + 底部对齐（分类页内部的组间距观感不变）。
             itemView.layoutParams = itemView.layoutParams.apply {
-                height = if (compact) compactHeaderHeightPx else regularHeaderHeightPx
+                height = if (compact) {
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                } else {
+                    regularHeaderHeightPx
+                }
             }
-            (itemView as android.widget.LinearLayout).gravity = if (compact) {
-                android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
-            } else {
-                android.view.Gravity.BOTTOM or android.view.Gravity.START
+            (itemView as android.widget.LinearLayout).apply {
+                gravity = if (compact) {
+                    android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
+                } else {
+                    android.view.Gravity.BOTTOM or android.view.Gravity.START
+                }
+                setPadding(
+                    paddingLeft,
+                    if (compact) compactPadTopPx else 0,
+                    paddingRight,
+                    compactPadBottomPx,
+                )
             }
         }
     }

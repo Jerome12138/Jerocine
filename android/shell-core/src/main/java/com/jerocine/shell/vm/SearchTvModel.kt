@@ -11,9 +11,16 @@ data class SearchTvModel(
     val emptyDesc: String,
 )
 
+/**
+ * 搜索键盘键位（2026-12-14 改动）：**去掉「搜索」键**。
+ *
+ * 用户口径：每点一个字母就立即触发搜索，不需要单独的提交键 ——
+ * 输入即搜的体验比「打完整串再按搜索」快一步，也省掉键盘最后一行。
+ * 退格/空格/清空 仍是功能键（它们不构成搜索词，但同样触发一次刷新）。
+ */
 fun searchKeyboardKeys(): List<String> =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".map(Char::toString) +
-        listOf("退格", "空格", "清空", "搜索")
+        listOf("退格", "空格", "清空")
 
 fun deriveSearchTvModel(
     keyword: String,
