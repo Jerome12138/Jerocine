@@ -8,7 +8,6 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.jerocine.player.ui.JcUi
 import com.jerocine.tv.R
 import com.jerocine.shell.data.FilterTag
 import com.jerocine.shell.data.ServiceLocator
@@ -46,7 +45,15 @@ class CategoryFilterAdapter(
             title.text = group.title
             adapter.bindGroup(group.key, group.current, group.options)
             options.layoutParams = options.layoutParams.apply {
-                height = ((group.options.size + 2) / 3) * JcUi.dp(itemView.context, 48)
+                // 行高必须与**胶囊实际高 + 项间 gap** 同源（2026-12-13 修）。
+                // 原来写死 48dp，是按旧的 40dp 胶囊估的；胶囊改成 32dp 后，
+                // 每行多出 16dp 空白 —— 正是用户反馈「类型区域上下间距还是大」的来源之一。
+                // 现在从 dimen 取，组件尺寸一变这里自动跟上。
+                val chipH = itemView.resources.getDimensionPixelSize(R.dimen.jc_btn_h_sm)
+                val rowGap = itemView.resources.getDimensionPixelSize(R.dimen.jc_space_2)
+                val rows = (group.options.size + 2) / 3
+                // 末行没有「下 gap」（GridGapDecoration 只加在项间），所以少算一份
+                height = rows * chipH + (rows - 1).coerceAtLeast(0) * rowGap
             }
         }
     }

@@ -12,6 +12,5 @@
     android:layout_height="wrap_content"
     android:clipChildren="false"
     android:clipToPadding="false"
-    android:orientation="horizontal"
     android:paddingBottom="@dimen/jc_space_2"
     android:scrollbars="none" />

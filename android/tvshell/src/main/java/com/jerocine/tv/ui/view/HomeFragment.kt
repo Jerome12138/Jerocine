@@ -127,10 +127,14 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         // 离开时不需要再去问「现在焦点在哪」。
         sections.viewTreeObserver.addOnGlobalFocusChangeListener { _, newFocus ->
             val mid = newFocus?.tag as? Long ?: return@addOnGlobalFocusChangeListener
-            val lm = sections.layoutManager as? LinearLayoutManager ?: return@addOnGlobalFocusChangeListener
-            val pos = lm.getPosition(newFocus)
-            if (pos == RecyclerView.NO_POSITION) return@addOnGlobalFocusChangeListener
-            focusRestorer.record(pos, mid, newFocus.top - sections.paddingTop)
+            // ⚠️ newFocus 可能**不是** RecyclerView 的直接子：hero、金刚区卡片内部、
+            // 顶栏按钮都在列表项之内，`LinearLayoutManager.getPosition(view)` 会把它们的
+            // `LinearLayout.LayoutParams` 强转成 `RecyclerView.LayoutParams`
+            // → `ClassCastException` 直接把首页打崩（2026-12-14 真机闪退的根因）。
+            // 必须先用 findContainingItemView 找到它所属的**列表项**再取位置。
+            val located = ListFocusAnchor.locate(sections, newFocus)
+                ?: return@addOnGlobalFocusChangeListener
+            focusRestorer.record(located.first, mid, located.second)
         }
         // 持续记录第一个可见项与它的顶部偏移（见 scrollAnchorPos 注释）
         sections.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -230,7 +234,16 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                                         anchor?.position != null -> anchor.position!!
                                         else -> -1
                                     }
-                                    if (anchorPos >= 0) {
+                                    // **只恢复一次**（scrollAnchorApplied 守卫）：
+                                    // 锚点是「回到本页」用的，不是「每次数据刷新都拉回去」。
+                                    // 不加这道守卫时，刷新（重试/回前台重新拉数据）会把已经滚走的
+                                    // 用户拽回旧锚点 —— 字段早就有，之前一直没用上。
+                                    // （注：submitList 的 commit 回调是 lambda，不能用 return@submitList，
+                                    //  这里用 if 包裹代替早退。）
+                                    if (scrollAnchorApplied) {
+                                        // 已经恢复过：什么都不做，保持用户当前看到的位置
+                                    } else if (anchorPos >= 0) {
+                                        scrollAnchorApplied = true
                                         val lm = sections.layoutManager as LinearLayoutManager
                                         // 位置可能因头部变化而越界，夹到合法范围
                                         val target = anchorPos.coerceIn(0, items.size.coerceAtLeast(1))
@@ -247,6 +260,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                                             headerAdapter.requestInitialFocus(sections)
                                         }
                                     } else {
+                                        scrollAnchorApplied = true
                                         (sections.layoutManager as LinearLayoutManager)
                                             .scrollToPositionWithOffset(0, 0)
                                         headerAdapter.requestInitialFocus(sections)
@@ -275,9 +289,11 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val focused = view?.findFocus()
         val mid = focused?.tag as? Long
         if (rv != null && focused != null && mid != null) {
-            val pos = (rv.layoutManager as? LinearLayoutManager)?.getPosition(focused) ?: -1
-            if (pos >= 0) {
-                focusRestorer.record(pos, mid, focused.top - rv.paddingTop)
+            // 同 onViewCreated 里的加固：focused 可能不是 RecyclerView 的直接子，
+            // 直接 getPosition(focused) 会因 LayoutParams 类型不符而抛 ClassCastException。
+            val located = ListFocusAnchor.locate(rv, focused)
+            if (located != null) {
+                focusRestorer.record(located.first, mid, located.second)
             } else {
                 focusRestorer.record(position = null, stableId = mid)
             }
