@@ -103,7 +103,11 @@ class CategoryLibraryViewModel : ViewModel() {
     private fun refresh(loadFilters: Boolean, append: Boolean) {
         // 追加时不能取消在途请求后的旧 state；重置时才取消
         if (!append) loadJob?.cancel()
-        if (!append && _state.value !is UiState.Success) _state.value = UiState.Loading
+        // 切筛选 / 换页 / 重载**一律进 Loading**（2026-12-15 用户反馈）：
+        // 原来只在"还没有过一次成功"时才置 Loading，于是点筛选后列表还是旧内容、
+        // 也没有任何加载提示 —— 用户看不出在取数据。
+        // 列表本身由 Fragment 保留（不闪、不丢焦点），加载提示由 Fragment 的转圈给出。
+        if (!append) _state.value = UiState.Loading
         val pid = currentPid
         val pageNumber = currentPage
         val selected = selections

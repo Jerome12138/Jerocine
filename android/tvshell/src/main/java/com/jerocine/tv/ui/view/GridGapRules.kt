@@ -16,19 +16,47 @@ package com.jerocine.tv.ui.view
  */
 internal object GridGapRules {
 
+    // ===== 2026-12-15：跨度不全是 1 的网格（标题跨整行 + 内容占 1 列） =====
+
     /**
-     * @return 该位置是否落在**最后一行**
+     * 末列判定（**按真实跨度**）：`spanIndex + 本项跨度 >= 总列数`。
+     *
+     * 上一条按 `position % span` 算，在「有整行条目混排」时全错位 ——
+     * 片库左栏改成「组标题跨 4 列 + chip 各占 1 列」之后，
+     * 第 4 颗 chip 被当成「行首」（没加左/右间距）而与前一粒**贴在一起**，
+     * 另一些项被误加下间距 → GridLayoutManager 把同行项拉伸 → 胶囊一高一矮。
+     * 用户报的「右边 3 个标签的尺寸、位置、间距都不对了」就是这个。
      */
-    fun isLastRow(position: Int, span: Int, itemCount: Int): Boolean {
-        if (span <= 0 || itemCount <= 0) return false
-        val remainder = itemCount % span
-        val lastRowStart = itemCount - if (remainder == 0) span else remainder
-        return position >= lastRowStart
+    fun isLastColumn(spanIndex: Int, itemSpanSize: Int, span: Int): Boolean {
+        if (span <= 0) return false
+        return spanIndex + itemSpanSize >= span
     }
 
-    /** 末列判定与项数无关：`(position+1) % span == 0` */
-    fun isLastColumn(position: Int, span: Int): Boolean {
-        if (span <= 0) return false
-        return (position + 1) % span == 0
+    /**
+     * 末行判定（**按真实跨度**）：模拟贪心填格，比较「该项所在行」与「最后一行」。
+     *
+     * 上一条按 `itemCount % span` 反推末行起点，同样只在每项跨度都是 1 时成立。
+     *
+     * @param spanSizeAt 各位置的跨度（传 `SpanSizeLookup::getSpanSize`）
+     */
+    fun isLastRow(position: Int, span: Int, itemCount: Int, spanSizeAt: (Int) -> Int): Boolean {
+        if (span <= 0 || itemCount <= 0 || position < 0 || position >= itemCount) return false
+        var row = 0
+        var remaining = span
+        var posRow = -1
+        for (i in 0 until itemCount) {
+            val size = spanSizeAt(i).coerceIn(1, span)
+            if (remaining == 0) { // 上一行填满 → 开新行
+                row++
+                remaining = span
+            }
+            if (size > remaining) { // 本行剩余放不下 → 换行
+                row++
+                remaining = span
+            }
+            if (i == position) posRow = row
+            remaining -= size
+        }
+        return posRow == row
     }
 }

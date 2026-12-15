@@ -138,7 +138,8 @@ class ActorFragment : Fragment(R.layout.fragment_actor),
                     when (state) {
                         UiState.Loading -> {
                             // 首次才整列表隐藏；筛选/刷新保留旧内容（否则焦点会丢）
-                            progress.isVisible = !revealedOnce
+                            // 首次进入用骨架；重新获取保留旧内容并给居中转圈（2026-12-15 用户反馈）
+                            progress.isVisible = revealedOnce
                             if (!revealedOnce) grid.isVisible = false
                             message.isVisible = false
                         }

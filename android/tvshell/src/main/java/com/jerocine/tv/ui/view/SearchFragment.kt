@@ -113,7 +113,8 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
                             val render = ListStatePresenter.search(true, null, 0, "", "")
                             skeleton.setMode(SkeletonView.Mode.GRID)
                             skeleton.isVisible = render.skeletonVisible
-                            progress.isVisible = LoadingPresenter.present(true).progressVisible
+                            // 有关键词在途就露出转圈（列表保留旧结果时不至于"看着像没反应"）
+                            progress.isVisible = true
                             results.isVisible = resultAdapter.itemCount > 0
                             message.isVisible = render.messageVisible
                             retry.isVisible = false

@@ -94,9 +94,13 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
                     supportFragmentManager.popBackStack()
                     return
                 }
-                // 首页内容区停在分类/热榜 Tab 上：返回先回「首页」看板（用户 2026-12-14：
-                // 返回应直接回首页，而不是退回上一个分类页）。Tab 不占返回栈，故放在判空栈之后。
+                // 首页 / 分类页 / 热榜页的返回阶梯（用户 2026-12-15 定的期望行为）：
+                //   ① 焦点不在顶栏导航 → 先回导航栏，这一下返回到此为止；
+                //   ② 焦点在导航栏 + 内容区停在分类/热榜 Tab → 回「首页」看板；
+                //   ③ 焦点在导航栏 + 已在首页看板 → 退出闸门（提示 → 再按一次退出）。
+                // Tab 不占返回栈，所以整段放在「判空返回栈」之后：二级页仍由 popBackStack 消费。
                 homeFragment?.let { home ->
+                    if (home.focusNavIfOutside()) return
                     if (home.isOnTab()) {
                         home.backToHomeTab()
                         return
@@ -393,6 +397,7 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
      * MENU 键 → 切换设置抽屉(与 web 壳同语义)
      */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+
         if (event.keyCode == android.view.KeyEvent.KEYCODE_MENU
             && event.action == android.view.KeyEvent.ACTION_DOWN
         ) {

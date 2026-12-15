@@ -40,6 +40,9 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board),
     private val posterAdapter = FilmCardAdapter(::openDetail, spanCount = COLUMNS)
     private var currentPageIndex = 1
 
+    /** 是否已经成功渲染过一次（决定加载态用骨架/转圈、是否保留列表，避免焦点丢失） */
+    private var revealedOnce = false
+
     /** 列表底部的「加载中 / 没有更多了」（最后一项，随滚动到底才出现） */
     private val footerAdapter = FooterAdapter()
 
@@ -99,8 +102,10 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board),
                 viewModel.state.collect { state ->
                     when (state) {
                         UiState.Loading -> {
+                            // 首次进入：转圈 + 藏列表；重新获取（换榜单/筛选）保留列表 + 转圈，
+                            // 否则列表一藏焦点就丢（2026-12-15 用户反馈"看不出在取数据"）
                             progress.isVisible = true
-                            grid.isVisible = false
+                            if (!revealedOnce) grid.isVisible = false
                             message.isVisible = false
                         }
                         is UiState.Error -> {
@@ -111,6 +116,7 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board),
                         }
                         is UiState.Success -> {
                             val page: HotBoardPage = state.data
+                            revealedOnce = true
                             progress.isVisible = false
                             grid.isVisible = page.render.listVisible
                             message.text = page.render.message

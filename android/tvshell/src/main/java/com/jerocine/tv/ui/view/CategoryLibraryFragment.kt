@@ -78,9 +78,13 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library),
                     }
             }
         }
-        // chip 间距统一走装饰器（项间 8dp，容器边缘不加），与卡片同一套规则
+        // chip 间距统一走装饰器（项间 8dp）。**uniformCells=true**：末列也留 gap，
+        // 这样 4 颗胶囊同宽同距，不会出现"最后一颗宽出 8dp"（用户 2026-12-15 反馈）。
         filters.addItemDecoration(
-            GridGapDecoration(resources.getDimensionPixelSize(R.dimen.jc_space_2)),
+            GridGapDecoration(
+                resources.getDimensionPixelSize(R.dimen.jc_space_2),
+                uniformCells = true,
+            ),
         )
         filters.adapter = filterAdapter
         filters.itemAnimator = null
@@ -114,7 +118,9 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library),
                             // 焦点被清空，回来后系统随手塞给返回按钮 —— 用户说的「焦点抖动丢失」。
                             // 首次加载仍走骨架（此时本来没有内容可保）。
                             skeleton.isVisible = loadingRender.skeletonVisible && !revealedOnce
-                            progress.isVisible = !revealedOnce
+                            // 重新获取（切筛选/重载）时列表保留旧内容，用居中转圈表示"在取数据"；
+                            // 首次进入仍用骨架，不叠转圈（LoadingPresenter：骨架替代转圈，不叠加）
+                            progress.isVisible = revealedOnce
                             list.isVisible = revealedOnce
                             filters.isVisible = revealedOnce
                             message.isVisible = false

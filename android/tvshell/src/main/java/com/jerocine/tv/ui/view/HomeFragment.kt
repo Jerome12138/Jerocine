@@ -434,9 +434,45 @@ class HomeFragment : Fragment(R.layout.fragment_home),
     /** 内容区是否停在某个 Tab（分类/热榜）上；返回键据此先回「首页」看板 */
     fun isOnTab(): Boolean = tabTag != null
 
-    /** 把焦点交回顶部导航条（返回首页后用户可以继续按左右切 Tab） */
+    /**
+     * 把焦点交回顶部导航条（返回首页后用户可以继续按左右切 Tab）。
+     *
+     * 先请导航容器自己接焦点（D-pad 左右切项靠它）；
+     * 容器接不住（不可聚焦/子项才可聚焦）就退到**当前选中项/首个可聚焦子项**，
+     * 否则会留下"焦点既不在容器、也不在任何导航项"的中间态。
+     */
     private fun focusNav() {
-        view?.findViewById<JcTopBar>(R.id.home_top_bar)?.navigation?.requestFocus()
+        val nav = view?.findViewById<JcTopBar>(R.id.home_top_bar)?.navigation ?: return
+        nav.requestFocus()
+        if (nav.hasFocus() || nav.findFocus() != null) return
+        for (i in 0 until nav.childCount) {
+            if (nav.getChildAt(i).requestFocus()) return
+        }
+    }
+
+    /**
+     * 焦点当前是否落在**顶栏导航**里。
+     *
+     * 用 `navigation.findFocus()`：有后代持有焦点时它返回那个视图，否则 null。
+     * 注意首页被 hide 时整棵子树都拿不到焦点 → 返回 false，
+     * 所以调用方必须**先判返回栈**（二级页由 popBackStack 优先消费返回键）。
+     */
+    fun isFocusInNav(): Boolean =
+        holdsFocus(view?.findViewById<JcTopBar>(R.id.home_top_bar)?.navigation)
+
+    /**
+     * 返回阶梯的第一级：**焦点不在导航栏 → 先把焦点交回导航栏，这一次返回到此为止**。
+     *
+     * 用户 2026-12-15 的期望原话：「首页与分类页、热榜页时，如果焦点不在导航栏的按钮上，
+     * 先回到这里，再次按 2 次才退出应用（首页）或者回到首页（其他页）」。
+     *
+     * @return true = 焦点确实被移回导航（调用方应结束本次返回处理）；
+     *         false = 焦点本来就在导航里（调用方继续走下一级阶梯）
+     */
+    fun focusNavIfOutside(): Boolean {
+        if (isFocusInNav()) return false
+        focusNav()
+        return true
     }
 
     /** 导航高亮跟随当前内容（用户 2026-12-13：选中项要高亮加深） */
