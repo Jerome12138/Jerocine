@@ -66,6 +66,7 @@ vi.mock('../http', () => {
   }
 })
 
+import * as appVersion from './appVersion'
 import * as banner from './banner'
 import * as collect from './collect'
 import * as cron from './cron'
@@ -372,6 +373,56 @@ describe('manage tasks api → 新 REST 路由', () => {
   it('rerun → POST /manage/tasks/:id/rerun', async () => {
     await tasks.rerun(7)
     expect(h.calls[0]).toMatchObject({ method: 'POST', url: '/manage/tasks/7/rerun' })
+  })
+})
+
+describe('manage appVersion(APK 自升级) api → /manage/app-versions', () => {
+  it('list → GET /manage/app-versions（带分页参数）', async () => {
+    await appVersion.list({ current: 2, size: 20 })
+    const call = h.calls[0]!
+    expect(call.method).toBe('GET')
+    expect(call.url).toBe('/manage/app-versions')
+    expect(call.params).toEqual({ current: 2, size: 20 })
+  })
+
+  it('create → POST /manage/app-versions，force 原样透传（后台配置强制/可选）', async () => {
+    h.postResult = { id: 1, versionCode: 1208, force: true }
+    await appVersion.create({
+      channel: 0,
+      versionCode: 1208,
+      versionName: '1.2.0',
+      apkUrl: 'https://x/a.apk',
+      changelog: '- 修问题',
+      force: true
+    })
+    const call = h.calls[0]!
+    expect(call.method).toBe('POST')
+    expect(call.url).toBe('/manage/app-versions')
+    expect(call.body).toMatchObject({ versionCode: 1208, force: true, channel: 0 })
+  })
+
+  it('remove → DELETE /manage/app-versions/:id', async () => {
+    await appVersion.remove(7)
+    expect(h.calls[0]!.method).toBe('DELETE')
+    expect(h.calls[0]!.url).toBe('/manage/app-versions/7')
+  })
+
+  it('uploadApk → POST /manage/app-versions/apk（multipart, 字段名 file）并返回 url', async () => {
+    h.postResult = { url: 'https://x/Jerocine.apk' }
+    const file = new File([new Uint8Array([1, 2, 3])], 'Jerocine.apk')
+    const url = await appVersion.uploadApk(file)
+    const call = h.calls[0]!
+    expect(call.method).toBe('POST')
+    expect(call.url).toBe('/manage/app-versions/apk')
+    const body = call.body as FormData
+    expect(body.get('file')).toBeInstanceOf(File)
+    expect(url).toBe('https://x/Jerocine.apk')
+  })
+
+  it('uploadApk 返回空 url 视为失败（不能静默吞掉）', async () => {
+    h.postResult = {}
+    const file = new File([new Uint8Array([1])], 'a.apk')
+    await expect(appVersion.uploadApk(file)).rejects.toThrow('未返回安装包地址')
   })
 })
 

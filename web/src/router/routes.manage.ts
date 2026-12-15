@@ -116,6 +116,13 @@ export const manageRoutes: RouteRecordRaw[] = [
     meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: '在线会话' }
   },
   {
+    // APK 自升级：客户端只读 /app/version/latest，本页维护 app_version（force 即强制更新）
+    path: '/manage/system/app-version',
+    name: 'manage-system-app-version',
+    component: () => import('@/views/manage/system/AppVersionView.vue'),
+    meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: 'APK 版本' }
+  },
+  {
     path: '/manage/register/applies',
     name: 'manage-register-applies',
     component: () => import('@/views/manage/user/RegisterApplyListView.vue'),

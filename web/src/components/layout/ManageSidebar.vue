@@ -77,6 +77,7 @@ const groups: MenuGroup[] = [
       { path: '/manage/system/site', label: '系统设置', icon: 'settings' },
       { path: '/manage/register/applies', label: '注册审核', icon: 'shield' },
       { path: '/manage/system/sessions', label: '在线会话', icon: 'history' },
+      { path: '/manage/system/app-version', label: 'APK 版本', icon: 'upload' },
       { path: '/manage/user', label: '用户管理', icon: 'user' }
     ]
   }
