@@ -156,7 +156,7 @@ const currentSourceId = ref<string>('')
 const currentEpisodeIndex = ref<number>(0)
 /**
  * 自动连播开关 —— 统一存 useWebSettings(localStorage: jerocine:autoPlayNext),
- * 与 /settings 配置页、安卓设置抽屉(window.__jcConfig)共用同一份数据源。
+ * 与 /settings 配置页共用同一份数据源。
  */
 /** 缓冲档位 → preload 与"下一集预取提前量"（2026-11-25）。
  *  ⚠️ 必须在 usePlayer(...) 调用**之前**定义：preload 是 usePlayer 参数的一部分，
@@ -698,7 +698,6 @@ function switchToFastest(): void {
 /**
  * Web 端: currentSrc(原始片源直链) 变化 → 异步求出可播 src 写入 playSrc。
  * 端侧过滤是异步的(await fetch), 这里集中触发, 不在 applyCurrentEpisodeToPlayer 里同步算。
- * Native 路径不设 currentSrc(走 jerocine.playPlaylist), 故此 watch 只影响 web。
  */
 watch(currentSrc, (url) => {
   void resolvePlaySrc(url)
@@ -719,15 +718,10 @@ watch(playSrc, () => {
 })
 
 /**
- * adFilter 切换:
- *  - APK 端: 重新调 applyCurrentEpisodeToPlayer 让 native ExoPlayer 切换到新 URL(会重启 Activity, 位置丢失, 是 trade-off)。
- *  - Web 端: 抓当前 currentTime → 重算 playSrc(端侧过滤/原始切换) → 新 src 起播后 seek 回原位置, 体感无中断。
+ * adFilter 切换: 抓当前 currentTime → 重算 playSrc(端侧过滤/原始切换) → 新 src 起播后
+ * seek 回原位置, 体感无中断。
  */
 watch(adFilter, () => {
-  if (getNativePlayer()) {
-    applyCurrentEpisodeToPlayer(0)
-    return
-  }
   // 仅 m3u8 源会因开/关过滤实际切换 playSrc(blob/proxy/直链), 非 m3u8 切换是 no-op, 无需补 seek。
   const willChangeSrc = !!currentSrc.value && reM3u8.test(currentSrc.value)
   // P3-14(复审项14): 重算期间给阻塞反馈 —— 旧实现画面冻结在旧帧无 spinner, 用户以为卡死连点。
@@ -1199,7 +1193,7 @@ async function loadPlayInfo(): Promise<void> {
     applyCurrentEpisodeToPlayer(resumeAt)
     // Web: 保持 loading 直到新源就绪(armSeekOnce→loadedmetadata/canplay)或出错(handleVideoError),
     // 覆盖端侧广告过滤解析窗口 —— 此前这里提前关 loading, 过滤期间(可达数秒)点击视频无任何反馈。
-    if (isNative() || getNativePlayer() || !currentEpisode.value) loading.value = false
+    if (!currentEpisode.value) loading.value = false
   } catch {
     // http 拦截器已 toast，这里只设页面态
     loadError.value = '播放信息加载失败'
@@ -1207,8 +1201,6 @@ async function loadPlayInfo(): Promise<void> {
   }
 }
 
-import { isNative } from '@/utils/jerocineNative'
-import { dispatchNativePlaylist } from '@/utils/nativePlay'
 import { telemetry } from '@/utils/telemetry'
 import {
   adFilterBadgeText,
@@ -1217,15 +1209,6 @@ import {
   type AdFilterBadgeKind
 } from '@/utils/adFilter'
 import { rewriteM3u8 } from '@/utils/m3u8Filter'
-
-/**
- * Android TV 壳 (Jerocine APK) 注入的 JS Bridge.
- * 检测到原生时, PlayView 不渲染 web 播放器, 直接交给 ExoPlayer 全屏.
- */
-function getNativePlayer(): { playPlaylist?: (cfg: string) => void; playVideo?: (u: string, t: string) => void } | undefined {
-  if (typeof window === 'undefined') return undefined
-  return (window as unknown as { JerocinePlayer?: { playPlaylist?: (c: string) => void; playVideo?: (u: string, t: string) => void } }).JerocinePlayer
-}
 
 /** 跳片头片尾按 filmId 持久化, 没存过用默认 90/60 */
 const skipSettings = useSkipSettings()
@@ -1356,12 +1339,11 @@ watch([player, () => detail.value?.mid], ([p]) => {
 })
 
 /**
- * 改跳过设置后立即按新 intro/outro 生效(web 播放器; native 走重启不在此路径)。
+ * 改跳过设置后立即按新 intro/outro 生效。
  *  - 片尾: 重置去抖 key, 让新 outro 阈值在下次 timeupdate 立即重新判定(onPlayerTimeUpdateForSkipOutro 每帧读最新配置)。
  *  - 片头: 仅当"还在片头区"(当前进度 < 新 intro 且 < 旧+缓冲, 即用户刚进/刚改没主动拖到正片)才前跳, 避免把正在看正片的用户硬拽走。
  */
 function applySkipLive(cfg: { intro: number; outro: number }): void {
-  if (getNativePlayer()) return // 原生由 applyCurrentEpisodeToPlayer 重启时下发, 不在此处
   const p = player.value
   if (!playerReady.value || !p) return
   // 片尾: 清去抖, 新阈值立即重新判定
@@ -1398,45 +1380,9 @@ function applyCurrentEpisodeToPlayer(resumeAt = 0, autoPlay = false): void {
   if (!ep) return
   outroTriggeredKey.value = '' // 切集重置跳片尾去抖
   outroPromptKey.value = '' // 切集重置片尾预告
-  // 广告过滤成功提示:
-  //  - web: 由 watch(currentSrc)→resolvePlaySrc 端侧过滤拿响应头 X-Ad-Filtered 直接提示(不再查 /m3u8/stats, server 抓不到 bf 源)
-  //  - native: 原生播放器自身按集弹"已过滤 N 段", web 层不重复
+  // 广告过滤成功提示: 由 watch(currentSrc)→resolvePlaySrc 端侧过滤拿响应头 X-Ad-Filtered 直接提示
+  // (不再查 /m3u8/stats, server 抓不到 bf 源)
   const skip = currentSkipConfig()
-  // Android TV 壳: 整片所有源 + 集列表交 ExoPlayer (全屏 + 缓存 + 自动续集 + 跳片头片尾 + 多源切换)
-  // 接通历史: filmId + filmName 让 native 周期回传 playerProgress, App.vue 写历史
-  const src = currentSource.value
-  if (isNative() && detail.value && src) {
-    // 统一派发(与详情页 gotoPlay / 路由守卫共用 dispatchNativePlaylist: 映射源+建历史+skip 一处)
-    dispatchNativePlaylist(detail.value, src.id, currentEpisodeIndex.value, resumeAt)
-    return
-  }
-  // 老 v1 bridge 兼容路径
-  const native = getNativePlayer()
-  if (native?.playPlaylist && src) {
-    const movieName = detail.value?.name ?? ''
-    // 一律给**原始地址**: 端侧本地过滤成为唯一路径(服务端过滤/代理/中转均已下线),
-    // 原生按 adFilter 开关决定是否在 PlayerAdFilterHelper 走本地内核, web 层无需预包装。
-    const episodes = src.episodes.map((e) => ({
-      url: e.link,
-      title: `${movieName} · ${e.episode ?? ''}`.trim()
-    }))
-    native.playPlaylist(JSON.stringify({
-      episodes,
-      startIndex: currentEpisodeIndex.value,
-      resumeAtSec: resumeAt,
-      skipIntroSec: skip.intro,
-      skipOutroSec: skip.outro,
-      filmId: String(detail.value?.mid ?? ''),
-      filmName: movieName
-    }))
-    return
-  }
-  // 兼容旧 bridge (只支持单集)
-  if (native?.playVideo) {
-    const title = `${detail.value?.name ?? ''} · ${ep.episode ?? ''}`.trim()
-    native.playVideo(ep.link, title)
-    return
-  }
   // 切集/切源立即复位(用户要求 2026-10-18): 先作废上一集在途的过滤/加载(abort 全部
   // 在途 fetch + 作废竞态令牌), 界面立刻切到"新集准备中" —— 不再停留在旧集状态等旧请求跑完。
   cancelPendingResolve()
@@ -2319,7 +2265,7 @@ function handleVideoError(fromDeferred = false): void {
   }
 
   // 首次 error 且 adFilter 在用 → 推测过滤链路(端侧 blob / 服务端 proxy)故障, 关过滤回退原片
-  // (Web 端: 关 adFilter → watch(adFilter) 重算 playSrc 为原始直链; APK 端见 native 内 Toast)
+  // (关 adFilter → watch(adFilter) 重算 playSrc 为原始直链; 原生播放器另有自己的 Toast)
   if (
     retryCount.value === 0 &&
     adFilter.value &&
@@ -2416,19 +2362,6 @@ function guessMime(url: string): string {
 /** ---------- 生命周期 ---------- */
 onMounted(async () => {
   await loadPlayInfo()
-  // Native 环境: applyCurrentEpisodeToPlayer 已经把整集 playlist 交给 ExoPlayer 全屏播放,
-  // PlayView 不再需要渲染 web 播放器, 立即回详情页 (BACK 退 ExoPlayer 后用户看到详情页, 不是空 PlayView)
-  if (isNative() && detail.value) {
-    setTimeout(() => {
-      const id = detail.value?.mid
-      if (window.history.length > 1) {
-        router.back()
-      } else if (id !== undefined) {
-        void router.replace({ path: '/filmDetail', query: { link: String(id) } })
-      }
-    }, 300)
-    return
-  }
   // 等 DOM 渲染完成后再 init player
   await nextTick()
   if (playerEl.value) {
@@ -2493,11 +2426,6 @@ onMounted(async () => {
     window.addEventListener('keyup', handleKeyup)
     // 失焦时落定，避免长按中切窗口导致预览态卡住
     window.addEventListener('blur', commitSeekPreview)
-    // APK native ExoPlayer 报错回调: 方案B 下原生已自行"本集回退原始源", 仅当原始源也失败才会
-    // 走到这里(真·失败)。不再全局关广告过滤(那会让一次抖动后所有集都不过滤), 只上报+提示切源。
-    ;(window as unknown as { __jerocineNativeError?: () => void }).__jerocineNativeError = () => {
-      toast('error', '播放失败, 请尝试切换其他播放源')
-    }
   }
 })
 
@@ -2522,7 +2450,6 @@ onBeforeRouteLeave(() => {
     window.removeEventListener('keydown', handleKeydown)
     window.removeEventListener('keyup', handleKeyup)
     window.removeEventListener('blur', commitSeekPreview)
-    delete (window as unknown as { __jerocineNativeError?: () => void }).__jerocineNativeError
   }
 })
 

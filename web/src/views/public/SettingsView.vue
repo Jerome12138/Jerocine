@@ -1,11 +1,10 @@
 <script setup lang="ts">
 /**
- * Web 端统一配置页（/settings, 2026-10-18 重新加入 —— 上一版 /settings 已于 2026-10-10 删除,
- * 当时收进原生抽屉; 现按"web 状态开关需要独立配置页"重新拆出, 数据仍存 web localStorage）。
+ * Web 端统一配置页（/settings）。
  *
  * 数据源 = useWebSettings（单一数据源）:
  *   - 播放页等消费方用同一份响应式 ref, 本页改动即刻生效;
- *   - 安卓 web 壳的设置抽屉经 window.__jcConfig 读写同一份 localStorage。
+ *   - 安卓原生端的设置抽屉是独立一份（Kotlin 侧持久化）, 与本页无桥接。
  */
 import { useWebSettings } from '@/composables/useWebSettings'
 import { useSkipSettings, type SkipConfig } from '@/composables/useSkipSettings'

@@ -68,23 +68,6 @@ describe('onlineHeartbeat', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 
-  // 回归: 安卓原生播放是独立 Activity 盖在 WebView 上, document.hidden 会变 true;
-  // 旧版"隐藏即停表"导致播放期间一发心跳都没有("观看中"永远计不上)
-  it('页面隐藏但观看中: 照常上报(原生播放, playerProgress 5s tick 续窗口)', async () => {
-    m = await loadModule()
-    m.startOnlineHeartbeat()
-    fetchMock().mockClear()
-    setHidden(true)
-    document.dispatchEvent(new Event('visibilitychange'))
-    // 原生播放: 每 5s 一次 playerProgress → touchNativeWatching 续 15s 窗口
-    for (let i = 0; i < 6; i++) {
-      await vi.advanceTimersByTimeAsync(5_000)
-      m.touchNativeWatching()
-    }
-    expect(globalThis.fetch).toHaveBeenCalled()
-    expect(lastBody().watching).toBe(true)
-  })
-
   // web 浏览器口径: 切后台标签页但仍在播放 → 继续发心跳; 后台且非播放中 → 停表
   it('web 后台标签页仍在播放: 照常上报(watching=true); 暂停后停发', async () => {
     m = await loadModule()
@@ -125,18 +108,6 @@ describe('onlineHeartbeat', () => {
     expect(lastBody().watching).toBe(true)
     m.setWebWatching(false)
     await vi.advanceTimersByTimeAsync(30_000)
-    expect(lastBody().watching).toBe(false)
-  })
-
-  it('native watching 15s 窗口: 过期后不算观看中', async () => {
-    m = await loadModule()
-    m.startOnlineHeartbeat()
-    fetchMock().mockClear()
-    m.touchNativeWatching()
-    m.trackPageview() // 立即上报: 窗口内 watching=true
-    expect(lastBody().watching).toBe(true)
-    await vi.advanceTimersByTimeAsync(20_000) // 超过 15s 窗口
-    m.trackPageview()
     expect(lastBody().watching).toBe(false)
   })
 })

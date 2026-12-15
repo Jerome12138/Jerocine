@@ -102,24 +102,6 @@ public class JcSettingsDrawer {
         /** 当前动效档位标签(自动 / 减少 / 完整) */
         String getMotionLabel();
 
-        // ---- 壳模式(通用) ----
-
-        // ---- Web 播放设置(web 壳特有; 数据存 web localStorage, 经 window.__jcConfig 桥) ----
-        /**
-         * 读 web 播放设置快照(格式契约见 {@link com.jerocine.player.WebSettingsContract},
-         * 与前端 useWebSettings.webSettingsSnapshot() 对应), 不可用时回调 null。
-         * 回调在主线程(evaluateJavascript 语义)。
-         */
-
-        /**
-         * 写一项 web 播放设置(key/值白名单校验在前端 applyWebSetting), 完成后回调最新快照
-         * (失败回调 null —— 抽屉按当前值兜底回显)。回调在主线程。
-         */
-    }
-
-    /** 保留的空回调形态（Web 壳已删除，读不到 web 设置） */
-    public interface WebSettingsCallback {
-        void onResult(String snapshot);
     }
 
     /**
@@ -171,16 +153,10 @@ public class JcSettingsDrawer {
     private TextView accountAction;
     private TextView accountTitleView;
     /**
-     * Web 播放设置快照(k=v; 解析结果, 契约见 {@link com.jerocine.player.WebSettingsContract})。
-     * 异步经 host.getWebSettings 刷新 —— fillPanel 先按旧快照(默认值)渲染, 回调到达后
-     * {@link #applyWebSettingsSnapshot} 就地刷新各行控件。
-     */
-
-    /**
      * 抽屉"逻辑打开"标志 —— 与 overlay 的 visibility 不同步:
      * hide() 有 180ms 滑出动画, 期间 overlay 仍是 VISIBLE。若用 visibility 当状态,
      * 动画窗口内再按 MENU 会被判成"已打开"从而只触发 hide(用户按键像被吃掉);
-     * 用独立标志可精确复刻抽屉化之前的 settingsOpen 语义(原 web 壳正是这么做的)。
+     * 用独立标志可精确复刻抽屉化之前的 settingsOpen 语义。
      */
     private boolean open = false;
 

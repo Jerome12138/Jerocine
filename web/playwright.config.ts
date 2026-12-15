@@ -9,7 +9,6 @@ import { defineConfig, devices } from '@playwright/test'
  *  - tablet (iPad Mini)                   768 x 1024
  *  - desktop                              1366 x 768
  *  - desktop-2k                           2560 x 1440
- *  - tv                                   1920 x 1080  (启用 ?mode=tv)
  *
  * 测试时自动启动 dev server（dev proxy 转发到本地后端 127.0.0.1:3601）。
  * 注: 前端 mock 适配器已移除(见 main.ts), e2e 需要本地后端在跑, 否则打数据的用例会失败。
@@ -93,13 +92,6 @@ export default defineConfig({
       use: {
         browserName: 'chromium',
         viewport: { width: 2560, height: 1440 }
-      }
-    },
-    {
-      name: 'tv',
-      use: {
-        browserName: 'chromium',
-        viewport: { width: 1920, height: 1080 }
       }
     }
   ],

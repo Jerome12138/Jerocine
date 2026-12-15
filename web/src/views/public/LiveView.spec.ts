@@ -186,37 +186,6 @@ describe('LiveView', () => {
     expect(w.findAll('.jc-live-channel__logo--fallback')).toHaveLength(3)
   })
 
-  it('原生壳(WebShell): 点频道交给原生播放器（目录自取，不传频道数据）', async () => {
-    const invoke = vi.fn(() => '{"ok":true}')
-    ;(window as unknown as Record<string, unknown>).JerocinePlayer = { invoke }
-    try {
-      const w = mountView()
-      await flushPromises()
-      await w.findAll('.jc-live-channel')[0]!.trigger('click')
-      await flushPromises()
-      expect(invoke).toHaveBeenCalledWith('playPlaylist', expect.any(String))
-      const cfg = JSON.parse(invoke.mock.calls[0]![1] as string) as {
-        currentSourceId: string
-        startIndex: number
-        filmId: string
-        catalog?: boolean
-        isLive?: boolean
-        sources: unknown[]
-      }
-      // 目录自取（2026-12-04 用户定稿）：前端不再拼频道数据，只给起播提示
-      expect(cfg.sources).toEqual([])
-      expect(cfg.catalog).toBe(true)
-      expect(cfg.isLive).toBe(true)
-      expect(cfg.currentSourceId).toBe('1')
-      expect(cfg.startIndex).toBe(0)
-      expect(cfg.filmId).toBe('')
-      // 播放器区提示切换为「系统播放器」
-      expect(w.text()).toContain('系统播放器')
-    } finally {
-      delete (window as unknown as Record<string, unknown>).JerocinePlayer
-    }
-  })
-
   it('EPG: 有节目单时显示「正在播 + 进度 + 接下来」，无数据不渲染', async () => {
     const now = Date.now()
     m.getLiveEpgNow.mockResolvedValue({

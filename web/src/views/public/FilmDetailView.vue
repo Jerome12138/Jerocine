@@ -17,12 +17,10 @@ import { useHistoryStore } from '@/stores/history'
 import { useFavoriteStore } from '@/stores/favorite'
 import { useSiteStore } from '@/stores/site'
 import { storeToRefs } from 'pinia'
-import { isNative } from '@/utils/jerocineNative'
 import { formatHotBadge } from '@/utils/format'
 import { resolveBlobUrl } from '@/utils/blobImg'
 import { useViewMode } from '@/composables/useViewMode'
 import { useGridRowsLimit } from '@/composables/useGridRowsLimit'
-import { dispatchNativePlaylist } from '@/utils/nativePlay'
 import { indexByServerEpid } from '@/utils/episodeKey'
 
 /**
@@ -236,15 +234,12 @@ const displayContent = computed(() => {
 /** ============== 跳转 ============== */
 
 /**
- * 跳播放. APK 壳 (isNative) 时直接调 native player 不走 /play 路由 — 之前先 router.push
- * 到 /play, PlayView setup 再 detect native 调 playPlaylist, 体验上是"先闪一下空白 web
- * 页再开 native player". 直跳省去中间 web 渲染.
+ * 跳播放（web 播放页）。
  *
  * resumeSec 可选, 继续观看时传入秒数.
  *
- * 关键: native 路径必须先 historyStore.record(...) 建一条历史 — 否则 native 周期
- * playerProgress 回到 web, historyStore.updateProgress 因"无已有 record"直接 no-op,
- * 详情页 resumeRecord 永远是旧的, 退出 player 也看不到最新集数 / 进度.
+ * 跳转前先 historyStore.record(...) 建一条历史 —— 播放页/续播位置都读它,
+ * 缺记录会导致详情页"继续观看"停在旧进度.
  */
 function gotoPlay(sourceId: string, episodeIndex: number, resumeSec = 0): void {
   const d = detail.value
@@ -273,11 +268,6 @@ function gotoPlay(sourceId: string, episodeIndex: number, resumeSec = 0): void {
       pid: d.pid,
       cid: d.cid
     })
-  }
-  if (isNative()) {
-    // 统一派发(映射源+建历史+skip 全在 dispatchNativePlaylist 一处)
-    if (dispatchNativePlaylist(d, sourceId, episodeIndex, resumeSec)) return
-    // 数据不全, 回退到 web 路由让 PlayView 自己拉
   }
   router.push({
     path: '/play',
@@ -343,11 +333,6 @@ function resumeWatching(): void {
   if (!r) return
   const d = detail.value
   if (!d) return
-  // 走统一 gotoPlay (APK 直接 native, web 才路由)
-  if (isNative()) {
-    gotoPlay(r.source, r.episodeIndex, r.currentTime)
-    return
-  }
   router.push({
     path: '/play',
     query: {

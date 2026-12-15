@@ -19,9 +19,6 @@ import com.jerocine.shell.platform.ServiceLocatorPlatform
  * 依赖方向 :app → :tvshell，因此这里引用 tvshell 的 ServiceLocator 是允许的。
  */
 class JerocineApp : Application() {
-    /** 进程内一次性标记：前台来回切换不重复打接口。 */
-    private var shellPolicyFetched = false
-
     /** 遥测/崩溃接线只装一次（幂等）；遥测开关关闭时连崩溃处理器也不注册。 */
     private val telemetryInstalled = mutableSetOf<String>()
     /** 启动事件与崩溃报告共用的队列（安装时创建）。 */

@@ -37,10 +37,10 @@ export async function fakeLogin(
   }, role)
 }
 
-/** 把视图模式写到 localStorage（强制 TV 等） */
+/** 把视图模式写到 localStorage（强制 mobile / tablet / desktop） */
 export async function setViewMode(
   page: Page,
-  mode: 'mobile' | 'desktop' | 'tv'
+  mode: 'mobile' | 'tablet' | 'desktop'
 ): Promise<void> {
   await page.addInitScript((m) => {
     localStorage.setItem('jc-mode', m)

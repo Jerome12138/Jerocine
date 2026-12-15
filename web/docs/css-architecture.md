@@ -74,7 +74,7 @@ compat.css        （老内核回退，必须最后）
 
 | 场景 | 写在哪 | 注意 |
 |---|---|---|
-| 设计令牌（颜色/尺寸/层级） | `theme.css` 的 `:root` / 端媒体查询 / `[data-mode='tv']` | 端差异只在这里出现 |
+| 设计令牌（颜色/尺寸/层级） | `theme.css` 的 `:root` / 端媒体查询 / `[data-mode='mobile|tablet|desktop']` | 端差异只在这里出现 |
 | 跨组件复用的通用类（`.jc-hotarea` / `.jc-scrollauto`） | `theme.css` | §3.1：涉及工具类属性一律 `:where()` |
 | 某个组件的内部样式 | 该组件 `<style scoped>` | §3.2：不要写"否定型"规则盖通用类 |
 | 页面级微调某组件 | 页面 `<style scoped>` + `:deep()` | 优先改组件，别在页面"打补丁" |

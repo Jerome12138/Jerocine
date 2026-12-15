@@ -2,9 +2,9 @@
 
 > **版本** v2.0  
 > **日期** 2026-05-16  
-> **范围** `web/` 前端全量 UX 规范（用户端 + 管理端 + TV 模式）  
+> **范围** `web/` 前端全量 UX 规范（用户端 + 管理端，桌面 / 平板 / 移动三档）  
 > **目标** WCAG 2.1 **Level AA**  
-> **平台** Web Desktop / Web Tablet / Web Mobile / 大屏 TV / Capacitor Android
+> **平台** Web Desktop / Web Tablet / Web Mobile（安卓 / TV 端是独立的纯原生客户端，不在本规范范围）
 
 ---
 
@@ -214,7 +214,7 @@ Layer 4  系统配置 (Site / Security / About)
 
 ## 5. Wireframes (10 核心页面)
 
-> 命名说明：所有断点 ≥1024 视为 **Desktop**，768-1023 为 **Tablet**，<768 为 **Mobile**。TV 模式（[data-mode='tv']）以 Desktop 为基底，安全区 + 字号 +1 档。
+> 命名说明：所有断点 ≥1024 视为 **Desktop**，768-1023 为 **Tablet**，<768 为 **Mobile**。（原 TV 模式 `[data-mode='tv']` 已于 2026-12-14 删除，web 只剩这三档。）
 
 ### 5.1 Home `/index`
 
@@ -712,8 +712,8 @@ Progress  → 已知进度 (上传 / 网络感知码率) — 线性条
 
 16. 倍速 + 画质切换菜单（VHS representations）
 17. i18n 集成（vue-i18n@9, 中文为基线, 留英文 scaffold）
-18. TV 模式 IA 专项（不仅是字号放大）
-19. PWA / Capacitor 优化（splash / offline 提示）
+18. 大屏（≥1600px）信息密度专项
+19. PWA 优化（splash / offline 提示）
 
 ### 10.2 验证清单
 

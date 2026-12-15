@@ -49,7 +49,6 @@ pnpm exec playwright show-report
 | tablet           | 768 × 1024    | Chromium + touch    | 平板（16:9 Hero）        |
 | desktop          | 1366 × 768    | Desktop Chrome      | 主流桌面（21:9 Hero）    |
 | desktop-2k       | 2560 × 1440   | Desktop Chrome      | 2K 大屏（clamp max）     |
-| tv               | 1920 × 1080   | Desktop Chrome      | TV 模式 / 焦点导航      |
 
 > 全部用 Chromium 引擎跑，避免 WebKit 二次下载（200+MB）。
 
@@ -69,9 +68,9 @@ await waitAppReady(page)
 import { fakeLogin } from './helpers'
 await fakeLogin(page)
 
-// 强制 TV 模式
+// 强制视图模式（mobile / tablet / desktop）
 import { setViewMode } from './helpers'
-await setViewMode(page, 'tv')
+await setViewMode(page, 'tablet')
 ```
 
 ## 故障排查

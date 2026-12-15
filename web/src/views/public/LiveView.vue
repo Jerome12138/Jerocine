@@ -12,8 +12,6 @@ import { epgProgress as progressOf, hhmm, isEnded } from '@/utils/epg'
 import { groupChannels, isFlvUrl, isMiguUrl, probeLiveChannelsLimited, readLiveLast, writeLiveLast, type LiveProbeResult } from '@/utils/live'
 import { usePlayer } from '@/composables/usePlayer'
 import { useViewMode } from '@/composables/useViewMode'
-import { isNative } from '@/utils/jerocineNative'
-import { dispatchLiveCatalog } from '@/utils/nativeLive'
 import { toast } from '@/api/http'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
@@ -45,14 +43,14 @@ const groups = computed(() => groupChannels(channels.value))
  *  仅 cors===false 是硬约束(浏览器跨域必拒)。
  *  alive 等端侧探测结果后才有意义，不单独作为禁用条件。 */
 function channelUnavailable(ch: LiveChannel): boolean {
-  // 咪咕虚拟地址只能在原生壳里播：Web 端一律置灰（不是「离线」，文案另说）
-  if (!isNativeShell && isMiguUrl(ch.url)) return true
+  // 咪咕虚拟地址需要端侧签名取流（只有 App 能播）：Web 端一律置灰（不是「离线」，文案另说）
+  if (isMiguUrl(ch.url)) return true
   if (ch.cors === false) return true
   return false
 }
 /** 角标文案: 端侧探源标记 */
 function channelBadgeText(ch: LiveChannel): string {
-  if (!isNativeShell && isMiguUrl(ch.url)) return '需 App 播放'
+  if (isMiguUrl(ch.url)) return '需 App 播放'
   if (ch.cors === false) return '跨域受限'
   if (ch.alive === false) return '不可达'
   return ''
@@ -121,8 +119,6 @@ type ProbeCacheEntry = LiveProbeResult & { ts: number }
 /** 图标加载失败的频道 url 集合 → 渲染默认图标(源站 logo 常失效/防盗链) */
 const logoFailed = reactive(new Set<string>())
 
-/** 是否运行在原生壳(APK: WebShell/NativeShell 的 WebView)内 —— 是则点频道交给原生播放器 */
-const isNativeShell = isNative()
 function fnv1aHash(s: string): string {
   let h = 2166136261
   for (let i = 0; i < s.length; i++) {
@@ -208,22 +204,6 @@ function selectSource(id: number): void {
 let pendingPlay = false
 
 function selectChannel(ch: LiveChannel): void {
-  // 原生壳: 交给原生播放器(播放器内自带「换源/切频道」面板), 不在网页内播放。
-  // 只传「点了哪个源的第几个频道」当起播提示 —— 频道数据(含 group)由播放器自己拉，
-  // 前端不再拼载荷（2026-12-04 用户定稿）。
-  if (isNativeShell) {
-    const idx = channels.value.indexOf(ch)
-    const dispatched = dispatchLiveCatalog(
-      ch.name || '直播',
-      activeSourceId.value,
-      idx < 0 ? 0 : idx
-    )
-    if (dispatched) {
-      activeUrl.value = ch.url
-      rememberLast(ch)
-      return
-    }
-  }
   // 咪咕频道在浏览器里无法播放（migu:// 不是可请求地址，真实地址要端侧签名）：
   // 明确提示「需在 App 内播放」，不要静默失败或去试 hls.js。
   if (isMiguUrl(ch.url)) {
@@ -405,7 +385,7 @@ const pageTitle = '直播'
           <div ref="playerEl" class="jc-live-player" tabindex="0"></div>
           <div v-if="channelsLoading || !playSrc" class="jc-live-loading" role="status" aria-live="polite">
             <BaseSkeleton variant="rect" class="jc-live-loading__box" />
-            <span class="jc-live-loading__text">{{ channelsLoading ? '正在加载频道…' : (isNativeShell ? '选择一个频道（将用系统播放器播放）' : '选择一个频道开始观看') }}</span>
+            <span class="jc-live-loading__text">{{ channelsLoading ? '正在加载频道…' : '选择一个频道开始观看' }}</span>
           </div>
           <!-- 播放中缓冲 indicator (直播流加载慢时给用户反馈) -->
           <div v-if="buffering" class="jc-live-buffering" role="status" aria-live="polite">
