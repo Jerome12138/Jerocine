@@ -535,8 +535,14 @@ components:
         versionName: { type: string }
         apkUrl: { type: string }
         changelog: { type: string }
-        force: { type: boolean, description: 是否强制升级 }
+        force: { type: boolean, description: 是否强制升级（true = 客户端弹窗不可跳过） }
         channel: { type: integer, enum: [0, 1], description: 0 stable / 1 beta }
+        id: { type: integer }
+        whitelist:
+          type: array
+          items: { type: string }
+          description: 灰度白名单（用户 ID 字符串）。空 = 全量可见；非空 = 仅名单内登录用户可见
+        createdAt: { type: integer, description: 毫秒时间戳 }
 
     # ---------------- 认证 / 用户 ----------------
     LoginReq:
@@ -1745,7 +1751,7 @@ paths:
   /app/version/latest:
     get:
       tags: [content]
-      summary: APK 灰度协商 (按 Authorization 解 token 取白名单)
+      summary: APK 版本协商（可选 Bearer：登录用户才可能命中灰度白名单）
       operationId: getLatestVersion
       security:
         - {}

@@ -37,9 +37,18 @@ func (s *ConfigService) SiteConfig(ctx context.Context) (*entity.SiteConfig, err
 }
 
 // LatestVersion 取某渠道最新版本; 不存在则兜底一个 v1.0(契约要求不报错)。
-func (s *ConfigService) LatestVersion(ctx context.Context, channel int8) *VersionInfo {
+//
+// <p>**灰度白名单**（`whitelist`，用户 ID 列表）：非空时只有名单内的登录用户能看到这条版本 ——
+// 这正是"先给指定账号验证、再放全量"的语义；匿名用户拿不到。名单为空 = 全量可见（日常发版）。
+//
+// <p>看不见时回落**兜底 v1.0** 而不是报错：客户端拿 versionCode 与自身比较，
+// 兜底值必然更小 ⇒ 不提示更新；返回错误会让客户端把"检查更新"整个当失败。
+func (s *ConfigService) LatestVersion(ctx context.Context, channel int8, uid int64) *VersionInfo {
 	v, err := s.versions.Latest(ctx, channel)
 	pol := s.shellPolicy(ctx)
+	if err == nil && v != nil && !versionVisibleTo(v, uid) {
+		v = nil // 命中白名单但本用户不在名单里 → 按"没有可用版本"处理
+	}
 	if err != nil || v == nil {
 		if err != nil && err != domain.ErrNotFound {
 			// 真错误也兜底, 避免客户端升级检查 500

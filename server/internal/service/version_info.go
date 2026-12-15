@@ -2,10 +2,32 @@ package service
 
 import (
 	"context"
+	"strconv"
+	"strings"
 
 	"server/internal/domain"
 	"server/internal/domain/entity"
 )
+
+// versionVisibleTo 灰度可见性判定（纯函数，便于单测）。
+//
+// <p>规则：`whitelist` 为空 → 全量可见；非空 → 仅名单内的**登录用户**可见。
+// 名单存的是用户 ID 的字符串形式（管理端按逗号分隔录入，落库为 JSON 数组）。
+func versionVisibleTo(v *entity.AppVersion, uid int64) bool {
+	if v == nil || len(v.Whitelist) == 0 {
+		return true
+	}
+	if uid <= 0 {
+		return false
+	}
+	target := strconv.FormatInt(uid, 10)
+	for _, w := range v.Whitelist {
+		if strings.TrimSpace(w) == target {
+			return true
+		}
+	}
+	return false
+}
 
 // ShellPolicy 壳灰度策略（M4 Task 21）。实体上 json:"-"，只作为公开版本响应的**追加兄弟字段**出现。
 type ShellPolicy struct {

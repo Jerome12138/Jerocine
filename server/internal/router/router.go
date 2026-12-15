@@ -44,7 +44,8 @@ func Register(r *gin.Engine, h *handler.Handlers, us *service.UserService, cfg *
 	v1.GET("/live/sources/:id/epg/now", middleware.RateLimit("live", 30, 30), h.LiveEPGNow)
 	v1.GET("/config/site", h.SiteConfig)
 	v1.GET("/banners", h.HomeBanners)
-	v1.GET("/app/version/latest", h.VersionLatest)
+	// APK 版本协商：可选鉴权 —— 带了有效 token 才可能命中灰度白名单，没带照常返回稳定版。
+	v1.GET("/app/version/latest", middleware.OptionalAuthToken(us), h.VersionLatest)
 	v1.POST("/telemetry/events", middleware.RateLimit("telemetry", 60, 20), h.TelemetryIngest)
 	// 在线心跳上报(公开, 限流): 播放器/页面每 30s 上报一次 {sid, watching}, 供后台在线统计。
 	v1.POST("/online/heartbeat", middleware.RateLimit("onlinehb", 60, 30), h.OnlineHeartbeat)

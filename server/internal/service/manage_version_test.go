@@ -1,0 +1,97 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"server/internal/domain"
+	"server/internal/domain/entity"
+	"server/internal/domain/repository"
+)
+
+// fakeVersionRepo 只实现本用例用到的两个方法（其余留空实现，接口由编译器校验）。
+type fakeVersionRepo struct {
+	latest    *entity.AppVersion
+	latestErr error
+	created   []*entity.AppVersion
+}
+
+func (f *fakeVersionRepo) Latest(_ context.Context, _ int8) (*entity.AppVersion, error) {
+	if f.latestErr != nil {
+		return nil, f.latestErr
+	}
+	return f.latest, nil
+}
+
+func (f *fakeVersionRepo) List(_ context.Context, _ repository.Page) ([]entity.AppVersion, int64, error) {
+	return nil, 0, nil
+}
+
+func (f *fakeVersionRepo) Create(_ context.Context, v *entity.AppVersion) error {
+	f.created = append(f.created, v)
+	return nil
+}
+
+func (f *fakeVersionRepo) Delete(_ context.Context, _ int64) error { return nil }
+
+// TestCreateVersionRejectsBadRecords 发版记录必须"能真的被客户端识别"（2026-12-15）。
+//
+// 客户端只按 versionCode 单调递增比较、只认非空 apkUrl：一条坏记录不会报错，
+// 只会静默地"永远不提示更新"。所以在写入前拦掉，别指望客户端兜底。
+func TestCreateVersionRejectsBadRecords(t *testing.T) {
+	ctx := context.Background()
+
+	cases := []struct {
+		name string
+		repo *fakeVersionRepo
+		v    *entity.AppVersion
+	}{
+		{"versionCode 为 0", &fakeVersionRepo{}, &entity.AppVersion{VersionName: "1.2.0", ApkUrl: "https://x/a.apk"}},
+		{"versionName 为空", &fakeVersionRepo{}, &entity.AppVersion{VersionCode: 1208, ApkUrl: "https://x/a.apk"}},
+		{"apkUrl 为空", &fakeVersionRepo{}, &entity.AppVersion{VersionCode: 1208, VersionName: "1.2.0"}},
+		{"apkUrl 全是空白", &fakeVersionRepo{}, &entity.AppVersion{VersionCode: 1208, VersionName: "1.2.0", ApkUrl: "   "}},
+		{"渠道非法", &fakeVersionRepo{}, &entity.AppVersion{Channel: 5, VersionCode: 1208, VersionName: "1.2.0", ApkUrl: "https://x/a.apk"}},
+		{"撞号（不大于现有最大）", &fakeVersionRepo{latest: &entity.AppVersion{VersionCode: 1208}},
+			&entity.AppVersion{VersionCode: 1208, VersionName: "1.2.0", ApkUrl: "https://x/a.apk"}},
+		{"回退（小于现有最大）", &fakeVersionRepo{latest: &entity.AppVersion{VersionCode: 1300}},
+			&entity.AppVersion{VersionCode: 1299, VersionName: "1.2.0", ApkUrl: "https://x/a.apk"}},
+	}
+	for _, c := range cases {
+		s := &ManageService{versions: c.repo}
+		err := s.CreateVersion(ctx, c.v)
+		if !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Fatalf("%s：应被拒绝（ErrInvalidArgument），实际 %v", c.name, err)
+		}
+		if len(c.repo.created) != 0 {
+			t.Fatalf("%s：被拒绝时不能落库", c.name)
+		}
+	}
+}
+
+// TestCreateVersionAcceptsFirstAndIncreasing 正常路径：首次发版（库里还没有）与递增都放行，
+// 且落库前把 versionName/apkUrl 的空白裁掉（否则客户端标题与地址会带空格）。
+func TestCreateVersionAcceptsFirstAndIncreasing(t *testing.T) {
+	ctx := context.Background()
+
+	first := &fakeVersionRepo{latest: nil, latestErr: domain.ErrNotFound}
+	s := &ManageService{versions: first}
+	v := &entity.AppVersion{VersionCode: 1208, VersionName: " 1.2.0 ", ApkUrl: " https://x/a.apk "}
+	if err := s.CreateVersion(ctx, v); err != nil {
+		t.Fatalf("首次发版应通过：%v", err)
+	}
+	if v.VersionName != "1.2.0" || v.ApkUrl != "https://x/a.apk" {
+		t.Fatalf("应裁掉首尾空白，实际 name=%q url=%q", v.VersionName, v.ApkUrl)
+	}
+
+	up := &fakeVersionRepo{latest: &entity.AppVersion{VersionCode: 1208}}
+	s2 := &ManageService{versions: up}
+	if err := s2.CreateVersion(ctx, &entity.AppVersion{
+		VersionCode: 1209, VersionName: "1.2.1", ApkUrl: "https://x/a.apk",
+	}); err != nil {
+		t.Fatalf("递增应通过：%v", err)
+	}
+	if len(up.created) != 1 {
+		t.Fatal("应落库一次")
+	}
+}

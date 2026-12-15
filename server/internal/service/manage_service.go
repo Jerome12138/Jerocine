@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"path"
@@ -1016,7 +1017,33 @@ func (s *ManageService) DeleteFile(ctx context.Context, id int64) error {
 func (s *ManageService) ListVersions(ctx context.Context, page repository.Page) ([]entity.AppVersion, int64, error) {
 	return s.versions.List(ctx, page.Normalize(20))
 }
+// CreateVersion 新建一条 APK 版本记录。
+//
+// <p>**必须校验**：客户端只按 `versionCode` 比大小、只认非空 `apkUrl`，一条坏记录会静默失效 ——
+// versionCode 撞号/回退 ⇒ 永远不提示；apkUrl 空 ⇒ UpdateDecider 直接不提示；
+// versionName 空 ⇒ 弹窗标题变成一串数字。三种都是"发版了但用户升不上去"，
+// 所以在写入这一处拦掉，而不是留给客户端兜底。
 func (s *ManageService) CreateVersion(ctx context.Context, v *entity.AppVersion) error {
+	if v == nil {
+		return domain.ErrInvalidArgument
+	}
+	if v.Channel != 0 && v.Channel != 1 {
+		return domain.ErrInvalidArgument
+	}
+	v.VersionName = strings.TrimSpace(v.VersionName)
+	v.ApkUrl = strings.TrimSpace(v.ApkUrl)
+	if v.VersionCode <= 0 || v.VersionName == "" || v.ApkUrl == "" {
+		return domain.ErrInvalidArgument
+	}
+	// 同渠道不允许出现"不比自己现有最大号更大"的记录：客户端按 versionCode 单调递增判定，
+	// 撞号或回退的记录永远拿不到更新提示（写进去只是垃圾数据）。
+	latest, err := s.versions.Latest(ctx, v.Channel)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	if latest != nil && v.VersionCode <= latest.VersionCode {
+		return domain.ErrInvalidArgument
+	}
 	return s.versions.Create(ctx, v)
 }
 func (s *ManageService) DeleteVersion(ctx context.Context, id int64) error {

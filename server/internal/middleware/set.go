@@ -108,6 +108,37 @@ func AuthToken(us *service.UserService) gin.HandlerFunc {
 	}
 }
 
+// OptionalAuthToken 可选解析 Bearer token（2026-12-15）。
+//
+// <p>公开接口里"带了 token 就多认一点、没带/无效照常放行"的场景用它 —— 目前只有
+// `/app/version/latest`（APK 灰度白名单：登录用户才可能命中名单）。
+// 与 [AuthToken] 的差别只有一条：**任何失败都不拦截**，只是不注入 userID。
+//
+// <p>刻意不复用 [AuthToken] 的报错路径：公开面一旦因为"token 过期"返回 401，
+// 客户端会把"检查更新"整个当成失败，连可选更新都拿不到 —— 那不是我们想要的降级。
+func OptionalAuthToken(us *service.UserService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		auth := c.GetHeader("Authorization")
+		if !strings.HasPrefix(auth, "Bearer ") {
+			c.Next()
+			return
+		}
+		token := strings.TrimSpace(auth[len("Bearer "):])
+		if token == "" {
+			c.Next()
+			return
+		}
+		claims, err := us.Authenticate(c.Request.Context(), token)
+		if err != nil {
+			c.Next()
+			return
+		}
+		c.Set(CtxUserID, claims.UserID)
+		c.Set(CtxRole, claims.Role)
+		c.Next()
+	}
+}
+
 // RequireAdmin 要求管理员角色。
 func RequireAdmin() gin.HandlerFunc {
 	return func(c *gin.Context) {

@@ -8,6 +8,7 @@ import (
 
 	"server/internal/domain/repository"
 	"server/internal/dto"
+	"server/internal/middleware"
 	"server/internal/service"
 )
 
@@ -355,9 +356,12 @@ func (h *Handlers) SiteConfig(c *gin.Context) {
 }
 
 // VersionLatest GET /app/version/latest?channel=
+//
+// <p>可选鉴权（middleware.OptionalAuthToken）：没登录 = 0，只拿稳定版；
+// 登录了才可能命中该版本的 `whitelist`（灰度）。白名单语义见 ConfigService.LatestVersion。
 func (h *Handlers) VersionLatest(c *gin.Context) {
 	channel := int8(queryInt(c, "channel", 0))
-	dto.OK(c, h.Config.LatestVersion(c.Request.Context(), channel))
+	dto.OK(c, h.Config.LatestVersion(c.Request.Context(), channel, c.GetInt64(middleware.CtxUserID)))
 }
 
 // TelemetryIngest POST /telemetry/events  (公开)
