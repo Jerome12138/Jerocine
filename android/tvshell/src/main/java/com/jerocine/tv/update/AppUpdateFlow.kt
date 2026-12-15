@@ -135,14 +135,22 @@ class AppUpdateFlow(private val activity: Activity) {
             .cancelable(content.canCancel)
             .confirmButton(content.confirmLabel) { startDownload(latest) }
         if (content.cancelLabel != null) {
-            dialog.cancelButton(content.cancelLabel) {
-                // 「暂不更新」= 记住这个版本号，同版本不再打扰；服务端发新版本会重新提示
-                prefs.setIgnoredVersionCode(latest.versionCode)
+            dialog.cancelButton(content.cancelLabel) { ignore(latest.versionCode) }
+        }
+        val shown = dialog.show()
+        // 可选更新按**返回键**关闭：语义与「暂不更新」相同。
+        // 不记忽略的话，用户每开一次应用就被问一次 —— 那不是"可选"，是骚扰。
+        // 强制更新 cancelable=false，走不到这里（保险起见再判一次 canCancel）。
+        if (content.canCancel) {
+            shown.setOnDismissListener {
+                if (latest.versionCode > prefs.ignoredVersionCode()) ignore(latest.versionCode)
             }
         }
-        dialog.show()
         return true
     }
+
+    /** 记为「暂不更新」的版本：同版本不再提示；服务端发更高版本会重新提示（force 不受影响） */
+    private fun ignore(versionCode: Long) = prefs.setIgnoredVersionCode(versionCode)
 
     private fun startDownload(latest: AppVersion) {
         if (!updater.canInstallPackages()) {

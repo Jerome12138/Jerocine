@@ -128,8 +128,26 @@ func (s *ManageService) UploadImage(ctx context.Context, fileName string, data [
 }
 
 // UploadApk 保存上传 APK 到 BlobStore, 返回访问 URL(文件名经 blobstore 白名单校验防穿越)。
+// UploadApk 接收安装包并落到 `apk/<文件名>`。
+//
+// <p>**必须校验内容与后缀**（2026-12-15 审查发现）：落盘目录由 nginx 以 `/filestore/` 静态直服，
+// 任意文件都能传的话，一个 `.html` 就能在同域被浏览器当网页渲染（存储型 XSS：可以读 cookie
+// 里的 token），`.svg` 同理。这里两道闸：
+// <ol>
+//   <li>后缀只认 `.apk`（大小写不敏感）；</li>
+//   <li>内容必须是 zip 容器（APK 是 zip），校验前 4 字节 `PK` —— 只查后缀挡不住
+//       "把 .html 改名成 .apk"。</li>
+// </ol>
 func (s *ManageService) UploadApk(ctx context.Context, fileName string, data []byte) (string, error) {
 	base := path.Base(strings.ReplaceAll(fileName, "\\", "/"))
+	if !strings.HasSuffix(strings.ToLower(base), ".apk") {
+		return "", fmt.Errorf("%w: 只接受 .apk 安装包", domain.ErrInvalidArgument)
+	}
+	// zip 本地文件头：PK（空 zip 是 PK，正常 APK 不会为空）
+	if len(data) < 4 || data[0] != 0x50 || data[1] != 0x4b ||
+		!(data[2] == 0x03 && data[3] == 0x04 || data[2] == 0x05 && data[3] == 0x06) {
+		return "", fmt.Errorf("%w: 文件内容不是 zip/apk", domain.ErrInvalidArgument)
+	}
 	return s.blob.Save(ctx, "apk/"+base, data)
 }
 

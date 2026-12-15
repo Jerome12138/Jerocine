@@ -133,7 +133,7 @@ public final class ApkUpdater {
         final File part = new File(dir, "download.part");
         final File dst = new File(dir, com.jerocine.shell.update.UpdateNaming.INSTANCE.apkFileName(versionName));
 
-        Request req = new Request.Builder().url(url).build();
+        Request req = new Request.Builder().url(absoluteUrl(url)).build();
         inFlight = client.newCall(req);
         inFlight.enqueue(new okhttp3.Callback() {
             @Override
@@ -196,6 +196,33 @@ public final class ApkUpdater {
                 }
             }
         });
+    }
+
+    /**
+     * 把服务端给的地址补成**绝对 URL**（2026-12-15）。
+     *
+     * <p>服务端已经会做一次绝对化（`absolutizeAPK`），这里再兜一层的原因：客户端可能连的是
+     * 另一个部署（自建站点、改了 BLOB_BASE_URL 的实例），基址形态不可控。而 OkHttp 对相对
+     * URL **直接抛 IllegalArgumentException** —— 表现为"点了立即更新没反应"，且不是网络错误，
+     * 非常难查。两层都做，任一层生效即可。
+     *
+     * <p>相对路径的语义：以本站站点地址（`serverBase`，用户可在设置里改）为基准。
+     */
+    private String absoluteUrl(String raw) {
+        if (raw == null) return "";
+        String u = raw.trim();
+        if (u.isEmpty() || u.contains("://")) return u;
+        String base = "";
+        try {
+            base = com.jerocine.shell.data.ServiceLocator.INSTANCE.getServerBase();
+        } catch (Throwable ignored) {
+            // 未初始化（极小概率：深链直接拉起）→ 原样返回，让失败走明确的错误提示
+        }
+        if (base == null || base.trim().isEmpty()) return u;
+        base = base.trim();
+        if (!base.contains("://")) base = "https://" + base;
+        if (u.startsWith("/")) return base.replaceAll("/+$", "") + u;
+        return base.replaceAll("/+$", "") + "/" + u;
     }
 
     public void cancel() {

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"server/internal/bloburl"
@@ -58,5 +59,46 @@ func (s *ConfigService) LatestVersion(ctx context.Context, channel int8, uid int
 			ShellPolicy: pol,
 		}
 	}
-	return &VersionInfo{AppVersion: v, ShellPolicy: pol}
+	return &VersionInfo{AppVersion: absolutizeAPK(ctx, s.siteCfg, v), ShellPolicy: pol}
+}
+
+// absolutizeAPK 把 `apkUrl` 补成**绝对 URL**（2026-12-15 审查修正）。
+//
+// <p>为什么必须：管理端上传走的 `BlobStore.Save` 落的是 `apk/<文件名>` 裸 key，出参按
+// `BLOB_BASE_URL` 拼 —— 该基址可能是根相对（`/filestore/`），于是库里/响应里出现
+// `/filestore/apk/x.apk`。而客户端下载用 OkHttp，**相对 URL 直接抛 IllegalArgumentException**，
+// 表现为"点了立即更新没反应"。
+//
+// <p>补法：已经是绝对 URL（或无法判断时）原样返回；根相对用站点域名补齐。
+// 站点域名也没配就保持原样（客户端侧还有一层兜底解析）。
+func absolutizeAPK(ctx context.Context, siteCfg repository.SiteConfigRepository, v *entity.AppVersion) *entity.AppVersion {
+	if v == nil {
+		return v
+	}
+	u := strings.TrimSpace(v.ApkUrl)
+	if u == "" || strings.Contains(u, "://") {
+		return v
+	}
+	if !strings.HasPrefix(u, "/") {
+		// 裸 key（如 apk/x.apk）：先交给 bloburl 拼基址
+		u = bloburl.Resolve(u)
+	}
+	if strings.HasPrefix(u, "/") {
+		domain := ""
+		if c, err := siteCfg.Get(ctx); err == nil && c != nil {
+			domain = strings.TrimRight(strings.TrimSpace(c.Domain), "/")
+			if domain != "" && !strings.Contains(domain, "://") {
+				domain = "https://" + domain
+			}
+		}
+		if domain != "" {
+			u = domain + u
+		}
+	}
+	if u == v.ApkUrl {
+		return v
+	}
+	cp := *v // 不要就地改实体：调用方可能复用（实体同时被管理端读取）
+	cp.ApkUrl = u
+	return &cp
 }

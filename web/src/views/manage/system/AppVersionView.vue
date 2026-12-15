@@ -14,7 +14,7 @@
  * 渠道：`stable` 是给所有客户端的全量通道；`beta` 只有显式请求 `channel=1` 的客户端才看得到。
  * 客户端默认读 stable，所以**日常发版选 stable**。
  */
-import { computed, h, onMounted, reactive, ref } from 'vue'
+import { h, onMounted, reactive, ref, watch } from 'vue'
 import { manageApi } from '@/api'
 import { toast } from '@/api/http'
 import type { AppVersionRow } from '@/api/manage/appVersion'
@@ -51,6 +51,35 @@ const form = reactive({
   /** 灰度白名单（用户 ID，逗号/空格分隔）；空 = 全量可见 */
   whitelist: ''
 })
+/** 灰度白名单的「搜用户挑」——避免让操作者去用户管理页抄 ID（抄错就白灰度了） */
+const userKw = ref('')
+const userHits = ref<Array<{ id: number; userName: string }>>([])
+const userSearching = ref(false)
+
+async function searchUsers(): Promise<void> {
+  const kw = userKw.value.trim()
+  if (!kw) {
+    userHits.value = []
+    return
+  }
+  userSearching.value = true
+  try {
+    const res = await manageApi.user.list({ keyword: kw, page: 1, size: 10 })
+    userHits.value = (res.list ?? []).map((u) => ({ id: Number(u.ID), userName: u.userName ?? '' }))
+  } catch {
+    userHits.value = []
+  } finally {
+    userSearching.value = false
+  }
+}
+
+/** 点一条搜索结果 → 追加到白名单（已存在则跳过，避免重复） */
+function pickUser(id: number): void {
+  const ids = parseWhitelist(form.whitelist)
+  if (!ids.includes(String(id))) ids.push(String(id))
+  form.whitelist = ids.join(', ')
+}
+
 const uploading = ref(false)
 const uploadProgress = ref(0)
 const submitting = ref(false)
@@ -62,10 +91,26 @@ const channelOptions = [
   { label: 'beta（灰度）', value: CHANNEL_BETA }
 ]
 
-/** 当前列表里的最大 versionCode —— 用来给「新版本号」一个可直接采纳的建议值 */
-const maxCode = computed(() =>
-  rows.value.filter((r) => r.channel === form.channel).reduce((m, r) => Math.max(m, r.versionCode), 0)
-)
+/**
+ * 该渠道**真实**的最大 versionCode。
+ *
+ * 不能用 `rows`（那是当前分页）—— 翻到第 2 页时 rows 只剩旧记录，会算出偏小的最大值，
+ * 于是「填最大值+1」给错值、提交校验还会误拒一个本来合法的号（2026-12-15 审查发现）。
+ * 这里单独探一次全量：版本记录总量很小（几十条），一次 size=200 的请求没有成本。
+ * 服务端 CreateVersion 仍有权威校验兜底，前端这份只用于"给建议值 + 提前提示"。
+ */
+const maxCode = ref(0)
+
+async function refreshMaxCode(): Promise<void> {
+  try {
+    const res = await manageApi.appVersion.list({ current: 1, size: 200 })
+    const list = (res.list ?? []) as AppVersionRow[]
+    maxCode.value = list.filter((r) => r.channel === form.channel).reduce((m, r) => Math.max(m, r.versionCode), 0)
+  } catch {
+    // 取不到就不给建议值，让服务端裁决（不阻断发版）
+    maxCode.value = 0
+  }
+}
 
 const columns: Column<AppVersionRow>[] = [
   {
@@ -141,6 +186,8 @@ async function load(page = 1): Promise<void> {
   } finally {
     loading.value = false
   }
+  // 每次翻页/删完都刷新一次「真实最大号」—— 它决定建议值与提前提示
+  void refreshMaxCode()
 }
 
 function pickApk(): void {
@@ -169,6 +216,9 @@ async function onFilePicked(e: Event): Promise<void> {
     uploading.value = false
   }
 }
+
+/** 渠道一变，"最大号"的含义就变了 —— 重算一次再给建议值 */
+watch(() => form.channel, () => void refreshMaxCode())
 
 function suggestCode(): void {
   const next = maxCode.value > 0 ? maxCode.value + 1 : 1001
@@ -202,9 +252,10 @@ async function submit(): Promise<void> {
     return
   }
   if (maxCode.value > 0 && code <= maxCode.value) {
-    // 客户端是按 versionCode 比大小的：不比现有最大号更大，就永远不会提示更新
-    toast('error', `版本号必须大于该渠道当前最大值 ${maxCode.value}`)
-    return
+    // 客户端是按 versionCode 比大小的：不比现有最大号更大，就永远不会提示更新。
+    // 这里**只提示不阻断** —— 本地这份最大值来自探测请求，可能落后于别人刚发的版本；
+    // 真正的权威判断在服务端 CreateVersion（必然大于该渠道现有最大号），它会拒绝并给出原因。
+    toast('warning', `提示：版本号不大于已知最大值 ${maxCode.value}，服务端可能拒绝`)
   }
   submitting.value = true
   try {
@@ -326,9 +377,31 @@ onMounted(() => void load(1))
         <!-- FormActions 自带按钮，用 props 驱动（不接插槽）：本表单没有「取消」语义 → cancel-text='' -->
         <ManageFormField
           label="灰度白名单（可选）"
-          hint="填用户 ID，逗号分隔。留空 = 所有客户端可见；填了则只有这些登录用户能看到本版本"
+          hint="灰度依据=账号（用户 ID）。留空 = 所有客户端可见；填了则只有这些登录用户看得到本版本"
         >
           <ManageInput v-model="form.whitelist" placeholder="例如 7, 9（留空 = 全量）" />
+          <!-- 也可直接搜用户名挑：灰度依据是**账号**，手抄 ID 容易抄错 -->
+          <div class="flex items-center gap-2 mt-2">
+            <ManageInput
+              v-model="userKw"
+              placeholder="按用户名搜索，点结果加入白名单"
+              @keyup.enter="searchUsers"
+            />
+            <ManageButton variant="outline" size="sm" :loading="userSearching" @click="searchUsers">
+              搜索
+            </ManageButton>
+          </div>
+          <div v-if="userHits.length" class="flex flex-wrap gap-2 mt-2">
+            <button
+              v-for="u in userHits"
+              :key="u.id"
+              type="button"
+              class="text-xs px-2 py-1 rounded border border-default hover:border-[var(--jc-accent)]"
+              @click="pickUser(u.id)"
+            >
+              {{ u.userName }} #{{ u.id }}
+            </button>
+          </div>
         </ManageFormField>
 
         <ManageFormActions

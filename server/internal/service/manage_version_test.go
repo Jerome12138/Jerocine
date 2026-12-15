@@ -95,3 +95,20 @@ func TestCreateVersionAcceptsFirstAndIncreasing(t *testing.T) {
 		t.Fatal("应落库一次")
 	}
 }
+
+// TestUploadApkRejectsNonApk 上送闸门（2026-12-15 审查发现）：
+//
+// 落盘目录由 nginx 以 /filestore/ 静态直服 —— 任意文件都能传的话，一个 .html 就能在同域
+// 被当网页渲染（存储型 XSS，可读 cookie 里的 token）。两道闸各测一次：
+// 后缀不对、后缀对但内容不是 zip。
+func TestUploadApkRejectsNonApk(t *testing.T) {
+	s := &ManageService{}
+	zipHead := []byte{0x50, 0x4b, 0x03, 0x04, 0x14, 0x00}
+
+	if _, err := s.UploadApk(context.Background(), "evil.html", zipHead); err == nil {
+		t.Fatal("非 .apk 后缀必须被拒")
+	}
+	if _, err := s.UploadApk(context.Background(), "a.apk", []byte("<html>hi")); err == nil {
+		t.Fatal("后缀对但内容不是 zip 必须被拒")
+	}
+}
