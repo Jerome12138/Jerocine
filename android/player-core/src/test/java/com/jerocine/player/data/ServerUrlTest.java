@@ -34,39 +34,6 @@ public class ServerUrlTest {
         assertEquals("", ServerUrl.normalize(null));
     }
 
-    // ============ isInAppHost ============
-
-    @Test
-    public void sameHost_isInApp() {
-        assertTrue(ServerUrl.isInAppHost("jerocine.art", "jerocine.art"));
-    }
-
-    @Test
-    public void hostMatch_isCaseInsensitive_andTrimmed() {
-        assertTrue(ServerUrl.isInAppHost("Jerocine.ART", " jerocine.art "));
-    }
-
-    @Test
-    public void otherHost_isNotInApp() {
-        // 外链必须继续走系统浏览器 —— 别把整站判成站内
-        assertFalse(ServerUrl.isInAppHost("www.baidu.com", "jerocine.art"));
-        assertFalse(ServerUrl.isInAppHost("jerocine.art.evil.com", "jerocine.art"));
-    }
-
-    @Test
-    public void suffixOrPrefixIsNotAMatch() {
-        assertFalse(ServerUrl.isInAppHost("art", "jerocine.art"));
-        assertFalse(ServerUrl.isInAppHost("jerocine.art.cn", "jerocine.art"));
-    }
-
-    @Test
-    public void nullOrBlank_isNotInApp() {
-        assertFalse(ServerUrl.isInAppHost(null, "jerocine.art"));
-        assertFalse(ServerUrl.isInAppHost("jerocine.art", null));
-        assertFalse(ServerUrl.isInAppHost("", "jerocine.art"));
-        assertFalse(ServerUrl.isInAppHost("jerocine.art", "   "));
-    }
-
     // ============ hostOf ============
 
     @Test
@@ -96,13 +63,5 @@ public class ServerUrlTest {
         assertNull(ServerUrl.hostOf(null));
         assertNull(ServerUrl.hostOf(""));
         assertNull(ServerUrl.hostOf("   "));
-    }
-
-    @Test
-    public void hostOf_thenIsInApp_roundTrip() {
-        // 真实链路: prefs 里的 server_url → hostOf → 与页面 host 比对
-        String host = ServerUrl.hostOf("https://jerocine.art");
-        assertTrue(ServerUrl.isInAppHost("jerocine.art", host));
-        assertFalse(ServerUrl.isInAppHost("cdn.example.com", host));
     }
 }

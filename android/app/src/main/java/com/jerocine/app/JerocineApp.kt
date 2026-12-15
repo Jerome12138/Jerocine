@@ -15,7 +15,7 @@ import com.jerocine.shell.platform.ServiceLocatorPlatform
  * 与它并列的 `EntryRouterActivity` / packageName / 版本号都在宿主，它却住在"原生壳"库里，
  * 语义错位（详见 `docs/单包合并架构复盘与共性件组织方案-2026-10-12.md` §3）。
  *
- * 内容仍是"两壳都需要的初始化"（合并前 tv 壳一份，见细则 §7）：
+ * 内容为应用级初始化（Web 壳已删除，这里是唯一一套）：
  * 依赖方向 :app → :tvshell，因此这里引用 tvshell 的 ServiceLocator 是允许的。
  */
 class JerocineApp : Application() {
@@ -61,22 +61,6 @@ class JerocineApp : Application() {
         override fun post(events: List<com.jerocine.shell.telemetry.TelemetryEvent>): Boolean = false
     }
 
-    private fun fetchShellPolicyOnce() {
-        if (shellPolicyFetched) return
-        shellPolicyFetched = true
-        Thread {
-            runCatching {
-                val raw = kotlinx.coroutines.runBlocking {
-                    com.jerocine.shell.data.ServiceLocator.repository.latestVersionRaw()
-                }
-                val sp = getSharedPreferences(com.jerocine.shell.settings.ShellPrefs.NAME, MODE_PRIVATE)
-                com.jerocine.shell.router.ShellPolicyFetcher.applyRaw(
-                    com.jerocine.shell.platform.SharedPrefsStore(sp), raw,
-                )
-            }
-            // 失败（网络/超时/JSON）一律静默：保留旧值，不弹任何提示
-        }.start()
-    }
 
     override fun onCreate() {
         super.onCreate()
@@ -87,11 +71,10 @@ class JerocineApp : Application() {
 
         // 构建期域名注入(Harness 私有层持有真实值; 公开仓自构建落 .invalid 占位):
         //   API_BASE = 原生接口根(含 /api, 形状同前端 VITE_API_BASE) —— 接口域运行时不可变;
-        //   WEB_BASE = 出厂站点地址(web 壳加载页默认, 设置抽屉仍可改)。
-        // M3 Task 19：视觉/动效门面启动时解析一次（档位 + 系统动画开关）并缓存
-        // M4 Task 24：远端壳策略——**进程内只拉一次**（不是每次前台切换），失败静默、不提示、
-        // 不热切壳：只写 ShellPolicyStore，下次启动才生效。
-        fetchShellPolicyOnce()
+        //   WEB_BASE = 出厂站点地址（设备码登录页等仍用它拼地址，设置抽屉可改）。
+        // M3 Task 19：视觉/动效门面启动时解析一次（档位 + 系统动画开关）并缓存。
+        // 2026-12-14：Web 壳删除后不再有「远端壳策略 / 灰度分桶 / 用户壳选择」，
+        // 那套拉取与写入（ShellPolicyFetcher / ShellPolicyStore）已一并移除。
         installTelemetryOnce()
 
         com.jerocine.player.ui.JcVisual.init(this)

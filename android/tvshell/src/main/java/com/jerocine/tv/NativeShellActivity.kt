@@ -524,8 +524,6 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         }
     }
 
-    override fun isWebShell(): Boolean = false
-
     override fun hasDisplayMode(): Boolean = false
     override fun onCycleDisplayMode() {}
     override fun getDisplayModeLabel(): String = ""
@@ -558,26 +556,8 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
     }
 
     override fun toast(msg: String) {
-        // 与 web 壳同一份玻璃 Toast(下沉自 web 壳, 细则 §5.1): 两壳轻提示观感一致
+        // 玻璃 Toast（player-core 的公共组件）
         GlassToast.show(this, msg)
-    }
-
-    override fun onShellModeChanged(mode: String) {
-        // 说明后果 + 询问是否立即重启 —— 弹窗与文案都在 core(两壳同一份), 见 JcSettingsDrawer
-        JcSettingsDrawer.showShellModeSwitchDialog(this, mode)
-    }
-
-    override fun getCurrentShellMode(): String =
-        getSharedPreferences(ShellPrefs.NAME, MODE_PRIVATE)
-            .getString(ShellPrefs.KEY_SHELL_MODE, "auto") ?: "auto"
-
-    // ---- Web 播放设置(仅 web 壳有消费者; 原生壳无 web 层, 恒回调 null, 抽屉按默认值兜底) ----
-    override fun getWebSettings(callback: JcSettingsDrawer.WebSettingsCallback) {
-        callback.onResult(null)
-    }
-
-    override fun setWebSetting(key: String, value: String, callback: JcSettingsDrawer.WebSettingsCallback) {
-        callback.onResult(null)
     }
 
     override fun onDestroy() {

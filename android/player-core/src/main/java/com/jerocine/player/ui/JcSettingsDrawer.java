@@ -49,12 +49,6 @@ public class JcSettingsDrawer {
     //    本类不再写十六进制/数字字面量 —— 历史上本类与 web 壳的 WebShellActivity 各存一份 GF_*
     //    与 DRAWER_W_DP/ROW_H_DP(加上资源共 3 份), 改一处色必漏另两处(2026-10-12 收编)。
     //    编程式构建 View 仍需要 int, 但一律经 JcUi.col(...) / JcUi.dimenPx(...) 从资源解析。
-    /**
-     * 壳模式存储键 —— 契约只在 {@link ShellPrefs} 定义一次(与 EntryRouter/DeviceProbe 共用),
-     * 这里保留常量只为兼容既有引用。
-     */
-    public static final String KEY_SHELL_MODE = ShellPrefs.KEY_SHELL_MODE;
-
     /** 壳特有操作回调 —— web 壳和原生壳各自实现 */
     public interface JcSettingsHost {
         /** 轻提示 —— 两壳统一走 core 的 {@link GlassToast}(玻璃风格, TV 上观感一致) */
@@ -87,7 +81,6 @@ public class JcSettingsDrawer {
          * 在原生壳里是无意义的）。比只看 hasDisplayMode()/hasMotionRow() 更直白:
          * 那两个是"本壳有没有这一行", 这个是"本壳是谁", 加新差异项时判据不漂。
          */
-        boolean isWebShell();
 
         // ---- 显示模式(web 特有; 原生 hasDisplayMode=false 隐藏) ----
         /** 是否显示"显示模式"行(原生壳返回 false) */
@@ -110,10 +103,6 @@ public class JcSettingsDrawer {
         String getMotionLabel();
 
         // ---- 壳模式(通用) ----
-        /** 壳模式变更(已写入 prefs; host 可提示重启) */
-        void onShellModeChanged(String mode);
-        /** 当前壳模式(auto/web/native) */
-        String getCurrentShellMode();
 
         // ---- Web 播放设置(web 壳特有; 数据存 web localStorage, 经 window.__jcConfig 桥) ----
         /**
@@ -121,16 +110,14 @@ public class JcSettingsDrawer {
          * 与前端 useWebSettings.webSettingsSnapshot() 对应), 不可用时回调 null。
          * 回调在主线程(evaluateJavascript 语义)。
          */
-        void getWebSettings(WebSettingsCallback callback);
 
         /**
          * 写一项 web 播放设置(key/值白名单校验在前端 applyWebSetting), 完成后回调最新快照
          * (失败回调 null —— 抽屉按当前值兜底回显)。回调在主线程。
          */
-        void setWebSetting(String key, String value, WebSettingsCallback callback);
     }
 
-    /** Web 设置读写回调(见 {@link JcSettingsHost#getWebSettings}) */
+    /** 保留的空回调形态（Web 壳已删除，读不到 web 设置） */
     public interface WebSettingsCallback {
         void onResult(String snapshot);
     }
@@ -179,20 +166,16 @@ public class JcSettingsDrawer {
     private LinearLayout settingsPanel;
     private View settingsFirstFocus;
     private FrameLayout adFilterSwitch;
-    private FrameLayout webAdFilterSwitch;
-    private FrameLayout webAutoNextSwitch;
     private TextView displayModeValue;
     private TextView motionValue;
-    private TextView shellModeValue;
     private TextView accountAction;
     private TextView accountTitleView;
-    private String currentShellMode;
     /**
      * Web 播放设置快照(k=v; 解析结果, 契约见 {@link com.jerocine.player.WebSettingsContract})。
      * 异步经 host.getWebSettings 刷新 —— fillPanel 先按旧快照(默认值)渲染, 回调到达后
      * {@link #applyWebSettingsSnapshot} 就地刷新各行控件。
      */
-    private java.util.Map<String, String> webSettings = new java.util.LinkedHashMap<>();
+
     /**
      * 抽屉"逻辑打开"标志 —— 与 overlay 的 visibility 不同步:
      * hide() 有 180ms 滑出动画, 期间 overlay 仍是 VISIBLE。若用 visibility 当状态,
@@ -248,11 +231,8 @@ public class JcSettingsDrawer {
         settingsPanel.removeAllViews();
         settingsFirstFocus = null;
         adFilterSwitch = null;
-        webAdFilterSwitch = null;
-        webAutoNextSwitch = null;
         displayModeValue = null;
         motionValue = null;
-        shellModeValue = null;
         accountAction = null;
         accountTitleView = null;
 
@@ -276,9 +256,8 @@ public class JcSettingsDrawer {
 
         // ---------- 置顶: 刷新 ----------
         // 文案随壳: web 壳重新加载站点, 原生壳重新拉取当前页数据 —— 原生壳没有"站点"可言。
-        final boolean web = host.isWebShell();
-        addNavRow(web ? "刷新页面" : "刷新数据",
-                web ? "重新加载当前站点" : "重新拉取当前页面内容", "", () -> {
+        addNavRow("刷新数据",
+                "重新拉取当前页面内容", "", () -> {
             host.onRefreshPage();
             hide();
         });
@@ -295,25 +274,7 @@ public class JcSettingsDrawer {
 
         // ---------- 播放 ----------
         addGroupHeader("播放");
-        if (web) {
-            // web 壳: 播放开关联动 web 播放器, 一律读写 web localStorage(useWebSettings) ——
-            // 原生 prefs 的 ad_filter_enabled 在 web 壳里没有消费者, 不再展示(避免开关无效的假象)。
-            addToggleRow("广告过滤",
-                    "剔除 m3u8 插片/跨域广告 · 默认开启",
-                    com.jerocine.player.WebSettingsContract.bool(webSettings,
-                            com.jerocine.player.WebSettingsContract.KEY_AD_FILTER, true),
-                    sw -> webAdFilterSwitch = sw,
-                    () -> setWebBool(com.jerocine.player.WebSettingsContract.KEY_AD_FILTER, true));
-            addToggleRow("自动连播",
-                    "一集播完自动播放下一集",
-                    com.jerocine.player.WebSettingsContract.bool(webSettings,
-                            com.jerocine.player.WebSettingsContract.KEY_AUTO_PLAY_NEXT, true),
-                    sw -> webAutoNextSwitch = sw,
-                    () -> setWebBool(com.jerocine.player.WebSettingsContract.KEY_AUTO_PLAY_NEXT, true));
-            // 异步刷新: 行先按旧快照渲染, 回调到达后就地改开关/文案
-            host.getWebSettings(this::applyWebSettingsSnapshot);
-        } else {
-            addToggleRow("广告过滤",
+        addToggleRow("广告过滤",
                     "剔除 m3u8 插片/跨域广告 · 默认开启",
                     PlayerAdFilterHelper.isAdFilterEnabled(activity),
                     sw -> adFilterSwitch = sw,
@@ -322,11 +283,10 @@ public class JcSettingsDrawer {
                         PlayerAdFilterHelper.setAdFilterEnabled(activity, next);
                         refreshToggle(adFilterSwitch, next);
                     });
-        }
 
         // ---------- 设备 ----------
         addGroupHeader("设备");
-        addNavRow("设备诊断", "机型 / 系统 / 内核 / 分辨率 / Web 视口 / 内存", "",
+        addNavRow("设备诊断", "机型 / 系统 / 内核 / 分辨率 / 内存", "",
                 () -> { hide(); host.onDeviceDiagnostics(); });
         addNavRow("服务器地址", host.getServerUrl(), "修改 ›",
                 () -> { hide(); host.onServerUrlEdit(); });
@@ -337,14 +297,11 @@ public class JcSettingsDrawer {
                 + " (API " + android.os.Build.VERSION.SDK_INT + ")");
         addInfoRow("构建模式", "APK 构建类型 · 与线上包体无关",
                 isDebuggableBuild() ? "debug" : "release");
-        addNavRow("检查更新", web ? "GET /app/version/latest" : "查看服务端最新版本", "立即检查",
+        addNavRow("检查更新", "查看服务端最新版本", "立即检查",
                 () -> { hide(); host.onCheckUpdate(); });
 
         // ---------- 系统 ----------
         addGroupHeader("系统");
-        currentShellMode = host.getCurrentShellMode();
-        shellModeValue = addNavRow("壳模式", "自动 / Web / 原生（重启生效）",
-                shellModeLabel(currentShellMode), this::cycleShellMode);
         if (host.hasMotionRow()) {
             motionValue = addNavRow("减少动效", "自动 / 减少 / 完整（老设备去抖动）",
                     host.getMotionLabel(), () -> {
@@ -410,130 +367,6 @@ public class JcSettingsDrawer {
     /** 显示模式变化时刷新行右侧标签(web 壳) */
     public void refreshDisplayMode(String label) {
         if (displayModeValue != null) displayModeValue.setText(label);
-    }
-
-    // ==================== Web 播放设置(web 壳) ====================
-
-    /** 翻转一项 web 布尔设置并回显(成功与否都以回调快照为准刷新开关)。def=该项的默认值。 */
-    /** web 壳抽屉开关写入: 保存后快照回调就地刷新开关位(不弹 toast —— 开关态即反馈). */
-    private void setWebBool(String key, boolean def) {
-        boolean cur = com.jerocine.player.WebSettingsContract.bool(webSettings, key, def);
-        host.setWebSetting(key, cur ? "0" : "1", snap -> applyWebSettingsSnapshot(snap));
-    }
-
-    /**
-     * 应用最新 web 设置快照并刷新各行控件(null=读不到, 保留当前显示)。
-     * 回调来自 evaluateJavascript(主线程), fillPanel 重build后旧控件引用已被置空,
-     * refreshToggle 判空即安全。
-     */
-    private void applyWebSettingsSnapshot(String snapshot) {
-        if (snapshot == null) return;
-        java.util.Map<String, String> parsed = com.jerocine.player.WebSettingsContract.parse(snapshot);
-        if (parsed.isEmpty()) return;
-        webSettings = parsed;
-        refreshToggle(webAdFilterSwitch, com.jerocine.player.WebSettingsContract.bool(webSettings,
-                com.jerocine.player.WebSettingsContract.KEY_AD_FILTER, true));
-        refreshToggle(webAutoNextSwitch, com.jerocine.player.WebSettingsContract.bool(webSettings,
-                com.jerocine.player.WebSettingsContract.KEY_AUTO_PLAY_NEXT, true));
-    }
-
-    // ==================== 壳模式 ====================
-
-    private void cycleShellMode() {
-        String next = nextShellMode(currentShellMode);
-        prefs.edit().putString(KEY_SHELL_MODE, next).apply();
-        currentShellMode = next;
-        if (shellModeValue != null) shellModeValue.setText(shellModeLabel(next));
-        host.onShellModeChanged(next);
-    }
-
-    /**
-     * 壳模式切换后的**后果说明**（两壳同源文案）。
-     *
-     * <p>为什么在 core 写死一处：用户切壳前必须知道"会变成什么样" —— Web 壳功能全但低配卡，
-     * 原生壳流畅却没有应用内更新。这段文案两壳必须一字不差，否则同一个设置在两种壳里
-     * 给出不同承诺（与账号行文案同源同理）。
-     */
-    public static String shellModeSwitchMessage(String mode) {
-        String m = normalizeShellMode(mode);
-        if ("web".equals(m)) {
-            return "界面由网页渲染，功能与线上版本一致（含应用内更新）。"
-                    + "低配设备可能较卡；Web 容器不可用时会自动回退原生壳。";
-        }
-        if ("native".equals(m)) {
-            return "界面由本机渲染，流畅省电，适合低配设备。"
-                    + "不含应用内更新等 Web 专属功能。";
-        }
-        return "每次启动按设备能力自动选择：跑得动 Web 容器就用 Web 壳，否则用原生壳。";
-    }
-
-    /**
-     * 壳模式切换确认弹窗：说明后果 + 询问是否立即重启（两壳共用一份）。
-     *
-     * <p>壳模式**只在下次启动生效**（EntryRouterActivity.onCreate 读 prefs 路由），
-     * 所以必须问一句"要不要现在重启"，选"立即重启"就自动重启，别让用户自己去杀进程。
-     */
-    public static void showShellModeSwitchDialog(final Activity activity, String mode) {
-        if (activity == null || activity.isFinishing()) return;
-        JcDialog.message(activity)
-                .title("已切换为「" + shellModeLabel(mode) + "」模式")
-                .message(shellModeSwitchMessage(mode) + "\n\n壳模式重启后生效。")
-                .confirmButton("立即重启", () -> restartApp(activity))
-                .cancelButton("稍后")
-                .show();
-    }
-
-    /**
-     * 重启应用 —— 让 EntryRouterActivity 按新的壳模式重新路由。
-     *
-     * <p>做法：用带 {@code CLEAR_TASK} 的 launcher intent 重建任务栈 —— 清掉当前壳（及其上
-     * 可能压着的播放器/下载页），让 EntryRouterActivity 重新 onCreate 按 prefs 路由。
-     * **不杀进程**。
-     *
-     * <p>为什么不是"杀进程 + 闹钟拉起"（更彻底的写法，先试过但在这台机器上不可用）：
-     * {@code AlarmManager.set} 在 MIUI 上被省电策略拦掉 —— 实测点完"立即重启"进程已死、
-     * 12s 后仍停在桌面没被拉起；换 {@code setExact} 要 SCHEDULE_EXACT_ALARM 权限，
-     * {@code setAlarmClock} 会在状态栏常挂一个闹钟图标。而"切壳"真正需要的只是**重新路由**：
-     * 重建任务栈即可，旧壳 Activity 会被正常销毁（WebView 这类重资源随之释放），
-     * 进程级初始化（ServiceLocator / mediaClient / Coil）本就幂等、不需要重跑。
-     */
-    public static void restartApp(final Activity activity) {
-        try {
-            android.content.Intent launch = activity.getPackageManager()
-                    .getLaunchIntentForPackage(activity.getPackageName());
-            if (launch == null) return;
-            launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
-                    | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            activity.startActivity(launch);
-        } catch (Exception ignore) {
-            // 拿不到 launcher intent（极罕见）→ 什么都不做，用户手动重开
-        }
-    }
-
-    static String nextShellMode(String current) {
-        String m = normalizeShellMode(current);
-        if ("web".equals(m)) return "native";
-        if ("native".equals(m)) return "auto";
-        return "web";
-    }
-
-    public static String shellModeLabel(String mode) {
-        String m = normalizeShellMode(mode);
-        if ("web".equals(m)) return "Web";
-        if ("native".equals(m)) return "原生";
-        return "自动";
-    }
-
-    /**
-     * 壳模式取值归一(去空白 + 转小写)。
-     *
-     * <p>写入端(本类 {@link #cycleShellMode} 与 web 壳的 WebView 降级)统一存**小写**
-     * {@code auto/web/native}; 历史版本存过枚举大写名。归一后本类的标签/循环顺序才与读取端
-     * {@code DeviceProbe.readUserMode} 完全一致 —— 否则会出现"值是大写 NATIVE、标签却显示
-     * 自动、点一下跳错方向"的诡异状态(2026-10-12 修)。</p>
-     */
-    private static String normalizeShellMode(String mode) {
-        return mode == null ? "" : mode.trim().toLowerCase(Locale.ROOT);
     }
 
     // ==================== UI 辅助方法(公式已下沉 core 的 JcUi, 这里仅一行转引保调用点不变) ====================

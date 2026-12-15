@@ -2,6 +2,7 @@ package com.jerocine.shell.update
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -57,26 +58,23 @@ class UpdateDecisionTest {
     }
 
     @Test
-    fun parsesLegacyResponseWithoutShellPolicy() {
+    fun parsesResponseWithUnknownFieldsIgnored() {
+        // 2026-12-14：Web 壳删除后 `shellPolicy` 字段已从 AppVersion 移除。
+        // 这里保留一条「老响应带 shellPolicy」的回归：服务端可能还在下发，客户端必须当未知字段忽略。
         val legacy = """{"id":1,"channel":0,"versionCode":1138,"versionName":"1.1.0",
             "apkUrl":"https://x/a.apk","changelog":"c","force":false,
-            "whitelist":[],"createdAt":1}""".trimIndent()
+            "whitelist":[],"createdAt":1,
+            "shellPolicy":{"default":"native","nativePercent":35}}""".trimIndent()
         val p = AppVersion.parse(legacy)
-        assertNull("合法 JSON 不该为 null", null.takeIf { p == null })
+        assertNotNull("合法 JSON 不该为 null", p)
         assertEquals(1138, p!!.versionCode)
-        assertEquals("auto", p.shellPolicy.default) // 缺字段 → 缺省
-        assertEquals(0, p.shellPolicy.nativePercent)
+        assertEquals(1L, p.createdAt)
     }
 
     @Test
-    fun parsesNewResponseWithShellPolicyAndUnknownFields() {
-        val fresh = """{"id":1,"versionCode":1138,"apkUrl":"https://x/a.apk",
-            "shellPolicy":{"default":"native","nativePercent":35},"futureField":1}""".trimIndent()
+    fun parsesResponseWithFutureFields() {
+        val fresh = """{"id":1,"versionCode":1138,"apkUrl":"https://x/a.apk","futureField":1}""".trimIndent()
         val p = AppVersion.parse(fresh)
-        assertEquals("native", p!!.shellPolicy.default)
-        assertEquals(35, p.shellPolicy.nativePercent)
-        // 归一化与夹值
-        assertEquals("auto", ShellPolicy(default = "bogus", nativePercent = 150).normalized().default)
-        assertEquals(100, ShellPolicy(default = "web", nativePercent = 150).normalized().nativePercent)
+        assertEquals(1138, p!!.versionCode)
     }
 }
