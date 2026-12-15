@@ -144,13 +144,14 @@ class FocusBoundsTest {
     }
 
     @Test
-    fun `横向行首按左键默认原地`() {
+    fun `横向行首按左键交回框架 不再硬停`() {
+        // 2026-12-15 统一规则：反向到头的处理是「列表外有东西就交出去，没有就交回框架」——
+        // 不再原地停住（上一版硬停会让首页近期历史第 1 张卡按 ← 卡死）。
         val (rv, _) = horizontalList(count = 3)
         val first = rv.findViewHolderForAdapterPosition(0)!!.itemView
         val focusedChild = (first as ViewGroup).getChildAt(0)
-        assertSame(
-            "没配出口时行首 ← 停住",
-            focusedChild,
+        assertNull(
+            "行首 ← 且列表外无目标时交回框架",
             rv.layoutManager!!.onInterceptFocusSearch(focusedChild, View.FOCUS_LEFT),
         )
     }

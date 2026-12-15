@@ -70,6 +70,26 @@ object PosterMetrics {
     }
 
     /**
+     * 焦点放大后，单边**多出来的像素**（2026-12-15）。
+     *
+     * 卡片聚焦时整卡按 [scale] 等比放大，缩放轴心是中心 ⇒ 四周各多出
+     * `size × (scale − 1) / 2`。这段溢出必须**有地方落**，否则最外列/最外行会被
+     * 列表或祖先容器的边界裁掉（用户实测：「片库影片卡放大后左边被裁」「热榜左右边缘被切掉」）。
+     *
+     * 调用方拿它去补列表的 padding：padding 一旦 ≥ 这个值，放大就永远发生在列表**内部**，
+     * 与祖先有没有 clipChildren、页面留白有多少都无关 —— 这是不依赖外层容器的兜底。
+     *
+     * 向上取整（ceil）：少 1px 就会被裁掉 1px 的白框，宁可多留 1px 空白。
+     *
+     * @param sizePx 卡片在该方向上的原始尺寸（横向溢出传列宽，纵向传卡片高）
+     * @param scale 聚焦放大倍数
+     */
+    fun focusOverflowPx(sizePx: Int, scale: Float): Int {
+        if (sizePx <= 0 || scale <= 1f) return 0
+        return kotlin.math.ceil(sizePx * (scale - 1f) / 2f).toInt()
+    }
+
+    /**
      * 封面宽 = 列宽 − 两侧 padding（封面在卡片里是 match_parent）。
      *
      * ⚠️ 这里不能直接用列宽：`PosterAdapter.applyItemSizing` 给封面设的高度是

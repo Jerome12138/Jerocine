@@ -207,11 +207,8 @@ class HomeDashboardHeaderAdapter(
                     hero.layoutParams = hero.layoutParams?.apply { height = h }
                 }
             }
-            // 行末 → 放行（2026-12-15 修）：这一行右边紧邻 Hero 区，
-            // 拦截会把用户困在「近期历史」第 3 张卡上（用户报「无法从左栏第 3 个跳到右栏第 1 个」）。
-            recentList.layoutManager = BoundaryHorizontalLayoutManager(itemView.context).apply {
-                blockEndRight = false
-            }
+            // 行末 → 由统一交接规则交给右侧 Hero 区（见 BoundaryFocus），无需逐处开关
+            recentList.layoutManager = BoundaryHorizontalLayoutManager(itemView.context)
             recentList.adapter = recentAdapter
             recentList.itemAnimator = null
             // ←/→ 手动切换 hero：手动后重新计时（advanceHero 内以「这一刻」为新起点）

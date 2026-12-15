@@ -160,6 +160,14 @@ public class JcSettingsDrawer {
      */
     private boolean open = false;
 
+    /**
+     * 抽屉打开期间把内容区挡在焦点之外（2026-12-15）。
+     * 本抽屉是挂在 `android.R.id.content` 上的普通视图，不是 Dialog 窗口，
+     * 不挡的话 D-pad 会把焦点送到遮罩下面（用户报「抽屉出现时焦点会切到外面」）。
+     * 具体实现与还原在 {@link FocusTrap}。
+     */
+    private final FocusTrap focusTrap = new FocusTrap();
+
     public JcSettingsDrawer(Activity activity, SharedPreferences prefs, JcSettingsHost host) {
         this.activity = activity;
         this.prefs = prefs;
@@ -306,6 +314,8 @@ public class JcSettingsDrawer {
         settingsOverlay.setVisibility(View.VISIBLE);
         settingsOverlay.setFocusableInTouchMode(true);
         settingsOverlay.setFocusable(true);
+        FrameLayout content = activity.findViewById(android.R.id.content);
+        focusTrap.block(content, settingsOverlay);
         settingsPanelScroll.scrollTo(0, 0);
         // 滑入动画: 从右侧滑入
         settingsPanelScroll.post(() -> {
@@ -320,6 +330,7 @@ public class JcSettingsDrawer {
     public void hide() {
         if (!open) return;
         open = false;
+        focusTrap.release();
         if (settingsOverlay == null) return;
         // 滑出动画: 向右滑出后隐藏
         float w = settingsPanelScroll.getWidth() > 0

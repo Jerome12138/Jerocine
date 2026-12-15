@@ -27,6 +27,49 @@ class PosterMetricsTest {
     private fun panelInnerDp(viewportDp: Int): Int =
         (viewportDp - pagePaddingDp * 2 - panelGapDp) / 2 - panelPaddingDp * 2
 
+    // ==================== 聚焦放大的溢出量（2026-12-15） ====================
+
+    /**
+     * 放大溢出必须**由列表自己兜住**，否则最外列的白框会被祖先容器裁掉
+     * （用户实测：「片库影片卡放大后左边被裁」「热榜左右边缘被切掉」）。
+     *
+     * 这里锁死口径：单边溢出 = ceil(尺寸 × (倍数 − 1) / 2)，向上取整 ——
+     * 少 1px 就会露出 1px 的裁切口，宁可多留。
+     */
+    @Test
+    fun `放大溢出 - 1920 屏 4 列卡片`() {
+        // 热榜真机实测列宽 274px、卡片高 429px
+        assertEquals(7, PosterMetrics.focusOverflowPx(274, 1.05f))
+        assertEquals(11, PosterMetrics.focusOverflowPx(429, 1.05f))
+    }
+
+    @Test
+    fun `放大溢出 - 边界条件`() {
+        assertEquals(0, PosterMetrics.focusOverflowPx(0, 1.05f))
+        assertEquals(0, PosterMetrics.focusOverflowPx(200, 1f))
+        assertEquals(0, PosterMetrics.focusOverflowPx(200, 0.9f))
+        // 恰好整除时向上取整不会多给：100 × 0.05 / 2 = 2.5 → 3
+        assertEquals(3, PosterMetrics.focusOverflowPx(100, 1.05f))
+    }
+
+    /**
+     * 回归防线：把「列表必须补的横向 padding」与「列宽」放在同一个不等式里断言 ——
+     * 卡片放大后就**不再超出 cell**，所以任何祖先怎么裁都切不到白框。
+     */
+    @Test
+    fun `补了溢出 padding 之后 放大不超出 cell`() {
+        val columns = 4
+        val available = 1200
+        val col = PosterMetrics.columnWidthPx(available, columns, cardGapDp)
+        val overflow = PosterMetrics.focusOverflowPx(col, 1.05f) + 1
+        // 放大后单边多出 col × 0.05 / 2，必须 ≤ 预留的 padding
+        val grown = col + col * 0.05f / 2f
+        assertTrue(
+            "列宽 $col 放大 5% 后单边多出 ${col * 0.025f}px，预留 $overflow px 必须够",
+            grown - col <= overflow,
+        )
+    }
+
     @Test
     fun `3 列列宽 - 960dp 基准`() {
         // 960：(960-96-12)/2 = 426 → 内宽 402 → (402-2×8)/3 = 128

@@ -48,15 +48,9 @@ class CategoryFilterAdapter(
             // 一行 4 个（2026-12-14 用户：片库左栏筛选项改为一行 4 个）
             // 左右栏宽度不变，靠收窄胶囊内部左右内距腾出空间（见 item_category_filter_chip）
             //
-            // 边界拦截两个开关都关（2026-12-15 修）：这是**嵌在竖向筛选列里的四列小网格**，
-            // 它右侧是结果网格、下方是下一组 —— 一旦按内容网格的规则拦掉行末 →／组末 ↓，
-            // 用户就被困在单个筛选组里（用户报「上下没法跳转、也没法左右跳到右栏」）。
-            options.layoutManager = BoundaryGridLayoutManager(
-                itemView.context,
-                FILTER_COLUMNS,
-                blockColumnEnd = false,
-                blockRowEndDown = false,
-            )
+            // 嵌在竖向筛选列里的四列小网格：行末 → 交给右栏结果网格、组末 ↓ 交给下一组。
+            // 统一交接规则在 BoundaryFocus 里，本类不需要任何开关。
+            options.layoutManager = BoundaryGridLayoutManager(itemView.context, FILTER_COLUMNS)
             // 胶囊的上/下/左/右间距都留出来（2026-12-13 用户要求）。
             // 用双向装饰器：只加在项与项之间，末列/末行不加，四周因此对称。
             options.addItemDecoration(

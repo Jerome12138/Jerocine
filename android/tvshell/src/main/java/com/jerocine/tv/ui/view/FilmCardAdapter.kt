@@ -55,6 +55,9 @@ class FilmCardAdapter(
      */
     private fun recalc(rv: RecyclerView) {
         if (spanCount <= 0) return
+        // 先给列表补上「放大溢出」的横向 padding，再按剩余宽算列宽。
+        // 顺序不能反：padding 会吃掉可用宽，先算列宽会把最外列算宽、放大后又溢出到列表外。
+        applyOverflowPadding(rv)
         val available = rv.width - rv.paddingLeft - rv.paddingRight
         if (available <= 0) return
         val next = PosterMetrics.columnWidthPx(available, spanCount, gapPx)
@@ -68,6 +71,28 @@ class FilmCardAdapter(
         // 此时直接 notify* 会抛 "Cannot call this method while RecyclerView is computing a layout"。
         // 宽度值已立即生效，重新绑定推迟到下一帧即可。
         rv.post { if (rv.adapter === this) notifyItemRangeChanged(0, itemCount) }
+    }
+
+    /**
+     * 让「聚焦放大」整段发生在列表**内部**（2026-12-15，用户报「片库卡片放大后左边被裁」
+     * 「热榜左右边缘被切掉」）。
+     *
+     * 为什么改在列表自己的 padding 上做，而不是继续调祖先的 `clipChildren`：
+     * 放大溢出只能落在"某个容器的 padding"里才安全 —— 祖先的 padding 是页面留白，
+     * 各页不同（24dp / 12dp / 0），靠一张张页面去对齐必然漏。列表 padding 是**本组件自己的**，
+     * 只要它 ≥ 溢出量，无论祖先怎么裁、留白多少，白框都不会被切掉。
+     *
+     * 代价：列宽会少 2×padding（1920 屏上每张卡少约 7px ≈ 3dp），肉眼不可见；
+     * 换来的是"从几何上不可能被裁"，且有 [PosterMetrics.focusOverflowPx] 的单测守着这个不等式。
+     */
+    private fun applyOverflowPadding(rv: RecyclerView) {
+        val raw = rv.width - rv.paddingLeft - rv.paddingRight
+        if (raw <= 0) return
+        val estimate = PosterMetrics.columnWidthPx(raw, spanCount, gapPx)
+        if (estimate <= 0) return
+        val pad = PosterMetrics.focusOverflowPx(estimate, CARD_FOCUS_SCALE) + 1
+        if (rv.paddingLeft == pad && rv.paddingRight == pad) return
+        rv.setPadding(pad, rv.paddingTop, pad, rv.paddingBottom)
     }
 
     class ViewHolder(

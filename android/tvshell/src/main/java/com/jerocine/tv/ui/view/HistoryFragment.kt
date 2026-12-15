@@ -44,12 +44,9 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
         val login = view.findViewById<Button>(R.id.history_login)
         val back = view.findViewById<ImageButton>(R.id.history_back)
         contentRevealed = false
-        val layoutManager = BoundaryGridLayoutManager(requireContext(), COLUMN_COUNT).apply {
-            // 顶行按 ↑ 直接交给工具栏返回按钮（列表首行是不可聚焦的日期标题，
-            // 走默认回退路径会卡在列表里出不去 —— 用户实测「回不到返回按钮」）
-            // 顶行 ↑ 直接交给工具栏返回按钮（绕开 RecyclerView 的「向上滚并返回视图」回退路径）
-            boundaryUpTarget = { requireView().findViewById(R.id.history_back) }
-        }
+        // 顶行按 ↑ 由统一交接规则找工具栏返回按钮（见 BoundaryFocus）：
+        // 列表首行是不可聚焦的日期标题，本列表内没有上行 neighbor，直接跨到列表外
+        val layoutManager = BoundaryGridLayoutManager(requireContext(), COLUMN_COUNT)
         layoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int =
                 if (historyAdapter.getItemViewType(position) == HistoryAdapter.TYPE_HEADER) COLUMN_COUNT else 1
