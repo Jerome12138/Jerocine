@@ -57,7 +57,13 @@ class CategoryAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
         return if (viewType == TYPE_HEADER) {
-            HeaderHolder(inflater.inflate(R.layout.item_category_header, parent, false), onMoreClick)
+            HeaderHolder(
+                inflater.inflate(R.layout.item_category_header, parent, false).apply {
+                    // 「更多」聚焦放大时白边被行边界裁掉（用户 2026-12-15）—— 行级放开裁切
+                    FocusOverflow.allowOverflowRow(this)
+                },
+                onMoreClick,
+            )
         } else {
             // 卡片组件自带绑定与尺寸，这里只做「容器 + 列宽供给」
             PosterHolder(JcFilmCard.create(parent), onPosterClick)

@@ -47,14 +47,32 @@ class HomeSectionAdapter(
      * @param offset 该行相对列表顶部的偏移（负数 = 已滚过一段）。传 [Int.MIN_VALUE] 时
      *               退回 `scrollToPosition`（对齐到顶），供不需要保位置的调用方使用。
      */
+    /**
+     * 把焦点放回「某一张海报」。
+     *
+     * @param preferredRow 离开时焦点的**行下标**（含 header 偏移前的 adapter 位置）。
+     *        2026-12-15 用户第 5 条修的就是这里：原来只按 mid 找行，
+     *        而**同一部片会同时出现在「热门榜单」和别的分类行**里，
+     *        `indexOfFirst` 命中的可能是别行的那一份 —— 用户看到「焦点跳到下面别的分类的同一影片」。
+     *        现在先在离开时那一行里找，找不到才退回全局按 mid 搜。
+     */
     fun requestPosterFocus(
         outer: RecyclerView,
         mid: Long,
         adapterOffset: Int,
         offset: Int = Int.MIN_VALUE,
+        preferredRow: Int? = null,
     ): Boolean {
-        val pairIndex = currentList.indexOfFirst { pair ->
-            pair.left.items.any { it.mid == mid } || pair.right?.items?.any { it.mid == mid } == true
+        fun pairHasMid(index: Int): Boolean {
+            val pair = currentList.getOrNull(index) ?: return false
+            return pair.left.items.any { it.mid == mid } || pair.right?.items?.any { it.mid == mid } == true
+        }
+        val preferredIndex = preferredRow?.minus(adapterOffset)
+        val pairIndex = when {
+            // ① 优先：离开时那一行里就有这张卡
+            preferredIndex != null && preferredIndex >= 0 && pairHasMid(preferredIndex) -> preferredIndex
+            // ② 兜底：该卡换行/顺序变了 → 全局按 mid 找
+            else -> currentList.indices.firstOrNull { pairHasMid(it) } ?: -1
         }
         if (pairIndex < 0) return false
         val outerPosition = pairIndex + adapterOffset

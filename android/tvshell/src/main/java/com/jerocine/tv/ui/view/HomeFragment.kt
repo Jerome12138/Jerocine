@@ -109,7 +109,14 @@ class HomeFragment : Fragment(R.layout.fragment_home),
                 return
             }
         }
+        // 手动刷新同时重拉「近期历史」：登录/退出后它的数据源换了（本地 ↔ 云端）
+        loadRecentOnce(force = true)
         viewModel.refresh()
+    }
+
+    /** 账号态变化（登录成功 / 退出登录）后立即重拉近期历史，不必退出应用 */
+    fun reloadRecentForAccountChange() {
+        loadRecentOnce(force = true)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -245,6 +252,10 @@ class HomeFragment : Fragment(R.layout.fragment_home),
                                     if (!contentRevealed) {
                                         contentRevealed = true
                                         sections.revealTvContent()
+                                        // 首屏内容真的画出来了 → 外壳收起品牌启动画面
+                                        // （2026-12-15 用户第 1 条：无缓存首屏的骨架占位不好看）
+                                        (requireActivity() as? NativeShellActivity)
+                                            ?.dismissBrandSplash()
                                     }
                                     // 扁平后的海报 mid 序列 —— **只用于判定「有没有海报」**。
                                     // ⚠️ 不能拿它按「行下标」取 mid：这里每一项是 HomeSectionItem（一行的双面板），
@@ -285,6 +296,7 @@ class HomeFragment : Fragment(R.layout.fragment_home),
                                                 if (sections.findFocus() == null) {
                                                     val back = sectionAdapter.requestPosterFocus(
                                                         sections, focusedMid, headerAdapter.itemCount, 0,
+                                                        preferredRow = anchor?.position,
                                                     )
                                                     if (!back) headerAdapter.requestInitialFocus(sections)
                                                 }
@@ -302,6 +314,8 @@ class HomeFragment : Fragment(R.layout.fragment_home),
                                         val restored = focusedMid != null && hasPosters &&
                                             sectionAdapter.requestPosterFocus(
                                                 sections, focusedMid, headerAdapter.itemCount, scrollAnchorOffset,
+                                                // 行下标优先：同一部片会出现在多行，只按 mid 会落到别行
+                                                preferredRow = anchor?.position,
                                             )
                                         if (!restored) {
                                             lm.scrollToPositionWithOffset(target, scrollAnchorOffset)
@@ -461,18 +475,35 @@ class HomeFragment : Fragment(R.layout.fragment_home),
         holdsFocus(view?.findViewById<JcTopBar>(R.id.home_top_bar)?.navigation)
 
     /**
-     * 返回阶梯的第一级：**焦点不在导航栏 → 先把焦点交回导航栏，这一次返回到此为止**。
+     * 返回阶梯的第一级（2026-12-15 用户定的行为，比上一版多一步「先滚到顶」）：
+     * 「分类页 / 热榜页在焦点非导航栏时，按返回**先把页面拉到最上方**，
+     *  然后聚焦到导航栏当前的标签项，再次按则回到首页」。
      *
-     * 用户 2026-12-15 的期望原话：「首页与分类页、热榜页时，如果焦点不在导航栏的按钮上，
-     * 先回到这里，再次按 2 次才退出应用（首页）或者回到首页（其他页）」。
+     * 滚动放在这里而不是各页面里，是因为"回到顶部"对首页看板与各 Tab 是同一件事，
+     * 由承载导航的首页统一做，Tab 只提供自己的滚动容器。
      *
-     * @return true = 焦点确实被移回导航（调用方应结束本次返回处理）；
-     *         false = 焦点本来就在导航里（调用方继续走下一级阶梯）
+     * @return true = 处理了这一次返回（焦点原本不在导航栏）；false = 焦点本来就在导航栏
      */
-    fun focusNavIfOutside(): Boolean {
+    fun scrollTopAndFocusNav(): Boolean {
         if (isFocusInNav()) return false
+        scrollContentToTop()
         focusNav()
         return true
+    }
+
+    /** 内容区（首页看板 / 当前 Tab）滚到最上方；hack：Tab 的内容由各自 Fragment 自己滚 */
+    private fun scrollContentToTop() {
+        val tag = tabTag
+        if (tag == null) {
+            sectionsRef?.scrollToPosition(0)
+            return
+        }
+        val fm = childFragmentManager
+        val current = fm.findFragmentByTag(tag) ?: return
+        when (current) {
+            is CategoryFragment -> current.scrollContentToTop()
+            is HotBoardFragment -> current.scrollContentToTop()
+        }
     }
 
     /** 导航高亮跟随当前内容（用户 2026-12-13：选中项要高亮加深） */
@@ -531,8 +562,16 @@ class HomeFragment : Fragment(R.layout.fragment_home),
         )
     }
 
-    private fun loadRecentOnce() {
-        if (recentLoaded) return
+    /**
+     * 拉「近期历史」三张卡。
+     *
+     * @param force 登录/退出登录后必须强制重拉（2026-12-15 用户第 7 条：
+     *        登录成功后「近期历史」还是匿名时的内容，要退出应用重进才刷新）。
+     *        匿名态读本地历史、登录态读云端历史，账号一变**数据源就换了**，
+     *        所以不能沿用"只加载一次"的缓存。
+     */
+    private fun loadRecentOnce(force: Boolean = false) {
+        if (recentLoaded && !force) return
         recentLoaded = true
         viewLifecycleOwner.lifecycleScope.launch {
             recent = runCatching {

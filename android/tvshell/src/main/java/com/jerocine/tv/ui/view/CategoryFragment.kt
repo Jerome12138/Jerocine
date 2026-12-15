@@ -37,8 +37,12 @@ class CategoryFragment : Fragment(R.layout.fragment_category),
         viewModel.load(pid)
     }
 
+    /** 分类页的内容列表（返回键"先把页面拉到最上方"要用） */
+    private var contentList: RecyclerView? = null
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val list = view.findViewById<RecyclerView>(R.id.category_list)
+        contentList = list
         val progress = view.findViewById<ProgressBar>(R.id.category_progress)
         val message = view.findViewById<TextView>(R.id.category_message)
         val retry = view.findViewById<Button>(R.id.category_retry)
@@ -105,6 +109,11 @@ class CategoryFragment : Fragment(R.layout.fragment_category),
             }
         }
         viewModel.load(pid)
+    }
+
+    /** 返回键第一级：内容滚到最上方（滚动本身做成幂等，已经在顶就什么都不发生） */
+    fun scrollContentToTop() {
+        contentList?.scrollToPosition(0)
     }
 
     private fun openDetail(mid: Long) = (requireActivity() as NativeShellActivity).openDetail(mid)

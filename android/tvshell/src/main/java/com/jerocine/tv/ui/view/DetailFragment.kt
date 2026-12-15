@@ -61,6 +61,15 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
     }
 
     private var detail: FilmDetail? = null
+
+    /**
+     * 「立即播放」准备中（2026-12-15 用户第 4 条）。
+     *
+     * 这个标记同时替代了两件事：① 挡住重复点击（原来靠 `isEnabled=false`，
+     * 但那会让按钮不可聚焦、焦点跳到「收藏」）；② 让按钮在准备期间保持
+     * `isSelected=true`，视觉上仍是"按下了"的状态。
+     */
+    private var playInFlight = false
     private var resumeSource = ""
     private var resumeEpisode = 0
     private var resumeSec = 0.0
@@ -400,7 +409,12 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         val sourceInfo = value.sources.firstOrNull { it.id == source } ?: value.sources.firstOrNull()
         val isSeries = sourceInfo != null && sourceInfo.episodes.size > 1
 
-        play.isEnabled = false
+        // **不 disable 按钮**（2026-12-15 用户第 4 条）：视图一 disable 就不可聚焦，
+        // 焦点会被系统甩到下一个可聚焦控件（右侧「收藏」），用户看到的就是
+        // 「点立即播放，焦点跑到收藏上」。这里改成"保持可聚焦、用标记挡住重复点击"。
+        if (playInFlight) return
+        playInFlight = true
+        play.isSelected = true
         loading.isVisible = true
         error.isVisible = false
         viewLifecycleOwner.lifecycleScope.launch {
@@ -449,7 +463,8 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
                 error.isVisible = true
             }
             loading.isVisible = false
-            play.isEnabled = true
+            playInFlight = false
+            play.isSelected = false
         }
     }
 

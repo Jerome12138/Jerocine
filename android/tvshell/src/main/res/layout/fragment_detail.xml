@@ -174,18 +174,38 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <Button
-                            android:id="@+id/detail_play"
-                            style="@style/JcDetailBtnPrimary"
+                        <!--
+                          主按钮 + 「准备中」转圈叠在同一格里（2026-12-15 用户第 4 条）：
+                          转圈原来排在整行最后（收藏右边），看起来像在给收藏做加载。
+                          叠在按钮右内侧就不会被误读，也不会挤动后面的按钮。
+                        -->
+                        <FrameLayout
                             android:layout_width="wrap_content"
-                            android:focusable="true"
-                            android:nextFocusDown="@id/detail_source_list"
-                            android:nextFocusRight="@id/detail_restart"
-                            android:drawableStart="@drawable/jc_ic_play"
-                            android:drawablePadding="@dimen/jc_space_2"
-                            android:minWidth="132dp"
-                            android:text="立即播放"
-                            android:textAllCaps="false" />
+                            android:layout_height="wrap_content">
+
+                            <Button
+                                android:id="@+id/detail_play"
+                                style="@style/JcDetailBtnPrimary"
+                                android:layout_width="wrap_content"
+                                android:focusable="true"
+                                android:nextFocusDown="@id/detail_source_list"
+                                android:nextFocusRight="@id/detail_restart"
+                                android:drawableStart="@drawable/jc_ic_play"
+                                android:drawablePadding="@dimen/jc_space_2"
+                                android:minWidth="132dp"
+                                android:paddingEnd="44dp"
+                                android:text="立即播放"
+                                android:textAllCaps="false" />
+
+                            <ProgressBar
+                                android:id="@+id/detail_play_progress"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:layout_gravity="center_vertical|end"
+                                android:layout_marginEnd="@dimen/jc_space_3"
+                                android:indeterminateTint="@color/jc_text"
+                                android:visibility="gone" />
+                        </FrameLayout>
 
                         <!--
                           「从头播放」（2026-12-13 用户第 3 条）：与主按钮同规格的次按钮。
@@ -223,14 +243,6 @@
                             android:minWidth="104dp"
                             android:text="收藏"
                             android:textAllCaps="false" />
-
-                        <ProgressBar
-                            android:id="@+id/detail_play_progress"
-                            android:layout_width="42dp"
-                            android:layout_height="42dp"
-                            android:layout_marginStart="@dimen/jc_space_4"
-                            android:indeterminateTint="@color/jc_accent"
-                            android:visibility="gone" />
 
                     </LinearLayout>
 

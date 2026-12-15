@@ -61,6 +61,7 @@ class HomeDashboardHeaderAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context)
             .inflate(R.layout.item_home_dashboard_header, parent, false)
+            .apply { FocusOverflow.allowOverflowRow(this) }
         return ViewHolder(
             view,
             onPosterClick,

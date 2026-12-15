@@ -263,6 +263,16 @@
     -->
     <dimen name="jc_home_top_h">260dp</dimen>
     <dimen name="jc_home_recent_list_h">200dp</dimen>
+    <!--
+      首页「近期历史 + Hero」这一行的**确定性行高**（2026-12-15）。
+      = 面板上下内距 ×2 + 标题行 36dp + 历史卡列表高。
+
+      为什么需要它：Hero 原来是 layout_height="match_parent"，而行容器是 wrap_content ——
+      match_parent 在"父高未知"时按**可用空间**测量，于是页面刷新重建 holder 的那一帧，
+      Hero 会先撑到很高、随后被等高同步拉回来，肉眼看就是「Hero 短暂放大再恢复」。
+      给一个与面板等高的确定初值，首帧就不会跳。
+    -->
+    <dimen name="jc_home_row_h">252dp</dimen>
     <dimen name="jc_ctrl_h_sm">@dimen/jc_btn_h_md</dimen>
     <dimen name="jc_ctrl_h_lg">@dimen/jc_btn_h_lg</dimen>
     <dimen name="jc_ctrl_fs">@dimen/jc_btn_fs_lg</dimen>
@@ -284,6 +294,12 @@
     <dimen name="jc_nav_item_height">36dp</dimen>
     <dimen name="jc_nav_item_text">14sp</dimen>
     <dimen name="jc_nav_item_radius">18dp</dimen>
+    <!--
+      胶囊之间的间隙（2026-12-15 用户：别挨着，留 2dp）。
+      用 RecyclerView 的 item 间距装饰（NavGapDecoration）落实，而不是给 item 加 margin ——
+      item 自带 margin 会把末项右侧也顶出一截，胶囊条整体就不居中了。
+    -->
+    <dimen name="jc_nav_item_gap">2dp</dimen>
     <!-- 滑动区顶部起点 = 胶囊下沿 48 + 间距（2026-12-13 用户要求再 +4dp，合计 16dp） -->
     <!-- 顶栏本身的高度（JcTopBar 用） -->
     <dimen name="jc_home_topbar_h">64dp</dimen>

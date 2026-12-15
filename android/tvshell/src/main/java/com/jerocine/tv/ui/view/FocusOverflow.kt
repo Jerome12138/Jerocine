@@ -1,5 +1,6 @@
 package com.jerocine.tv.ui.view
 
+import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.R
@@ -37,6 +38,25 @@ object FocusOverflow {
 
     /** 向上最多走几层（防御性上限） */
     private const val MAX_DEPTH = 32
+
+    /**
+     * 列表**项的行级**放开裁切（2026-12-15）。
+     *
+     * 场景：一行里只有一个可聚焦按钮（分类页/热榜页的「更多」、演员页筛选头、详情页操作条）。
+     * 按钮聚焦时放大 1.05 + 2dp 描边，超出的是**自己这一行的边界**，
+     * 而列表项的 `clipChildren` 默认 true —— 放大的边被行边界切掉，
+     * 用户看到的就是「聚焦白边被裁剪一部分」（分类页「更多」实测如此）。
+     *
+     * 与 [allowOverflow] 的分工：
+     * - [allowOverflow] 管**列表本身**（卡片网格的溢出落点、绘制顺序）；
+     * - 本方法管**行布局**，只放开裁切，不动 padding（动 padding 会让按钮位置漂移）。
+     * 溢出的量由行自身的 padding 兜住（各行的 padding ≥ 8dp，1.05 放大只需 ~2dp）。
+     */
+    fun allowOverflowRow(row: View) {
+        if (row !is ViewGroup) return
+        row.clipChildren = false
+        row.clipToPadding = false
+    }
 
     fun allowOverflow(list: RecyclerView) {
         list.clipChildren = false

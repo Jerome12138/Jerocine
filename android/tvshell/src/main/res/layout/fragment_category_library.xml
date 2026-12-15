@@ -11,9 +11,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="horizontal"
-        android:paddingStart="@dimen/jc_space_3"
+        android:paddingStart="@dimen/jc_page_padding_horizontal"
         android:paddingTop="@dimen/jc_page_top_padding"
-        android:paddingEnd="@dimen/jc_space_3"
+        android:paddingEnd="@dimen/jc_page_padding_horizontal"
         android:paddingBottom="24dp">
 
         <androidx.recyclerview.widget.RecyclerView
@@ -24,7 +24,8 @@
             android:layout_weight="2"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:paddingVertical="4dp"
+            android:paddingHorizontal="@dimen/jc_focus_overflow_pad"
+            android:paddingVertical="@dimen/jc_focus_overflow_pad"
             android:scrollbars="none" />
 
         <LinearLayout

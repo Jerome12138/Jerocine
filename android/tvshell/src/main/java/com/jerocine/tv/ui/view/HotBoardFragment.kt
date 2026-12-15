@@ -43,6 +43,9 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board),
     /** 是否已经成功渲染过一次（决定加载态用骨架/转圈、是否保留列表，避免焦点丢失） */
     private var revealedOnce = false
 
+    /** 榜单网格（返回键"先把页面拉到最上方"要用） */
+    private var contentGrid: RecyclerView? = null
+
     /** 列表底部的「加载中 / 没有更多了」（最后一项，随滚动到底才出现） */
     private val footerAdapter = FooterAdapter()
 
@@ -62,6 +65,7 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board),
         val progress = view.findViewById<ProgressBar>(R.id.hot_board_progress)
         val message = view.findViewById<TextView>(R.id.hot_board_message)
         val grid = view.findViewById<RecyclerView>(R.id.hot_board_grid)
+        contentGrid = grid
         var lastHasNext = true
 
         // 一行 6 个（2026-12-13 用户要求，与演员页对齐）
@@ -146,6 +150,12 @@ class HotBoardFragment : Fragment(R.layout.fragment_hot_board),
         // 翻页与（将来的）筛选变化都走这里；筛选变化时调用方必须传 page = 1
         viewModel.load(board = board, page = page)
     }
+
+    /** 返回键第一级：内容滚到最上方 */
+    fun scrollContentToTop() {
+        contentGrid?.scrollToPosition(0)
+    }
+
 
     private fun openDetail(mid: Long) {
         (requireActivity() as NativeShellActivity).openDetail(mid)

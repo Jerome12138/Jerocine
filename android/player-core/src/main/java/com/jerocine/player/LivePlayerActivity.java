@@ -536,7 +536,10 @@ public class LivePlayerActivity extends AppCompatActivity {
             return;
         }
         refreshOverlaySourceNames();
-        hideLoading();
+        // **不要在这里 hideLoading()**（2026-12-15 用户第 8 条）：
+        // 目录解析完成 ≠ 频道出画，紧接着还要拉流/解码，慢的时候是**纯黑屏无提示**。
+        // 改为保持居中加载层，直到第一帧真正可播（见 onPlaybackStateChanged 的 STATE_READY）。
+        showLoading("正在加载直播流…");
         loadChannel(currentSourceIndex, currentChannelIndex);
         syncOverlayHighlight();
     }
@@ -705,6 +708,7 @@ public class LivePlayerActivity extends AppCompatActivity {
             public void onPlaybackStateChanged(int state) {
                 syncBufferSpinner();
                 if (state == Player.STATE_READY) {
+                    hideLoading(); // 首帧可播 → 收掉居中加载层
                     // 播放正常 → FLV 重连额度复位（一次抖动不该吃掉整场会话的额度）
                     flvReconnectGate.reset();
                     // 收掉上一个频道的失败提示：切到能播的台后还挂着「播放出错…」

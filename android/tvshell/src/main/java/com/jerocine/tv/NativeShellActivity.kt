@@ -6,6 +6,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.jerocine.player.ui.BrandSplashView
 import com.jerocine.player.ui.GlassToast
 import com.jerocine.player.ui.JcDeviceDiagnostics
 import com.jerocine.player.ui.JcDialog
@@ -40,6 +41,18 @@ import kotlinx.coroutines.launch
 class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost {
     private val exitGate = DoubleBackExitGate()
     private var settingsDrawer: JcSettingsDrawer? = null
+
+    /**
+     * 冷启动品牌启动画面（2026-12-15 用户第 1 条）。
+     *
+     * 为什么要：首次安装/无落盘快照时，首页要等网络才有数据，那段时间只有骨架灰块 ——
+     * 用户明确说"不好看"。这里改成 web 时代那套品牌首屏（logo + 站名 + 呼吸点），
+     * 数据到位（`HomeFragment` 首屏绘制完）再淡出。
+     *
+     * 三条约束沿用 player-core 的实现：不吃遥控器按键（不可聚焦）、不改变系统 splash 底色、
+     * **必须有超时兜底**（任何原因没收到"内容就绪"也不至于卡在首屏）。
+     */
+    private var brandSplash: BrandSplashView? = null
 
     /** 「继续观看」每次冷启动只提示一次（web 的 sessionStorage 去重等价物） */
     private val resumePromptOnce = com.jerocine.shell.vm.ResumePrompt.Once()
@@ -100,7 +113,7 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
                 //   ③ 焦点在导航栏 + 已在首页看板 → 退出闸门（提示 → 再按一次退出）。
                 // Tab 不占返回栈，所以整段放在「判空返回栈」之后：二级页仍由 popBackStack 消费。
                 homeFragment?.let { home ->
-                    if (home.focusNavIfOutside()) return
+                    if (home.scrollTopAndFocusNav()) return
                     if (home.isOnTab()) {
                         home.backToHomeTab()
                         return
@@ -127,6 +140,7 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
                 .replace(R.id.page_container, HomeFragment.newInstance())
                 .commit()
         }
+        if (savedInstanceState == null) showBrandSplash()
         maybeResumeLive(savedInstanceState)
         // 冷启动「继续观看」提示（web 壳 App.vue 的 maybePromptResume，迁原生壳时漏搬了）
         maybePromptResume(savedInstanceState)
@@ -450,16 +464,46 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
      * 用户会以为没登上。这里复用已有的刷新通道（[TvRefreshable]）显式通知一次。
      */
     fun onLoginSucceeded() {
-        val top = supportFragmentManager.fragments.firstOrNull { !it.isHidden } ?: return
+        val top = supportFragmentManager.fragments.firstOrNull { !it.isHidden }
         if (top is TvRefreshable) {
             runCatching { top.refreshData() }
         }
-        // 首页可能有 Tab（分类/热榜）在内层，交给 HomeFragment.refreshData 自己分流
+        // 首页可能有 Tab（分类/热榜）在内层，交给 HomeFragment.refreshData 自己分流。
+        //
+        // 另外**必须直接叫首页重拉「近期历史」**（2026-12-15 用户第 7 条：
+        // 登录成功后近期历史还是匿名态的内容，要退出应用重进才刷新）：
+        // 上面那条只在"当前停着的就是首页"时才会走到，而登录弹窗可能盖在
+        // 详情/片库等二级页上 —— 那时 top 是二级页，首页的近期历史没人刷。
+        homeFragment?.reloadRecentForAccountChange()
     }
 
     /** 各页面「刷新」入口（设置抽屉用）；没实现的页面退回重建视图 */
     interface TvRefreshable {
         fun refreshData()
+    }
+
+    /** 冷启动时盖上品牌首屏（只在"新开一次应用"时用，从后台切回来不盖） */
+    private fun showBrandSplash() {
+        if (brandSplash != null) return
+        val root = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        val splash = BrandSplashView(this)
+        root.addView(
+            splash,
+            android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        brandSplash = splash
+        // 超时兜底：8 秒内没收到"内容就绪"就强制淡出，绝不让用户卡在启动画面上
+        splash.postDelayed({ dismissBrandSplash() }, BRAND_SPLASH_TIMEOUT_MS)
+    }
+
+    /** 收起品牌首屏（幂等：内容就绪与超时兜底可能同时触发） */
+    fun dismissBrandSplash() {
+        val splash = brandSplash ?: return
+        brandSplash = null
+        splash.fadeOutAndRemove()
     }
 
     override fun onExitApp() { finishAffinity() }
@@ -640,5 +684,11 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         const val RESUME_PROMPT_DELAY_MS = 600L
         /** 远程历史轮询间隔 */
         const val RESUME_PROMPT_POLL_MS = 250L
+
+        /**
+         * 品牌首屏的兜底时长（2026-12-15）。
+         * 8 秒：正常冷启动 1~2 秒就收到"内容就绪"；如实打实没网，也不该让用户盯着首屏。
+         */
+        const val BRAND_SPLASH_TIMEOUT_MS = 8_000L
     }
 }
