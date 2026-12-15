@@ -200,6 +200,7 @@
                             android:layout_width="wrap_content"
                             android:layout_marginStart="@dimen/jc_space_4"
                             android:focusable="true"
+                            android:visibility="gone"
                             android:nextFocusDown="@id/detail_source_list"
                             android:nextFocusLeft="@id/detail_play"
                             android:nextFocusRight="@id/detail_favorite"

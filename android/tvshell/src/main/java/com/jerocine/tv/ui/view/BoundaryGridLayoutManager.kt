@@ -34,6 +34,23 @@ import androidx.recyclerview.widget.RecyclerView
 class BoundaryGridLayoutManager(
     context: Context,
     spanCount: Int,
+    /**
+     * 行末 → ／行首 ← 是否拦。
+     *
+     * **内容网格（影片/集格）用 true**：行末按 → 不该跳到下一行。
+     * **嵌在别处的小网格用 false**：片库左栏的筛选 chip 网格属于这一类 ——
+     * 它右侧就是结果网格，拦掉 → 用户永远出不去（2026-12-15 用户报
+     * 「没法左右跳转到右栏」就是这个开关缺位造成的）。
+     */
+    private val blockColumnEnd: Boolean = true,
+    /**
+     * 最后一行 ↓ 是否拦。
+     *
+     * **内容网格用 true**（末行 ↓ 停住，别往 footer/别的容器窜）；
+     * **竖向排列的小网格用 false**：片库左栏每个筛选组是一个网格，
+     * 组末行 ↓ 必须能落到下一组（2026-12-15 用户报「各筛选区域间上下没法跳转」）。
+     */
+    private val blockRowEndDown: Boolean = true,
 ) : GridLayoutManager(context, spanCount) {
 
     /**
@@ -62,11 +79,11 @@ class BoundaryGridLayoutManager(
             // 不能只看列号：最后一行常常不满（6 列只排了 4 个），此时列号 3 仍 < 5，
             // 但右侧已经没有格子了 —— 系统会几何最近地跳到**别的行**（用户报的正是这个）。
             View.FOCUS_RIGHT ->
-                if (!fullSpan && !hasRightNeighbor(pos)) focused
+                if (blockColumnEnd && !fullSpan && !hasRightNeighbor(pos)) focused
                 else super.onInterceptFocusSearch(focused, direction)
 
             View.FOCUS_LEFT ->
-                if (!fullSpan && !hasLeftNeighbor(pos, focused)) focused
+                if (blockColumnEnd && !fullSpan && !hasLeftNeighbor(pos, focused)) focused
                 else super.onInterceptFocusSearch(focused, direction)
 
             View.FOCUS_UP ->
@@ -79,7 +96,7 @@ class BoundaryGridLayoutManager(
                 }
 
             View.FOCUS_DOWN ->
-                if (!hasDownNeighbor(pos)) focused
+                if (blockRowEndDown && !hasDownNeighbor(pos)) focused
                 else super.onInterceptFocusSearch(focused, direction)
 
             else -> super.onInterceptFocusSearch(focused, direction)
@@ -200,9 +217,9 @@ class BoundaryGridLayoutManager(
         val spanSize = spanSizeLookup.getSpanSize(position)
         if (spanSize >= spanCount) return false // 整行条目不受列边界约束
         return when (direction) {
-            View.FOCUS_RIGHT -> !hasRightNeighbor(position, null)
-            View.FOCUS_LEFT -> !hasLeftNeighbor(position)
-            View.FOCUS_DOWN -> !hasDownNeighbor(position, null)
+            View.FOCUS_RIGHT -> blockColumnEnd && !hasRightNeighbor(position, null)
+            View.FOCUS_LEFT -> blockColumnEnd && !hasLeftNeighbor(position)
+            View.FOCUS_DOWN -> blockRowEndDown && !hasDownNeighbor(position, null)
             View.FOCUS_UP -> !hasUpNeighbor(position)
             else -> false
         }

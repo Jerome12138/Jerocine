@@ -35,12 +35,40 @@ abstract class BaseBoundaryLinearLayoutManager(
     /** 到头时把焦点交给谁（可选）。没配就停在原地。 */
     var boundaryStartTarget: (() -> View?)? = null
 
+    /**
+     * 横向列表**末项按 → 是否拦**（默认 true = 停住）。
+     *
+     * 为什么需要关掉：首页「近期历史」这一行右边就是 Hero 区 —— 末项按 → 应当进到
+     * Hero，而不是被停住（2026-12-15 用户报「首页影片卡无法从左栏第 3 个跳到右栏第 1 个」）。
+     * 关掉时交回框架做几何搜索（与加拦截之前的行为一致），由父布局的相对位置决定落点。
+     *
+     * 竖向列表不看这个开关（它的「末项方向」是 ↓，由下面的 [blockEndDown] 管）。
+     */
+    var blockEndRight: Boolean = true
+
+    /**
+     * 竖向列表**末项按 ↓ 是否拦**（默认 true = 停住）。
+     *
+     * 片库左栏筛选列用它挡住「组末 ↓ 窜到右栏网格」；但列表整体到底时仍需能离开，
+     * 所以调用方可用 [boundaryEndTarget] 显式给出口，或把本开关设 false 交回框架。
+     */
+    var blockEndDown: Boolean = true
+
+    /** 竖向列表末项 ↓ 的显式出口（可选）。配了就优先用它，否则按 [blockEndDown] 决定。 */
+    var boundaryEndTarget: (() -> View?)? = null
+
     /** 子类声明自己是横向还是竖向（决定拦哪一侧） */
     protected abstract val horizontal: Boolean
 
     override fun onInterceptFocusSearch(focused: View, direction: Int): View? {
         val endDirection = if (horizontal) View.FOCUS_RIGHT else View.FOCUS_DOWN
-        if (direction == endDirection && isAtLast(focused)) return focused
+        if (direction == endDirection && isAtLast(focused)) {
+            val target = boundaryEndTarget?.invoke()
+            if (target != null) return target
+            val block = if (horizontal) blockEndRight else blockEndDown
+            if (block) return focused
+            // 放行：交回框架几何搜索（例如首页近期历史末项 → 右侧 Hero）
+        }
 
         if (horizontal && direction == View.FOCUS_LEFT && isAtFirst(focused)) {
             return boundaryStartTarget?.invoke() ?: focused

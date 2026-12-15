@@ -14,7 +14,19 @@ import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.vm.CategoryFilterGroup
 
 /** 左栏每组内一行放几个筛选项（2026-12-14 由 3 改 4，左右栏宽度不变） */
-private const val FILTER_COLUMNS = 4
+internal const val FILTER_COLUMNS = 4
+
+/**
+ * 一组筛选项要占几行（纯函数，便于单测）。
+ *
+ * 2026-12-15 修正：原实现写死 `(size + 2) / 3` —— 列数改成 4 之后，
+ * 8 个选项会被算成 3 行（实际 2 行），每组下方多出一整行空白，
+ * 用户看到的就是「各筛选模块之间上下间距太大」。
+ */
+internal fun filterRowsFor(count: Int, columns: Int = FILTER_COLUMNS): Int {
+    if (count <= 0 || columns <= 0) return 0
+    return (count + columns - 1) / columns
+}
 class CategoryFilterAdapter(
     private val onSelect: (String, String) -> Unit,
 ) : ListAdapter<CategoryFilterGroup, CategoryFilterAdapter.ViewHolder>(GroupDiff) {
@@ -35,7 +47,16 @@ class CategoryFilterAdapter(
         init {
             // 一行 4 个（2026-12-14 用户：片库左栏筛选项改为一行 4 个）
             // 左右栏宽度不变，靠收窄胶囊内部左右内距腾出空间（见 item_category_filter_chip）
-            options.layoutManager = BoundaryGridLayoutManager(itemView.context, FILTER_COLUMNS)
+            //
+            // 边界拦截两个开关都关（2026-12-15 修）：这是**嵌在竖向筛选列里的四列小网格**，
+            // 它右侧是结果网格、下方是下一组 —— 一旦按内容网格的规则拦掉行末 →／组末 ↓，
+            // 用户就被困在单个筛选组里（用户报「上下没法跳转、也没法左右跳到右栏」）。
+            options.layoutManager = BoundaryGridLayoutManager(
+                itemView.context,
+                FILTER_COLUMNS,
+                blockColumnEnd = false,
+                blockRowEndDown = false,
+            )
             // 胶囊的上/下/左/右间距都留出来（2026-12-13 用户要求）。
             // 用双向装饰器：只加在项与项之间，末列/末行不加，四周因此对称。
             options.addItemDecoration(
@@ -55,7 +76,8 @@ class CategoryFilterAdapter(
                 // 现在从 dimen 取，组件尺寸一变这里自动跟上。
                 val chipH = itemView.resources.getDimensionPixelSize(R.dimen.jc_btn_h_sm)
                 val rowGap = itemView.resources.getDimensionPixelSize(R.dimen.jc_space_2)
-                val rows = (group.options.size + 2) / 3
+                // 行数按当前列数算（2026-12-15 修，原写死 3 → 见 filterRowsFor 注释）
+                val rows = filterRowsFor(group.options.size)
                 // 末行没有「下 gap」（GridGapDecoration 只加在项间），所以少算一份
                 height = rows * chipH + (rows - 1).coerceAtLeast(0) * rowGap
             }

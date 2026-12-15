@@ -51,11 +51,16 @@ class BoundaryGridLayoutManagerTest {
         fun isFullSpan(position: Int) = position in fullSpans
     }
 
-    private fun build(columns: Int, count: Int, fullSpans: Set<Int> = emptySet()):
-        Pair<RecyclerView, BoundaryGridLayoutManager> {
+    private fun build(
+        columns: Int,
+        count: Int,
+        fullSpans: Set<Int> = emptySet(),
+        blockColumnEnd: Boolean = true,
+        blockRowEndDown: Boolean = true,
+    ): Pair<RecyclerView, BoundaryGridLayoutManager> {
         val rv = RecyclerView(context)
         val adapter = Adapter(count, fullSpans)
-        val lm = BoundaryGridLayoutManager(context, columns)
+        val lm = BoundaryGridLayoutManager(context, columns, blockColumnEnd, blockRowEndDown)
         lm.spanSizeLookup = object : androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int =
                 if (adapter.isFullSpan(position)) columns else 1
@@ -140,6 +145,32 @@ class BoundaryGridLayoutManagerTest {
             focused,
             lm.onInterceptFocusSearch(focused, View.FOCUS_RIGHT),
         )
+    }
+
+    // 2026-12-15：两个开关关掉之后应当回到「完全不拦」——
+    // 片库左栏的筛选 chip 是嵌在竖向列里的四列小网格，它右侧是结果网格、
+    // 下方是下一组，按内容网格的规则拦死会把用户困在单组里（用户报的两条都由此而来）。
+
+    @Test
+    fun `关掉列边界后 行末按右键交给框架`() {
+        val (_, lm) = build(columns = 4, count = 8, blockColumnEnd = false)
+        val focused = lm.findViewByPosition(3)!! // 第 1 行第 4 列（行末）
+        assertTrue(
+            "关掉列边界后行末 → 不应被拦",
+            lm.onInterceptFocusSearch(focused, View.FOCUS_RIGHT) !== focused,
+        )
+        assertTrue(!lm.blocksAt(3, View.FOCUS_RIGHT))
+    }
+
+    @Test
+    fun `关掉行末拦截后 最后一行按↓交给框架`() {
+        val (_, lm) = build(columns = 4, count = 8, blockRowEndDown = false)
+        val focused = lm.findViewByPosition(4)!! // 第 2 行（末行）第 1 列
+        assertTrue(
+            "关掉行末拦截后末行 ↓ 应交给框架（去下一组）",
+            lm.onInterceptFocusSearch(focused, View.FOCUS_DOWN) !== focused,
+        )
+        assertTrue(!lm.blocksAt(4, View.FOCUS_DOWN))
     }
 
     @Test

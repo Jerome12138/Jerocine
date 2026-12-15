@@ -284,6 +284,9 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
             startPlayback(view)
         }
         favoriteButton.setOnClickListener { toggleFavorite(view, value) }
+        // 初始就按「从头播放」的默认显隐（XML 里 gone）连一次邻居 ——
+        // 续播数据回来之前用户也可能已经按了 →，不能等 bindResume 才修。
+        rewirePlayRow(view)
         play.requestFocus()
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -335,6 +338,10 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         play.text = playbackButtonText()
         // 「从头播放」只在主按钮是「继续播放」时才需要：没有进度时主按钮本身就是从头
         view.findViewById<View>(R.id.detail_restart)?.isVisible = resumeSec > 0
+        // 主按钮的右侧邻居随「从头播放」的显隐重连（2026-12-15 修）：
+        // 布局里写死 `detail_play.nextFocusRight = detail_restart`，而该按钮在无进度时是 GONE
+        // ⇒ 按 → 指向一个不可聚焦的视图，焦点原地不动，用户到不了「收藏」。
+        rewirePlayRow(view)
         // 冷启动「继续观看」确认后直接起播（与 web「确认后直接进播放页」等价）。
         // 只做一次：数据可能刷新两次，重复起播会重启播放器。
         if (arguments?.getBoolean(ARG_AUTO_PLAY) == true && !autoPlayTriggered &&
@@ -342,6 +349,28 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         ) {
             autoPlayTriggered = true
             view.post { startPlayback(view) }
+        }
+    }
+
+    /**
+     * 「立即播放 / 从头播放 / 收藏」三个按钮的左右邻居重连。
+     *
+     * 静态 `nextFocus*` 只适合恒可见的控件：把「从头播放」隐藏后，主按钮的 `nextFocusRight`
+     * 仍指向它（GONE 不可聚焦）→ 按 → 没有落点。这里按实际可见性重连：
+     * 有「从头播放」时 play → restart → favorite；没有时 play ↔ favorite 直连。
+     */
+    private fun rewirePlayRow(view: View) {
+        val play = view.findViewById<Button>(R.id.detail_play)
+        val restart = view.findViewById<Button>(R.id.detail_restart)
+        val favorite = view.findViewById<Button>(R.id.detail_favorite)
+        if (restart.isVisible) {
+            play.nextFocusRightId = R.id.detail_restart
+            restart.nextFocusLeftId = R.id.detail_play
+            restart.nextFocusRightId = R.id.detail_favorite
+            favorite.nextFocusLeftId = R.id.detail_restart
+        } else {
+            play.nextFocusRightId = R.id.detail_favorite
+            favorite.nextFocusLeftId = R.id.detail_play
         }
     }
 
