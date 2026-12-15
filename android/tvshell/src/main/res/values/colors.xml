@@ -22,7 +22,8 @@
          与 player-core 的玻璃描边令牌刻意区分: 见文件头注释. -->
     <color name="jc_tv_border">#FF30343C</color>
     <color name="jc_tv_border_faint">#FF242830</color>
-    <color name="jc_tv_glass_soft">#E61D2026</color>
+    <!-- web ·jc-tv-glass-soft: rgba(30,30,40,.7) ＝ #B31E1E28（原 #E61D2026 偏实） -->
+    <color name="jc_tv_glass_soft">#B31E1E28</color>
 
     <!-- ===== TV 独有的功能色 ===== -->
     <color name="jc_danger_dim">#33FF5B6A</color>
@@ -31,6 +32,25 @@
 
     <!-- ===== TV 面板专用描边与渐变 ===== -->
     <color name="jc_tv_stroke">#21FFFFFF</color>
+    <!-- 评分/榜位角标金色：对齐 web `.jc-film-card__score-badge { color: #ffc107 }` -->
+    <color name="jc_tv_gold">#FFC107</color>
+    <!-- 卡片信息面板的文字：白底上必须用深色（海报底色不可控，白字会看不清） -->
+    <color name="jc_film_info_title">#0B0B0F</color>
+    <color name="jc_film_info_meta">#5A6070</color>
+
+    <!-- ===== 以下四项逐字对齐 web `[data-mode="tv"]` 档（取证见
+         Harness `核对-WebTV-UI基线-2026-12-12.md`）。
+         为什么不直接改 player-core 的同名令牌：那套色板同时服务播放器内部，
+         播放器的视觉规格与外壳不同，改了会连带改播放器。外壳用自己的 jc_tv_* 别名。 -->
+
+    <!-- web ·jc-text-secondary: #c8cedb（冷灰，非「白 70%」——原 #B3FFFFFF 偏亮偏暖） -->
+    <color name="jc_tv_text_secondary">#C8CEDB</color>
+    <!-- web ·jc-text-muted: #98a2b3 -->
+    <color name="jc_tv_text_muted">#98A2B3</color>
+    <!-- web ·jc-tv-selected-bg: rgba(74,209,229,.14) ＝ #24；原用 jc_accent_dim(#33=20%) 偏重 -->
+    <color name="jc_tv_selected_bg">#244AD1E5</color>
+    <!-- web ·jc-tv-glass: rgba(21,21,28,.88) ＝ #E002；用于卡片底/对话框等玻璃面 -->
+    <color name="jc_tv_glass">#E015151C</color>
     <color name="jc_tv_panel_cyan_start">#294AD1E5</color>
     <color name="jc_tv_panel_cyan_end">#800F2027</color>
     <color name="jc_tv_panel_amber_start">#2EF5963C</color>

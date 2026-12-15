@@ -261,6 +261,19 @@ func (s *ManageService) SaveRuntimeSettings(ctx context.Context, in RuntimeSetti
 	return nil
 }
 
+// normalizeShellDefault 归一化壳默认策略：空串按 auto（历史行都是空串），
+// 只接受 auto|web|native；其余一律拒绝（不静默兜底成 auto，否则写错值永远发现不了）。
+func normalizeShellDefault(v string) (string, bool) {
+	switch v {
+	case "":
+		return "auto", true
+	case "auto", "web", "native":
+		return v, true
+	default:
+		return "", false
+	}
+}
+
 func (s *ManageService) SaveSite(ctx context.Context, c *entity.SiteConfig) error {
 	// 本入口只写「站点信息」表单的字段; 其余列在实体上是 json:"-"(管理端绑不进来, 恒为零值),
 	// 而落库是 UpdateAll upsert ⇒ 必须逐列回填库内现值, 否则保存站点信息会把它们清零。
@@ -269,28 +282,38 @@ func (s *ManageService) SaveSite(ctx context.Context, c *entity.SiteConfig) erro
 	if strings.TrimSpace(c.SiteName) == "" {
 		return domain.ErrInvalidArgument
 	}
-	if cur, err := s.siteCfg.Get(ctx); err == nil {
-		c.TmdbAPIKey = cur.TmdbAPIKey
-		c.RegisterMode = cur.RegisterMode
-		c.SmtpEnabled = cur.SmtpEnabled
-		c.SmtpHost = cur.SmtpHost
-		c.SmtpPort = cur.SmtpPort
-		c.SmtpSecure = cur.SmtpSecure
-		c.SmtpUser = cur.SmtpUser
-		c.SmtpPass = cur.SmtpPass
-		c.SmtpFromName = cur.SmtpFromName
-		c.MailDailyQuota = cur.MailDailyQuota
-		c.AuthTokenTTLHours = cur.AuthTokenTTLHours
-		c.MaxDeviceLogin = cur.MaxDeviceLogin
-		c.SpiderMaxGoroutine = cur.SpiderMaxGoroutine
-		c.SpiderMasterMaxWorkers = cur.SpiderMasterMaxWorkers
-		c.SpiderSlaveMaxWorkers = cur.SpiderSlaveMaxWorkers
-		c.DanmuEnabled = cur.DanmuEnabled
-		c.DanmuProviders = cur.DanmuProviders
-		// live_nav_enabled 不在「站点信息」表单里(updateBasic 是显式字段列表), 走独立
-		// /manage/live-nav 端点维护; 这里回填防 UpdateAll 清零。
-		c.LiveNavEnabled = cur.LiveNavEnabled
+	// 读不到现值就**不能继续**（fail-closed）：本入口是 UpdateAll upsert，
+	// 回填依赖"先读后写"。Get 失败时若照旧落库，TMDB 凭据、SMTP 密码、注册模式、
+	// 采集并发、直播开关、壳灰度策略这些不由本表单维护的列会被一次零值覆盖，
+	// 且没有任何提示。宁可不保存，也不静默毁掉它们。
+	cur, err := s.siteCfg.Get(ctx)
+	if err != nil {
+		return err
 	}
+	c.TmdbAPIKey = cur.TmdbAPIKey
+	c.RegisterMode = cur.RegisterMode
+	c.SmtpEnabled = cur.SmtpEnabled
+	c.SmtpHost = cur.SmtpHost
+	c.SmtpPort = cur.SmtpPort
+	c.SmtpSecure = cur.SmtpSecure
+	c.SmtpUser = cur.SmtpUser
+	c.SmtpPass = cur.SmtpPass
+	c.SmtpFromName = cur.SmtpFromName
+	c.MailDailyQuota = cur.MailDailyQuota
+	c.AuthTokenTTLHours = cur.AuthTokenTTLHours
+	c.MaxDeviceLogin = cur.MaxDeviceLogin
+	c.SpiderMaxGoroutine = cur.SpiderMaxGoroutine
+	c.SpiderMasterMaxWorkers = cur.SpiderMasterMaxWorkers
+	c.SpiderSlaveMaxWorkers = cur.SpiderSlaveMaxWorkers
+	c.DanmuEnabled = cur.DanmuEnabled
+	c.DanmuProviders = cur.DanmuProviders
+	// live_nav_enabled 不在「站点信息」表单里(updateBasic 是显式字段列表), 走独立
+	// /manage/live-nav 端点维护; 这里回填防 UpdateAll 清零。
+	c.LiveNavEnabled = cur.LiveNavEnabled
+	// shell_default / shell_native_percent 同样不在「站点信息」表单里，必须回填，
+	// 否则改一次站名就把灰度策略清零（回落到 100% auto）。
+	c.ShellDefault = cur.ShellDefault
+	c.ShellNativePercent = cur.ShellNativePercent
 	if err := s.siteCfg.Save(ctx, c); err != nil {
 		return err
 	}

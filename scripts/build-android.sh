@@ -10,7 +10,7 @@
 #
 # ⚠️ 单包合并(2026-10-11)后只有一个 APK: 两个壳都在里面, 由 EntryRouterActivity 按设备能力路由,
 #    产物不再分 web/native 两套。`tv` 目标会明确报错, 不再静默失败。
-#    前端产物不随包发布(WebShell 远程加载线上 SPA), 包内只留占位页(已入库, 构建不跑 cap sync)。
+#    前端产物不随包发布（Web 壳已删除，包内不再含任何前端产物）。
 #
 # 产物: android/app/build/outputs/apk/<variant>/ 下(工程在顶层 android/, 2026-10-15 上移;
 #       web/android 只是本地 junction), 并按下面规则复制一份到系统下载目录:
@@ -451,43 +451,49 @@ meta_field() {
   sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\"\{0,1\}\([^,\"[:space:]]*\)\"\{0,1\}.*/\1/p" "$1" | head -1 || true
 }
 
-# 单包合并后 APK 不携带前端产物: WebShell 远程加载线上 SPA,
-# assets/public 只含占位页(防白屏兜底)。
-# 2026-10-15 起构建链不再跑 cap sync: 其生成物(占位页/capacitor.config.json/
-# capacitor.plugins.json/res/xml/config.xml/capacitor-cordova-android-plugins)只在
-# 升级 Capacitor / 增删插件 / 改 capacitor.config.ts / 改 android/web-stub 时才会变,
-# 已全部入库 —— 打 APK 不再跑 cap sync / 不需要 node 二进制 / web/android junction。
-# 注意: web/node_modules 仍须在盘(pnpm install 过) —— gradle 经 capacitor.settings.gradle
-# 从中引用 @capacitor/android 运行时(Capacitor 不发 Maven Central, npm 是唯一分发渠道)。
-# 需要重新生成时手动跑 scripts/cap-sync.sh 并提交 diff。
+# 2026-12-14：**Web 壳已删除**（Capacitor / Cordova / assets/public / cap-sync 全线移除），
+# 包内不再携带任何前端产物，构建也不再依赖 web/node_modules。
+# 曾经的四条 cap-sync 生成物断言随之删除（它们守的东西已经不存在）。
 
 build_web() {
   local a="$ROOT/android"
 
-  # 断言 cap sync 生成物在位(防误删/未提交)。缺失说明本仓不完整:
-  # 要么 clone 不完整(生成物已入库不该缺), 要么有人清了它们 —— 跑 scripts/cap-sync.sh 补齐。
-  [ -f "$a/app/src/main/assets/public/index.html" ] \
-    || die "[apk] 缺 android/app/src/main/assets/public/index.html —— cap sync 生成物残缺, 请跑 scripts/cap-sync.sh 并提交 diff。"
-  [ -f "$a/app/src/main/assets/capacitor.config.json" ] \
-    || die "[apk] 缺 capacitor.config.json —— 请跑 scripts/cap-sync.sh 并提交 diff。"
-  [ -f "$a/app/src/main/assets/capacitor.plugins.json" ] \
-    || die "[apk] 缺 capacitor.plugins.json —— 请跑 scripts/cap-sync.sh 并提交 diff。"
-  [ -d "$a/capacitor-cordova-android-plugins/src" ] \
-    || die "[apk] 缺 capacitor-cordova-android-plugins/ 源码 —— 请跑 scripts/cap-sync.sh 并提交 diff。"
+  # core library desugaring 已开启(2026-12-05): 白名单内的 Java 8 API(java.util.function /
+  # java.util.stream / java.time / java.util.Optional)已由 desugar_jdk_libs 在 minSdk 21 上补齐,
+  # 因此**不再禁止** java.util.function。仍未覆盖的是库方法(List.sort / Map#putIfAbsent /
+  # Collection#removeIf / String#codePoints 等), 它们不在白名单, 继续由下面片段扫描 +
+  # Api24MethodGuardTest + 两模块 lint NewApi=fatal 三层拦下。
+  # 扫描范围: tvshell + player-core + shell-core（三者都在 minSdk 21 设备上执行——老设备走 LITE 原生壳，Web 壳进程同样会跑 shell-core 的遥测/路由/数据层）。例外只有 :app：经 EntryRouter 只跑在 API 24+，允许现代 API。
+  # 片段均为精确形态, 避免泛化 .sort( 误伤 Collections.sort / Arrays.sort 等 API 1 合法调用。
+  # 边界说明: `List#sort` 这类**实例方法**无法在不误伤的前提下 grep（任何 `xxx.sort(` 都可能是
+  # 合法调用），故本层不列它 —— 由 Api24MethodGuardTest（白名单比对）与两模块 lint NewApi
+  # 把关。本层只负责"出现即必错"的确定形态：宁可少列，也不列一条永远命中不了的假规则
+  # （那只会给人"已覆盖"的错觉，比不写更糟）。
+  for ap24 in "ConcurrentHashMap.newKeySet(" \
+                ".putIfAbsent(" \
+                ".computeIfPresent(" \
+                ".computeIfAbsent(" \
+                ".removeIf(" \
+                ".codePoints()" \
+                "IntStream.toArray"; do
+    if grep -rnF "$ap24" \
+        "$a/tvshell/src/main/java" "$a/player-core/src/main/java" "$a/shell-core/src/main/java" \
+        --include="*.java" --include="*.kt" 2>/dev/null \
+        | grep -v '^\s*[^:]*:[0-9]*:\s*\*\|^\s*[^:]*:[0-9]*:\s*//'; then
+      die "[apk] 源码出现 desugaring 白名单之外的 API 24+ 片段 [$ap24] —— minSdk 21 上仍会 NoClassDefFoundError。改用 API 1 等价写法(先例 Collections.sort / 迭代器 remove / 手动 containsKey)。"
+    fi
+  done
 
-  # minSdk 21 无 coreLibraryDesugaring: java.util.function 是 API 24+, Android 6 老设备上
-  # 实现它的 lambda 合成类在链接期解析父接口失败 → NoClassDefFoundError(2026-10-15 坚果投影实测)。
-  # 这里只挡最惯犯(整词出现在代码里); 其它 API 24+ 误用(List.sort/putIfAbsent 等)靠 lint NewApi 把关。
-  # 扫描范围仅 tvshell + player-core(2026-10-15 分层): :app(web 壳)经 EntryRouter 只跑在 API 24+,
-  # 允许现代 API, 不受此限 —— 但其进程级代码(JerocineApp/DeviceProbe)老设备照样执行, guard 靠评审。
-  if grep -rn "java\.util\.function" \
-      "$a/tvshell/src/main/java" "$a/player-core/src/main/java" \
-      --include="*.java" --include="*.kt" 2>/dev/null \
-      | grep -v '^\s*[^:]*:[0-9]*:\s*\*\|^\s*[^:]*:[0-9]*:\s*//'; then
-    die "[apk] 源码出现 java.util.function —— minSdk 21 无 desugaring, Android 6 会 NoClassDefFoundError。改用自定义接口(先例 PlayerDialogHelper.IntConsumer / DownloadEngine.ProxyBaseSupplier)。"
-  fi
 
-  info "[apk] cap sync 生成物已在位(入库版, 构建不跑 cap sync)"
+  # 依赖钉版上限（M1 Task 10）: 传递升级抬高 API 门槛前先拦下。
+  info "[apk] checkDepCaps —— 依赖钉版上限"
+  run_gradlew "$a" checkDepCaps
+
+  # 门禁（M2 Task 11 起含 :shell-core）: 三模块单测 + lint 一并拦。
+  info "[apk] 门禁 —— 单测 + lint（player-core / tvshell / shell-core）"
+  run_gradlew "$a" \
+    :player-core:testDebugUnitTest :tvshell:testDebugUnitTest :shell-core:testDebugUnitTest \
+    :player-core:lintDebug :tvshell:lintDebug :shell-core:lintDebug
 
   local args=("assemble$VARIANT")
   if [ "${#EXTRA_GRADLE_ARGS[@]}" -gt 0 ]; then

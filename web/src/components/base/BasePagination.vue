@@ -159,7 +159,7 @@ function go(page: number): void {
 }
 
 /* 唯一两档豁免(方案 §一/§二.B): 移动端页码 chip = 28 —— 相邻数字 chip 的触达密度,
-   比标准(移动 24)略大; 平板/桌面 = 标准 32; TV 56 见下(不动) */
+   比标准(移动 24)略大; 平板/桌面 = 标准 32 */
 @media (max-width: 767px) {
   .jc-page-chip {
     min-width: 28px;
@@ -177,26 +177,5 @@ function go(page: number): void {
   min-width: var(--jc-ctrl-h);
   height: var(--jc-ctrl-h);
   font-size: var(--jc-ctrl-fs);
-}
-</style>
-
-<style>
-/* TV 模式：放大页码 chip + 焦点环 */
-[data-mode='tv'] .jc-page-chip {
-  min-width: 56px;
-  height: 56px;
-  padding: 0 var(--jc-space-4);
-  font-size: var(--jc-fs-base);
-}
-[data-mode='tv'] .jc-page-chip:focus,
-[data-mode='tv'] .jc-page-chip:focus-visible {
-  outline: none;
-  box-shadow: var(--jc-tv-focus-ring);
-  background-color: rgba(255, 255, 255, 0.12);
-  color: var(--jc-text-primary);
-}
-[data-mode='tv'] .jc-page-ellipsis {
-  height: 56px;
-  font-size: var(--jc-fs-base);
 }
 </style>

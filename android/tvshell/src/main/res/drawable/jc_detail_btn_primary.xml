@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  详情页主按钮（播放/继续观看）底色 —— 2026-12-13 改。
+
+  为什么必须改成 selector：原来 `JcDetailBtnPrimary` 直接挂 `@drawable/jc_brand_gradient`，
+  那是一个**静态 shape，没有焦点态**。遥控器聚焦到「播放」时视觉上毫无变化，
+  用户报的「播放/继续播放按钮用遥控聚焦没有显示」就是这个原因 —— 不是焦点丢了，
+  是按钮压根没画焦点态。（次按钮用 jc_tv_btn 有 selector，所以它有焦点态，
+  两相对比更显得主按钮「没反应」。）
+
+  焦点态怎么做：
+  - 常态：品牌渐变（不变，保持 web 观感）
+  - 聚焦：换用 web 的 hover 渐变（·jc-brand-gradient-hover，更亮一档）
+          + 2dp 白描边。白描边是 10-foot UI 里最稳的焦点信号：
+            纯靠渐变变亮在低端投影仪（色域窄、亮度低）上看不出来。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 聚焦/按下：更亮的品牌渐变 + 白色描边 -->
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="linear"
+                android:angle="315"
+                android:startColor="#B366F5"
+                android:centerColor="#8B92F7"
+                android:endColor="#6EE0F0" />
+            <stroke
+                android:width="2dp"
+                android:color="@color/jc_text" />
+            <corners android:radius="@dimen/jc_radius_lg" />
+        </shape>
+    </item>
+
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="linear"
+                android:angle="315"
+                android:startColor="#B366F5"
+                android:centerColor="#8B92F7"
+                android:endColor="#6EE0F0" />
+            <stroke
+                android:width="2dp"
+                android:color="@color/jc_text" />
+            <corners android:radius="@dimen/jc_radius_lg" />
+        </shape>
+    </item>
+
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="linear"
+                android:angle="315"
+                android:startColor="#9B49E7"
+                android:centerColor="#7184F0"
+                android:endColor="#4AD1E5" />
+            <corners android:radius="@dimen/jc_radius_lg" />
+        </shape>
+    </item>
+</selector>

@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { storeToRefs } from 'pinia'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { filmApi } from '@/api'
 import { useViewMode } from '@/composables/useViewMode'
 import { useGridRowsLimit } from '@/composables/useGridRowsLimit'
-import { useUIStore, useHistoryStore, useUserStore } from '@/stores'
+import { useUIStore } from '@/stores'
 import { getLiveSources } from '@/api/live'
 import HeroCarousel from '@/components/film/HeroCarousel.vue'
 import FilmRow from '@/components/film/FilmRow.vue'
@@ -25,8 +24,7 @@ import type { Card, HeroItem, HomeBanner, HomeData, HomeRow } from '@/types/film
  * - PC 大屏右侧栏显示 hot 前 12 条（取 content[0].hot，兜底合并）
  * - 加载中：HeroCarousel 区骨架 + 多行骨架
  * - 失败：整页 BaseEmpty
- * - TV(雷鸟卡片式): 渲染组件 HomeTv.vue(方案 B, defineAsyncComponent 异步分片),
- *   本壳只做数据获取/派生与路由逻辑, 经 props 单向传入; 不另起接口。
+ * 本壳只做数据获取/派生与路由逻辑, 经 props 单向传入; 不另起接口。
  */
 
 interface IndexState {
@@ -35,13 +33,10 @@ interface IndexState {
   data: HomeData | null
 }
 
-/** TV 渲染组件(方案 B 拆分): TV 模板/专属派生/TV CSS 全部在 HomeTv.vue, 仅 isTV 时挂载 */
-const HomeTv = defineAsyncComponent(() => import('./HomeTv.vue'))
 
-const { isTV } = useViewMode()
 const { limitToRows } = useGridRowsLimit()
 
-/** 000038: TV 金刚区直播卡仅按有无源决定显示(不受顶栏 liveNavEnabled 开关控制)。 */
+/** 000038: 金刚区直播卡仅按有无源决定显示(不受顶栏 liveNavEnabled 开关控制)。 */
 const hasLiveSources = ref(false)
 
 const state = ref<IndexState>({
@@ -104,7 +99,7 @@ const rows = computed(() => {
     .map((r) => ({ pid: r.nav.id, title: r.nav.name, items: r.hot?.length ? r.hot : r.latest }))
 })
 
-/** 原始区块(未过滤): TV「最新上架」面板/各分类专区按 rows[].hot/latest 派生(HomeTv) */
+/** 原始区块(未过滤) */
 const homeRows = computed<HomeRow[]>(() => state.value.data?.rows ?? [])
 
 /** 猜你喜欢: 合并各区块 latest 去重, 取 24 条(后端已排序, 不再前端 shuffle) */
@@ -123,12 +118,6 @@ const recommendGrid = computed<Card[]>(() => {
   }
   return merged.slice(0, 24)
 })
-
-/** 观看历史 / 登录态: TV 渲染组件的数据供给(「近期历史」前 3 条等派生已随组件下沉) */
-const historyStore = useHistoryStore()
-const { list: tvHistoryList } = storeToRefs(historyStore)
-const userStore = useUserStore()
-const { isLoggedIn } = storeToRefs(userStore)
 
 async function loadIndex(silent = false): Promise<void> {
   // silent = 不置 loading（"只刷数据"时避免整页骨架闪一下，观感等同重载）
@@ -162,7 +151,7 @@ const heroWrapEl = ref<HTMLElement | null>(null)
 function updateHeaderGate(): void {
   const el = heroWrapEl.value
   const img = el?.querySelector<HTMLElement>('.jc-hero__image')
-  if (!el || !img || isTV.value) {
+  if (!el || !img) {
     uiStore.headerSolidAt = 0
     return
   }
@@ -185,7 +174,6 @@ watch(
   () => heroSlides.value.length,
   remeasureHeaderGate
 )
-watch(isTV, updateHeaderGate)
 
 /** 原生壳从二级页回到首页（停留 ≥30s）时的"只刷数据"入口：重拉首页数据，不重载页面 */
 function onHomeDataRefresh() {
@@ -204,7 +192,7 @@ onMounted(() => {
   remeasureHeaderGate()
   window.addEventListener('resize', onWinResize)
   window.addEventListener('jc:home-data-refresh', onHomeDataRefresh)
-  // TV 金刚区直播卡: 只看有无源(用户原话"不受开关控制"), 复用在顶部 PublicHeader 同一缓存 key
+  // 金刚区直播卡: 只看有无源(用户原话"不受开关控制"), 复用在顶部 PublicHeader 同一缓存 key
   // 'live:sources', 此处只是让 key 在 HomeView 渲染阶段预热(若该 key 还没被其他页面触发过)。
   // hasLiveSources 是 ref, 有值即可; 不 await, 加载态下卡片默认隐藏(0 源时)更合理。
   void getLiveSources().then((resp) => {
@@ -253,22 +241,6 @@ onBeforeUnmount(() => {
 
     <!-- 正常 -->
     <template v-else-if="state.data">
-      <!-- ============================== TV: 雷鸟卡片式仪表盘 ============================== -->
-      <!-- 渲染组件(方案 B): TV 模板/专属派生(tvHero 轮播、tvRecent/tvHotPanel/tvLatestPanel/
-           tvCatPanels、设置卡守卫)/页级 TV CSS 全部在 HomeTv.vue; 此处只做数据供给。 -->
-      <HomeTv
-        v-if="isTV"
-        :hero-slides="heroSlides"
-        :top-ranking="topRanking"
-        :rows="rows"
-        :home-rows="homeRows"
-        :history-list="tvHistoryList"
-        :is-logged-in="isLoggedIn"
-        :has-live-sources="hasLiveSources"
-      />
-
-      <!-- ============================== 桌面 / 移动: 原样 ============================== -->
-      <template v-else>
         <!-- 轮播 Banner (后台配置优先, 无配置回退影片派生)。
              沉浸式(2026-10-10 评审定稿): 盒子几何/盒内文字/按钮/右侧海报/
              继续观看区位置全部维持原版; 只把图从"圆角框内显示"改为铺满页面
@@ -334,7 +306,6 @@ onBeforeUnmount(() => {
             />
           </div>
         </section>
-      </template>
     </template>
   </div>
 </template>

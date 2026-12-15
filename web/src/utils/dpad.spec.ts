@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { DPAD_KEY_MAP, normalizeDpadKey, installDpadBridge } from './dpad'
+import { DPAD_KEY_MAP, normalizeDpadKey } from './dpad'
 
 describe('DPAD_KEY_MAP', () => {
   it('方向键 19/20/21/22 映射到 Arrow*', () => {
@@ -50,41 +50,5 @@ describe('normalizeDpadKey', () => {
   ])('物理键盘字母 "%s"(keyCode %i 撞 D-pad 码) 原样返回', (ch, code) => {
     const e = new KeyboardEvent('keydown', { key: ch, keyCode: code })
     expect(normalizeDpadKey(e)).toBe(ch)
-  })
-})
-
-describe('installDpadBridge', () => {
-  let uninstall: (() => void) | null = null
-  afterEach(() => {
-    uninstall?.()
-    uninstall = null
-  })
-
-  // 回归：物理键盘按下与 D-pad 撞码的字母键，桥接不得 preventDefault（否则吞字符）
-  it.each([
-    ['r', 82],
-    ['b', 66],
-    ['u', 85],
-    ['w', 87],
-    ['x', 88],
-    ['y', 89],
-    ['z', 90]
-  ])('字母 "%s"(keyCode %i) 不被 preventDefault', (ch, code) => {
-    uninstall = installDpadBridge()
-    const e = new KeyboardEvent('keydown', {
-      key: ch,
-      keyCode: code,
-      bubbles: true,
-      cancelable: true
-    })
-    document.dispatchEvent(e)
-    expect(e.defaultPrevented).toBe(false)
-  })
-
-  it('真实 D-pad keyCode（无 key 字段）仍被桥接 preventDefault', () => {
-    uninstall = installDpadBridge()
-    const e = new KeyboardEvent('keydown', { keyCode: 21, bubbles: true, cancelable: true })
-    document.dispatchEvent(e)
-    expect(e.defaultPrevented).toBe(true)
   })
 })

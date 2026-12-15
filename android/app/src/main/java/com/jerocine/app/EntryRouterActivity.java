@@ -5,18 +5,22 @@ import android.content.Intent;
 import android.os.Bundle;
 
 import com.jerocine.tv.NativeShellActivity;
-// DeviceProbe 2026-10-12 起与 EntryRouterActivity 同处宿主 :app（com.jerocine.app），无需 import。
 
 /**
- * 单包合并后的唯一 launcher Activity。
+ * 唯一 launcher Activity。
  *
- * 职责: 启动时根据"用户选择 + 设备能力探针"决定走哪个壳, 然后立即转发并 finish 自己。
- * - 用户在设置里选了 web/native → 尊重用户选择
- * - auto(默认) → DeviceProbe 判定: SDK>=24 + WebView>=61 + 内存>=2GB → WebShell, 否则 NativeShell
- *   (WebView 61 门槛 2026-10-15 随 web 低版本兼容打包从 87 降下来)
+ * 2026-12-14：**Web 壳已删除**，本类不再做任何路由选择 —— 它现在只是一层
+ * 「无 UI 的透明转发页」，保证桌面图标的启动路径不变（launcher 声明留在这里，
+ * 外部 deep link 的 extras 也照旧透传给原生壳）。
  *
- * 设计为无 UI 的透明转发页: theme 用 AppTheme.NoActionBarLaunch(与 WebShell 同主题),
- * 用户看到的第一帧就是目标壳的启动画面, 感知不到中间有个路由器。
+ * 曾经承担的三件事，现状：
+ * - <b>设备能力探针</b>（SDK/WebView/内存三阈值 → WEB/NATIVE）：随 Web 壳一并删除。
+ *   低配设备现在由原生壳内部的 `VisualTierResolver` 分 LITE/FULL 两档，
+ *   不再需要「换一个壳」这种更重的降级手段。
+ * - <b>用户壳选择</b>（auto/web/native）：只剩一个壳，选择项已无意义。
+ * - <b>远端壳策略</b>（ShellPolicy / nativePercent 灰度）：同上。
+ *
+ * 设计为无 UI 的透明转发页：用户看到的第一帧就是原生壳的启动画面。
  */
 public class EntryRouterActivity extends Activity {
 
@@ -24,21 +28,14 @@ public class EntryRouterActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        DeviceProbe.ShellTarget target = DeviceProbe.resolve(this);
-
-        Intent intent;
-        if (target == DeviceProbe.ShellTarget.WEB) {
-            intent = new Intent(this, WebShellActivity.class);
-        } else {
-            intent = new Intent(this, NativeShellActivity.class);
-        }
-        // 保留可能的 extras(如外部 deep link 传入的参数)
+        Intent intent = new Intent(this, NativeShellActivity.class);
+        // 保留可能的 extras（外部 deep link 传入的参数）
         if (getIntent().getExtras() != null) {
             intent.putExtras(getIntent().getExtras());
         }
         startActivity(intent);
         finish();
-        // 取消转场动画, 让路由器页→壳页的切换无感知
+        // 取消转场动画，让路由器页→壳页的切换无感知
         overridePendingTransition(0, 0);
     }
 }

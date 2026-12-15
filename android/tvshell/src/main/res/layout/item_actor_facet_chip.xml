@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  演员页筛选胶囊（2026-12-13 用户：按按钮尺寸规则取「小尺寸」，左右内间距加宽）
+
+  尺寸档（与全站按钮同一规则体系）：
+    高 = jc_btn_h_sm(32dp) —— 比标准档 md(36) 小一号，符合用户「小尺寸」要求
+    内距 = jc_btn_px_md(14dp) —— 用户要求「内间距也加宽」，所以内距取 md 档而不是 sm
+    字 = jc_btn_fs_sm(13sp)
+  间距（左右外间距）由容器 gap 给（见 item_actor_facets_header.xml），
+  胶囊自身不带 margin —— 否则最后一个会把右缘顶出一截（全站已定的口径）。
+-->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/JcChip"
+    android:layout_width="wrap_content"
+    android:layout_height="@dimen/jc_btn_h_sm"
+    android:clickable="true"
+    android:ellipsize="end"
+    android:focusable="true"
+    android:gravity="center"
+    android:maxLines="1"
+    android:paddingHorizontal="@dimen/jc_btn_px_md"
+    android:textSize="@dimen/jc_btn_fs_sm" />

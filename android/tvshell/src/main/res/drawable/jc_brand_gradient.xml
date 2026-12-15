@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  品牌渐变：对齐 web 的 `·jc-brand-gradient: linear-gradient(135deg,#9b49e7 0%,#4ad1e5 100%)`。
+  sticky="1" 是粘贴规则（直接写成两色渐变，不要中间过渡）。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+      android:type="linear"
+      android:angle="315"
+        android:startColor="#9B49E7"
+        android:centerColor="#7184F0"
+        android:endColor="#4AD1E5" />
+    <corners android:radius="@dimen/jc_radius_lg" />
+</shape>

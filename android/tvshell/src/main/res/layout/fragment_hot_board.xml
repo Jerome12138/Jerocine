@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/jc_bg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/jc_page_padding_horizontal">
+
+        <!--
+          顶部导航栏（2026-12-13 用户：热榜页也用首页那条导航栏，替换掉「返回按钮 + 标题」行）。
+          原标题右侧的统计（共 N 部）按用户要求不再显示。
+        -->
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/hot_board_grid"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="10dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:scrollbars="none" />
+
+        <TextView
+            android:id="@+id/hot_board_message"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:textColor="@color/jc_tv_text_secondary"
+            android:textSize="@dimen/jc_fs_base"
+            android:visibility="gone" />
+
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/hot_board_progress"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:layout_gravity="center"
+        android:indeterminateTint="@color/jc_accent" />
+</FrameLayout>

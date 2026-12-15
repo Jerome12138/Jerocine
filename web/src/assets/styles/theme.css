@@ -1,7 +1,6 @@
 /* ============================================================
  * Jerocine 设计 Token（暗色主题）
  * 来源：doc/design/design-tokens.md 第 9 节
- * 增量：doc/handover/04-tv-addendum.md 第 2 节（TV 模式覆盖）
  * ============================================================ */
 
 :root {
@@ -105,11 +104,11 @@
   --jc-fs-display: clamp(1.75rem, 1.2rem + 1.5vw, 2.25rem); /* 详情页大标题, 28-34px */
   --jc-fs-hero: clamp(2.25rem, 3.5vw + 0.75rem, 4rem);
   /* 卡片角标(热度 Hot N / 评分)专用: 比 xs 再小一档 —— 海报角标一旦接近正文大小,
-     左上"Hot N"与右上"评分"在窄卡片上会挤到一起(用户反馈过)。TV 档见下方覆盖(同值, 都 11px)。 */
+     左上"Hot N"与右上"评分"在窄卡片上会挤到一起(用户反馈过)。 */
   --jc-fs-badge: 0.6875rem;
   /* 影片卡片片名(首页/榜单/分类/搜索等全站卡片): 三端阶梯(2026-11-07 用户反馈"移动端有点大,
      三端逐个缩小") —— 此处 0.8125rem(13px) 是移动档(<768)默认值; 平板 ≥768 覆盖为 14px、
-     桌面 ≥1024 覆盖为 15px(见下方两个断点块); TV 档 15px(= TV 的 sm, 见 [data-mode="tv"] 覆盖)。
+     桌面 ≥1024 覆盖为 15px(见下方两个断点块)。
      此前片名没设 font-size, h4 经 UnoCSS preflight font-size:inherit 恒 16px, 是"偏大"的根因。 */
   --jc-fs-card-title: 0.8125rem;
 
@@ -151,7 +150,7 @@
   --jc-gutter-desktop: 40px;
 
   /* ---------- 管理表格密度 ---------- */
-  /* 桌面紧凑行密度（ManageTable 单元格纵向 padding）; TV 下放宽保遥控可读 */
+  /* 桌面紧凑行密度（ManageTable 单元格纵向 padding） */
   --jc-table-cell-py: 10px;
 
   /* ---------- 卡片 (3:4 影视封面) ---------- */
@@ -189,7 +188,7 @@
 
   /* ---------- 管理端控件尺寸 ----------
    * 模型(2026-11-05 定, 见 docs/方案-web控件三档标准统一-2026-11-05.md §一/§六 A′):
-   *   · **标准档按端决定**(移动 24 / 平板 28 / 桌面 32 / TV 48) —— 组件默认**不标 size** 即跟随;
+   *   · **标准档按端决定**(移动 24 / 平板 28 / 桌面 32) —— 组件默认**不标 size** 即跟随;
    *   · sm/lg 是"相对标准"的**派生档**: 只写公式, 不逐端重复写值(4 端 × 3 档 → 4 个标准值 + 3 条公式);
    *     语义与 EP/主流库一致(small = 比标准小一档 / large = 大一档);
    *   · 移动端 `-sm` **钉死 = 标准**: 最小端本就全员紧凑, 不派生更小值(避免 20px 触达)。
@@ -369,7 +368,7 @@ body {
 }
 
 /* ===== 表单控件(输入/多行/选择)聚焦：不套上面这条全局青色 outline，只留紫色描边 =====
- * 2026-11-06 用户报：管理后台点进输入框/选择框会冒出"只在 TV 上见过"的青色粗框 ——
+ * 2026-11-06 用户报：管理后台点进输入框/选择框会冒出青色粗框 ——
  * 成因同 2026-11-05 的 .jc-hotarea 事故：全局 :focus-visible(theme.css) 在 uno.css 之后加载，
  * 同特异性下把控件自带的 .outline-none 压掉了。
  * 这里用 (0,2,0) 的 .jc-field 明确压过全局 (0,1,0)；描边颜色由 --jc-border-ctrl-focus(紫)给。
@@ -443,202 +442,6 @@ body {
   /* 保留默认 token，移动端无特殊覆盖 */
 }
 
-/* ============================================================
- * TV 模式覆盖（来自 04-tv-addendum.md 第 2 节）
- * ============================================================ */
-[data-mode="tv"] {
-  /* TV 安全区 — 用 clamp 适配 CSS 视口宽度. Android WebView 在 1080p TV 上因
-   * dpr=2 + width=device-width, CSS 视口被压成 960. 固定 48px 安全区 + 1600
-   * 容器 + 420 搜索框 等设计稿是按 1920 CSS px 算的, 在 960 视口里 header /
-   * 详情容器全部溢出. 改成 vw-based 自适应即可在任意 CSS 视口宽下正确显示. */
-  --jc-tv-safe: clamp(48px, 5vw, 96px); /* P0: overscan 安全区 ~5%(原 16~48 偏小, 10-foot 须更大留边) */
-  --jc-tv-safe-y: clamp(27px, 5vh, 54px); /* P0: 纵向安全区 ~5% */
-  --jc-table-cell-py: 12px; /* 表格行高略增, 10-foot 视距行密度保可读 */
-
-  /* 管理端控件尺寸 — TV(10-foot 视距)统一放大 —— **TV 独立档, 不参与三档统一**(方案 §一) */
-  --jc-ctrl-h: 48px;
-  --jc-ctrl-h-sm: 40px;
-  --jc-ctrl-h-lg: 56px;
-  --jc-ctrl-fs: 1.125rem;
-  --jc-ctrl-fs-sm: 1rem;
-  --jc-ctrl-fs-lg: 1.25rem;
-  --jc-ctrl-px: 20px;
-  --jc-ctrl-px-sm: 16px;
-  --jc-ctrl-px-lg: 24px;
-  --jc-ctrl-py: 8px; /* 保持 TV 现状(未纳入本次 2/3/4 缩紧) */
-  --jc-switch-w: 64px;
-  --jc-switch-h: 36px;
-  --jc-switch-knob: 30px;
-
-  /* 字号阶梯（2026-09-23 起为 TV 的**唯一**基准, 别再在组件里硬编码字号）
-   *
-   * 语义约定（写新样式时对号入座, 不要凭感觉挑 token）:
-   *   hero    巨标题   详情页主视觉（6.4 视距下的"最大一级", 全站仅 1~2 处）     48~72
-   *   3xl     页面大标题 详情页片名 / 结果页大标题                               44
-   *   2xl     轮播片名   首页推荐轮播的片名                                       36
-   *   xl      分类卡标题 分类卡主标题 / 桌面端页面标题                             28
-   *   lg      空态大标题 空态、提示类大标题                                      24
-   *   md      主按钮     主操作按钮文字                                           22
-   *   base    区块标题   板块标题("近期历史/热门榜单")、分类页/筛选页页头、正文、
-   *                      顶部频道胶囊、chip、字母格、选集格                       18
-   *   sm      次级       卡片名、功能卡主文案、次要按钮、区块副标题                   15
-   *   xs      最小       卡片副信息(年份·地区)、功能卡描述、时间戳、极次要说明        13
-   *   badge   角标       海报角标(Hot N / 评分), 比 xs 再小一档以求紧凑              11
-   *
-   * 依据: 1080p 电视 CSS 视口约 960px(dpr=2) ⇒ CSS 值 ×2 ＝ 物理像素。
-   * 正文 18 CSS = 36 物理 px（10-foot 视距下可读下限约 24）。
-   * 沿革: 2026-09-23 用户先反馈"大标题整体偏大、角标挤在一起" → 整条阶梯降一档;
-   * 同日再反馈"近期历史/热门榜单这类标题还能再小一点、角标文字再小一点" →
-   * 区块标题落到 base(18)、badge 由 12 落到 11, 同时把散落在组件里的硬编码字号收敛回 token。
-   */
-  --jc-fs-xs: 0.8125rem;
-  --jc-fs-sm: 0.9375rem;
-  --jc-fs-base: 1.125rem;
-  --jc-fs-md: 1.375rem;
-  --jc-fs-lg: 1.5rem;
-  --jc-fs-xl: 1.75rem;
-  --jc-fs-2xl: 2.25rem;
-  --jc-fs-3xl: 2.75rem;
-  --jc-fs-display: clamp(2rem, 1.6rem + 1.4vw, 2.5rem); /* 详情页大标题 32-40px */
-  --jc-fs-hero: clamp(3rem, 4vw + 1rem, 4.5rem);
-  /* 角标(11px)与基础档同值 —— TV 上角标不再单独放大; 紧凑靠"角标不跟正文缩放"实现,
-     真正挤压来源是左右两个角标同排, 故配套收了内边距(FilmCard/tv-cards 里 padding 1px 2px)。 */
-  --jc-fs-badge: 0.6875rem;
-  /* 卡片片名: TV 用 sm 档 15px(与「sm 次级·卡片名」语义行一致), FilmCard 里的 TV 专属
-     font-size 覆盖已删, 由本令牌统一供给。 */
-  --jc-fs-card-title: 0.9375rem;
-
-  /* 间距适当放大 */
-  --jc-space-4: 20px;
-  --jc-space-6: 28px;
-  --jc-space-8: 40px;
-  --jc-space-12: 64px;
-
-  /* 列表/横滚列数（TV）: 每行恒 6 张完整卡片（大屏 + 遥控器浏览）, 缩进改用 TV 安全区,
-     卡间距放大一档。覆盖 :root 的响应式阶梯, 故组件内不需再写 TV 专属宽度规则。 */
-  --jc-list-cols: 6;
-  --jc-rail-cols: 6;
-  --jc-rail-gaps: 5;
-  --jc-rail-edge: var(--jc-tv-safe);
-  --jc-rail-gap: var(--jc-space-6);
-
-  /* 容器 max 不再写死 1600 — 让 100% 视口决定上界, 不会再有"容器比视口宽"的问题 */
-  --jc-container-max-2xl: 100vw;
-
-  /* 焦点环（TV 专用）— P0 强化: 4px 青环 + 24px 柔光晕(原 16px), 10-foot 更醒目.
-   * 统一所有组件焦点态引用此 token, 别再硬编码. */
-  --jc-tv-focus-ring: 0 0 0 2px rgba(11, 11, 15, 0.92),
-    0 0 0 4px var(--jc-brand-cyan),
-    0 0 24px 0 rgba(74, 209, 229, 0.55);
-  /* P0 焦点放大: 通用 focusable 1.08(原 1.04, 按钮/nav/chip 适度);
-   * 影视卡海报用 -card 1.18; 横图(16:9 继续观看进度卡)1.08; 小件 1.1 (参考通行 1.2×) */
-  --jc-tv-focus-scale: 1.08;
-  --jc-tv-focus-scale-card: 1.18;
-  --jc-tv-focus-scale-h: 1.08;
-  --jc-tv-focus-scale-sm: 1.1;
-  --jc-dur-focus: 200ms;
-
-  /* 玻璃面(沿用安卓原生壳暗色玻璃, 命名 token 杜绝硬编码漂移) */
-  --jc-tv-glass: rgba(21, 21, 28, 0.88);
-  --jc-tv-glass-soft: rgba(30, 30, 40, 0.7);
-  --jc-tv-stroke: rgba(255, 255, 255, 0.13);
-  /* 悬浮玻璃顶栏(P1 用): Banner 区焦点在内容时半透明悬浮, 顶到 Tab 恢复实色 */
-  --jc-tv-header-float: linear-gradient(
-    180deg,
-    rgba(11, 11, 15, 0.72) 0%,
-    rgba(11, 11, 15, 0) 100%
-  );
-  --jc-tv-header-solid: rgba(11, 11, 15, 0.92);
-
-  /* 选中态(持续, 独立于瞬时 focus): 当前集/当前频道/当前分类 */
-  --jc-tv-selected-bg: rgba(74, 209, 229, 0.14);
-  --jc-tv-selected-stroke: var(--jc-brand-cyan);
-
-  /* 卡片 / Hero / 金刚区 尺寸(vw/clamp 自适应 960~1920) */
-  --jc-tv-card-min: clamp(180px, 16vw, 260px);
-  --jc-tv-hero-h: clamp(180px, 40vh, 480px); /* 沉浸 Banner 占屏 ~40%; 纯 vh 主导(旧 420px 下限在 TV 被压的 ~540 CSS 视口上会顶到近满屏) */
-  --jc-tv-quick-size: clamp(72px, 8vw, 120px);
-  --jc-tv-row-gap: var(--jc-space-12);
-
-  /* 品牌色 TV 接管(防漏红: TV 主色锚定青/紫青渐变, 桌面/移动/后台仍红) */
-  --jc-brand-primary: var(--jc-brand-cyan);
-  --jc-border-brand: var(--jc-brand-cyan);
-}
-
-/* TV 焦点样式：替代 hover；focus + focus-visible 双覆盖（D-pad 操作不一定触发 :focus-visible） */
-[data-mode="tv"] [data-focusable="true"]:focus,
-[data-mode="tv"] [data-focusable="true"]:focus-visible,
-[data-mode="tv"] [data-focus="true"] {
-  outline: none;
-  transform: scale(var(--jc-tv-focus-scale));
-  box-shadow: var(--jc-tv-focus-ring);
-  z-index: 5;
-  transform-origin: center;
-  transition:
-    transform var(--jc-dur-fast) var(--jc-ease-spring),
-    box-shadow var(--jc-dur-fast) var(--jc-ease-standard);
-}
-
-/* 禁用桌面端默认 :focus-visible 蓝边在 TV 下的双重描边。
- * 2026-10-10: 光杀 outline 不够 —— 全局 :focus-visible(见顶部)同时给了 box-shadow 青环,
- * 它在 TV 下对**未挂 data-focusable**的胶囊/按钮照样生效, 遇 overflow 裁剪的容器
- * (滚动行/圆角格)被裁成"截断的蓝色边框"(用户反馈)。这里兜底换成 TV 焦点环
- * (无 scale, 对布局零影响); 带 data-focusable 的组件仍走上面的放大+环规则,
- * 本条 specificity 更低不冲突。 */
-[data-mode="tv"] :focus-visible {
-  outline: none;
-  box-shadow: var(--jc-tv-focus-ring);
-}
-
-/* TV: 禁横向滚动 + 隐藏纵向滚动条 (光标 scrollIntoView 驱动滚动, 不显示原生滚动条)
- * 关键: data-mode 直接放在 <html> 上, 所以选择器必须用 html[data-mode="tv"], 而不是
- * [data-mode="tv"] html — 后者要求 html 是 [data-mode="tv"] 的后代, 但 html 是根, 永
- * 远不匹配. 这个 bug 让 TV 模式下页面横向溢出无法被裁剪, 容器能左右滚动. */
-html[data-mode="tv"],
-html[data-mode="tv"] body {
-  /* 关键: 用 overflow-x: clip 而非 hidden.
-   * hidden 在"另一轴 visible"时会被规范强制把 overflow-y 计算成 auto,
-   * 导致 html/body/#app 三层各自成为锁死一屏高的独立滚动容器 → 真正滚动的是
-   * 最内层 #app, 而 router scrollBehavior{top:0} 只滚 document.scrollingElement(html),
-   * 滚错容器 → 进详情页不回顶. clip 同样裁横向溢出但不触发该副作用, 也不建滚动容器,
-   * 滚动回到 document, {top:0} 生效.
-   * 老内核(Chrome<90)不认识 clip → 回退 hidden: 有"进详情页不回顶"的已知副作用,
-   * 但比横向能滚出去好得多(2026-10-23 TV 盒 Chrome 66 实测). */
-  overflow-x: hidden;
-  overflow-x: clip;
-  max-width: 100vw;
-  scrollbar-width: none;
-}
-html[data-mode="tv"]::-webkit-scrollbar,
-html[data-mode="tv"] body::-webkit-scrollbar {
-  display: none;
-}
-/* 防 SPA 根容器溢出 (有些组件用 px 写死宽度可能撑爆) — 同样用 clip 不创建滚动容器 */
-[data-mode="tv"] #app {
-  max-width: 100vw;
-  overflow-x: hidden; /* 老内核回退(不认识 clip), 同上 */
-  overflow-x: clip;
-}
-
-/* TV: FilmCard 聚焦时, 整张卡片不放大, 只放大上方 poster 区, 文字部分静止
- * (用户要求"列表只有图能选中即可, 下面文字不需要") */
-[data-mode="tv"] .jc-film-card[data-focusable="true"]:focus,
-[data-mode="tv"] .jc-film-card[data-focusable="true"]:focus-visible {
-  transform: none;
-  box-shadow: none;
-  outline: none;
-}
-[data-mode="tv"] .jc-film-card[data-focusable="true"]:focus .jc-film-card__poster,
-[data-mode="tv"] .jc-film-card[data-focusable="true"]:focus-visible .jc-film-card__poster {
-  transform: scale(var(--jc-tv-focus-scale-card));
-  box-shadow: var(--jc-tv-focus-ring);
-  z-index: 5;
-  transform-origin: center;
-  transition:
-    transform var(--jc-dur-fast) var(--jc-ease-spring),
-    box-shadow var(--jc-dur-fast) var(--jc-ease-standard);
-}
-
 /* ---------- 触达热区（方案 §三；数学 2026-11-05 审查修正：4px inset → 24 视觉命中 32×32 / 32 视觉命中 40×40，≈44 仅 6px inset+32 视觉成立） ----------
  * 用法: 给视觉尺寸 <44px 的控件加 `.jc-hotarea`；默认向外扩 6px。
  *       横向相邻控件（间距 8px 档）用内联 `style="--jc-hotarea-inset: 4px"` 收窄, 避免命中重叠；
@@ -672,21 +475,12 @@ html[data-mode="tv"] body::-webkit-scrollbar {
  * 老内核"声明能存、var() 引用处整条失效", 所以不能用"先写 px 再写 clamp"
  * 的同属性覆盖(那只会让老内核拿到 clamp 然后失效), 必须用 @supports 分流:
  * 老内核命中 not 分支拿静态值, 现代内核命中 false 跳过、继续用 clamp。
- * 静态值取各 clamp 区间的中位偏下(TV 盒 CSS 视口常见 960~1280)。
+ * 静态值取各 clamp 区间的中位偏下(窄视口常见 960~1280)。
  * ============================================================ */
 @supports not (width: clamp(1px, 1vw, 2px)) {
   :root {
     --jc-fs-display: 1.9rem; /* clamp(1.75rem, 1.2rem+1.5vw, 2.25rem) 中位 */
     --jc-fs-hero: 2.75rem;   /* clamp(2.25rem, 3.5vw+0.75rem, 4rem) 中位偏下 */
-  }
-  [data-mode="tv"] {
-    --jc-fs-display: 2.1rem; /* clamp(2rem, 1.6rem+1.4vw, 2.5rem) 中位 */
-    --jc-fs-hero: 3.5rem;    /* clamp(3rem, 4vw+1rem, 4.5rem) 中位偏下 */
-    --jc-tv-safe: 48px;      /* clamp(48px, 5vw, 96px) 下限(960 视口 ≈48) */
-    --jc-tv-safe-y: 27px;    /* clamp(27px, 5vh, 54px) 下限 */
-    --jc-tv-card-min: 200px; /* clamp(180px, 16vw, 260px) 中位偏下 */
-    --jc-tv-hero-h: 320px;   /* clamp(180px, 40vh, 480px) 中位偏下 */
-    --jc-tv-quick-size: 84px;/* clamp(72px, 8vw, 120px) 中位偏下 */
   }
 }
 

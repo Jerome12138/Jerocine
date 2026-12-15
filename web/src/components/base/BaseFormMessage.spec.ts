@@ -29,10 +29,10 @@ describe('BaseFormMessage', () => {
     expect(w.find('p').exists()).toBe(false)
   })
 
-  it('class 透传合并: 宿主可追加类(TV 分支 jc-tv-login__err 原款由宿主类覆盖)', () => {
-    const w = mount(BaseFormMessage, { props: { message: 'x' }, attrs: { class: 'jc-tv-login__err' } })
-    expect(w.find('p').classes()).toContain('jc-tv-login__err')
-    // 基础类仍在(TV scoped 规则以更高特异性接管, 见 LoginView TV 分支核对记录)
+  it('class 透传合并: 宿主可追加类并覆盖原款视觉', () => {
+    const w = mount(BaseFormMessage, { props: { message: 'x' }, attrs: { class: 'host-extra' } })
+    expect(w.find('p').classes()).toContain('host-extra')
+    // 基础类仍在(宿主类只做增补)
     expect(w.find('p').classes()).toContain('text-xs')
   })
 })

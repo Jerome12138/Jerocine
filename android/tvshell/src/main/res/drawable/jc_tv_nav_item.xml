@@ -1,5 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  顶部胶囊导航项（2026-12-13 第 5 条：选中项要高亮并加深颜色）
+
+  状态优先级（自上而下）：
+    1. 选中 + 聚焦 → 强调色底（深一档）+ 2dp 白描边 + 白字（由 adapter 设 textColor）
+    2. 选中       → 强调色底（深一档），无描边
+    3. 聚焦       → 透明底 + 2dp 白描边（焦点环）
+    4. 常态       → 透明底
+
+  为什么选中用「深一档」而不是「亮一档」：胶囊自身是深色底（黑 35%），
+  选中若用浅色会跟聚焦白边撞在一起、分不清「当前页」和「遥控器停在这」。
+  深一档 + 白色的文字对比，两者同时出现时也各自可辨。
+-->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_focused="true"><shape><solid android:color="@color/jc_accent_dim"/><stroke android:width="2dp" android:color="@color/jc_accent"/><corners android:radius="22dp"/></shape></item>
-    <item><shape><solid android:color="@android:color/transparent"/><corners android:radius="22dp"/></shape></item>
+
+    <!-- 选中 + 聚焦：白底不变，只加一圈强调色描边（白底上再画白边看不见） -->
+    <item android:state_selected="true" android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/jc_text" />
+            <stroke
+                android:width="2dp"
+                android:color="@color/jc_accent" />
+            <corners android:radius="@dimen/jc_nav_item_radius" />
+        </shape>
+    </item>
+
+    <!-- 选中 = **白底**（2026-12-13 用户第 6 条）。文字色由 Adapter 同步改成深色，
+         否则白底 + 白字会看不见。 -->
+    <item android:state_selected="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/jc_text" />
+            <corners android:radius="@dimen/jc_nav_item_radius" />
+        </shape>
+    </item>
+
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <stroke
+                android:width="2dp"
+                android:color="@color/jc_text" />
+            <corners android:radius="@dimen/jc_nav_item_radius" />
+        </shape>
+    </item>
+
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <corners android:radius="@dimen/jc_nav_item_radius" />
+        </shape>
+    </item>
+
 </selector>

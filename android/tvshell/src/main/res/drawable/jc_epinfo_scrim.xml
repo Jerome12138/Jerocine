@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  封面底部集数信息条的压暗底（2026-12-13）
+
+  渐变对齐 web `.jc-film-card__epinfo`：
+  `linear-gradient(to top, rgba(0,0,0,.85) 0%, rgba(0,0,0,.45) 60%, rgba(0,0,0,0) 100%)`
+
+  底部两角跟海报同圆角：不依赖父级 clipToOutline —— LITE 档（投影仪就是这一档）
+  在真机上出现过「底部圆角消失」，把圆角直接画在压暗层自己身上更稳。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="90"
+        android:centerColor="#73000000"
+        android:endColor="@android:color/transparent"
+        android:startColor="#D9000000"
+        android:type="linear" />
+    <corners
+        android:bottomLeftRadius="@dimen/jc_panel_radius"
+        android:bottomRightRadius="@dimen/jc_panel_radius"
+        android:topLeftRadius="0dp"
+        android:topRightRadius="0dp" />
+</shape>

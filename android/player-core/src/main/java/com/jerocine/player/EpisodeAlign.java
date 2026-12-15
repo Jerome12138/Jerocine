@@ -1,5 +1,7 @@
 package com.jerocine.player;
 
+import com.jerocine.shell.epid.EpisodeKey;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,9 +35,18 @@ public final class EpisodeAlign {
     }
 
     /** 精确档：可据此**自动**换源；BY_ORDINAL/POSITION 是启发式兜底 ⇒ 只提示、不自动切。 */
+    /**
+     * 是否允许**自动**换到这个源（2026-12-14 收紧）。
+     *
+     * 用户口径：**epid 不一致不要自动切**，也不回退到序号/位置逻辑（那会把「第 3 集」
+     * 配到别的第 3 集上，切过去内容是错的，比卡顿更糟）。
+     *
+     * 所以只放行 {@link Tier#EXACT}（身份串全等 + 证据层 sameEpisode 双关）。
+     * 曾经的 SAME_PERIOD / SAME_DATE / BY_SERIES 都属于「epid 不一致但看起来像同一集」，
+     * 它们仍可用于**展示/手动切源提示**（随时可放开给 UI 用），但不再触发自动换源。
+     */
     public static boolean canAutoSwitch(Tier t) {
-        return t == Tier.EXACT || t == Tier.SAME_PERIOD || t == Tier.SAME_DATE
-                || t == Tier.BY_SERIES;
+        return t == Tier.EXACT;
     }
 
     public static final class Result {
@@ -81,7 +92,14 @@ public final class EpisodeAlign {
         Map<String, List<Integer>> groups = new LinkedHashMap<>();
         for (int i = 0; i < list.size(); i++) {
             String g = list.get(i).series + '\u0001' + list.get(i).variant;
-            groups.computeIfAbsent(g, x -> new ArrayList<>()).add(i);
+            // 2026-12-05: Map#computeIfAbsent 是 API 24+，minSdk 21 上 Android 6 会崩。
+            // 改用 get + 空判 + put（API 1），语义等价。
+            List<Integer> bucket = groups.get(g);
+            if (bucket == null) {
+                bucket = new ArrayList<>();
+                groups.put(g, bucket);
+            }
+            bucket.add(i);
         }
         for (List<Integer> idxs : groups.values()) {
             TreeSet<String> keys = new TreeSet<>((a, b) -> {

@@ -9,7 +9,6 @@ import BaseEmpty from '@/components/base/BaseEmpty.vue'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import SkeletonGrid from '@/components/base/SkeletonGrid.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
-import TvSectionHeader from '@/components/base/TvSectionHeader.vue'
 import FilmCard from '@/components/film/FilmCard.vue'
 import RelatedList from '@/components/film/RelatedList.vue'
 import EpisodeTabs from '@/components/film/EpisodeTabs.vue'
@@ -18,12 +17,10 @@ import { useHistoryStore } from '@/stores/history'
 import { useFavoriteStore } from '@/stores/favorite'
 import { useSiteStore } from '@/stores/site'
 import { storeToRefs } from 'pinia'
-import { isNative } from '@/utils/jerocineNative'
 import { formatHotBadge } from '@/utils/format'
 import { resolveBlobUrl } from '@/utils/blobImg'
 import { useViewMode } from '@/composables/useViewMode'
 import { useGridRowsLimit } from '@/composables/useGridRowsLimit'
-import { dispatchNativePlaylist } from '@/utils/nativePlay'
 import { indexByServerEpid } from '@/utils/episodeKey'
 
 /**
@@ -36,7 +33,7 @@ import { indexByServerEpid } from '@/utils/episodeKey'
  * - EpisodeTabs：sources=detail.sources；选集走 router.push
  * - RelatedList：传入 relate
  *
- * TV(雷鸟卡片式) 分支：isTV 时复用同一份 state/方法/播放契约, 仅换 chrome 布局
+ * 2026-12-14：Web 端 TV 模式已删除，本页只渲染桌面/移动形态。
  * (cover 模糊大背景 + 左竖海报 + 右信息 + 操作组 + 选集 + 相关推荐 6 列 FilmCard)。
  */
 
@@ -46,10 +43,8 @@ const historyStore = useHistoryStore()
 const favoriteStore = useFavoriteStore()
 const siteStore = useSiteStore()
 const { map: favoriteMap } = storeToRefs(favoriteStore)
-const { isDesktop, isTV } = useViewMode()
+const { isDesktop } = useViewMode()
 
-/** TV 渲染组件(方案 B 拆分): TV 模板 / TV 样式全在 FilmDetailTv.vue, 仅 isTV 时挂载 */
-const FilmDetailTv = defineAsyncComponent(() => import('./FilmDetailTv.vue'))
 
 /** 分享: 复制当前页 URL 到剪贴板, 短暂反馈 (优先用后台配置的 domain 拼绝对地址) */
 const shareLabel = ref<string>('分享')
@@ -239,15 +234,12 @@ const displayContent = computed(() => {
 /** ============== 跳转 ============== */
 
 /**
- * 跳播放. APK 壳 (isNative) 时直接调 native player 不走 /play 路由 — 之前先 router.push
- * 到 /play, PlayView setup 再 detect native 调 playPlaylist, 体验上是"先闪一下空白 web
- * 页再开 native player". 直跳省去中间 web 渲染.
+ * 跳播放（web 播放页）。
  *
  * resumeSec 可选, 继续观看时传入秒数.
  *
- * 关键: native 路径必须先 historyStore.record(...) 建一条历史 — 否则 native 周期
- * playerProgress 回到 web, historyStore.updateProgress 因"无已有 record"直接 no-op,
- * 详情页 resumeRecord 永远是旧的, 退出 player 也看不到最新集数 / 进度.
+ * 跳转前先 historyStore.record(...) 建一条历史 —— 播放页/续播位置都读它,
+ * 缺记录会导致详情页"继续观看"停在旧进度.
  */
 function gotoPlay(sourceId: string, episodeIndex: number, resumeSec = 0): void {
   const d = detail.value
@@ -276,11 +268,6 @@ function gotoPlay(sourceId: string, episodeIndex: number, resumeSec = 0): void {
       pid: d.pid,
       cid: d.cid
     })
-  }
-  if (isNative()) {
-    // 统一派发(映射源+建历史+skip 全在 dispatchNativePlaylist 一处)
-    if (dispatchNativePlaylist(d, sourceId, episodeIndex, resumeSec)) return
-    // 数据不全, 回退到 web 路由让 PlayView 自己拉
   }
   router.push({
     path: '/play',
@@ -346,11 +333,6 @@ function resumeWatching(): void {
   if (!r) return
   const d = detail.value
   if (!d) return
-  // 走统一 gotoPlay (APK 直接 native, web 才路由)
-  if (isNative()) {
-    gotoPlay(r.source, r.episodeIndex, r.currentTime)
-    return
-  }
   router.push({
     path: '/play',
     query: {
@@ -423,31 +405,6 @@ function handleToggleFavorite(): void {
       </div>
     </template>
 
-    <!-- ============== TV(雷鸟卡片式) 分支 ============== -->
-    <!-- 渲染组件(方案 B): TV 模板 / TV 样式全在 FilmDetailTv.vue; 此处只做数据与回调供给
-         (detail / 评分 / chips / 续播 / 收藏 / 选源 / 跳播放, 跳播放内含原生播放派发)。 -->
-    <FilmDetailTv
-      v-else-if="isTV"
-      :detail="detail"
-      :hero-bg-style="heroBgStyle"
-      :score="score"
-      :tag-chips="tagChips"
-      :directors="directors"
-      :hot-badge="hotBadge"
-      :review-links="reviewLinks"
-      :cleaned-content="cleanedContent"
-      :resume-record="resumeRecord"
-      :visible-relate="visibleRelate"
-      :is-favorited="isFavorited"
-      :active-source-id="activeSourceId"
-      :on-resume-watching="resumeWatching"
-      :on-play-first="playFirst"
-      :on-toggle-favorite="handleToggleFavorite"
-      :on-select-source="onSelectSource"
-      :on-goto-play="gotoPlay"
-    />
-
-    <!-- ============== 桌面 / 移动 (原样保留) ============== -->
     <template v-else>
       <!-- Hero -->
       <section class="jc-detail__hero">
@@ -574,9 +531,8 @@ function handleToggleFavorite(): void {
                 </template>
                 {{ isFavorited ? '已收藏' : '收藏' }}
               </BaseButton>
-              <!-- 分享: TV 无复制场景不显示; 桌面/移动/Pad 显示, 点击复制链接 -->
+              <!-- 分享: 点击复制链接 -->
               <BaseButton
-                v-if="!isTV"
                 variant="ghost"
                 size="lg"
                 @click="handleShare"
@@ -764,15 +720,8 @@ function handleToggleFavorite(): void {
   }
 }
 
-/* TV 模式 (≥1024 视口下也常用) — 海报再瘦一档, 标题字号小一档.
+/* ≥1024 视口 — 海报再瘦一档, 标题字号小一档.
  * 用户反馈"图有点大文字也有点大", 减视觉压迫. */
-[data-mode='tv'] .jc-detail__poster,
-[data-mode='tv'] .jc-detail__poster-skel {
-  width: 200px;
-}
-[data-mode='tv'] .jc-detail__title {
-  font-size: var(--jc-fs-2xl);
-}
 
 .jc-detail__info {
   display: flex;
@@ -806,10 +755,9 @@ function handleToggleFavorite(): void {
   }
 }
 
-/* 平板/TV: 标题再降一档. 用户反馈这两端文字偏大占位多;
+/* 平板: 标题再降一档. 用户反馈这一端文字偏大占位多;
  * PC(desktop) 与手机(mobile) 不变. */
-[data-mode='tablet'] .jc-detail__title,
-[data-mode='tv'] .jc-detail__title {
+[data-mode='tablet'] .jc-detail__title {
   font-size: var(--jc-fs-2xl);
 }
 
@@ -1108,10 +1056,8 @@ function handleToggleFavorite(): void {
 </style>
 
 <style>
-/* 2026-11-06 P4-d: 原非 scoped 全局块里的 [data-mode='tv'] 规则已随渲染组件迁入
-   FilmDetailTv.vue(scoped); 此处只保留面向「桌面分支」的平板收紧规则 ——
-   它命中的 .jc-detail__summary / .jc-detail__meta-row 属桌面模板, 必须留在壳内,
-   不能随 TV 组件走(否则 tablet 形态失效)。 */
+/* 非 scoped 全局块里只保留「平板收紧」规则 —— 它命中的
+   .jc-detail__summary / .jc-detail__meta-row 属桌面模板 scoped 段之外, 必须留在全局块。 */
 /* 平板: hero 文字同样收紧(标题已在 scoped 段降到 2xl, 这里再收简介/元信息) */
 [data-mode='tablet'] .jc-detail__summary,
 [data-mode='tablet'] .jc-detail__meta-row {

@@ -1,4 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  详情页版式（2026-12-13 对齐 web `FilmDetailTv.vue`）
+
+  与 web 的对应关系（取值均来自 FilmDetailTv.vue 的 <style> 与 tv-cards.css，
+  web 自己在 2026-12 也做过一轮「收紧」，这里取收紧后的值）：
+    海报      clamp(150,16vw,196) → 154dp，3:4 比例 → 205dp，圆角 12；左上评分角标（黑 72% + 金 14sp）
+    标题      fs_xl(28) bold
+    chips     评分 chip（琥珀 16% 底 + 金）+ 标签 chip（玻璃底 + 1px 描边 + 胶囊，首项品牌渐变）
+    元信息    标签用 muted、值用 secondary，项间 20dp
+    简介      fs_sm secondary，3 行
+    按钮      主=品牌渐变 16dp 圆角 / 次=玻璃底描边；高 44dp
+              （web 全局 56px，用户明确「按钮大小不用按它改」，这里取 web 收紧后的 44）
+    选集      section 标题（fs_base bold）+ 副标题「共 N 集 · M 条线路」（fs_xs muted）
+    集格      6 列、高 44、圆角 10、gap 8；当前集品牌渐变
+    相关推荐  横向卡片（复用 JcFilmCard）
+
+  保留项：全部 id 与 visibility 初值不变；焦点链仍成立
+  （演员条↓播放 →(右)收藏 /(下)选集 → 相关推荐）。
+-->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -9,13 +28,21 @@
         android:id="@+id/detail_backdrop"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:alpha="0.18"
+        android:alpha="0.42"
         android:scaleType="centerCrop" />
 
+    <!-- 左侧压深保文字可读，右侧留透露出剧照 -->
     <View
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#E60C0D10" />
+        android:background="@drawable/jc_detail_scrim" />
+
+    <!-- 底部压深，让滚动到末尾的内容不糊在剧照上 -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="150dp"
+        android:layout_gravity="bottom"
+        android:background="@drawable/jc_hero_bottom_scrim" />
 
     <ScrollView
         android:id="@+id/detail_content"
@@ -29,168 +56,345 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:clipChildren="false"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="42dp"
-            android:paddingTop="76dp"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
+            android:paddingTop="@dimen/jc_detail_content_top"
             android:paddingBottom="28dp">
 
-            <ImageView
-                android:id="@+id/detail_poster"
-                android:layout_width="210dp"
-                android:layout_height="302dp"
-                android:background="@color/jc_surface_2"
-                android:scaleType="centerCrop" />
-
+            <!-- ================= Hero：左海报 + 右信息 ================= -->
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="34dp"
-                android:layout_weight="1"
+                android:clipChildren="false"
+                android:gravity="top"
+                android:orientation="horizontal">
+
+                <!-- 海报 + 左上评分角标（web .jc-detail-tv__poster-score） -->
+                <FrameLayout
+                    android:layout_width="@dimen/jc_detail_poster_w"
+                    android:layout_height="@dimen/jc_detail_poster_h"
+                    android:clipChildren="true">
+
+                    <ImageView
+                        android:id="@+id/detail_poster"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/jc_detail_poster_frame"
+                        android:clipToOutline="true"
+                        android:outlineProvider="background"
+                        android:scaleType="centerCrop" />
+
+
+
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/jc_space_6"
+                    android:layout_weight="1"
+                    android:clipChildren="false"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/detail_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:includeFontPadding="false"
+                        android:maxLines="2"
+                        android:textColor="@color/jc_text"
+                        android:textSize="@dimen/jc_fs_xl"
+                        android:textStyle="bold" />
+
+                    <!--
+                      评分 + 年份/分类/地区 chips（由 DetailFragment 动态填充）
+                      用 JcFlowLayout 而不是 LinearLayout：chip 数量不定，普通横向容器不换行，
+                      总宽超过右栏后就溢到左侧海报上（用户报的「放大海报后右侧内容重叠」）。
+                    -->
+                    <com.jerocine.tv.ui.view.JcFlowLayout
+                        android:id="@+id/detail_chips"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/jc_space_2" />
+
+                    <!-- 元信息：标签 muted + 值 secondary（内容由 DetailFragment 拼 Spannable） -->
+                    <TextView
+                        android:id="@+id/detail_meta"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/jc_space_3"
+                        android:textColor="@color/jc_tv_text_secondary"
+                        android:textSize="@dimen/jc_fs_sm" />
+
+                    <!--
+                      热度（2026-12-13 第 1 条：右侧热度单独做一行）
+                      内容形如「热度  豆瓣·热门综艺 No.2」，标签 muted、值 secondary。
+                      之前它被拼进上一行 meta 的末尾，与「上映/状态/语言」挤在一条线上，
+                      一行过长时整行省略，热度就看不到了。
+                    -->
+                    <TextView
+                        android:id="@+id/detail_hot"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/jc_space_2"
+                        android:textColor="@color/jc_tv_text_secondary"
+                        android:textSize="@dimen/jc_fs_sm"
+                        android:visibility="gone" />
+
+                    <!--
+                      演职人员行已删（2026-12-13 用户第 2 条）。
+                      原来这里写「导演：xx\n主演：a,b,c」，而下方又有演员圆圈条 —— 同一批姓名
+                      在屏幕上出现两次，且导演没有任何入口（演员条可点进演员页，导演点不了，
+                      两个并列反而误导）。现在只保留演员圆圈条。
+                      id 保留则为空 Views 也无意义，直接去掉该节点。
+                    -->
+                    <!-- 简介（web：≤3 行，fs_sm secondary） -->
+                    <TextView
+                        android:id="@+id/detail_summary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/jc_space_3"
+                        android:ellipsize="end"
+                        android:lineSpacingExtra="3dp"
+                        android:maxLines="3"
+                        android:textColor="@color/jc_tv_text_secondary"
+                        android:textSize="@dimen/jc_fs_sm" />
+
+                    <!--
+                      操作按钮组（web .jc-detail-tv__cta：gap 20、主按钮品牌渐变）
+                      高度 44dp：web 全局 jc-tv-btn 是 56px，但它自己也覆写成 44；
+                      用户明确说过 web 按钮偏大不用照抄，故取 44。
+                    -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/jc_space_4"
+                        android:clipChildren="false"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <!--
+                          主按钮 + 「准备中」转圈叠在同一格里（2026-12-15 用户第 4 条）：
+                          转圈原来排在整行最后（收藏右边），看起来像在给收藏做加载。
+                          叠在按钮右内侧就不会被误读，也不会挤动后面的按钮。
+                        -->
+                        <FrameLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content">
+
+                            <Button
+                                android:id="@+id/detail_play"
+                                style="@style/JcDetailBtnPrimary"
+                                android:layout_width="wrap_content"
+                                android:focusable="true"
+                                android:nextFocusDown="@id/detail_source_list"
+                                android:nextFocusRight="@id/detail_restart"
+                                android:drawableStart="@drawable/jc_ic_play"
+                                android:drawablePadding="@dimen/jc_space_2"
+                                android:minWidth="132dp"
+                                android:paddingEnd="44dp"
+                                android:text="立即播放"
+                                android:textAllCaps="false" />
+
+                            <!--
+                              转圈必须**画在按钮之上**（2026-12-15，真机实证过的结论）。
+
+                              真因：`installTvFocusAnimation` 聚焦时把按钮 `translationZ` 抬到 8(px)，
+                              而 FrameLayout 里 Z 高者优先于"书写顺序"—— 按钮盖住了排在它后面的转圈。
+                              表现就是用户描述的那样："聚焦在按钮上时转圈始终不显示，移开焦点就显示出来"。
+
+                              **远期口径（范例，其他叠加指示器同样适用）**：叠在可聚焦控件之上的指示器
+                              必须显式给一个**显著大于任何控件抬升值**的 Z，不要指望"写在后面就画在上面"。
+                              12dp 理论够（≈24px），但 Material 按钮还可能叠加主题 elevation，
+                              所以这里取 24dp 留足余量；单测 `DetailPlaySpinnerZTest` 钉住"严格大于抬升值"。
+                              不需要给按钮换底色（用户已明确不要）。
+                            -->
+                            <ProgressBar
+                                android:id="@+id/detail_play_progress"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:layout_gravity="center_vertical|end"
+                                android:layout_marginEnd="@dimen/jc_space_3"
+                                android:indeterminateTint="@color/jc_text"
+                                android:translationZ="24dp"
+                                android:visibility="gone" />
+                        </FrameLayout>
+
+                        <!--
+                          「从头播放」（2026-12-13 用户第 3 条）：与主按钮同规格的次按钮。
+                          存在意义：主按钮是「继续观看」（有进度时从上次位置接着放），
+                          想重头看就没入口了 —— 只能先播、再拖进度，遥控器上很难做。
+                          点它会清掉续播位置（resumeSec=0）从第 1 集开头起播。
+                          无观看进度时主按钮已是「从头」，此时自动隐藏（见 DetailFragment）。
+                        -->
+                        <Button
+                            android:id="@+id/detail_restart"
+                            style="@style/JcDetailBtn"
+                            android:layout_width="wrap_content"
+                            android:layout_marginStart="@dimen/jc_space_4"
+                            android:focusable="true"
+                            android:visibility="gone"
+                            android:nextFocusDown="@id/detail_source_list"
+                            android:nextFocusLeft="@id/detail_play"
+                            android:nextFocusRight="@id/detail_favorite"
+                            android:drawableStart="@drawable/jc_ic_play"
+                            android:drawablePadding="@dimen/jc_space_2"
+                            android:minWidth="120dp"
+                            android:text="从头播放"
+                            android:textAllCaps="false" />
+
+                        <Button
+                            android:id="@+id/detail_favorite"
+                            style="@style/JcDetailBtn"
+                            android:layout_width="wrap_content"
+                            android:layout_marginStart="@dimen/jc_space_4"
+                            android:focusable="true"
+                            android:nextFocusDown="@id/detail_source_list"
+                            android:nextFocusLeft="@id/detail_restart"
+                            android:drawableStart="@drawable/ic_favorite"
+                            android:drawablePadding="@dimen/jc_space_2"
+                            android:minWidth="104dp"
+                            android:text="收藏"
+                            android:textAllCaps="false" />
+
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/detail_play_error"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/jc_space_2"
+                        android:textColor="@color/jc_danger"
+                        android:textSize="@dimen/jc_fs_base"
+                        android:visibility="gone" />
+
+                </LinearLayout>
+
+            </LinearLayout>
+
+            <!-- ================= 选集（整行；web 无卡片底，直接在页面上） ================= -->
+            <LinearLayout
+                android:id="@+id/detail_playback_choices"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/jc_detail_section_gap"
                 android:clipChildren="false"
                 android:orientation="vertical">
 
-                <TextView
-                    android:id="@+id/detail_title"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="2"
-                    android:textColor="@color/jc_text"
-                    android:includeFontPadding="false"
-                    android:textSize="32sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/detail_meta"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:textColor="@color/jc_text_secondary"
-                    android:textSize="16sp" />
-
-                <TextView
-                    android:id="@+id/detail_people"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:ellipsize="end"
-                    android:maxLines="2"
-                    android:textColor="@color/jc_text_secondary"
-                    android:textSize="15sp" />
-
-                <TextView
-                    android:id="@+id/detail_summary"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:ellipsize="end"
-                    android:lineSpacingExtra="3dp"
-                    android:maxLines="3"
-                    android:textColor="@color/jc_text_secondary"
-                    android:textSize="16sp" />
-
+                <!-- section 标题：标题 + 副标题（web TvSectionHeader：baseline 对齐、副标题左距 8） -->
                 <LinearLayout
-                    android:id="@+id/detail_playback_choices"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:background="@drawable/jc_surface_panel"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="10dp">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="播放源"
-                        android:textColor="@color/jc_text_tertiary"
-                        android:textSize="13sp" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/detail_source_list"
-                        android:layout_width="match_parent"
-                        android:layout_height="50dp"
-                        android:layout_marginTop="4dp"
-                        android:clipToPadding="false"
-                        android:scrollbars="none" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/detail_segment_list"
-                        android:layout_width="match_parent"
-                        android:layout_height="50dp"
-                        android:layout_marginTop="4dp"
-                        android:clipToPadding="false"
-                        android:scrollbars="none"
-                        android:visibility="gone" />
+                    android:clipChildren="false"
+                    android:orientation="horizontal">
 
                     <TextView
                         android:id="@+id/detail_episode_title"
-                        android:layout_width="match_parent"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
                         android:text="选集"
-                        android:textColor="@color/jc_text_tertiary"
-                        android:textSize="13sp" />
+                        android:textColor="@color/jc_text"
+                        android:textSize="@dimen/jc_fs_base"
+                        android:textStyle="bold" />
 
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/detail_episode_list"
-                        android:layout_width="match_parent"
-                        android:layout_height="50dp"
-                        android:layout_marginTop="6dp"
-                        android:clipToPadding="false"
-                        android:nestedScrollingEnabled="false"
-                        android:scrollbars="none" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="22dp"
-                    android:clipChildren="false"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:padding="6dp">
-
-                    <Button
-                        android:id="@+id/detail_play"
-                        style="@style/JcButtonPrimary"
-                        android:layout_width="180dp"
-                        android:layout_height="56dp"
-                        android:focusable="true"
-                        android:text="播放"
-                        android:textAllCaps="false" />
-
-                    <Button
-                        android:id="@+id/detail_favorite"
-                        style="@style/JcButtonSecondary"
-                        android:layout_width="150dp"
-                        android:layout_height="56dp"
-                        android:layout_marginStart="14dp"
-                        android:focusable="true"
-                        android:text="收藏"
-                        android:textAllCaps="false" />
-
-                    <ProgressBar
-                        android:id="@+id/detail_play_progress"
-                        android:layout_width="42dp"
-                        android:layout_height="42dp"
-                        android:layout_marginStart="16dp"
-                        android:indeterminateTint="@color/jc_accent"
-                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/detail_episode_sub"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/jc_space_2"
+                        android:textColor="@color/jc_tv_text_muted"
+                        android:textSize="@dimen/jc_fs_xs" />
 
                 </LinearLayout>
 
-                <TextView
-                    android:id="@+id/detail_play_error"
+                <!-- 源条（web .jc-source-bar：横向滚动，带底线分隔） -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/detail_source_list"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:textColor="@color/jc_danger"
-                    android:textSize="17sp"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="@dimen/jc_space_3"
+                    android:clipToPadding="false"
+                    android:scrollbars="none" />
+
+                <!-- 分段（web .jc-episode-segments：胶囊，gap 8） -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/detail_segment_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:layout_marginTop="@dimen/jc_space_3"
+                    android:clipToPadding="false"
+                    android:scrollbars="none"
                     android:visibility="gone" />
 
+                <!-- 集格：6 列、gap 8（web .jc-detail-tv__section .jc-tv-eps） -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/detail_episode_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/jc_detail_ep_row_h"
+                    android:layout_marginTop="@dimen/jc_space_3"
+                    android:clipToPadding="false"
+                    android:nestedScrollingEnabled="false"
+                    android:scrollbars="none" />
+
             </LinearLayout>
+
+            <!--
+              演职人员（2026-12-13 用户第 1 条）：从右侧信息块移到这里，
+              位置对齐 web 非 TV 版（选集 → 演职人员 → 相关推荐）。
+              形态同 web `.jc-detail__person`：圆形头像(姓名前 4 字按 2×2) + 姓名 + 角色。
+            -->
+            <TextView
+                android:id="@+id/detail_actor_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/jc_detail_section_gap"
+                android:text="演职人员"
+                android:textColor="@color/jc_text"
+                android:textSize="@dimen/jc_fs_base"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/detail_actor_strip"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/jc_actor_item_min_h"
+                android:layout_marginTop="@dimen/jc_space_3"
+                android:clipToPadding="false"
+                android:nestedScrollingEnabled="false"
+                android:nextFocusUp="@id/detail_episode_list"
+                android:nextFocusDown="@id/detail_related"
+                android:scrollbars="none"
+                android:visibility="gone" />
+
+            <!--
+              相关推荐（2026-12-13 用户第 7 条：展示 2 行即可，不要横向滚动）
+              从「横向滚动一行」改成「6 列 × 最多 2 行」的网格：
+              横向滚动在遥控器上要靠左/右键一项项挪，很难遍历；网格用方向键就能走完。
+              高度 = 2 × 卡片行高，由 DetailFragment 按实际列宽推导后写回。
+            -->
+            <TextView
+                android:id="@+id/detail_related_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/jc_detail_section_gap"
+                android:text="相关推荐"
+                android:textColor="@color/jc_text"
+                android:textSize="@dimen/jc_fs_base"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/detail_related"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/jc_space_3"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:nextFocusUp="@id/detail_episode_list"
+                android:scrollbars="none"
+                android:visibility="gone" />
 
         </LinearLayout>
 
@@ -200,8 +404,8 @@
         android:id="@+id/detail_back"
         style="@style/JcIconButton"
         android:layout_gravity="top|start"
-        android:layout_marginStart="36dp"
-        android:layout_marginTop="18dp"
+        android:layout_marginStart="@dimen/jc_page_padding_horizontal"
+        android:layout_marginTop="24dp"
         android:contentDescription="返回"
         android:src="@drawable/ic_back" />
 
@@ -211,6 +415,94 @@
         android:layout_height="56dp"
         android:layout_gravity="center"
         android:indeterminateTint="@color/jc_accent" />
+
+    <com.jerocine.tv.ui.view.SkeletonView
+        android:id="@+id/detail_skeleton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:layout_marginStart="@dimen/jc_page_padding_horizontal"
+        android:layout_marginTop="@dimen/jc_page_padding_vertical"
+        android:layout_marginEnd="@dimen/jc_page_padding_horizontal"
+        android:visibility="gone" />
+
+    <!--
+      预览层（2026-12-13 用户第 7 条：跳转过来时先带出部分信息，不要整屏骨架）
+
+      入口（卡片）本来就有片名和封面，跳转时一并带过来，这里先画出来；
+      其余区域（chips / 元信息 / 简介 / 源 / 选集 / 演员 / 相关推荐）由分块骨架占位，
+      数据到达后 content 整体替换即可。骨架盖在预览层上方只挡住右侧信息区，
+      所以需要它半透明区域不和海报重叠 —— 所以这里不再用全屏骨架，见 DetailFragment。
+    -->
+    <LinearLayout
+        android:id="@+id/detail_preview"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
+        android:paddingTop="@dimen/jc_detail_content_top"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/detail_preview_poster"
+            android:layout_width="@dimen/jc_detail_poster_w"
+            android:layout_height="@dimen/jc_detail_poster_h"
+            android:background="@drawable/jc_detail_poster_frame"
+            android:clipToOutline="true"
+            android:outlineProvider="background"
+            android:scaleType="centerCrop" />
+
+        <!-- 右侧信息区：片名（真实数据）+ 其余分块骨架 -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/jc_space_6"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/detail_preview_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="@color/jc_text"
+                android:textSize="@dimen/jc_fs_xl"
+                android:textStyle="bold" />
+
+            <!-- chips 行骨架 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/jc_space_2"
+                android:orientation="horizontal">
+                <View style="@style/JcSkeletonBlock" android:layout_width="72dp" android:layout_height="@dimen/jc_detail_tag_h" />
+                <View style="@style/JcSkeletonBlock" android:layout_width="96dp" android:layout_height="@dimen/jc_detail_tag_h" android:layout_marginStart="@dimen/jc_space_2" />
+                <View style="@style/JcSkeletonBlock" android:layout_width="80dp" android:layout_height="@dimen/jc_detail_tag_h" android:layout_marginStart="@dimen/jc_space_2" />
+            </LinearLayout>
+
+            <!-- 元信息两行骨架 -->
+            <View style="@style/JcSkeletonBlock" android:layout_width="320dp" android:layout_height="14dp" android:layout_marginTop="@dimen/jc_space_3" />
+            <View style="@style/JcSkeletonBlock" android:layout_width="240dp" android:layout_height="14dp" android:layout_marginTop="@dimen/jc_space_1" />
+
+            <!-- 简介三行骨架 -->
+            <View style="@style/JcSkeletonBlock" android:layout_width="match_parent" android:layout_height="12dp" android:layout_marginTop="@dimen/jc_space_3" />
+            <View style="@style/JcSkeletonBlock" android:layout_width="match_parent" android:layout_height="12dp" android:layout_marginTop="@dimen/jc_space_1" />
+            <View style="@style/JcSkeletonBlock" android:layout_width="200dp" android:layout_height="12dp" android:layout_marginTop="@dimen/jc_space_1" />
+
+            <!-- 播放/收藏按钮骨架 -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/jc_space_4"
+                android:orientation="horizontal">
+                <View style="@style/JcSkeletonBlock" android:layout_width="132dp" android:layout_height="@dimen/jc_detail_btn_h" />
+                <View style="@style/JcSkeletonBlock" android:layout_width="110dp" android:layout_height="@dimen/jc_detail_btn_h" android:layout_marginStart="@dimen/jc_space_2" />
+                <View style="@style/JcSkeletonBlock" android:layout_width="96dp" android:layout_height="@dimen/jc_detail_btn_h" android:layout_marginStart="@dimen/jc_space_2" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="420dp"
@@ -224,15 +516,15 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textColor="@color/jc_text_secondary"
-            android:textSize="20sp"
+            android:textColor="@color/jc_tv_text_secondary"
+            android:textSize="@dimen/jc_fs_md"
             android:visibility="gone" />
 
         <Button
             android:id="@+id/detail_retry"
             style="@style/JcButtonSecondary"
             android:layout_width="160dp"
-            android:layout_height="56dp"
+            android:layout_height="52dp"
             android:layout_marginTop="18dp"
             android:focusable="true"
             android:text="重试"

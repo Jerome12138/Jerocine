@@ -485,7 +485,7 @@ const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.sp
   position: relative;
   background: transparent;
   border: none;
-  /* 2026-11-05 三档统一: 绑 --jc-ctrl-h(随端 24/28/32); TV 由下方覆盖保持原尺寸 */
+  /* 2026-11-05 三档统一: 绑 --jc-ctrl-h(随端 24/28/32) */
   height: var(--jc-ctrl-h);
   margin-block: 4px;
   padding: 0 var(--jc-ctrl-px);
@@ -778,67 +778,7 @@ const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.sp
 </style>
 
 <style>
-[data-mode='tv'] .jc-episode-grid {
-  /* P0: 列数自适应 — 大屏更多列, 集名仍够宽不裁; 960 ~6 列, 1920 ~10 列
-   * 老内核(Chrome<79)回退: clamp 不识别时整条 grid-template-columns 失效 → 单列堆叠 */
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  grid-template-columns: repeat(auto-fit, minmax(clamp(110px, 11vw, 160px), 1fr));
-  gap: var(--jc-space-3);
-}
-[data-mode='tv'] .jc-episode-chip {
-  /* ===== TV 40px 豁免(方案 §C6 #8, 注释强化) =====
-   * 例外口径(三档方案 docs/方案-web控件三档标准统一-2026-11-05.md): TV 为独立档、全不动 —
-   * §二.B "EpisodeTabs 全绑 --jc-ctrl-h/-fs/-px; TV 覆盖不动"、§五.5 "TV 不动(独立档)"、
-   * §六.D "TV 档保持 48/40/56 —— 默认保持"、§7.3 验收豁免表 "所有 [data-mode='tv'] 域全不动"。
-   * 即本块 40px 定值不随 web 24/28/32 ladder 收紧, 保留遥控器十米可点性; 下方 seg 28px / 源 tab 40px 同口径。 */
-  height: 40px;
-  font-size: var(--jc-fs-sm);
-  padding: 0 8px;
-}
-/* TV: 分段胶囊保持 28px 定值(TV 独立档豁免, 口径见 .jc-episode-chip TV 块注释) */
-[data-mode='tv'] .jc-episode-seg {
-  height: 28px;
-  padding: 0 12px;
-  font-size: var(--jc-fs-sm);
-}
-[data-mode='tv'] .jc-episode-chip:focus,
-[data-mode='tv'] .jc-episode-chip:focus-visible {
-  /* outline 随圆角且不被祖先 overflow 裁切; 替代易被裁的 box-shadow 环 */
-  outline: 3px solid var(--jc-brand-cyan);
-  outline-offset: 2px;
-  box-shadow: 0 0 14px rgba(74, 209, 229, 0.4);
-  background-color: rgba(255, 255, 255, 0.12);
-  color: var(--jc-text-primary);
-}
-[data-mode='tv'] .jc-source-tab {
-  /* TV 40px 豁免(TV 独立档, 口径同 .jc-episode-chip TV 块注释) */
-  height: 40px;
-  font-size: var(--jc-fs-sm);
-  padding: 0 var(--jc-space-3);
-  margin-block: 4px;
-}
-[data-mode='tv'] .jc-source-tab__count-badge {
-  min-width: 18px;
-  height: 18px;
-  font-size: 11px;
-  padding: 0 5px;
-}
-[data-mode='tv'] .jc-source-tab:focus,
-[data-mode='tv'] .jc-source-tab:focus-visible {
-  outline: 3px solid var(--jc-brand-cyan);
-  outline-offset: 2px;
-  box-shadow: 0 0 14px rgba(74, 209, 229, 0.4);
-  border-radius: var(--jc-radius-sm);
-  color: var(--jc-text-primary);
-}
 /* 源 tab 横滚条 / 集数容器: 纵向留白 + 不裁纵向, 让焦点框完整显示 */
-[data-mode='tv'] .jc-source-tabs {
-  overflow-y: visible;
-  padding-block: 4px;
-}
-[data-mode='tv'] .jc-episodes {
-  padding-block: 4px;
-}
 
 /* 移动端集名：**所有集一律**最多两行, 第二行仍溢出则裁(用户 2026-11-06 要求)。
  * 此前只给「当前集」开两行 → 成了唯一漏出文字的异类; 现统一口径, 与是否播放无关。
@@ -858,13 +798,12 @@ const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.sp
 }
 
 /* 长集名(非 compact)放宽到两行(用户 2026-11-09 要求): pad / 桌面同样支持换行,
- * 不再只靠省略号 + 横向轮播(mobile 本就两行, 见上一条)。列数: 移动端 4 / pad 6(常规档, 见 .jc-episode-grid)。
- * TV 档排除(html:not([data-mode='tv'])) —— TV 保持 40px 定值与单行, 不随本次放宽。 */
-html:not([data-mode='tv']) .jc-episode-grid:not(.jc-episode-grid--compact) .jc-episode-chip {
+ * 不再只靠省略号 + 横向轮播(mobile 本就两行, 见上一条)。列数: 移动端 4 / pad 6(常规档, 见 .jc-episode-grid)。 */
+.jc-episode-grid:not(.jc-episode-grid--compact) .jc-episode-chip {
   height: auto;
   min-height: var(--jc-ctrl-h);
 }
-html:not([data-mode='tv']) .jc-episode-grid:not(.jc-episode-grid--compact) .jc-episode-chip__label {
+.jc-episode-grid:not(.jc-episode-grid--compact) .jc-episode-chip__label {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

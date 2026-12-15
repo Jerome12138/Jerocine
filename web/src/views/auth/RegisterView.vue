@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import * as registerApi from '@/api/register'
@@ -15,10 +15,6 @@ import { saveLastUserName } from '@/utils/lastUsername'
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
-const { isTV } = useViewMode()
-
-/** TV 渲染组件(方案 B 拆分): TV 模板在 RegisterTv.vue, 仅 isTV 时挂载 */
-const RegisterTv = defineAsyncComponent(() => import('./RegisterTv.vue'))
 
 /** 注册模式: off(入口不显示) / open(自由注册, 本表单) / apply(申请审核, 无密码) */
 const mode = ref<'open' | 'apply'>('open')
@@ -211,12 +207,9 @@ watch(
 </script>
 
 <template>
-  <!-- ============ TV: 提示去手机/电脑注册(遥控器输邮箱+验证码体验不可用) ============ -->
-  <!-- 渲染组件(方案 B): TV 模板在 RegisterTv.vue, 此处只供给 smtpReady。 -->
-  <RegisterTv v-if="isTV" :smtp-ready="smtpReady" />
 
   <!-- ============ 桌面 / 移动 ============ -->
-  <div v-else class="flex flex-col gap-[var(--jc-space-6)]">
+  <div class="flex flex-col gap-[var(--jc-space-6)]">
     <div class="text-center">
       <h1
         class="text-[length:var(--jc-fs-2xl)] font-[var(--jc-fw-black)] tracking-tight text-brand-gradient"
@@ -504,9 +497,3 @@ watch(
     </p>
   </div>
 </template>
-
-<style scoped>
-/* RegisterView 复用 LoginView 的 [data-mode='tv'] 体系类(登录卡/note/按钮)，不另起炉灶。
-   样式定义在 LoginView.vue 的 <style> 中(全局 [data-mode='tv'] 作用域)，此处无需重复。
-   ApplyStatusPanel 为桌面/移动组件，TV 端注册引导不变。 */
-</style>

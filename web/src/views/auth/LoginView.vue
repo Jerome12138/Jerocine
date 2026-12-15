@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import QRCode from 'qrcode'
 import { useUserStore } from '@/stores/user'
@@ -12,37 +12,17 @@ import BaseFormMessage from '@/components/base/BaseFormMessage.vue'
 import BasePasswordField from '@/components/base/BasePasswordField.vue'
 import ManageFormField from '@/components/manage/ManageFormField.vue'
 import ApplyStatusPanel from '@/components/auth/ApplyStatusPanel.vue'
-import TvOnScreenKeyboard from '@/components/film/TvOnScreenKeyboard.vue'
 import { useViewMode } from '@/composables/useViewMode'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
-const { isTV } = useViewMode()
 
-/** TV 渲染组件(方案 B 拆分): TV 模板 / 同屏软键盘状态全在 LoginTv.vue, 仅 isTV 时挂载 */
-const LoginTv = defineAsyncComponent(() => import('./LoginTv.vue'))
 
 const form = reactive({ username: '', password: '' })
 const showPwd = ref(false)
 const loading = ref(false)
 const errorMsg = ref('')
-
-/**
- * TV 分支输入框的模板 ref(由渲染组件 LoginTv 的回调 prop 回传)。
- * 桌面分支用下方 syncAutofill 区域的 usernameInput / passwordInput;
- * syncAutofill 取「当前实际挂载的那一支」。
- */
-const tvUsernameInput = ref<HTMLInputElement | null>(null)
-const tvPasswordInput = ref<{ input: HTMLInputElement | null } | null>(null)
-
-function setTvUsernameRef(el: unknown): void {
-  tvUsernameInput.value = (el as HTMLInputElement | null) ?? null
-}
-
-function setTvPasswordRef(el: unknown): void {
-  tvPasswordInput.value = (el as { input: HTMLInputElement | null } | null) ?? null
-}
 
 // 浏览器 autofill 不触发 v-model 的 input event, 提交时从 DOM 兜底同步
 const usernameInput = ref<HTMLInputElement | null>(null)
@@ -50,9 +30,8 @@ const usernameInput = ref<HTMLInputElement | null>(null)
 const passwordInput = ref<{ input: HTMLInputElement | null } | null>(null)
 
 function syncAutofill(): void {
-  // TV 与桌面分支各持自己的模板 ref, 取当前实际挂载的那一支
-  const u = usernameInput.value ?? tvUsernameInput.value
-  const p = passwordInput.value ?? tvPasswordInput.value
+  const u = usernameInput.value
+  const p = passwordInput.value
   if (u && !form.username) form.username = u.value
   if (p?.input && !form.password) form.password = p.input.value
 }
@@ -210,30 +189,8 @@ async function handleLogin(): Promise<void> {
 </script>
 
 <template>
-  <!-- ============ TV: 雷鸟卡片式登录 ============ -->
-  <!-- 渲染组件(方案 B): TV 模板 / 同屏软键盘聚焦状态全在 LoginTv.vue, 此处只做状态供给。
-       form.username / form.password / showPwd 经 v-model 双向共用同一份;
-       TV 输入框的模板 ref 经回调 prop 回传(浏览器 autofill 兜底 syncAutofill 用)。 -->
-  <LoginTv
-    v-if="isTV"
-    v-model:username="form.username"
-    v-model:password="form.password"
-    v-model:visible="showPwd"
-    :mode="mode"
-    :error-msg="errorMsg"
-    :loading="loading"
-    :register-mode="registerMode"
-    :redirect-to="redirectTo"
-    :qr="qr"
-    :on-switch-mode="switchMode"
-    :on-login="handleLogin"
-    :on-refresh-qr="startQrLogin"
-    :on-username-ref="setTvUsernameRef"
-    :on-password-ref="setTvPasswordRef"
-  />
-
-  <!-- ============ 桌面 / 移动 (原样) ============ -->
-  <div v-else class="flex flex-col gap-[var(--jc-space-6)]">
+  <!-- ============ 桌面 / 移动 ============ -->
+  <div class="flex flex-col gap-[var(--jc-space-6)]">
     <div class="text-center">
       <h1
         class="text-[length:var(--jc-fs-2xl)] font-[var(--jc-fw-black)] tracking-tight text-brand-gradient"
@@ -356,7 +313,7 @@ async function handleLogin(): Promise<void> {
         </button>
       </div>
 
-      <!-- 错误行(§C8#4 收口 BaseFormMessage: role=alert 单点化); TV 分支(上)保留 jc-tv-login__err 原款不动 -->
+      <!-- 错误行(§C8#4 收口 BaseFormMessage: role=alert 单点化) -->
       <BaseFormMessage :message="errorMsg" />
 
       <BaseButton variant="gradient" size="lg" :loading="loading" type="submit">
@@ -432,7 +389,3 @@ async function handleLogin(): Promise<void> {
     </p>
   </div>
 </template>
-
-<!-- TV 专属样式(P4-a 契约先行)已整块迁出到 src/assets/styles/auth-tv.css(全局引入, 见 main.ts):
-     原块被 Register/Activate/Forgot/Reset 四页 + BasePasswordField/BaseFormMessage 跨文件借用,
-     留在本页会形成隐式耦合。 -->

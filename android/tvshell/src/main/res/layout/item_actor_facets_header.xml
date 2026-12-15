@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  演员页筛选行（2026-12-13 用户：筛选项也应该在滚动区里）
+
+  作为网格的第一个 item（跨整行），随影片一起滚动 —— 不再像原来那样固定在标题下方、
+  占据一屏固定高度。只保留「类型」一个维度（年份维度按用户要求去掉）。
+-->
+<androidx.recyclerview.widget.RecyclerView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/actor_facet_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:paddingBottom="@dimen/jc_space_2"
+    android:scrollbars="none" />

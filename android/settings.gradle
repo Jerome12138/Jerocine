@@ -1,14 +1,12 @@
-// 2026-10-15 结构统一: 安卓代码全部收敛到顶层 android/ 一个 Gradle 工程。
-//   app          = Capacitor 壳(宿主, 唯一 APK art.jerocine.app)
-//   tvshell      = 原生 TV 壳 library(原 tv/app)
-//   player-core  = 两壳共享的播放器/共享层
-// web/android 只是本地 junction(-> ../android, Capacitor 硬约定平台目录必须是 <cap 根>/android),
-// 仅手动跑 scripts/cap-sync.sh 时需要(它会自动补建); 日常打 APK 不经过它。
-// clone 后如缺失, 在 web/ 下手动建: New-Item -ItemType Junction web/android -Target ../android
+// 2026-12-14 结构: 安卓代码全部在顶层 android/ 一个 Gradle 工程，**只有一个壳**。
+//   app          = 宿主(唯一 APK art.jerocine.app, 只做 launcher 转发)
+//   tvshell      = 原生 TV 壳 library
+//   player-core  = 播放器/下载等公共层（原生壳与独立播放 Activity 共用）
+//   shell-core   = 非界面共享层（数据/缓存/焦点/档位等纯逻辑）
+// Web 壳（Capacitor / Cordova）与 web/android junction 已随 Web 壳一并删除。
 include ':app'
 include ':player-core'
 include ':tvshell'
-include ':capacitor-cordova-android-plugins'
-project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+// M2（2026-12-05）: 非界面共享层。依赖方向 :app -> :tvshell -> :player-core -> :shell-core
+include ':shell-core'
 
-apply from: 'capacitor.settings.gradle'

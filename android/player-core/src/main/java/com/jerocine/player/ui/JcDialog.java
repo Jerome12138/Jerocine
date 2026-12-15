@@ -245,6 +245,16 @@ public final class JcDialog {
         dialog.setCancelable(cancelable);
         dialog.show();
         capHeight(dialog);
+        // D-pad 首焦点：**有按钮的弹窗一律落到确认（正向）按钮**（2026-12-15 用户要求）。
+        // 不能再靠 AlertDialog 的默认焦点顺序 —— 按钮栏里负向/正向谁先拿到焦点取决于
+        // 面板装配顺序，用户在真机上遇到过焦点停在「取消」侧。
+        // 列表型弹窗（选集/换源/机型选择）不抢：它们的首焦点是列表自身（见 buildListView）。
+        if (hasButtons && slot != JcDialogRules.SLOT_LIST) {
+            Button positive = frame.findViewById(R.id.jc_dialog_positive);
+            Button negative = frame.findViewById(R.id.jc_dialog_negative);
+            final View target = positive.getVisibility() == View.VISIBLE ? positive : negative;
+            target.post(target::requestFocus);
+        }
         return dialog;
     }
 

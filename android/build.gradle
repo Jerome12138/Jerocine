@@ -15,6 +15,8 @@ buildscript {
     dependencies {
         classpath 'com.android.tools.build:gradle:8.13.0'
         classpath 'com.google.gms:google-services:4.4.4'
+        // Roborazzi：在 Robolectric 之上把 View 真渲染成 PNG（像素层截图）
+        classpath 'io.github.takahirom.roborazzi:roborazzi-gradle-plugin:1.30.0'
         classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21'
         classpath 'org.jetbrains.kotlin:kotlin-serialization:2.0.21'
 
@@ -38,8 +40,8 @@ allprojects {
     }
 }
 
-// 本机 JDK 是 17, Capacitor 8.x 默认编译目标 Java 21 -> 强制 override 到 17
-// (如果 capacitor-android 源码用了 Java 21 新语法会再次失败, 那时只能装 JDK 21)
+// 本机 JDK 是 17：统一把各模块编译目标钉到 17（2026-12-14：Capacitor 已删除，
+// 这条 override 保留是因为子项目默认值仍可能高于本机 JDK）。
 subprojects {
     afterEvaluate { project ->
         if (project.hasProperty('android')) {
@@ -58,3 +60,6 @@ subprojects {
 task clean(type: Delete) {
     delete rootProject.buildDir
 }
+
+// 依赖钉版上限校验（M1 Task 10），任务名 checkDepCaps
+apply from: 'gradle/depcaps.gradle'

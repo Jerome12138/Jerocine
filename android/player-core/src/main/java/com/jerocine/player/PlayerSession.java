@@ -176,9 +176,9 @@ public class PlayerSession {
     // ===== 直播(Q③ isLive 贯通) =====
     /**
      * 直播会话标志 — 来自启动载荷:
-     *   TV 壳 {@code LivePlayer.buildLivePlayerPayload}(NativePlayerPayload.isLive) 与
-     *   web 壳 {@code JerocineBridge.handlePlayPlaylist}(cfg.isLive) 各自写
+     *   直播入口 {@code buildLivePlayerPayload}(NativePlayerPayload.isLive) 写
      *   {@link PlayerActivity#EXTRA_IS_LIVE}, 由 {@link PlayerSourceHelper} 解析到这里。
+     *   （原 web 壳 {@code JerocineBridge.handlePlayPlaylist} 那条入口已随 Web 壳删除。）
      *
      * <p><b>缺省 false = 向后兼容</b>: 旧壳/旧载荷没有该 extra 的一律按 VOD 处理,
      * 进度条/±10s seek/预取行为不变。UI 显隐与 seek 屏蔽看 {@link #isLiveNow()}

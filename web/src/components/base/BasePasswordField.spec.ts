@@ -5,15 +5,14 @@ import BasePasswordField from './BasePasswordField.vue'
 /**
  * W1b 密码输入框 — 锁图标 + 密码 input + 可见性眼睛(type 切换):
  * - 可见性归页面(v-model:visible): 注册/激活/重置页的确认密码框跟随同一 showPwd;
- * - 外壳(jc-tv-input / ManageFormField / 页面容器)由调用方保留;
+ * - 外壳(auth 表单外层 / ManageFormField / 页面容器)由调用方保留;
  * - 其余 attrs(placeholder/autocomplete/maxlength/@keydown/@change/@focus/tabindex)透传 input;
- * - variant tv = LoginView TV 分支原样(jc-tv-login__wrap/__ic/__ic-r + jc-tv-input);
- *   variant desktop(默认) = 4 页桌面同款胶囊(uno 工具类)。
+ * - 视觉 = 圆角胶囊 + 左锁右眼(uno 工具类, 4 页同一款)。
  */
 describe('BasePasswordField', () => {
   const baseProps = { modelValue: '', visible: false }
 
-  it('desktop(默认): password input + data-focusable + 眼睛按钮(aria-label 契约), attrs 透传', () => {
+  it('password input + data-focusable + 眼睛按钮(aria-label 契约), attrs 透传', () => {
     const w = mount(BasePasswordField, {
       props: { ...baseProps, placeholder: '密码', autocomplete: 'current-password' }
     })
@@ -48,19 +47,7 @@ describe('BasePasswordField', () => {
     expect(w.find('input').attributes('maxlength')).toBe('64')
   })
 
-  it('tv variant: wrap=jc-tv-login__wrap / input=jc-tv-input jc-tv-login__input / 眼睛=jc-tv-login__ic-r 且 tabindex=0', () => {
-    const w = mount(BasePasswordField, {
-      props: { ...baseProps, variant: 'tv', tabindex: '0' }
-    })
-    expect(w.find('.jc-tv-login__wrap').exists()).toBe(true)
-    expect(w.find('input.jc-tv-input.jc-tv-login__input').exists()).toBe(true)
-    const eye = w.find('button.jc-tv-login__ic-r')
-    expect(eye.exists()).toBe(true)
-    expect(eye.attributes('tabindex')).toBe('0')
-    expect(eye.attributes('data-focusable')).toBe('true')
-  })
-
-  it('desktop variant: 胶囊 input(pr-10 留眼睛位) + 眼睛绝对定位右、无 tabindex', () => {
+  it('胶囊 input(pr-10 留眼睛位) + 眼睛绝对定位右、无 tabindex', () => {
     const w = mount(BasePasswordField, { props: { ...baseProps } })
     const input = w.find('input')
     expect(input.classes()).toContain('rounded-[var(--jc-radius-full)]')

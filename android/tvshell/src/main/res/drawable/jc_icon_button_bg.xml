@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图标按钮的背景（2026-12-12）：常态**完全透明、无边框**，只有聚焦/按下时出现柔光圈。
+
+  为什么改：原来套的是 JcButtonSecondary（实面 + 1dp 描边 + 8dp 圆角），
+  一排图标各顶着一个小方块，像工具栏里的表单控件；电视上的图标按钮应当直接是图标，
+  状态交给「图标本身变色 + 一层柔光」表达。
+
+  焦点可见性没丢：
+  - 图标着色走 `color/jc_ctl_btn_text`（常态白、聚焦/按下变强调青）；
+  - 再加这层 14% 强调色圆形光背（无描边），遥控器操作时一眼能看出选中的是哪个。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item android:state_focused="true">
+        <shape android:shape="oval">
+            <solid android:color="@color/jc_tv_selected_bg" />
+        </shape>
+    </item>
+
+    <item android:state_pressed="true">
+        <shape android:shape="oval">
+            <solid android:color="@color/jc_tv_selected_bg" />
+        </shape>
+    </item>
+
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+</selector>

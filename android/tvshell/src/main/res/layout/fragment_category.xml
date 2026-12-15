@@ -11,52 +11,17 @@
         android:layout_height="match_parent"
         android:clipToPadding="false"
         android:clipChildren="false"
-        android:paddingStart="26dp"
-        android:paddingTop="80dp"
-        android:paddingEnd="26dp"
+        android:paddingStart="@dimen/jc_page_padding_horizontal"
+        android:paddingTop="@dimen/jc_page_top_padding"
+        android:paddingEnd="@dimen/jc_page_padding_horizontal"
         android:paddingBottom="32dp"
         android:scrollbars="none" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/jc_toolbar_height"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="@dimen/jc_page_padding_horizontal">
-
-        <ImageButton
-            android:id="@+id/category_back"
-            style="@style/JcIconButton"
-            android:contentDescription="返回"
-            android:src="@drawable/ic_back" />
-
-        <TextView
-            android:id="@+id/category_title"
-            style="@style/JcPageTitle"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_weight="1"
-            android:text="分类"
-            android:textColor="@color/jc_accent" />
-
-        <Button
-            android:id="@+id/category_library"
-            style="@style/JcChip"
-            android:layout_width="132dp"
-            android:layout_height="38dp"
-            android:background="@drawable/jc_tv_more"
-            android:focusable="true"
-            android:text="分类库 ›" />
-
-        <TextView
-            android:id="@+id/category_count"
-            style="@style/JcPageSubtitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="0 部"
-            android:visibility="gone" />
-    </LinearLayout>
+    <!--
+      顶部导航栏（2026-12-13 用户：与首页一致，替换掉原来的「返回按钮 + 标题」行）。
+      右上角的「分类库」按钮一并去掉 —— 它与下面每个分组标题右侧的「更多」是同一个页面。
+      系统返回键仍然有效（Activity 的 onBackPressed），导航栏点「首页」可直接回首页。
+    -->
 
     <ProgressBar
         android:id="@+id/category_progress"
@@ -77,8 +42,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textColor="@color/jc_text_secondary"
-            android:textSize="20sp"
+            android:textColor="@color/jc_tv_text_secondary"
+            android:textSize="@dimen/jc_fs_md"
             android:visibility="gone" />
 
         <Button

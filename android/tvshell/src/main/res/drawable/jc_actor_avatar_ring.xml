@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  演员圆圈描边（foreground，2026-12-13）
+  foreground 画在内层渐变填充之上，所以聚焦白描边一定可见。
+  聚焦 3dp 白 / 常态 1dp 淡描边（常态描边也不能放 background，否则同样被盖住）。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="oval">
+            <solid android:color="@android:color/transparent" />
+            <stroke android:width="3dp" android:color="@color/jc_text" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@android:color/transparent" />
+            <stroke android:width="1dp" android:color="@color/jc_tv_stroke" />
+        </shape>
+    </item>
+</selector>

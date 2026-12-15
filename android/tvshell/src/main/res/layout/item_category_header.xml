@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="72dp"
+    android:layout_height="@dimen/jc_category_header_h"
     android:gravity="bottom"
     android:orientation="horizontal"
     android:paddingHorizontal="10dp"
@@ -21,17 +21,21 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"
         android:layout_weight="1"
-        android:textColor="@color/jc_text_secondary"
+        android:textColor="@color/jc_tv_text_secondary"
         android:textSize="@dimen/jc_caption_size" />
 
+    <!--
+      「更多」与首页面板里的「更多」**同款**（用户 2026-12-15 第 3 条）：
+      同 style(JcChip) + 同底(jc_tv_more) + 同最小宽(jc_btn_w_more) + 只限制最小宽（wrap_content），
+      不再写死 92×38 —— 写死尺寸会让两处按钮看起来是两套组件。
+    -->
     <Button
         android:id="@+id/category_section_more"
         style="@style/JcChip"
-        android:layout_width="92dp"
-        android:layout_height="38dp"
+        android:layout_width="wrap_content"
+        android:minWidth="@dimen/jc_btn_w_more"
         android:background="@drawable/jc_tv_more"
         android:focusable="true"
         android:text="更多 ›"
-        android:textSize="14sp"
         android:visibility="gone" />
 </LinearLayout>

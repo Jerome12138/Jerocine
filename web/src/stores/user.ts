@@ -50,31 +50,11 @@ export const useUserStore = defineStore('user', () => {
     } else {
       clearToken()
     }
-    // 同步给 Android 原生壳 (Jerocine APK), 让 UpdateChecker 带 Authorization 拉灰度版本
-    notifyNativeAuth(t)
     // 同步 telemetry userId
     void import('@/utils/telemetry').then(({ telemetry }) => {
       const id = Number(info.value?.id ?? 0) || 0
       telemetry.setUserId(t ? id : 0)
     })
-  }
-
-  /** Android 壳 JS Bridge: 把 token 同步给 native (用于自升级灰度); web 端无 bridge 时静默 */
-  function notifyNativeAuth(t: string): void {
-    if (typeof window === 'undefined') return
-    const bridge = (window as unknown as {
-      JerocinePlayer?: {
-        setAuthToken?: (token: string) => void
-        clearAuthToken?: () => void
-      }
-    }).JerocinePlayer
-    if (!bridge) return
-    try {
-      if (t) bridge.setAuthToken?.(t)
-      else bridge.clearAuthToken?.()
-    } catch {
-      /* native bridge 调失败不影响 web 端流程 */
-    }
   }
 
   /** 登录: 兼容传 username 或 userName; 登录成功后用 body.token 落本地存储, 再拉 /user/info 完善资料 */

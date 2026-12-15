@@ -1,5 +1,9 @@
 package com.jerocine.tv.ui.view
 
+import com.jerocine.shell.vm.HomeSectionItem
+import com.jerocine.shell.vm.HomeSectionPair
+import com.jerocine.shell.vm.HomePanelTone
+
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -11,11 +15,13 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.R
-import com.jerocine.tv.data.ServiceLocator
+import com.jerocine.shell.data.ServiceLocator
 
 class HomeSectionAdapter(
     private val onPosterClick: (Long) -> Unit,
     private val onCategoryClick: (Long) -> Unit,
+    /** 热门榜单面板「更多」→ 热榜页（M6 Task 35） */
+    private val onHotBoardMore: () -> Unit = {},
 ) : ListAdapter<HomeSectionPair, HomeSectionAdapter.ViewHolder>(DiffCallback) {
     private val recycledViewPool = RecyclerView.RecycledViewPool()
 
@@ -30,18 +36,49 @@ class HomeSectionAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context)
             .inflate(R.layout.item_home_section, parent, false)
-        return ViewHolder(view as ViewGroup, recycledViewPool, onPosterClick, onCategoryClick)
+        return ViewHolder(view as ViewGroup, recycledViewPool, onPosterClick, onCategoryClick, onHotBoardMore)
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(getItem(position))
 
-    fun requestPosterFocus(outer: RecyclerView, mid: Long, adapterOffset: Int): Boolean {
-        val pairIndex = currentList.indexOfFirst { pair ->
-            pair.left.items.any { it.mid == mid } || pair.right?.items?.any { it.mid == mid } == true
+    /**
+     * 按 mid 反查所在行并聚焦那张卡（用于从二级页返回时恢复焦点）。
+     *
+     * @param offset 该行相对列表顶部的偏移（负数 = 已滚过一段）。传 [Int.MIN_VALUE] 时
+     *               退回 `scrollToPosition`（对齐到顶），供不需要保位置的调用方使用。
+     */
+    /**
+     * 把焦点放回「某一张海报」。
+     *
+     * @param preferredRow 离开时焦点的**行下标**（adapter 位置，含 header 偏移）。
+     *        2026-12-15 用户第 5 条：只在这一行里找；找不到由调用方回退到页面顶部，
+     *        **绝不**全局按 mid 搜（同一部片会出现在多行，全局搜会跳到别行那一份）。
+     */
+    fun requestPosterFocus(
+        outer: RecyclerView,
+        mid: Long,
+        adapterOffset: Int,
+        offset: Int = Int.MIN_VALUE,
+        preferredRow: Int? = null,
+    ): Boolean {
+        fun pairHasMid(index: Int): Boolean {
+            val pair = currentList.getOrNull(index) ?: return false
+            return pair.left.items.any { it.mid == mid } || pair.right?.items?.any { it.mid == mid } == true
         }
-        if (pairIndex < 0) return false
+        // **只在离开时那一行里找，不回退全局按 mid 搜**（2026-12-15 用户第 5 条）：
+        // 同一部片会出现在多行（热门榜单 + 各分类行），全局搜到的往往是别行那一份 ——
+        // 用户看到的「焦点跳到下面别的分类的同一影片」就是它。
+        // 找不到就返回 false，由调用方回退到「页面顶部」，绝不乱跳。
+        val preferredIndex = preferredRow?.minus(adapterOffset)
+        if (preferredIndex == null || preferredIndex < 0 || !pairHasMid(preferredIndex)) return false
+        val pairIndex = preferredIndex
         val outerPosition = pairIndex + adapterOffset
-        outer.scrollToPosition(outerPosition)
+        val lm = outer.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
+        if (offset != Int.MIN_VALUE && lm != null) {
+            lm.scrollToPositionWithOffset(outerPosition, offset)
+        } else {
+            outer.scrollToPosition(outerPosition)
+        }
         outer.post {
             (outer.findViewHolderForAdapterPosition(outerPosition) as? ViewHolder)
                 ?.requestPosterFocus(mid)
@@ -54,9 +91,10 @@ class HomeSectionAdapter(
         pool: RecyclerView.RecycledViewPool,
         onPosterClick: (Long) -> Unit,
         onCategoryClick: (Long) -> Unit,
+        onHotBoardMore: () -> Unit,
     ) : RecyclerView.ViewHolder(root) {
-        private val left = PanelBinding(root, "left", pool, onPosterClick, onCategoryClick)
-        private val right = PanelBinding(root, "right", pool, onPosterClick, onCategoryClick)
+        private val left = PanelBinding(root, "left", pool, onPosterClick, onCategoryClick, onHotBoardMore)
+        private val right = PanelBinding(root, "right", pool, onPosterClick, onCategoryClick, onHotBoardMore)
 
         fun bind(pair: HomeSectionPair) {
             left.bind(pair.left)
@@ -76,6 +114,7 @@ class HomeSectionAdapter(
         pool: RecyclerView.RecycledViewPool,
         onPosterClick: (Long) -> Unit,
         private val onCategoryClick: (Long) -> Unit,
+        private val onHotBoardMore: () -> Unit,
     ) {
         val root: View = parent.findViewById(
             if (prefix == "left") R.id.home_panel_left else R.id.home_panel_right,
@@ -92,18 +131,22 @@ class HomeSectionAdapter(
         private val posters: RecyclerView = root.findViewById(
             if (prefix == "left") R.id.home_panel_left_posters else R.id.home_panel_right_posters,
         )
-        private val adapter = PosterAdapter(onPosterClick)
+        private val adapter = FilmCardAdapter(onPosterClick, spanCount = 3)
         private var categoryId: Long? = null
+        private var isHotBoard = false
 
         init {
-            posters.layoutManager = LinearLayoutManager(root.context, RecyclerView.HORIZONTAL, false).apply {
+            posters.layoutManager = BoundaryHorizontalLayoutManager(root.context).apply {
                 initialPrefetchItemCount = 3
             }
             posters.adapter = adapter
             posters.setRecycledViewPool(pool)
             posters.itemAnimator = null
-            more.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
-            more.setOnClickListener { categoryId?.let(onCategoryClick) }
+            more.installTvFocusAnimation()
+            // 热榜面板的「更多」走热榜页；分类面板的「更多」仍进分类库（M6 Task 35）
+            more.setOnClickListener {
+                if (isHotBoard) onHotBoardMore() else categoryId?.let(onCategoryClick)
+            }
         }
 
         fun bind(panel: HomeSectionItem) {
@@ -117,7 +160,10 @@ class HomeSectionAdapter(
             title.text = panel.title
             subtitle.text = panel.subtitle
             categoryId = panel.categoryId
-            more.isVisible = panel.categoryId != null
+            isHotBoard = panel.isHotBoard
+            more.isVisible = panel.categoryId != null || panel.isHotBoard
+            // 统一叫「更多」：导航条已有「热榜」入口，面板按钮再叫「热榜」会与导航重名（用户已指出）
+            more.text = "更多"
             adapter.submitList(panel.items)
         }
 

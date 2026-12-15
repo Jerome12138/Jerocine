@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  搜索键盘按键底（2026-12-14 用户要求：一行 6 个圆角方块）。
+
+  与筛选胶囊的区别：这里要**圆角矩形**而不是胶囊 —— 参考图里按键是方正的圆角块，
+  胶囊形态会让整排看起来像标签而非键盘。圆角取 jc_radius_md(8dp)。
+
+  三态：
+  - 常态：深玻璃底 + 1dp 描边（与全站控件同材质）
+  - 聚焦：白色描边（全站焦点语言）
+  - 选中（按下/悬停态）：品牌渐变，与集格选中一致
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/jc_tv_glass_soft" />
+            <stroke android:width="2dp" android:color="@color/jc_text" />
+            <corners android:radius="@dimen/jc_radius_md" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/jc_tv_glass_soft" />
+            <stroke android:width="1dp" android:color="@color/jc_tv_stroke" />
+            <corners android:radius="@dimen/jc_radius_md" />
+        </shape>
+    </item>
+</selector>

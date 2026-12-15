@@ -7,14 +7,11 @@ import { useUserStore } from '@/stores/user'
 import { useUIStore } from '@/stores'
 import { useViewMode } from '@/composables/useViewMode'
 import { useSearchHistory } from '@/composables/useSearchHistory'
-import { shouldShowHeaderActions } from '@/composables/useTvSettingsEntry'
-import { canOpenSettings } from '@/utils/jerocineNative'
 import BaseIcon from '@/components/base/BaseIcon.vue'
 import BaseDialog from '@/components/base/BaseDialog.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import PwaUpdateBadge from '@/components/base/PwaUpdateBadge.vue'
 import { usePwaUpdate } from '@/composables/usePwaUpdate'
-import TvHeaderActions from '@/components/layout/TvHeaderActions.vue'
 import LogoMark from '@/components/brand/LogoMark.vue'
 import ManageFormField from '@/components/manage/ManageFormField.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
@@ -29,7 +26,6 @@ import { getLiveSources } from '@/api/live'
  * - 中：搜索框（pill）
  * - 右：导航 + 历史浮层 + 移动端汉堡
  * - 移动端：搜索收成图标 + 抽屉式导航
- * - TV：高度 96px，导航字号放大
  *
  * 数据：useSiteStore / useNavStore / useHistoryStore（均由 App.vue 预热；本组件仅在挂载时机
  * 复用 navStore.ensureLoaded() 兜底触发一次 live:sources 预热，见 script 中 liveSourcesChecked 段）
@@ -43,7 +39,7 @@ const navStore = useNavStore()
 const uiStore = useUIStore()
 const historyStore = useHistoryStore()
 const userStore = useUserStore()
-const { isTV, isMobile, isTablet } = useViewMode()
+const { isMobile, isTablet } = useViewMode()
 /** 新版本检测/切换: 徽标(brand 右侧) + 移动抽屉「立即更新」菜单项共用 */
 const { updateFound, updateReady, applying: pwaApplying, progress: pwaProgress, applyUpdate } = usePwaUpdate()
 const pwaUpdateVisible = computed(() => updateFound.value || updateReady.value || pwaApplying.value)
@@ -59,41 +55,13 @@ const pwaUpdateText = computed(() =>
       : `发现更新 ${pwaPct.value}%`
 )
 
-/**
- * 二级页面左上角"返回"按钮 — 仅 TV 模式显示(触屏用户需要可视返回入口, 遥控器返回键之外),
- * 非首页时出现; 桌面/移动模式不显示(原本无此按钮, 保持原 UI)。
- * 行为与全局返回桥(gfTvBack)一致。
- */
-const showBackButton = computed(() => isTV.value && route.name !== 'home')
-function goBack(): void {
-  closeMobile()
-  // TV 模式与 gfTvBack 同语义: 分类主界面直接回首页, 其余二级页走 history back
-  if (isTV.value && route.name === 'classify') {
-    void router.replace({ path: '/index' })
-    return
-  }
-  if (typeof window !== 'undefined' && window.history.length > 1) {
-    router.back()
-  } else {
-    void router.push({ path: '/index' })
-  }
-}
-
-/**
- * 顶栏最右「刷新 / 设置」的显隐（见 shouldShowHeaderActions 的判据与理由）：
- *   TV 模式恒显示；非 TV 模式只在"原生壳内且能调起设置抽屉"时显示 ——
- *   否则用户在壳里切到桌面模式后，没有任何入口切回 TV。
- */
-const showHeaderActions = computed(() => shouldShowHeaderActions(isTV.value, canOpenSettings()))
-
 const { basic } = storeToRefs(siteStore)
 const { list: navList } = storeToRefs(navStore)
 const { list: historyList } = storeToRefs(historyStore)
 const { isLoggedIn, isAdmin, displayName, info: userInfo } = storeToRefs(userStore)
 
-/** 品牌标题字号: 桌面 30 / pad 28 / 手机 26(相比桌面再小), TV 保持 32 便于远观 */
+/** 品牌标题字号: 桌面 30 / pad 28 / 手机 26 */
 const brandSize = computed<number>(() => {
-  if (isTV.value) return 32
   if (isMobile.value) return 26
   if (isTablet.value) return 28
   return 30
@@ -115,7 +83,7 @@ const heroNoLine = computed(() => uiStore.headerSolidAt > 0)
 function onScroll(): void {
   const y = window.scrollY ?? 0
   // 是否沉浸式轮播页: 纯类名判断, 不做任何几何测量
-  const heroScene = !isTV.value && document.querySelector('.jc-hero--immersive') !== null
+  const heroScene = document.querySelector('.jc-hero--immersive') !== null
   if (!heroScene) {
     // 非轮播页: 12px 即切实底(原行为), 玻璃恒全强度
     scrolled.value = y > 12
@@ -164,7 +132,7 @@ function sidebarChildren(nav: NavCategory): NavCategory[] {
  *  - hasLiveSources: 复用 swrGet('live:sources') 缓存, 有源 = /live/sources.sources.length > 0
  *  - liveNavEnabled: 站点配置开关(后端 int 直出 1/0), 默认显示(undefined/1), 0 隐藏;
  *    无源时前端所有直播入口强制隐藏。⚠ 判断用 `!== 0`, 勿用布尔比较(0 !== false 恒真)。
- *  - liveTopNavVisible: 顶栏/TV 顶栏是否显示直播 = hasLiveSources && liveNavEnabled !== 0
+ *  - liveTopNavVisible: 顶栏是否显示直播 = hasLiveSources && liveNavEnabled !== 0
  *  注意: 侧边栏/抽屉按 hasLiveSources 固定显示(不设开关, 用户原话). */
 let liveSourcesChecked = false
 const hasLiveSources = ref(false)
@@ -436,7 +404,7 @@ function closeUserMenu(): void {
 const userAvatar = computed(() => {
   const a = userInfo.value?.avatar
   if (a && a !== 'empty') return a
-  // 默认走本地静态 SVG (之前 dicebear 远程 API 在 TV 网络不稳/被墙时白图)
+  // 默认走本地静态 SVG (之前 dicebear 远程 API 在弱网/被墙时白图)
   return '/default-avatar.svg'
 })
 
@@ -502,28 +470,6 @@ async function submitChangePwd(): Promise<void> {
   }
 }
 
-/* ============ window.__gfModalCloser 注册 ============
- * 必须放在所有 ref (mobileMenuOpen/historyOpen/userMenuOpen/mobileSearchOpen) 声明
- * 之后. 之前放在 ref 声明前 watch source 同步 track deps 时引用 TDZ 中的 let, 报
- * "0 is not a function" 整页 vue-error → web 打不开. */
-watch(
-  () => mobileMenuOpen.value || historyOpen.value || userMenuOpen.value || mobileSearchOpen.value,
-  (open) => {
-    if (typeof window === 'undefined') return
-    const slot = window as unknown as { __gfModalCloser?: () => boolean }
-    if (open) {
-      slot.__gfModalCloser = (): boolean => {
-        if (mobileMenuOpen.value) { mobileMenuOpen.value = false; return true }
-        if (mobileSearchOpen.value) { mobileSearchOpen.value = false; return true }
-        if (historyOpen.value) { historyOpen.value = false; return true }
-        if (userMenuOpen.value) { userMenuOpen.value = false; return true }
-        return false
-      }
-    } else {
-      delete slot.__gfModalCloser
-    }
-  }
-)
 </script>
 
 <template>
@@ -537,8 +483,7 @@ watch(
     :data-route="route.name as string | undefined"
   >
     <div class="jc-header__inner container-page flex items-center gap-[var(--jc-space-4)]">
-      <!-- 汉堡菜单: 仅 mobile. TV 改用顶部频道 Tab 导航(P1-b), 不再用抽屉(焦点恢复耦合根因);
-           desktop md+ 隐. 移动端复用 mobileMenuOpen 抽屉. -->
+      <!-- 汉堡菜单: 仅 mobile; desktop md+ 隐. 移动端复用 mobileMenuOpen 抽屉. -->
       <button
         v-show="isMobile"
         class="jc-hotarea jc-header__icon-btn"
@@ -549,19 +494,6 @@ watch(
         @click="mobileMenuOpen = !mobileMenuOpen"
       >
         <BaseIcon name="menu" size="1em" />
-      </button>
-
-      <!-- 二级页面返回按钮: 非首页(且非 TV — TV 走遥控器返回键)时显示, 与 gfTvBack 同语义 -->
-      <button
-        v-if="showBackButton"
-        class="jc-hotarea jc-header__back-btn jc-header__icon-btn"
-        type="button"
-        aria-label="返回上一页"
-        data-focusable="true"
-        tabindex="0"
-        @click="goBack"
-      >
-        <BaseIcon name="arrow-left" size="1em" />
       </button>
 
       <!-- 站名 / Logo -->
@@ -576,10 +508,10 @@ watch(
         <LogoMark :size="brandSize" :show-text="true" />
       </RouterLink>
 
-      <!-- 新版本就绪提示(§4.3): 标题右侧; TV 下 logo 隐藏, 这里即左上角 -->
+      <!-- 新版本就绪提示(§4.3): 标题右侧 -->
       <PwaUpdateBadge />
 
-      <!-- 主导航（桌面 / TV） -->
+      <!-- 主导航（桌面） -->
       <nav class="jc-header__nav hidden md:flex items-center" data-focus-zone="tab">
         <RouterLink
           to="/index"
@@ -663,7 +595,7 @@ watch(
             :aria-expanded="suggestOpen"
             aria-controls="jc-search-suggest"
             :aria-activedescendant="suggestIndex >= 0 ? `jc-search-opt-${suggestIndex}` : undefined"
-            @focus="!isTV && openSuggest()"
+            @focus="openSuggest()"
             @blur="deferCloseSuggest"
             @click="openSuggest"
             @keydown="onSearchKeydown"
@@ -764,14 +696,11 @@ watch(
         <BaseIcon :name="mobileSearchOpen ? 'close' : 'search'" size="1em" />
       </button>
 
-      <!-- (TV 顶部已精简: 搜索/历史/我的 入口下沉到首页金刚区, 顶部只留居中频道导航) -->
-
-      <!-- 历史按钮 + 浮层. TV 也用同一个下拉浮层 (之前 TV 走 BaseDialog 出现大居中弹窗
-           按钮无法 D-pad 聚焦, 用户明确要求复用普通下拉) -->
+      <!-- 历史按钮 + 浮层(下拉浮层: 弹窗内按钮无法 D-pad 聚焦, 用户明确要求复用普通下拉) -->
       <div
         class="jc-header__history relative hidden md:block"
-        @mouseenter="!isTV && openHistory()"
-        @mouseleave="!isTV && deferCloseHistory()"
+        @mouseenter="openHistory()"
+        @mouseleave="deferCloseHistory()"
       >
         <button
         class="jc-hotarea jc-header__icon-btn"
@@ -790,8 +719,8 @@ watch(
             v-if="historyOpen"
             class="jc-header__history-panel"
             role="menu"
-            @mouseenter="!isTV && openHistory()"
-            @mouseleave="!isTV && deferCloseHistory()"
+            @mouseenter="openHistory()"
+            @mouseleave="deferCloseHistory()"
           >
             <div class="jc-header__history-title">
               <span>最近观看</span>
@@ -851,8 +780,8 @@ watch(
       <div
         v-else
         class="jc-header__user relative"
-        @mouseenter="!isTV && openUserMenu()"
-        @mouseleave="!isTV && deferCloseUserMenu()"
+        @mouseenter="openUserMenu()"
+        @mouseleave="deferCloseUserMenu()"
       >
         <button
           class="jc-header__user-btn"
@@ -953,11 +882,6 @@ watch(
         </Transition>
       </div>
 
-      <!-- 顶栏最右: 刷新(拿最新版本) + 设置(原生抽屉)。
-           放在 inner 的**最后一个 flex 子项** ⇒ 前面两个 flex-1 spacer 把它顶到右缘(pin)。
-           TV 模式恒显示; 非 TV 模式只有"在壳里且能开设置抽屉"才显示 —— 否则用户在壳里
-           切到桌面模式后没有任何入口切回 TV(桌面布局下首页金刚区的设置卡不渲染)。 -->
-      <TvHeaderActions v-if="showHeaderActions" />
     </div>
 
     <!-- 移动端搜索条（展开） -->
@@ -984,15 +908,13 @@ watch(
 
   </header>
 
-  <!-- ============ 移动/TV 抽屉 (Teleport 到 body, 避免 sticky header 内任何潜在截断) ============
-       去掉 md:!hidden — TV 在 md+ 视口, 之前 CSS 把抽屉隐藏了, 用户点击汉堡只 toggle state
-       但看不见任何东西. 现在依赖 v-if=mobileMenuOpen 控制可见, 浏览器 desktop 模式没汉堡按钮
-       (PublicHeader 汉堡 v-show=isMobile||isTV), 自然不会被打开. -->
+  <!-- ============ 移动抽屉 (Teleport 到 body, 避免 sticky header 内任何潜在截断) ============
+       可见性依赖 v-if=mobileMenuOpen; desktop 模式没汉堡按钮
+       (PublicHeader 汉堡 v-show=isMobile), 自然不会被打开. -->
   <Teleport to="body">
     <!-- ============ 桌面宽屏常驻侧栏 (2026-10-10 用户拍板: 复用抽屉菜单, 不另造组件) ============
          同一套 jc-mnav 菜单标记, 变体差异: 无 brand 头/关闭钮/遮罩, 常驻显示不滑动,
-         不再调用 closeMobile(无抽屉可关)。≥1600px 由 CSS 放开(推导见样式注释),
-         TV 模式强制隐藏。 -->
+         不再调用 closeMobile(无抽屉可关)。≥1600px 由 CSS 放开(推导见样式注释)。 -->
     <aside class="jc-mnav jc-mnav--side" aria-label="主导航">
       <!-- 侧栏标题(2026-10-10): 复用桌面页头标题样式(jc-header__brand + LogoMark),
            顶栏在侧栏出现时隐藏标题, 这里是唯一 brand 入口 -->
@@ -1425,9 +1347,7 @@ watch(
 }
 
 /* 导航布局(间距 / 是否可收缩)在下方非 scoped 的全局块里统一定义 ——
-   原因: TV 视口只有 960px, 会同时命中 "768~1439 收紧间距" 的媒体查询与
-   [data-mode='tv'] 的覆盖规则; 两处同权重时会退化成"谁在后面谁赢"。
-   放进同一张样式表并让 TV 规则靠后, 结果就只由特异性决定, 与编译顺序无关。 */
+   与 "768~1439 收紧间距" 的媒体查询同处一张表, 由书写顺序与特异性决定, 与编译顺序无关。 */
 
 .jc-header__nav-item {
   position: relative;
@@ -1513,61 +1433,6 @@ watch(
   height: 2px;
   background-image: var(--jc-brand-gradient);
   border-radius: 2px;
-}
-
-/* ===== TV: 顶部频道导航 = 居中胶囊药丸 (对齐设计稿 .tv-nav) ===== */
-[data-mode='tv'] .jc-header__inner {
-  position: relative;
-}
-[data-mode='tv'] .jc-header__nav {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  margin: 0;
-  gap: 8px;
-  padding: 5px;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid var(--jc-border-subtle);
-  border-radius: 999px;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-[data-mode='tv'] .jc-header__nav-link {
-  height: auto;
-  padding: 8px 22px;
-  border-radius: 999px;
-  font-size: var(--jc-fs-base);
-  font-weight: var(--jc-fw-medium);
-  color: var(--jc-text-secondary);
-}
-/* TV 去桌面下划线高亮, 改"白底黑字"药丸 */
-[data-mode='tv'] .jc-header__nav-link.is-active {
-  background: rgba(255, 255, 255, 0.92);
-  color: #0a0a0f;
-  font-weight: var(--jc-fw-bold);
-}
-[data-mode='tv'] .jc-header__nav-link.is-active::after {
-  display: none;
-}
-/* 遥控器聚焦: 药丸浅底 (青色焦点环由全局 [data-focusable]:focus 叠加) */
-[data-mode='tv'] .jc-header__nav-link:focus-visible {
-  background: rgba(255, 255, 255, 0.18);
-  color: var(--jc-text-primary);
-}
-
-/* TV 顶部精简: 去掉 logo/历史/用户/登录, 只留居中频道导航(搜索/我的等入口下沉首页金刚区) */
-[data-mode='tv'] .jc-header__brand,
-[data-mode='tv'] .jc-header__history,
-[data-mode='tv'] .jc-header__user,
-[data-mode='tv'] .jc-header__login-btn {
-  display: none !important;
-}
-
-/* TV 二级页返回按钮: 保留在顶栏流内左上角(胶囊导航居中, 互不重叠) */
-[data-mode='tv'] .jc-header__back-btn {
-  display: inline-flex;
-  margin-inline-start: 0;
 }
 
 /* 搜索 - bilibili 风格常驻框; 宽度随视口收缩(固定 480 在 ~1000px 视口会把右侧用户头像挤出容器) */
@@ -2188,14 +2053,6 @@ watch(
   -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 58%, transparent 100%);
   mask-image: linear-gradient(90deg, #000 0%, #000 58%, transparent 100%);
 }
-@media (min-width: 1600px) {
-  html:not([data-mode='tv']) .jc-mnav--side {
-    display: flex;
-  }
-}
-html[data-mode='tv'] .jc-mnav--side {
-  display: none !important;
-}
 
 .jc-mnav__head {
   display: flex;
@@ -2431,8 +2288,7 @@ html[data-mode='tv'] .jc-mnav--side {
 /* ============================================================
  * 顶栏顶部控件：统一高度 + 内件等比（2026-11-06）
  *
- * 高度：web 走 lg 档 —— 桌面 40 / 平板 36 / 移动 32（用户要求「顶栏控件保持 40px」）；
- *       TV 由末段 [data-mode='tv'] 覆盖为 48（= TV 标准档，保持 TV 原观感）。
+ * 高度：走 lg 档 —— 桌面 40 / 平板 36 / 移动 32（用户要求「顶栏控件保持 40px」）。
  * 内件：控件里的图标 / 头像一律由 --jc-header-ctrl-h 派生，于是控件随视口变矮时
  *       图标 / 头像同步缩小。（修：原图标写死 22/18/14px、头像写死 32px，高度从 40 收到
  *       32/24 后不跟着缩，观感拥挤。）
@@ -2482,88 +2338,16 @@ html[data-mode='tv'] .jc-mnav--side {
   width: var(--jc-header-avatar);
   height: var(--jc-header-avatar);
 }
-/* TV：保持 48（= TV 标准档），内件随之按 48 派生；TV 的 height:48px 覆盖在全局块内 */
-[data-mode='tv'] .jc-header__nav-link,
-[data-mode='tv'] .jc-header__search,
-[data-mode='tv'] .jc-header__icon-btn,
-[data-mode='tv'] .jc-header__login-btn,
-[data-mode='tv'] .jc-header__user-btn {
-  --jc-header-ctrl-h: 48px;
-}
 </style>
 
 <style>
-/* TV history Dialog 内容 */
-.jc-tv-history__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--jc-space-3);
-  max-height: 60vh;
-  overflow-y: auto;
-}
-.jc-tv-history__item {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: var(--jc-space-3);
-  padding: var(--jc-space-3);
-  background: var(--jc-bg-elevated);
-  border: none;
-  border-radius: var(--jc-radius-md);
-  color: var(--jc-text-primary);
-  cursor: pointer;
-  text-align: left;
-  outline: none;
-  transition: background-color var(--jc-dur-fast) var(--jc-ease-standard);
-}
-.jc-tv-history__item:focus,
-.jc-tv-history__item:focus-visible {
-  outline: none;
-  background-color: rgba(255, 255, 255, 0.08);
-}
-.jc-tv-history__thumb {
-  width: 96px;
-  height: 64px;
-  object-fit: cover;
-  border-radius: var(--jc-radius-sm);
-  background-color: var(--jc-bg-base);
-  flex-shrink: 0;
-}
-.jc-tv-history__meta {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-.jc-tv-history__name {
-  font-size: var(--jc-fs-md);
-  font-weight: var(--jc-fw-semibold);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.jc-tv-history__ep {
-  font-size: var(--jc-fs-sm);
-  color: var(--jc-text-muted);
-  margin-top: 4px;
-}
-.jc-tv-history__empty {
-  padding: var(--jc-space-8) var(--jc-space-2);
-  text-align: center;
-  color: var(--jc-text-muted);
-  font-size: var(--jc-fs-md);
-}
 
-/* ===== 导航布局: 间距 / 收缩策略（放在 TV 覆盖之前, 同表内顺序确定） =====
+/* ===== 导航布局: 间距 / 收缩策略 =====
  * 导航是"刚性"的: 链接 white-space:nowrap, 且每项带绝对定位的悬停二级下拉 ——
  * 既不适合被压缩, 也不能开 overflow 裁切(裁切会切掉子分类面板)。故 flex:0 0 auto。
  * 顶栏空间不足时改由中部搜索框收缩吸收(scoped 里 .jc-header__search-wrap 已设 min-width:0),
  * 于是最右侧的用户头像永远待在容器内 —— 这就是此前 ~1000px 视口"头像被裁掉"的根因与修法:
- * 原先 nav 无法收缩 + 搜索框写死 480px, 整行超出容器宽度, 头像被顶出容器后被裁。
- * 注意: TV 视口只有 960px, 会命中下面这条媒体查询, 故必须让 TV 规则排在它之后。 */
+ * 原先 nav 无法收缩 + 搜索框写死 480px, 整行超出容器宽度, 头像被顶出容器后被裁。 */
 .jc-header__nav {
   margin-left: var(--jc-space-4);
   gap: var(--jc-space-4);
@@ -2573,106 +2357,5 @@ html[data-mode='tv'] .jc-mnav--side {
   .jc-header__nav {
     gap: var(--jc-space-3);
   }
-}
-
-/* TV 模式覆盖：高度放大、字号放大、强制实色背景（避免透明导航被忽略）
- * 关键: TV CSS 视口实际只有 960px (因 dpr=2 + width=device-width). header 内
- * 不能用固定 px 撑 — 这里全部改用 flex 自适应 + 缩小硬编码宽度. */
-[data-mode='tv'] .jc-header__inner {
-  height: 80px; /* 96 → 80, 节省高度 */
-  padding-inline: var(--jc-tv-safe);
-  gap: var(--jc-space-3); /* 让 nav / search 之间间距收紧 */
-}
-[data-mode='tv'] .jc-header__brand {
-  font-size: var(--jc-fs-xl); /* 2xl → xl, 缩小 logo 文字宽度 */
-  flex: 0 0 auto;
-}
-[data-mode='tv'] .jc-header__nav {
-  flex: 1 1 auto;
-  min-width: 0; /* 允许 nav 收缩, 不撑爆 */
-  /* overflow-x clip 裁横向溢出, 但纵向 visible — 否则 nav-link 焦点框上下被截断 */
-  overflow-x: clip;
-  overflow-y: visible;
-}
-[data-mode='tv'] .jc-header__nav-link {
-  height: 48px;
-  font-size: var(--jc-fs-sm); /* md → sm, nav 文字小一档 */
-  padding: 0 var(--jc-space-2);
-}
-[data-mode='tv'] .jc-header__icon-btn {
-  width: 48px;
-  height: 48px;
-}
-[data-mode='tv'] .jc-header__search {
-  height: 48px;
-  /* 420 → 自适应: 最大 280, 在窄视口下进一步收缩 */
-  width: clamp(160px, 20vw, 280px);
-  flex: 0 1 auto;
-  font-size: var(--jc-fs-sm);
-}
-[data-mode='tv'] .jc-header__search-input {
-  font-size: var(--jc-fs-sm);
-}
-/* TV 顶栏悬浮玻璃: 顶部(覆盖 hero 上方)用半透明渐变, 滚动后转实色(复用 scrolled 态).
- * 之前 TV 无 hero 故强制实色; 现首页有沉浸 Banner, 顶栏悬浮其上更沉浸. */
-[data-mode='tv'] .jc-header--top {
-  background-color: transparent;
-  background-image: var(--jc-tv-header-float);
-  /* 桌面 --top 的玻璃做在 ::before 上, TV 弱 WebView 不启用(防掉帧) */
-  background-repeat: no-repeat;
-  border-bottom-color: transparent;
-}
-[data-mode='tv'] .jc-header--top::before {
-  display: none;
-}
-[data-mode='tv'] .jc-header--scrolled {
-  background-color: var(--jc-tv-header-solid);
-  backdrop-filter: none; /* 弱 WebView 防掉帧 */
-  -webkit-backdrop-filter: none;
-  border-bottom-color: var(--jc-border-subtle);
-}
-/* TV: 内联搜索框改为右端搜索图标(goSearch); 二级悬停下拉删除(focus-within 会在 D-pad 聚焦时误弹) */
-[data-mode='tv'] .jc-header__search-wrap {
-  display: none;
-}
-[data-mode='tv'] .jc-header__subnav {
-  display: none !important;
-}
-/* TV: 当前频道 Tab 选中态(青色胶囊) */
-[data-mode='tv'] .jc-header__nav-link.is-active {
-  color: var(--jc-brand-cyan);
-  background-color: var(--jc-tv-selected-bg);
-  border-radius: var(--jc-radius-full);
-}
-
-/* TV 焦点环：导航 / 图标 / 搜索.
- * 顶栏高度有限, box-shadow 环会被 header/nav 上下边界裁切 → 一律改 outline(随圆角,
- * 不被祖先 overflow/边界裁切), 细环 2px + offset, 配合柔光. */
-[data-mode='tv'] .jc-header__nav-link:focus,
-[data-mode='tv'] .jc-header__nav-link:focus-visible,
-[data-mode='tv'] .jc-header__brand:focus,
-[data-mode='tv'] .jc-header__brand:focus-visible {
-  outline: 2px solid var(--jc-brand-cyan);
-  outline-offset: 1px;
-  box-shadow: 0 0 12px rgba(74, 209, 229, 0.4);
-  /* 跟随药丸圆角(原 radius-sm 会把聚焦/选中的频道 tab 描边压成方形) */
-  border-radius: var(--jc-radius-full);
-  color: var(--jc-text-primary);
-  /* 不放大: TV 全局 focus 的 scale(1.08) 会让药丸 tab 与相邻 tab 交叉重叠 */
-  transform: none;
-}
-[data-mode='tv'] .jc-header__icon-btn:focus,
-[data-mode='tv'] .jc-header__icon-btn:focus-visible {
-  outline: 2px solid var(--jc-brand-cyan);
-  outline-offset: 1px;
-  box-shadow: 0 0 12px rgba(74, 209, 229, 0.4);
-  background-color: rgba(255, 255, 255, 0.12);
-  color: var(--jc-text-primary);
-}
-[data-mode='tv'] .jc-header__search:focus-within {
-  outline: 2px solid var(--jc-brand-cyan);
-  outline-offset: 1px;
-  box-shadow: 0 0 12px rgba(74, 209, 229, 0.4);
-  background-color: rgba(255, 255, 255, 0.12);
 }
 </style>

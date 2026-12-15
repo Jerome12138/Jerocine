@@ -8,12 +8,13 @@
          (全屏 RecyclerView 会消费掉覆盖区域的触摸, 此前返回按钮触控失效) -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/favorites_list"
+        android:nextFocusUp="@id/favorites_back"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
-        android:paddingStart="36dp"
-        android:paddingTop="80dp"
-        android:paddingEnd="20dp"
+        android:paddingStart="@dimen/jc_page_padding_horizontal"
+        android:paddingTop="@dimen/jc_page_top_padding"
+        android:paddingEnd="@dimen/jc_page_padding_horizontal"
         android:paddingBottom="28dp"
         android:scrollbars="none" />
 
@@ -22,11 +23,12 @@
         android:layout_height="@dimen/jc_toolbar_height"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="36dp">
+        android:paddingHorizontal="@dimen/jc_page_padding_horizontal">
 
         <ImageButton
             android:id="@+id/favorites_back"
             style="@style/JcIconButton"
+            android:nextFocusDown="@id/favorites_list"
             android:contentDescription="返回"
             android:src="@drawable/ic_back" />
 
@@ -47,8 +49,8 @@
                 android:id="@+id/favorites_subtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/jc_text_secondary"
-                android:textSize="14sp" />
+                android:textColor="@color/jc_tv_text_secondary"
+                android:textSize="@dimen/jc_fs_xs" />
         </LinearLayout>
 
         <Button
@@ -85,8 +87,8 @@
         android:layout_gravity="center"
         android:gravity="center"
         android:lineSpacingExtra="7dp"
-        android:textColor="@color/jc_text_secondary"
-        android:textSize="20sp"
+        android:textColor="@color/jc_tv_text_secondary"
+        android:textSize="@dimen/jc_fs_md"
         android:visibility="gone" />
 
     <TextView
@@ -99,6 +101,6 @@
         android:paddingHorizontal="20dp"
         android:paddingVertical="11dp"
         android:textColor="@color/jc_text"
-        android:textSize="15sp"
+        android:textSize="@dimen/jc_fs_sm"
         android:visibility="gone" />
 </FrameLayout>

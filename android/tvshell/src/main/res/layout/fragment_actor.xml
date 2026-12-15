@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/jc_bg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/jc_page_padding_horizontal"
+        android:paddingTop="@dimen/jc_space_3">
+
+        <!--
+          页面标题栏（2026-12-13 用户：标题统一在返回按钮右侧、与按钮垂直居中）
+          返回按钮从「FrameLayout 绝对定位」挪进这一行：原来标题在 28dp、按钮在 10dp，
+          两者纵向错开且宽度重叠，看起来像标题盖住了按钮。
+        -->
+        <!--
+          标题栏：高度改为 wrap_content（2026-12-13 用户：影片卡片离标题太远）。
+          原来固定 jc_ctrl_h_lg=56dp，而标题只有 19sp（行高约 26dp），
+          居中后**标题下方空出约 15dp**，再加 grid 的 marginTop，视觉上就很远。
+          现在高度由「返回按钮 40dp」撑住，标题与之垂直居中，下方不再有多余空白。
+        -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="@dimen/jc_ctrl_h"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/actor_back"
+                style="@style/JcIconButton"
+                android:contentDescription="返回"
+                android:src="@drawable/ic_back" />
+
+            <TextView
+                android:id="@+id/actor_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/jc_space_3"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/jc_text"
+                android:textSize="@dimen/jc_page_title_size" />
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/actor_grid"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:paddingTop="@dimen/jc_focus_overflow_pad"
+            android:paddingBottom="@dimen/jc_focus_overflow_pad"
+            android:nextFocusUp="@id/actor_back"
+            android:scrollbars="none" />
+
+        <TextView
+            android:id="@+id/actor_message"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:textColor="@color/jc_tv_text_secondary"
+            android:textSize="@dimen/jc_fs_base"
+            android:visibility="gone" />
+
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/actor_progress"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:layout_gravity="center"
+        android:indeterminateTint="@color/jc_accent" />
+</FrameLayout>

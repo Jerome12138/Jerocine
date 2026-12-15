@@ -154,7 +154,7 @@ public class PlayerDialogHelper {
 
     // ============================ 选集 ============================
 
-    /** 选集: >30 集时先按 30 集一档分段选择, 再选具体集(D-pad 友好). 分段计算见 {@link com.jerocine.player.ui.EpisodeSegments}. */
+    /** 选集: >30 集时先按 30 集一档分段选择, 再选具体集(D-pad 友好). 分段计算见 {@link com.jerocine.shell.epid.EpisodeSegments}. */
     void showEpisodeDialog() {
         if (session.playlistTitles == null || session.playlistTitles.size() < 2) {
             session.host().showCenterToast("仅一集, 无需选择", 1500);
@@ -162,21 +162,21 @@ public class PlayerDialogHelper {
         }
         int total = session.playlistTitles.size();
         int cur = session.player != null ? session.player.getCurrentMediaItemIndex() : 0;
-        if (total <= com.jerocine.player.ui.EpisodeSegments.PER_SEG) {
+        if (total <= com.jerocine.shell.epid.EpisodeSegments.PER_SEG) {
             showEpisodeSegment(0, total, cur);
             return;
         }
-        String[] segs = com.jerocine.player.ui.EpisodeSegments.titles(total);
+        String[] segs = com.jerocine.shell.epid.EpisodeSegments.titles(total);
         com.jerocine.player.ui.JcDialog.list(ctx())
                 .title("选集 (共 " + total + " 集)")
                 .items(segs)
                 .checkable(true)
-                .checkedIndex(com.jerocine.player.ui.EpisodeSegments.checkedSegment(cur))
+                .checkedIndex(com.jerocine.shell.epid.EpisodeSegments.checkedSegment(cur))
                 .onItemClick((d, w) -> {
                     d.dismiss();
-                    int start = com.jerocine.player.ui.EpisodeSegments.startOf(w);
+                    int start = com.jerocine.shell.epid.EpisodeSegments.startOf(w);
                     showEpisodeSegment(start,
-                            com.jerocine.player.ui.EpisodeSegments.endOf(w, total), cur);
+                            com.jerocine.shell.epid.EpisodeSegments.endOf(w, total), cur);
                 })
                 .show();
     }

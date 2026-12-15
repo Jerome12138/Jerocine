@@ -173,7 +173,7 @@ export function defaultSkipEnabledFor(cName: string): boolean {
 
 export function useSkipSettings(): UseSkipSettings {
   // 作用域销毁（离开播放页/组件卸载）时把挂起的回写发出去，避免防抖窗口内丢掉最后一次改动。
-  // getCurrentScope() 兜底：本 composable 也会在组件作用域外被调用（如 nativePlay 的工具函数），
+  // getCurrentScope() 兜底：本 composable 也会在组件作用域外被调用（如路由守卫/tool 函数），
   // 那时不注册，避免 Vue 的 "onScopeDispose called outside of a scope" 警告。
   if (getCurrentScope()) onScopeDispose(flushSkipSaves)
   const get = (filmId: string | number): SkipConfig =>

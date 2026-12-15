@@ -16,7 +16,7 @@ import { usePwaUpdate } from '@/composables/usePwaUpdate'
  *  - 已就绪(cyan): 水位满格, 可点 ⇒ 点了一下子就换到新版。
  *  - 切换中(applying): 满格 + 呼吸, 禁重复点击(实际是一次 reload, 转瞬即逝)。
  *
- * 放置: 顶栏 brand(标题)右侧(web/TV 共用) + 移动端抽屉菜单项(见 PublicHeader)。
+ * 放置: 顶栏 brand(标题)右侧 + 移动端抽屉菜单项(见 PublicHeader)。
  * 遥控器: `<button>` + data-focusable/tabindex ⇒ D-pad 可聚焦, OK 键触发 click。
  */
 
@@ -154,13 +154,6 @@ function onClick(): void {
 .jc-pwa-badge.is-ready:focus-visible {
   background-color: rgba(74, 209, 229, 0.24);
   border-color: rgba(74, 209, 229, 0.8);
-}
-
-/* TV: 按钮与图标一起放大, 远看也能认出是个可聚焦的圆点 */
-[data-mode='tv'] .jc-pwa-badge {
-  width: 40px;
-  height: 40px;
-  font-size: 20px;
 }
 
 @keyframes jc-pwa-breathe {

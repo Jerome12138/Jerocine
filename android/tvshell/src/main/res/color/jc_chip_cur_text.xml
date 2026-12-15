@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  渐变 chip 上的文字色：选中/聚焦一律白色。
+  为什么单独一份：品牌渐变（紫→青）属于中等亮度底，用 jc_tv_text_secondary(#C8CEDB)
+  压上去对比不足（截图里当前集文字发灰）；web 的 `.cur` / `.jc-tv-ep.current` 都是 #fff。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:color="@color/jc_text" />
+    <item android:state_selected="true" android:color="@color/jc_text" />
+    <item android:color="@color/jc_tv_text_secondary" />
+</selector>

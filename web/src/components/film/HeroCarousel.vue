@@ -34,7 +34,6 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const router = useRouter()
-const { isTV } = useViewMode()
 
 const current = ref(0)
 const total = computed(() => props.items.length)
@@ -48,7 +47,7 @@ watch(current, () => {
 
 const effectiveInterval = computed(() => {
   if (props.interval && props.interval > 0) return props.interval
-  return isTV.value ? 6000 : 4000
+  return 4000
 })
 
 let timer: number | null = null
@@ -246,7 +245,7 @@ function onHeroImgLoad(e: Event, src: string): void {
              定层序, 与过渡状态无关 -->
         <div
           v-if="it.cover"
-          class="jc-hero__poster-tv"
+          class="jc-hero__poster"
           :style="{ backgroundImage: `url(${JSON.stringify(it.cover)})` }"
           aria-hidden="true"
         />
@@ -410,10 +409,6 @@ function onHeroImgLoad(e: Event, src: string): void {
   }
 }
 
-/* (2026-11-06 方案 B 拆分) TV 模式的 hero 尺寸/图层规则已删除: TV(雷鸟卡片式)
- * 不再挂载本组件(首页 TV 用手写 jc-tv-carousel, 见 HomeTv.vue), 那批
- * [data-mode='tv'] 规则是永不命中的死代码。 */
-
 .jc-hero__image,
 .jc-hero__image :deep(img) {
   width: 100%;
@@ -425,13 +420,13 @@ function onHeroImgLoad(e: Event, src: string): void {
   transition: opacity var(--jc-dur-slow) var(--jc-ease-out);
 }
 
-/* Web: 默认隐藏竖海报(移动/平板轮播更矮, 不需); 宽屏(≥1024)在右侧展示完整竖海报,
- * 规避封面被 21/9 横幅裁掉竖图信息的问题. (TV 模式的尺寸覆盖已删 —— TV 不挂载本组件.) */
-.jc-hero__poster-tv {
+/* 默认隐藏竖海报(移动/平板轮播更矮, 不需); 宽屏(≥1024)在右侧展示完整竖海报,
+ * 规避封面被 21/9 横幅裁掉竖图信息的问题. */
+.jc-hero__poster {
   display: none;
 }
 @media (min-width: 1024px) {
-  .jc-hero__poster-tv {
+  .jc-hero__poster {
     display: block;
     position: absolute;
     top: 50%;
@@ -493,19 +488,15 @@ function onHeroImgLoad(e: Event, src: string): void {
 
 /* 手机档片名再收一档: 令牌是 clamp(2.5rem, 4vw + 1rem, 4.5rem), 在 390px 屏上 4vw+1rem
  * 只有 31.6px, 直接卡到下限 40px —— 配上 16/9 的矮横幅头重脚轻, 挤掉下方列表。
- * 用户反馈"移动端轮播图的片名可以再小点", 故此处只覆盖 <768 档, 不动 --jc-fs-hero 令牌
- * (令牌还被 TV 档整体放大覆盖, 改令牌会连带影响 TV)。
- * 显式排除 TV: TV 是独立 mode(data-mode 挂在 <html>, 不随宽度走), 万一大屏设备上报的
- * 视口宽度 <768, 这条宽度规则会把 TV 的片名一并收小 —— 那不是我们要的。 */
+ * 用户反馈"移动端轮播图的片名可以再小点", 故此处只覆盖 <768 档, 不动 --jc-fs-hero 令牌。 */
 @media (max-width: 767px) {
-  html:not([data-mode='tv']) .jc-hero__title {
+  .jc-hero__title {
     font-size: clamp(1.5rem, 6.5vw, 1.75rem);
   }
 }
 
 /* 描述行: 评分 / 类型标签 / 豆瓣榜位 / 状态 并排一行, 窄屏自动换行(最多两行)。
- * 各段靠颜色与字重区分(评分暖色、榜位品牌色、状态弱化), 不再插入分隔符。
- * 保留 .jc-hero__desc 类名是为了不透传破坏 TV 下的字号覆盖([data-mode='tv'] .jc-hero__desc)。 */
+ * 各段靠颜色与字重区分(评分暖色、榜位品牌色、状态弱化), 不再插入分隔符。 */
 .jc-hero__meta {
   display: flex;
   flex-wrap: wrap;
@@ -631,12 +622,11 @@ function onHeroImgLoad(e: Event, src: string): void {
 </style>
 
 <style>
-/* ===== 沉浸式(除 TV 外全尺寸, 2026-10-10 评审定稿, 未 push) =====
+/* ===== 沉浸式(全尺寸, 2026-10-10 评审定稿, 未 push) =====
  * 用户定稿口径: 原有轮播区域不变、高度不变, 盒内按钮/文字原位;
  * 把图从"圆角框内显示"改为页面顶部背景 —— 宽度铺满视口(body 已有
  * overflow-x:hidden 不出横向滚动条), 高度向上覆盖到顶部导航栏背后, 向下透出
- * 压到继续观看区背后。原仅桌面 ≥1024, 后按用户要求放开到 mobile/tablet/desktop
- * 全尺寸(除 TV)。
+ * 压到继续观看区背后。原仅桌面 ≥1024, 后按用户要求放开到 mobile/tablet/desktop。
  *
  * 实现口径 —— 只 breakout 图片元素本身, DOM 不动:
  *   · 盒子(.jc-hero)几何沿用原版(21/9 + max-height 380 等), 仅关闭圆角裁剪
@@ -665,18 +655,17 @@ function onHeroImgLoad(e: Event, src: string): void {
  *   · HomeView 侧 .jc-home__rows 抬 z-index:1, 继续观看卡片压在下探尾之上。
  *   · width/height 必须 !important 覆盖 BaseImage 根的内联 100%(ratio="" 时
  *     aspectStyle 内联输出, 内联样式压过一切选择器, 不加则纵向拉伸不生效, 踩过);
- *   · 选择器统一加 html:not([data-mode='tv']) 前缀 —— TV 模式完全不匹配这些
- *     规则(2026-11-06 起 TV 模式不再挂载本组件, 原 [data-mode='tv'] 覆盖块已删)。 */
-html:not([data-mode='tv']) .jc-hero.jc-hero--immersive {
+ */
+.jc-hero.jc-hero--immersive {
   /* 顶部上提量 = 页头高(mobile 56 / md+ 64) + wrapper pt-6 */
   --jc-hero-toplift: 80px;
 }
 @media (min-width: 768px) {
-  html:not([data-mode='tv']) .jc-hero.jc-hero--immersive {
+  .jc-hero.jc-hero--immersive {
     --jc-hero-toplift: 88px;
   }
 }
-html:not([data-mode='tv']) .jc-hero.jc-hero--immersive {
+.jc-hero.jc-hero--immersive {
   overflow: visible;
   border-radius: 0;
   background-color: transparent;
@@ -702,7 +691,7 @@ html:not([data-mode='tv']) .jc-hero.jc-hero--immersive {
  * ⚠️ 比例回退值必须写数字 1.7778 不能写 "16 / 9": top 公式里做除法,
  * var 替换后 X / 16 / 9 左结合 = X/144(错)。
  * width/height !important 压过 BaseImage 根内联 100%(不加则不生效, 踩过) */
-html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__image {
+.jc-hero.jc-hero--immersive .jc-hero__image {
   position: absolute;
   top: max(
     calc(-1 * var(--jc-hero-toplift)),
@@ -724,7 +713,7 @@ html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__image {
  * = 按 max(宽缩放, 高缩放) 等比缩放铺满(即"按最大宽度或最大高度平铺"),
  * object-position: center 保持图片中心对齐可视区域中心。!important 同上,
  * 压过 BaseImage 根内联 100% 与 :deep(img) 的宽高规则。 */
-html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__image :deep(img) {
+.jc-hero.jc-hero--immersive .jc-hero__image :deep(img) {
   width: 100% !important;
   height: 100% !important;
   object-fit: cover;
@@ -738,10 +727,10 @@ html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__image :deep(img
  * 页面底色, 外扩段落在图外与底色同色不可见 —— 图片与蒙版是两层独立合成, 亚像素
  * 取整可能让最边缘 1px 露出未加阴影的图(亮图右侧细线, 2026-10-11 用户反馈),
  * 外扩保证图片边缘始终处于蒙版全强度区之下 */
-html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__mask-top,
-html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__mask-right,
-html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__mask-bottom,
-html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__mask-left {
+.jc-hero.jc-hero--immersive .jc-hero__mask-top,
+.jc-hero.jc-hero--immersive .jc-hero__mask-right,
+.jc-hero.jc-hero--immersive .jc-hero__mask-bottom,
+.jc-hero.jc-hero--immersive .jc-hero__mask-left {
   display: block;
   inset: auto;
   top: max(
@@ -760,7 +749,7 @@ html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__mask-left {
   min-height: 100%;
 }
 /* 顶部渐隐(用户: 顶部阴影区比其他方向小): 120px 条带压暗垫页头下 */
-html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__mask-top {
+.jc-hero.jc-hero--immersive .jc-hero__mask-top {
   background-image: linear-gradient(180deg, rgba(11, 11, 15, 0.6), rgba(11, 11, 15, 0));
   background-size: 100% 120px;
   background-position: top;
@@ -768,7 +757,7 @@ html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__mask-top {
 }
 /* 右侧渐隐: 图右缘淡入页面底色(2026-10-11 用户: 阴影带加宽一倍, 渐变同步拉宽 ——
  * 条带宽度 80/14vw/320 → 160/28vw/640) */
-html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__mask-right {
+.jc-hero.jc-hero--immersive .jc-hero__mask-right {
   background-image: linear-gradient(270deg, var(--jc-bg-base), rgba(11, 11, 15, 0));
   background-size: clamp(160px, 28vw, 640px) 100%;
   background-position: right;
@@ -776,7 +765,7 @@ html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__mask-right {
 }
 /* 左侧渐隐 + 文字区压暗合一(阴影区域加宽一倍、渐变同步拉宽:
  * 边缘入底色 9%→18%, 文字区压暗 24%→48%, 放行 46%→92%) */
-html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__mask-left {
+.jc-hero.jc-hero--immersive .jc-hero__mask-left {
   background-image: linear-gradient(
     90deg,
     var(--jc-bg-base) 0%,
@@ -787,7 +776,7 @@ html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__mask-left {
 }
 /* 沉浸式渐变: 顶部轻压暗(垫在页头渐变下再补一层) → 中段透明 → 文字区加深 →
  * 渐隐尾放缓拉长, 让下探区的图"透"出来铺在继续观看区背后 */
-html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__mask-bottom {
+.jc-hero.jc-hero--immersive .jc-hero__mask-bottom {
   /* 底部渐隐带区间砍半(2026-10-13 用户要求"阴影效果减小一半"): 起坡 38%→69%、
    * 半强度点 56%→78%, 阴影带约占层高 62%→31%; 100% 必须保持全强度 --jc-bg-base
    * (图底边与页面底色无缝融合), 故只能缩带长、不能降透明度, 降了会露硬缝 */
@@ -805,10 +794,10 @@ html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__mask-bottom {
  * --jc-bg-base)不可减 —— 那是图缘与页面底色无缝融合的关键; 减淡落在:
  * 中间压暗档位 alpha 减半 + 渐变带长度减半(向各自锚点边收拢) */
 @media (max-width: 1023.98px) {
-  html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__mask-right {
+  .jc-hero.jc-hero--immersive .jc-hero__mask-right {
     background-size: clamp(80px, 14vw, 320px) 100%;
   }
-  html:not([data-mode='tv']) .jc-hero.jc-hero--immersive .jc-hero__mask-left {
+  .jc-hero.jc-hero--immersive .jc-hero__mask-left {
     background-image: linear-gradient(
       90deg,
       var(--jc-bg-base) 0%,

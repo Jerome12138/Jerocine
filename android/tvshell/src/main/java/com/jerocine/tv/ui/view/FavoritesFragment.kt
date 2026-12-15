@@ -13,14 +13,15 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.NativeShellActivity
 import com.jerocine.tv.R
-import com.jerocine.tv.data.FavoriteItem
-import com.jerocine.tv.data.ServiceLocator
-import com.jerocine.tv.ui.deriveFavoritesTvModel
-import com.jerocine.tv.ui.favoriteCards
+import com.jerocine.shell.data.FavoriteItem
+import com.jerocine.shell.data.ServiceLocator
+import com.jerocine.shell.vm.deriveFavoritesTvModel
+import com.jerocine.shell.vm.favoriteCards
 import kotlinx.coroutines.launch
 
 class FavoritesFragment : Fragment(R.layout.fragment_favorites) {
-    private val posterAdapter = PosterAdapter(::handlePosterClick)
+    private val initialFocus = com.jerocine.shell.focus.InitialContentFocus.Claim()
+    private val posterAdapter = FilmCardAdapter(::handlePosterClick, spanCount = 6)
     private var items = emptyList<FavoriteItem>()
     private var manageMode = false
     private var contentRevealed = false
@@ -31,12 +32,12 @@ class FavoritesFragment : Fragment(R.layout.fragment_favorites) {
         val manage = view.findViewById<Button>(R.id.favorites_manage)
         val back = view.findViewById<ImageButton>(R.id.favorites_back)
         contentRevealed = false
-        list.layoutManager = GridLayoutManager(requireContext(), COLUMN_COUNT)
+        list.layoutManager = BoundaryGridLayoutManager(requireContext(), COLUMN_COUNT)
         list.adapter = posterAdapter
         list.itemAnimator = null
 
         listOf<View>(back, login, manage).forEach { control ->
-            control.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+            control.installTvFocusAnimation()
         }
         back.setOnClickListener { requireActivity().onBackPressedDispatcher.onBackPressed() }
         login.isVisible = !ServiceLocator.isLoggedIn
@@ -79,6 +80,11 @@ class FavoritesFragment : Fragment(R.layout.fragment_favorites) {
         val model = deriveFavoritesTvModel(ServiceLocator.isLoggedIn, items.size)
         view.findViewById<TextView>(R.id.favorites_subtitle).text = model.subtitle
         posterAdapter.submitList(favoriteCards(items))
+        // 首次有数据时聚焦内容（用户：进入页面不该先停在返回按钮上）
+        if (initialFocus.claim(items.isNotEmpty())) {
+            val list = view.findViewById<RecyclerView>(R.id.favorites_list)
+            list.post { list.requestFocus() }
+        }
         view.findViewById<RecyclerView>(R.id.favorites_list).isVisible = items.isNotEmpty()
         view.findViewById<Button>(R.id.favorites_manage).isVisible = items.isNotEmpty()
         view.findViewById<TextView>(R.id.favorites_message).apply {
@@ -92,7 +98,7 @@ class FavoritesFragment : Fragment(R.layout.fragment_favorites) {
             } else {
                 view.findViewById<View>(R.id.favorites_list)
             }
-            target.revealTvContent { ServiceLocator.tokenStore.reduceMotion }
+            target.revealTvContent()
         }
     }
 

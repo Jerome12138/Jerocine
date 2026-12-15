@@ -116,10 +116,3 @@ onBeforeUnmount(() => {
     transform var(--jc-dur-base) var(--jc-ease-spring);
 }
 </style>
-
-<style>
-/* TV 模式: 用 D-pad 不需要 FAB, 隐藏 */
-[data-mode='tv'] .jc-back-top {
-  display: none;
-}
-</style>

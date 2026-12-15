@@ -8,7 +8,7 @@ import BaseIcon from '@/components/base/BaseIcon.vue'
  * FileGalleryView 缩略图删除钮）原先各写一份裸 button + hover 类，现收口于此。
  *
  * - icon 形态（传 icon prop）：方块尺寸**绑 `--jc-ctrl-h`**（2026-11-05 三档标准统一：原"刻意 36px 不走令牌"
- *   作废 —— 改为随端自适应 24/28/32、TV 48），并挂 `.jc-hotarea` 伪元素热区补触达；
+ *   作废 —— 改为随端自适应 24/28/32），并挂 `.jc-hotarea` 伪元素热区补触达；
  *   FilmClassView 等调用点的布局按新档位复核（视觉尺寸变小时靠热区维持命中面积）。
  * - 文字形态（默认槽）：行内文字钮（如 FileGalleryView「删除」），无障碍名由槽文字提供。
  */

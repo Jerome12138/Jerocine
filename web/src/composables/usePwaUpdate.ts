@@ -6,10 +6,10 @@ import { CHUNK_RELOAD_GUARD_KEY } from '@/utils/chunkReload'
  *
  * 背景(见方案 §4.3):
  *  - 用 `registerType: 'autoUpdate'` (skipWaiting + clientsClaim) ⇒ 新 SW 装好即激活接管页面,
- *    用户不点, 下次导航/启动也一定是新版本; 但 TV 壳单页常驻时"根本没有下次导航",
+ *    用户不点, 下次导航/启动也一定是新版本; 但常驻 PWA 单页时"根本没有下次导航",
  *    所以必须给一个立刻生效的出口 —— 就是本 composable 驱动的小图标.
  *  - 为什么不用插件内置 needRefresh: prompt 模式下新 SW 停在 waiting, 等所有旧页面关闭才激活;
- *    TV App 常驻后台不杀进程 ⇒ 会长期停在旧版本.
+ *    常驻 PWA 在后台不杀进程 ⇒ 会长期停在旧版本.
  *
  * 关键坑(必须显式处理, 否则首访就误报"新版本"):
  *  客户端带了 `clientsClaim: true` 后, **首次安装** SW 激活时会立刻 claim 当前未被控制的页面,
@@ -48,7 +48,7 @@ import { CHUNK_RELOAD_GUARD_KEY } from '@/utils/chunkReload'
  *   不要再照着实现。
  *
  * 2026-11-09 补修(用户要求"好好修"): 上一版把去重记在 **sessionStorage**, 而 sessionStorage
- *  的生命周期是"一个标签页" —— TV 壳每次冷启动、Web 每开一个新标签都是全新 session,
+ *  的生命周期是"一个标签页" —— PWA 每次冷启动、Web 每开一个新标签都是全新 session,
  *  于是同一个版本照样"每启动一次提示一次", 报障现象只轻了一半。
  *  ⇒ 改记 **localStorage**(按设备+源持久化): 一个构建号只提示一次, 出现**更新的**构建号
  *    key 不同 ⇒ 照常提示。存储不可用(隐私模式/配额满)时退回 sessionStorage, 再不行就
@@ -77,7 +77,7 @@ import { CHUNK_RELOAD_GUARD_KEY } from '@/utils/chunkReload'
  *  但**不靠提前注册解决** —— 那条路会把 1.36MB precache 的 install 塞进首屏关键路径,
  *  在窄链路上是拿首屏换离线包。真正该修的是状态维护:
  *  ① `hadController` 原来是 setup 时算一次的常量, 首访恒 false ⇒ checkForUpdate 首句
- *    就 return ⇒ **首访整条会话都不提示任何更新**(TV 壳常驻可达数天), 只能等下次访问自愈。
+ *    就 return ⇒ **首访整条会话都不提示任何更新**(常驻 PWA 可达数天), 只能等下次访问自愈。
  *    ⇒ 改为可变的 `controlled`: 首访的**第一次** controllerchange 是 clientsClaim 的初次
  *      接管, 跳过这一次判定但把它置 true —— 页面从此就是正常的"被控制"状态。
  *  ② `reg` 只在 mount 取一次 `getRegistration()`。首访那时还没有注册(要等 load 之后),
@@ -126,7 +126,7 @@ export interface PwaUpdate {
 }
 
 /**
- * 回到前台重查的最小间隔(ms): TV 壳常驻没有导航机会, 靠 visibilitychange 兜底
+ * 回到前台重查的最小间隔(ms): 常驻 PWA 没有导航机会, 靠 visibilitychange 兜底
  */
 const VISIBLE_RECHECK_MS = 60_000
 /** 进度采样间隔(ms) —— 只数 Cache Storage 条目数, 开销可忽略 */
@@ -223,7 +223,7 @@ export function parseBuildTag(html: string): string {
  *  - 此刻还没有 controller: 页面就是刚拿的, 不算更新
  *    (注意传的是**此刻**的控制状态, 不是"进页面时" —— 首访被 clientsClaim 接管后即为 true)
  *  - 构建号相同: 页面内容已是最新(典型场景: 强制刷新后旧 SW 才被替换) ⇒ 不提示
- *  - 构建号不同 / 任一未知: 判定不了就保守提示(宁可多给一个刷新入口, 也别让 TV 常驻停在旧版)
+ *  - 构建号不同 / 任一未知: 判定不了就保守提示(宁可多给一个刷新入口, 也别让常驻 PWA 停在旧版)
  *
  * ⚠️ `latestBuild === ''`(探测失败) 由调用方先行分流: 只有 updatefound 硬证据才走这里,
  *    单纯的 controllerchange 遇到探测失败不提示(见 checkForUpdate)。
@@ -309,7 +309,7 @@ export function usePwaUpdate(deps: PwaUpdateDeps = {}): PwaUpdate {
    *  首访时它恒为 false, 而 checkForUpdate 第一句就是 `if (!controlled) return`。
    *  但首访的注册走的是 `load` 之后 → install → activate → clientsClaim, 页面随即被接管,
    *  此后本页就是"旧内容 + 新控制器"的正常状态, 与回访没有区别。
-   *  钉死常量 ⇒ 首访这一整条会话都收不到任何更新提示(TV 壳常驻可达数天), 只能等下次访问自愈。
+   *  钉死常量 ⇒ 首访这一整条会话都收不到任何更新提示(常驻 PWA 可达数天), 只能等下次访问自愈。
    */
   let controlled = hadControllerAtLoad
 
@@ -630,7 +630,7 @@ export function usePwaUpdate(deps: PwaUpdateDeps = {}): PwaUpdate {
       /* 忽略: 没有 updatefound 通道时, controllerchange / visibilitychange 仍能兜住 */
     }
 
-    // TV 壳常驻 / 移动端切回前台: 没有导航机会, 靠 visibilitychange 补一次核对(节流)
+    // 常驻 PWA / 移动端切回前台: 没有导航机会, 靠 visibilitychange 补一次核对(节流)
     if (typeof document !== 'undefined') {
       visibleListener = () => {
         if (document.visibilityState !== 'visible') return
@@ -642,7 +642,7 @@ export function usePwaUpdate(deps: PwaUpdateDeps = {}): PwaUpdate {
       document.addEventListener('visibilitychange', visibleListener)
     }
 
-    // 页面刚起来就核对一次: 覆盖"TV 常驻后重新显示、但 WebView 没触发可见性事件"的情况。
+    // 页面刚起来就核对一次: 覆盖"常驻页重新显示、但没触发可见性事件"的情况。
     // 页面本来就是最新时这次探测只会得到"相同构建号", 不会亮灯。
     lastVisibleCheck = Date.now()
     void checkForUpdate('visible')

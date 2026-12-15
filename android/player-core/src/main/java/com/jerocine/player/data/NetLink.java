@@ -3,7 +3,7 @@ package com.jerocine.player.data;
 import androidx.annotation.Nullable;
 
 /**
- * 网络可达性判定的**纯决策函数**(组件化二期 A5 下沉, 单包双壳共用一份)。
+ * 网络可达性判定的**纯决策函数**(组件化二期 A5 下沉到公共层)。
  *
  * <p>只做"探测结论 → 是否有网"的纯映射, 不碰 ConnectivityManager —— 服务的获取与
  * try/catch 留在各壳(那部分不纯), 纯部分才可被 JVM 单测锁定方向语义(NetLinkTest)。</p>
@@ -12,7 +12,7 @@ import androidx.annotation.Nullable;
  * 且 isConnected 可读), 也可能**判定不了**(系统服务缺失 / 探测抛异常)。判定不了时按哪个方向
  * 兜底是各调用方的安全属性, 不能被"统一"掉:</p>
  * <ul>
- *   <li>{@link #FAIL_OPEN}: 按"有网"兜底 —— WebShellActivity.isOnline(loadServer 前置判定),
+ *   <li>{@link #FAIL_OPEN}: 按"有网"兜底（判不了就放行去加载），
  *       错报"无网"会把有网用户误拦在离线兜底页;</li>
  *   <li>{@link #FAIL_CLOSED}: 按"无网"兜底 —— 保守方向, 供降级计数这类"宁可不计数也不把
  *       链路抖动误计为 WebView 能力不足"的场景(误计会把弱网用户**永久**踢进原生壳)。</li>
@@ -23,7 +23,7 @@ import androidx.annotation.Nullable;
  */
 public final class NetLink {
 
-    /** 方向: 判定不了 → 按"有网"兜底(fail-open, WebShellActivity.isOnline 现行语义)。 */
+    /** 方向: 判定不了 → 按"有网"兜底(fail-open)。 */
     public static final boolean FAIL_OPEN = true;
     /** 方向: 判定不了 → 按"无网"兜底(fail-closed, 保守方向; 语义已由 NetLinkTest 锁定)。 */
     public static final boolean FAIL_CLOSED = false;

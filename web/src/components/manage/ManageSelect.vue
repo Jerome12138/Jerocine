@@ -144,7 +144,7 @@ function onTriggerKeydown(e: KeyboardEvent): void {
   onListKeydown(e)
 }
 
-// 关闭后焦点归还触发钮: 点击选项后浮层 DOM 被移除, 焦点会掉到 body(TV 空间导航需要锚点)。
+// 关闭后焦点归还触发钮: 点击选项后浮层 DOM 被移除, 焦点会掉到 body(键盘续焦需要锚点)。
 // 只在焦点已丢失(body)或仍在本组件内时归还; 外点落到其他可聚焦元素的行为不被打断
 // (指针序: pointerdown 触发关闭 → 微任务里 focus 归还 → 随后的 mousedown 默认聚焦仍落在点击目标)。
 watch(isOpen, (open) => {
@@ -191,7 +191,7 @@ useDismiss(
       </slot>
     </button>
 
-    <!-- 浮层: 默认内联 absolute(TV 空间导航按 DOM 几何寻焦, D⑧); teleport 时挂 body + fixed -->
+    <!-- 浮层: 默认内联 absolute(按 DOM 几何寻焦, D⑧); teleport 时挂 body + fixed -->
     <Teleport to="body" :disabled="!props.teleport">
       <!-- 全屏遮罩仅 teleport 态渲染: 拦截触发钮再点的 click, 防"外点关闭→click 重开" -->
       <div v-if="isOpen && props.teleport" class="fixed inset-0 z-[var(--jc-z-overlay,900)]" data-select-backdrop aria-hidden="true" />
@@ -205,8 +205,8 @@ useDismiss(
         :style="props.teleport ? teleportPos : undefined"
         @click.stop
       >
-        <!-- 双指示取舍(R2 评审, 待 TV 实测): 选项带 data-focusable(TV 空间导航可把 DOM 焦点移入选项,
-             键盘焦点环落在聚焦项)而键盘高亮是 activeIndex 的 bg 类 —— 指针/TV 直选聚焦项时 Enter 走
+        <!-- 双指示取舍(R2 评审, 待遥控器实测): 选项带 data-focusable(DOM 焦点可移入选项,
+             键盘焦点环落在聚焦项)而键盘高亮是 activeIndex 的 bg 类 —— 指针/遥控器直选聚焦项时 Enter 走
              原生 click 确认聚焦项, 与 activeIndex 高亮可短暂分叉呈双高亮; 结果一致(确认的都是聚焦项),
              若实测分叉观感明显, 再在选项聚焦时同步 activeIndex -->
         <button

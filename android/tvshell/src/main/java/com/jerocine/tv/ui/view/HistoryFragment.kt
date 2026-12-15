@@ -13,25 +13,32 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.NativeShellActivity
 import com.jerocine.tv.R
-import com.jerocine.tv.data.HistoryItem
-import com.jerocine.tv.data.resumeEpisodeIndex
-import com.jerocine.tv.data.LiveLastViewed
-import com.jerocine.tv.data.LocalHistoryRecord
-import com.jerocine.tv.data.ServiceLocator
-import com.jerocine.tv.data.SkipDefaults
-import com.jerocine.tv.player.buildNativePlayerPayload
+import com.jerocine.shell.data.HistoryItem
+import com.jerocine.shell.data.resumeEpisodeIndex
+import com.jerocine.shell.data.LiveLastViewed
+import com.jerocine.shell.platform.LiveLastViewedStore
+import com.jerocine.shell.data.LocalHistoryRecord
+import com.jerocine.shell.data.ServiceLocator
+import com.jerocine.shell.vm.EmptyAction
+import com.jerocine.shell.vm.ListStatePresenter
+import com.jerocine.shell.data.SkipDefaults
+import com.jerocine.shell.playback.buildNativePlayerPayload
 import com.jerocine.tv.player.launchNativePlayer
-import com.jerocine.tv.ui.groupHistoryForTv
-import com.jerocine.tv.ui.flattenHistoryRows
+import com.jerocine.shell.vm.groupHistoryForTv
+import com.jerocine.shell.vm.flattenHistoryRows
 import kotlinx.coroutines.launch
 
 class HistoryFragment : Fragment(R.layout.fragment_history) {
+    private val initialFocus = com.jerocine.shell.focus.InitialContentFocus.Claim()
     private val historyAdapter = HistoryAdapter(::handleHistoryClick)
     private var items = emptyList<HistoryItem>()
     private var manageMode = false
     private var contentRevealed = false
     /** 首次拉取完成标志：onResume 里据此决定是否重新绑定（让直播条目时间跟随） */
     private var itemsInitialized = false
+
+    /** 取数失败时的提示文案（空 = 没失败）；失败也必须有可见反馈，不能白屏 */
+    private var failedMessage = ""
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val list = view.findViewById<RecyclerView>(R.id.history_list)
@@ -40,17 +47,24 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
         val login = view.findViewById<Button>(R.id.history_login)
         val back = view.findViewById<ImageButton>(R.id.history_back)
         contentRevealed = false
-        val layoutManager = GridLayoutManager(requireContext(), COLUMN_COUNT)
+        // 顶行按 ↑ 由统一交接规则找工具栏返回按钮（见 BoundaryFocus）：
+        // 列表首行是不可聚焦的日期标题，本列表内没有上行 neighbor，直接跨到列表外
+        val layoutManager = BoundaryGridLayoutManager(requireContext(), COLUMN_COUNT)
         layoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int =
                 if (historyAdapter.getItemViewType(position) == HistoryAdapter.TYPE_HEADER) COLUMN_COUNT else 1
         }
         list.layoutManager = layoutManager
         list.adapter = historyAdapter
+        // 卡片自身不带外边距（见 JcFilmCard.create），间距统一由装饰器加在项与项之间，
+        // 这样列表首尾不会多出一截，四周留白只由容器 padding 决定。
+        list.addItemDecoration(
+            CardGapDecoration(resources.getDimensionPixelSize(R.dimen.jc_poster_grid_gap)),
+        )
         list.itemAnimator = null
 
         listOf<View>(back, login, manage, clear).forEach { control ->
-            control.installTvFocusAnimation { ServiceLocator.tokenStore.reduceMotion }
+            control.installTvFocusAnimation()
         }
         back.setOnClickListener { requireActivity().onBackPressedDispatcher.onBackPressed() }
         login.isVisible = !ServiceLocator.isLoggedIn
@@ -72,14 +86,14 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
     }
 
     /** 本机是否有「直播」上次观看记忆（决定空态与清空按钮） */
-    private fun hasLiveEntry(): Boolean = LiveLastViewed.read(requireContext()) != null
+    private fun hasLiveEntry(): Boolean = LiveLastViewed.read(LiveLastViewedStore.open(requireContext())) != null
 
     /**
      * 「直播」条目：把整个直播当**一个影片**（伪 mid），只记最新一条，**按播放时间参与排序**（不置顶）。
      * 展示用字段寄存在 cName(源名) / remarks(频道名) 上，封面由 HistoryAdapter 用矢量图标渲染。
      */
     private fun historyWithLive(): List<HistoryItem> {
-        val selection = LiveLastViewed.read(requireContext()) ?: return items
+        val selection = LiveLastViewed.read(LiveLastViewedStore.open(requireContext())) ?: return items
         val live = HistoryItem(
             mid = LiveLastViewed.LIVE_HISTORY_MID,
             name = "直播",
@@ -95,10 +109,20 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
     private fun loadHistory() {
         showLoading(true)
         viewLifecycleOwner.lifecycleScope.launch {
-            items = if (ServiceLocator.isLoggedIn) {
-                ServiceLocator.userRepository.historyList(page = 1, size = 60)
-            } else {
-                ServiceLocator.tokenStore.localHistories().map { it.toHistoryItem() }
+            // 取数异常**必须兜住**（2026-12-15）：原来没有 try/catch，接口一失败
+            // 整个协程就静默中断 —— items 保持空、loading 一直转，用户看到的是"进入历史页没有数据"。
+            // 现在失败时保留已有内容并给出提示文案，页面始终可退出。
+            val loaded = runCatching {
+                if (ServiceLocator.isLoggedIn) {
+                    ServiceLocator.userRepository.historyList(page = 1, size = 60)
+                } else {
+                    ServiceLocator.tokenStore.localHistories().map { it.toHistoryItem() }
+                }
+            }
+            loaded.onSuccess { items = it }
+            loaded.onFailure { failure ->
+                if (!itemsInitialized) items = emptyList()
+                failedMessage = failure.message?.takeIf { it.isNotBlank() } ?: "观看历史加载失败"
             }
             itemsInitialized = true
             bindItems()
@@ -117,7 +141,11 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
                 } else {
                     view.findViewById<View>(R.id.history_list)
                 }
-                target.revealTvContent { ServiceLocator.tokenStore.reduceMotion }
+                target.revealTvContent()
+                // 首次有数据时把焦点交给列表（用户：进入页面不该先停在返回按钮上）
+                if (initialFocus.claim(items.isNotEmpty())) {
+                    target.post { target.requestFocus() }
+                }
             }
         }
         view.findViewById<TextView>(R.id.history_subtitle).text = if (ServiceLocator.isLoggedIn) {
@@ -125,11 +153,20 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
         } else {
             "本地历史 · 仅当前设备 · 共 ${items.size} 条"
         }
+        // 空态统一判定：未登录 → 导向登录（history_login），登录后空 → 只给文案，都不给重试
+        val emptyRender = ListStatePresenter.history(items.size, hasLiveEntry(), ServiceLocator.isLoggedIn)
         view.findViewById<TextView>(R.id.history_message).apply {
-            // 有「直播」置顶条目时不算"没有记录"
-            text = if (items.isEmpty() && !hasLiveEntry()) "还没有观看记录" else ""
-            isVisible = items.isEmpty() && !hasLiveEntry()
+            // 有失败就优先显示失败原因（列表为空时用户至少知道"是加载失败"而不是"我没有历史"）
+            if (failedMessage.isNotBlank() && items.isEmpty()) {
+                text = failedMessage
+                isVisible = true
+            } else {
+                text = emptyRender.message
+                isVisible = emptyRender.messageVisible
+            }
         }
+        view.findViewById<Button>(R.id.history_login).isVisible =
+            emptyRender.action == EmptyAction.LOGIN || (emptyRender.action == EmptyAction.NONE && !ServiceLocator.isLoggedIn)
         view.findViewById<RecyclerView>(R.id.history_list).isVisible = items.isNotEmpty()
         view.findViewById<Button>(R.id.history_manage).isVisible = items.isNotEmpty()
         // 「清空」在仅有直播条目时也要可用(否则清不掉那条本地条目)
@@ -151,7 +188,7 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
     private fun deleteHistory(history: HistoryItem) {
         // 「直播」条目是本地专用：删除 = 清掉上次直播记忆
         if (history.mid == LiveLastViewed.LIVE_HISTORY_MID) {
-            LiveLastViewed.clear(requireContext())
+            LiveLastViewed.clear(LiveLastViewedStore.open(requireContext()))
             bindItems()
             return
         }
@@ -180,7 +217,7 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
                 manageMode = false
                 historyAdapter.manageMode = false
                 // 清空历史同时清掉「直播」条目（它不属后端历史，是本地专用）
-                LiveLastViewed.clear(requireContext())
+                LiveLastViewed.clear(LiveLastViewedStore.open(requireContext()))
                 bindItems()
             }
         }

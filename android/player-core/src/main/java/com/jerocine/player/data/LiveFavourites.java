@@ -1,6 +1,7 @@
 package com.jerocine.player.data;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 
 /**
@@ -61,7 +62,12 @@ public final class LiveFavourites {
     public synchronized void recordWatch(String sourceId, int channelIndex, long watchMs) {
         if (watchMs < WATCH_THRESHOLD_MS) return;
         String k = key(sourceId, channelIndex);
-        recent.removeIf(r -> key(r.sourceId, r.channelIndex).equals(k));
+        // 2026-12-05: Collection#removeIf 是 API 24+，minSdk 21 上 Android 6 会崩。
+        // 迭代器 remove 是 API 1，逐条等价。
+        for (Iterator<Recent> it = recent.iterator(); it.hasNext(); ) {
+            Recent r = it.next();
+            if (key(r.sourceId, r.channelIndex).equals(k)) it.remove();
+        }
         recent.add(0, new Recent(sourceId, channelIndex, System.currentTimeMillis()));
         while (recent.size() > RECENT_MAX) recent.remove(recent.size() - 1);
     }
@@ -73,7 +79,11 @@ public final class LiveFavourites {
     public synchronized void restoreRecent(String sourceId, int channelIndex, long ts) {
         if (sourceId == null || sourceId.isEmpty()) return;
         String k = key(sourceId, channelIndex);
-        recent.removeIf(r -> key(r.sourceId, r.channelIndex).equals(k));
+        // 2026-12-05: Collection#removeIf 是 API 24+，minSdk 21 上 Android 6 会崩。
+        for (Iterator<Recent> it = recent.iterator(); it.hasNext(); ) {
+            Recent r = it.next();
+            if (key(r.sourceId, r.channelIndex).equals(k)) it.remove();
+        }
         int at = 0;
         while (at < recent.size() && recent.get(at).ts >= ts) at++;
         recent.add(at, new Recent(sourceId, channelIndex, ts));

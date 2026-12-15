@@ -19,10 +19,10 @@
         <item name="android:minWidth">48dp</item>
         <item name="android:focusable">true</item>
         <item name="android:gravity">center</item>
-        <item name="android:paddingLeft">16dp</item>
-        <item name="android:paddingRight">16dp</item>
+        <item name="android:paddingLeft">@dimen/jc_btn_px_lg</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_lg</item>
         <item name="android:textAllCaps">false</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_lg</item>
     </style>
 
     <style name="JcButtonPrimary" parent="JcButtonBase">
@@ -41,22 +41,109 @@
         <item name="android:textColor">@color/jc_danger_btn_text</item>
     </style>
 
-    <style name="JcChip" parent="JcButtonBase">
-        <item name="android:layout_height">42dp</item>
-        <item name="android:background">@drawable/jc_chip</item>
-        <item name="android:textColor">@color/jc_chip_text</item>
-        <item name="android:textSize">15sp</item>
+    <!-- 详情页标签 chip（评分/年份/分类）：对齐 web `.jc-detail-tv__chips .jc-tv-chip`
+         —— 高 36、左右 14、字号 sm、胶囊。选中态走 jc_chip_cur（品牌渐变）。 -->
+    <style name="JcDetailTagChip" parent="JcButtonBase">
+        <item name="android:layout_height">@dimen/jc_btn_h_md</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:paddingLeft">@dimen/jc_btn_px_md</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_md</item>
+        <item name="android:background">@drawable/jc_chip_cur</item>
+        <item name="android:textColor">@color/jc_chip_cur_text</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_md</item>
     </style>
 
-    <style name="JcIconButton" parent="JcButtonSecondary">
-        <item name="android:layout_width">48dp</item>
-        <item name="android:paddingLeft">12dp</item>
-        <item name="android:paddingRight">12dp</item>
+    <!-- 详情页源 chip：高 34、字号 xs（web `.jc-detail-tv__section .jc-tv-chip`） -->
+    <style name="JcDetailSourceChip" parent="JcButtonBase">
+        <item name="android:layout_height">@dimen/jc_btn_h_md</item>
+        <item name="android:layout_width">wrap_content</item>
+        <!-- 2026-12-13 第 5 条：按钮尺寸不变，左右内距 12→8、文字 xs→sm（字大一点但按钮不胖） -->
+        <item name="android:paddingLeft">@dimen/jc_btn_px_md</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_md</item>
+        <item name="android:background">@drawable/jc_detail_source_bg</item>
+        <item name="android:textColor">@color/jc_chip_cur_text</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_md</item>
+        <!-- 最小宽度 = 两个汉字宽（13sp*2 + 左右内距 24）：
+             源名常见的「bf」「lz」这种两字母/两字名不该被压成一个小方块 -->
+        <item name="android:minWidth">@dimen/jc_detail_source_min_w</item>
+    </style>
+
+    <!-- 选集分段 chip（1-30 / 31-42）：胶囊 + 34dp + 字号 xs（web .jc-episode-seg） -->
+    <style name="JcDetailSegChip" parent="JcButtonBase">
+        <item name="android:layout_height">@dimen/jc_btn_h_sm</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:paddingLeft">@dimen/jc_btn_px_sm</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_sm</item>
+        <item name="android:background">@drawable/jc_seg_chip</item>
+        <item name="android:textColor">@color/jc_chip_cur_text</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_sm</item>
+    </style>
+
+    <!-- 主按钮（继续观看/立即播放）：品牌渐变 + 16dp 圆角 + 44dp 高 -->
+    <style name="JcDetailBtnPrimary" parent="JcButtonBase">
+        <item name="android:layout_height">@dimen/jc_btn_h_lg</item>
+        <!-- selector（有聚焦态）而不是静态渐变：静态 shape 聚焦时毫无变化，
+             用户报的「播放按钮聚焦没显示」就是这个原因，见 drawable 头注释 -->
+        <item name="android:background">@drawable/jc_detail_btn_primary</item>
+        <item name="android:textColor">@color/jc_text</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_lg</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:paddingLeft">@dimen/jc_btn_px_lg</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_lg</item>
+    </style>
+
+    <!-- 次按钮（从头播放/收藏）：玻璃底 + 1dp 描边 + 16dp 圆角 -->
+    <style name="JcDetailBtn" parent="JcButtonBase">
+        <item name="android:layout_height">@dimen/jc_btn_h_lg</item>
+        <item name="android:background">@drawable/jc_tv_btn</item>
+        <item name="android:textColor">@color/jc_ctl_btn_text</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_lg</item>
+        <item name="android:paddingLeft">@dimen/jc_btn_px_lg</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_lg</item>
+    </style>
+
+    <style name="JcChip" parent="JcButtonBase">
+        <item name="android:layout_height">@dimen/jc_btn_h_md</item>
+        <item name="android:paddingLeft">@dimen/jc_btn_px_md</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_md</item>
+        <item name="android:background">@drawable/jc_chip</item>
+        <item name="android:textColor">@color/jc_chip_text</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_md</item>
+    </style>
+
+    <!--
+      图标按钮：常态无底无框，只画图标；聚焦/按下才出现柔光圆背（见 jc_icon_button_bg）。
+      不再继承 JcButtonSecondary —— 那会带来实面 + 1dp 描边，图标被框成小方块。
+    -->
+    <style name="JcIconButton" parent="JcButtonBase">
+        <item name="android:layout_width">@dimen/jc_ctrl_h_sm</item>
+        <item name="android:layout_height">@dimen/jc_ctrl_h_sm</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingLeft">@dimen/jc_space_2</item>
+        <item name="android:paddingRight">@dimen/jc_space_2</item>
+        <item name="android:paddingTop">@dimen/jc_space_2</item>
+        <item name="android:paddingBottom">@dimen/jc_space_2</item>
+        <item name="android:background">@drawable/jc_icon_button_bg</item>
+    </style>
+
+    <!--
+      文字按钮（登录/我的这类顶栏入口）：与 JcIconButton 同一口径 —— 常态无底无框，
+      聚焦/按下只叠柔光圈 + 文字变强调色。用户明确要求「登录按钮也不要背景色与边框」。
+    -->
+    <style name="JcTextButton" parent="JcButtonBase">
+        <item name="android:background">@drawable/jc_icon_button_bg</item>
+        <item name="android:textColor">@color/jc_ctl_btn_text</item>
+        <item name="android:textSize">@dimen/jc_btn_fs_md</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingLeft">@dimen/jc_btn_px_md</item>
+        <item name="android:paddingRight">@dimen/jc_btn_px_md</item>
+        <item name="android:paddingTop">@dimen/jc_space_2</item>
+        <item name="android:paddingBottom">@dimen/jc_space_2</item>
     </style>
 
     <style name="HomeQuickCard">
         <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">72dp</item>
+        <item name="android:layout_height">@dimen/jc_quick_card_h</item>
         <item name="android:layout_weight">1</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
@@ -105,4 +192,27 @@
       播放器样式(JcPlayerDialog / JcDialogBtn / JcPlayerCtlBtn)由 player-core 提供,
       壳内不再重复定义 —— 重复定义会覆盖库资源, 改了 core 不生效.
     -->
+
+    <!--
+      透明全屏弹窗主题（2026-12-14 登录改弹窗）。
+      登录弹窗自己的根布局里已经画了「压暗层 + 居中卡片」，所以窗口本身必须**全透明**，
+      否则外面会再套一层 Dialog 默认的白色/深色圆角底，卡片外圈多出一圈不该有的边。
+      windowIsFloating=false + 全屏尺寸：让压暗层能铺满整屏（modal 语义也更明确）。
+    -->
+    <style name="JcTransparentFullscreenDialog" parent="Theme.AppCompat.Dialog">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <!-- 压暗由弹窗内容自己做，系统那层 dim 会叠加成双倍黑 -->
+        <item name="android:windowCloseOnTouchOutside">true</item>
+        <item name="android:colorAccent">@color/jc_accent</item>
+    </style>
+
+    <!-- 分块骨架块（2026-12-13）：详情页预览层用。白色 8% 圆角块，
+         与 SkeletonView 的占位色同一族，但尺寸由调用方逐块指定。 -->
+    <style name="JcSkeletonBlock">
+        <item name="android:background">@drawable/jc_skeleton_block</item>
+    </style>
 </resources>

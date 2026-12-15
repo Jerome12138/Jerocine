@@ -136,7 +136,7 @@ public class DownloadActivity extends AppCompatActivity {
         bindViews();
         // 问题1: 壳层主题(如 web 壳 AppTheme)自带 ActionBar 时, 页顶会挂一条系统亮色标题栏
         // 显示应用名"Jerocine影视" —— 下载页有自己的标题栏(返回+标题), 这里统一隐藏
-        // (两壳通用, 不依赖 manifest 主题是否 NoActionBar)。
+        // (不依赖 manifest 主题是否 NoActionBar)。
         androidx.appcompat.app.ActionBar ab = getSupportActionBar();
         if (ab != null) ab.hide();
         // 同因: 亮色主题的 windowBackground 会在转场时白闪, 统一压成深色底。

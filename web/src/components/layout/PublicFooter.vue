@@ -188,9 +188,3 @@ const year = new Date().getFullYear()
   text-align: center;
 }
 </style>
-
-<style>
-[data-mode='tv'] .jc-footer__inner {
-  padding-inline: var(--jc-tv-safe);
-}
-</style>

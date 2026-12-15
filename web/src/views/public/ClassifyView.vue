@@ -6,7 +6,6 @@ import type { Card, ClassifyData } from '@/types/film'
 import FilmGrid from '@/components/film/FilmGrid.vue'
 import FilmCard from '@/components/film/FilmCard.vue'
 import SectionHeader from '@/components/base/SectionHeader.vue'
-import TvSectionHeader from '@/components/base/TvSectionHeader.vue'
 import { useQuerySync } from '@/composables/useQuerySync'
 import { useAbortable } from '@/composables/useAbortable'
 import { useNavStore } from '@/stores'
@@ -47,17 +46,16 @@ const { list: navCats } = storeToRefs(navStore)
 const currentPid = computed(() => (params.value.Pid || '').trim())
 
 // 非移动端 (desktop/tv) 顶部 Header 已显示分类导航, 页内胶囊冗余 → 仅移动端显示
-const { isMobile, isTV } = useViewMode()
+const { isMobile } = useViewMode()
 
 /**
  * 模块行数限制: 每个模块最多显示 3 行(不同分辨率一致)。
- * 列数需与 CSS 对齐 —— 桌面/移动走 theme.css --jc-list-cols 阶梯(3/4/5/6/7),
- * TV 分支本页固定 6 列([data-mode='tv'] .jc-tv-grid), 故按视口宽度计算并监听 resize。
+ * 列数需与 CSS 对齐 —— 走 theme.css --jc-list-cols 阶梯(3/4/5/6/7),
+ * 故按视口宽度计算并监听 resize。
  */
 const MAX_MODULE_ROWS = 3
 const gridCols = ref(6)
 function calcGridCols(): number {
-  if (isTV.value) return 6
   const w = window.innerWidth
   if (w < 480) return 3
   if (w < 768) return 4
@@ -118,13 +116,7 @@ function isReady(items: Card[] | undefined): boolean {
   return Array.isArray(items) && items.length > 0
 }
 
-// ─── TV 专用 ──────────────────────────────────────────────
-// (顶部胶囊导航已含一级分类, 分类页不再重复 chip bar)
-
-// 标题区目标分类 id (title.id 优先, 否则取 URL Pid)
-const tvTitlePid = computed(() =>
-  String(data.value.title?.id || params.value.Pid)
-)
+// 顶部胶囊导航已含一级分类, 分类页不再重复 chip bar
 
 /**
  * 三段网格配置: **排行榜在最前**(用户定稿), 之后 最新上线 / 高分榜。
@@ -163,127 +155,11 @@ const sections = computed(() => {
   }
   return secs
 })
-
-const tvAllEmpty = computed(
-  () =>
-    !isReady(data.value.news) &&
-    !isReady(data.value.top) &&
-    !isReady(data.value.score)
-)
 </script>
 
 <template>
-  <!-- ══════════════════ TV (雷鸟卡片式) 分支 ══════════════════ -->
-  <div
-    v-if="isTV"
-    class="jc-classify-tv container-page py-[var(--jc-space-6)] flex flex-col gap-[var(--jc-space-6)]"
-  >
-    <!-- 顶部一级分类已由全局胶囊导航提供, 分类页不再重复 chip bar -->
-
-    <!-- 标题区: 「分类」当前 + 「分类库」入口 (filmClassifySearch)
-         (§C8#5 收编 TvSectionHeader, 异形头走默认槽自绘: 渐变标题/分隔符带自有类, .t/.s 保留取迁入样式) -->
-    <TvSectionHeader v-if="data.title?.name" class="jc-classify-tv__title">
-      <span class="jc-classify-tv__title-grad t">{{ data.title?.name }}</span>
-      <span class="jc-classify-tv__title-sep s" aria-hidden="true">|</span>
-      <RouterLink
-        v-slot="{ navigate, href }"
-        :to="{ path: '/filmClassifySearch', query: { Pid: tvTitlePid } }"
-        custom
-      >
-        <a
-          class="jc-tv-chip jc-classify-tv__lib"
-          :href="href"
-          data-focusable="true"
-          tabindex="0"
-          @click="navigate"
-          @keydown.enter="() => navigate()"
-        >
-          {{ data.title?.name }}库 ›
-        </a>
-      </RouterLink>
-    </TvSectionHeader>
-
-    <!-- 错误态 -->
-    <BaseEmpty
-      v-if="!loading && errorMsg"
-      :title="errorMsg"
-      description="请检查链接中的 Pid 参数"
-    />
-
-    <!-- 骨架 -->
-    <div
-      v-else-if="loading && !loaded"
-      class="flex flex-col gap-[var(--jc-space-6)]"
-    >
-      <div v-for="n in 3" :key="n" class="flex flex-col gap-[var(--jc-space-4)]">
-        <BaseSkeleton width="240px" height="36px" />
-        <SkeletonGrid :count="6" layout="poster-tv" height="280px" ratio="3/4" />
-      </div>
-    </div>
-
-    <!-- 分段网格 (排行榜 / 最新上线 / 高分榜) -->
-    <template v-else>
-      <section
-        v-for="sec in sections"
-        v-show="isReady(sec.items)"
-        :key="sec.key"
-        class="jc-classify-tv__section"
-      >
-        <TvSectionHeader :title="sec.title" :sub="sec.sub">
-          <template #more>
-            <RouterLink
-              v-slot="{ navigate, href }"
-              :to="moreLink(sec.sort)"
-              custom
-            >
-              <a
-                class="jc-tv-more"
-                :href="href"
-                data-focusable="true"
-                tabindex="0"
-                @click="navigate"
-                @keydown.enter="() => navigate()"
-              >
-                更多 ›
-              </a>
-            </RouterLink>
-          </template>
-        </TvSectionHeader>
-        <div class="jc-tv-grid">
-          <FilmCard
-            v-for="item in sec.items"
-            :key="item.mid"
-            :item="item"
-          />
-        </div>
-      </section>
-
-      <BaseEmpty
-        v-if="tvAllEmpty"
-        title="该分类暂无影片"
-        description="切换到分类库浏览更多内容"
-      >
-        <template #action>
-          <BaseButton
-            v-if="data.title?.id"
-            variant="gradient"
-            size="md"
-            @click="
-              $router.push({
-                path: '/filmClassifySearch',
-                query: { Pid: String(data.title?.id) }
-              })
-            "
-          >
-            前往 {{ data.title?.name }}库
-          </BaseButton>
-        </template>
-      </BaseEmpty>
-    </template>
-  </div>
-
   <!-- ══════════════════ 桌面 / 移动 原始分支 ══════════════════ -->
-  <div v-else class="jc-classify container-page py-[var(--jc-space-6)]">
+  <div class="jc-classify container-page py-[var(--jc-space-6)]">
     <!-- 顶级分类切换 (电影 / 电视剧 / 综艺 / 动漫 …) — 仅移动端显示;
          非移动端顶部 Header 已有分类导航, 此处胶囊冗余隐藏 -->
     <nav
@@ -351,7 +227,7 @@ const tvAllEmpty = computed(
       </div>
     </div>
 
-    <!-- 三段网格 (卡片摊开, 列数走全站统一阶梯 --jc-list-cols, 与 TV 分支同构) -->
+    <!-- 三段网格 (卡片摊开, 列数走全站统一阶梯 --jc-list-cols) -->
     <div
       v-else
       class="flex flex-col gap-[var(--jc-space-6)]"
@@ -469,40 +345,5 @@ const tvAllEmpty = computed(
   .jc-classify__title-link {
     font-size: var(--jc-fs-xl);
   }
-}
-
-/* ─── TV 分支局部修饰 (chrome 主体在全局 tv-cards.css 的 jc-tv-*) ─── */
-.jc-classify-tv__title {
-  align-items: center;
-}
-/* 页头标题字号**不在这里给** —— 该元素同时带 jc-tv-sec 的 .t 类, 由 TvSectionHeader
-   组件样式(原 tv-cards.css 全局规则整类迁入, 值/特异性不变)定档 = --jc-fs-base;
-   这里再写一次会被它按特异性压掉, 只会误导后来人(筛选页就是照它抄才抄出 2xl 的不一致). */
-.jc-classify-tv__title-grad {
-  font-weight: var(--jc-fw-bold);
-  background-image: var(--jc-brand-gradient);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-}
-.jc-classify-tv__title-sep {
-  font-size: var(--jc-fs-base);
-  color: var(--jc-text-muted);
-  margin: 0 var(--jc-space-3);
-}
-.jc-classify-tv__lib {
-  height: 32px;
-  padding: 0 10px;
-  font-size: var(--jc-fs-xs);
-}
-.jc-classify-tv__section {
-  display: flex;
-  flex-direction: column;
-}
-
-/* 分类页 TV: 影片网格固定每行 6 个 (覆盖全局 jc-tv-grid 的 auto-fill) */
-[data-mode='tv'] .jc-tv-grid {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 </style>

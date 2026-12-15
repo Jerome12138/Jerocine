@@ -1,6 +1,7 @@
 package com.jerocine.player;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -48,7 +49,9 @@ public final class LiveGrouping {
             if (i != null && i >= 0 && i < channelCount) seen.add(i);
         }
         out.addAll(seen);
-        out.sort(Integer::compareTo);
+        // 2026-12-05: List#sort 是 API 24+，minSdk 21 上 Android 6 会崩。
+        // Collections.sort 是 API 1，比较语义一致。
+        Collections.sort(out);
         return out;
     }
 

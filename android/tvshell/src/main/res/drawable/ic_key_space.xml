@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 空格键图标：一条下横线（键盘空格的标准画法） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="@color/jc_text">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M18,9v4H6V9H4v6h16V9z" />
+</vector>

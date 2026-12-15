@@ -135,9 +135,13 @@ public class EpisodeAlignTest {
 
     @Test
     public void canAutoSwitch_onlyExactTiers() {
+        // 2026-12-14 收紧：**只有 EXACT（epid 一致）才允许自动换源**。
+        // 其余档位仍由 align 产出（供展示/手动切源提示），但不再触发自动切换 ——
+        // 用户口径：epid 不一致不要自动切，也不回退序号/位置逻辑（会把别的第 N 集配过来）。
         assertTrue(EpisodeAlign.canAutoSwitch(EpisodeAlign.Tier.EXACT));
-        assertTrue(EpisodeAlign.canAutoSwitch(EpisodeAlign.Tier.SAME_PERIOD));
-        assertTrue(EpisodeAlign.canAutoSwitch(EpisodeAlign.Tier.SAME_DATE));
+        assertFalse(EpisodeAlign.canAutoSwitch(EpisodeAlign.Tier.SAME_PERIOD));
+        assertFalse(EpisodeAlign.canAutoSwitch(EpisodeAlign.Tier.SAME_DATE));
+        assertFalse(EpisodeAlign.canAutoSwitch(EpisodeAlign.Tier.BY_SERIES));
         assertFalse(EpisodeAlign.canAutoSwitch(EpisodeAlign.Tier.BY_ORDINAL));
         assertFalse(EpisodeAlign.canAutoSwitch(EpisodeAlign.Tier.POSITION));
         assertFalse(EpisodeAlign.canAutoSwitch(EpisodeAlign.Tier.FAILED));
@@ -150,7 +154,8 @@ public class EpisodeAlignTest {
                 of("心动的旅行上：草原团建！", "心动的旅行中：…", "心动的旅行下：…"));
         assertEquals(0, r.index);
         assertEquals(EpisodeAlign.Tier.BY_SERIES, r.tier);
-        assertTrue(EpisodeAlign.canAutoSwitch(r.tier));
+        // 2026-12-14：档位仍产出（对齐算法没退化），但**不自动换源**（epid 不一致）
+        assertFalse(EpisodeAlign.canAutoSwitch(r.tier));
     }
 
     /** L3a：纯栏目名（无限号无主次）+ 组内唯一 ⇒ 命中 */
@@ -190,7 +195,8 @@ public class EpisodeAlignTest {
         assertEquals(2, EpisodeAlign.align(0, of("20260809特辑3"), tgt).index);
         assertEquals(4, EpisodeAlign.align(0, of("20260809特辑5"), tgt).index);
         assertEquals(EpisodeAlign.Tier.BY_SERIES, EpisodeAlign.align(0, of("20260809特辑3"), tgt).tier);
-        assertTrue(EpisodeAlign.canAutoSwitch(EpisodeAlign.align(0, of("20260809特辑3"), tgt).tier));
+        // 档位仍产出，但 2026-12-14 起 BY_SERIES 不再自动换源
+        assertFalse(EpisodeAlign.canAutoSwitch(EpisodeAlign.align(0, of("20260809特辑3"), tgt).tier));
         // 无序号「特辑」身份 ≠ 任何「特辑N」⇒ 不配、不自动换源（宁缺勿错）
         EpisodeAlign.Result r = EpisodeAlign.align(0, of("20260809特辑"), tgt);
         assertEquals(EpisodeAlign.Tier.POSITION, r.tier);

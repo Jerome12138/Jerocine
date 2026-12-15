@@ -100,8 +100,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
      * 其余源后台补），不再要求壳层先凑齐数据 —— 点「直播」即刻有反应，两端逻辑一致。
      */
     public static final String EXTRA_CATALOG = "catalog_mode";
-    /** 直播标志(Q③): TV buildLivePlayerPayload / web nativeLive.ts / JerocineBridge 三入口都要带上;
-     *  旧载荷不传 = false(向后兼容, 一律按 VOD 处理)。 */
+    /** 直播标志(Q③): 直播入口 buildLivePlayerPayload 必须带上;
+     *  旧载荷不传 = false(向后兼容, 一律按 VOD 处理)。
+     *  （原 web 侧 nativeLive.ts / JerocineBridge 两个入口已随 Web 壳整体删除。） */
     public static final String EXTRA_IS_LIVE = "is_live";
     public static final String EXTRA_CACHE_DIR = "cache_dir";
 
@@ -206,6 +207,12 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
     /** 本集内看门狗已换源次数(切集归零; 上限/冷却口径见 StallFailoverPolicy) */
     private int stallFailoverCount;
     private long lastStallFailoverAt;
+    /**
+     * 最近一次**进入卡顿计时**的时刻（elapsedRealtime；0 = 从未卡过）。
+     * 测速探针完成时用它判断「近期是否真的卡过」—— 没卡过就只缓存测速结果，不主动换源
+     * （用户 2026-12-14：明明当前不卡也会自动切，切得太频繁）。
+     */
+    private long lastStallDetectedAt;
     /** 上次看门狗换到的源下标(-1=无): 测速结果不变时 pickBest 恒定, 防止同一目标反复横跳 */
     private int lastFailoverTarget = -1;
     /** P3 观测: 上次候选预过滤后「可精确对齐」的源个数（写进决策日志/事件, 便于线上看错切率） */
@@ -1090,6 +1097,32 @@ private static String failedRequestUrl(Throwable error) {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        // 回到前台：恢复视频 surface 渲染（与下面 onStop 的释放配对）
+        if (playerView != null) playerView.onResume();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // 被其它 Activity 完全遮住（如从「更多 → 下载管理」进了下载页）时释放视频 surface。
+        //
+        // 起因（2026-12-14 真机取证）：投影仪（MStar K625 / Android 6）上「播放器仍在下面、
+        // 上层再叠下载页」时，合成器崩在 hwcomposer：
+        //   Fatal signal 11 (SIGSEGV) in tid hwcVsyncThread  >>> /system/bin/surfaceflinger <<<
+        //   #01 pc ... hwcomposer.maxim.so (platform_event_thread+1368)
+        // 随后系统进入 BootAnimation（整机重启）→ 用户看到的是「卡一下黑屏、应用没了」。
+        // 这是**设备侧图形驱动**的缺陷（tombstone 里没有我们任何一帧），端侧能做的是
+        // 别让视频层一直活着：PlayerView.onPause() 会释放 SurfaceView 的 surface，
+        // 合成器上就只剩上层界面；播放状态不变（音频继续），回来 onStart 重新挂。
+        //
+        // 这与 LivePlayerActivity.onStop 里 `player.stop()` 是同一条教训的另一半：
+        // 那边解决「两个 Activity 抢解码器」，这边解决「两层 surface 压在老合成器上」。
+        if (!isFinishing() && playerView != null) playerView.onPause();
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         // 离开/熄屏/切后台都会走 onPause(比 onDestroy 可靠) → 立即记一次进度
@@ -1233,11 +1266,23 @@ private static String failedRequestUrl(Throwable error) {
         return this;
     }
 
+    /**
+     * 提示浮层（倍速/seek/换源/缓冲进度等）。
+     *
+     * 2026-12-14 用户要求：**正在播放时缩小并移到页面顶部**，别挡住主画面；
+     * 暂停/缓冲中仍居中（那时没有画面要看，居中更醒目）。
+     */
     @Override
     public void showCenterToast(String msg, long durationMs) {
         // 与中央图标互斥(防重叠)
         if (centerIcon != null) centerIcon.setVisibility(View.GONE);
         iconHandler.removeCallbacksAndMessages(null);
+        // 「播放中」的判据要同时满足：正在播 + 已就绪。
+        // 只看 isPlaying() 会把**缓冲**算成播放中（playWhenReady=true + STATE_BUFFERING），
+        // 而缓冲时画面是停住的，提示正该居中让用户看见。
+        ExoPlayer p = session.player;
+        boolean healthyPlayback = p != null && p.isPlaying() && p.getPlaybackState() == Player.STATE_READY;
+        applyToastPlacement(healthyPlayback);
         centerToast.setText(msg);
         centerToast.setVisibility(View.VISIBLE);
         toastHandler.removeCallbacksAndMessages(null);
@@ -1249,6 +1294,36 @@ private static String failedRequestUrl(Throwable error) {
                 showCenterIconPersistent(R.drawable.ic_pause);
             }
         }, durationMs);
+    }
+
+    /** 播放中：顶部小号；暂停/缓冲：居中常规（尺寸与内距都由 dimen 令牌给） */
+    private void applyToastPlacement(boolean playing) {
+        if (centerToast == null) return;
+        android.view.ViewGroup.LayoutParams raw = centerToast.getLayoutParams();
+        if (!(raw instanceof android.widget.FrameLayout.LayoutParams)) return;
+        android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) raw;
+        if (playing) {
+            lp.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
+            lp.topMargin = getResources().getDimensionPixelSize(R.dimen.jc_player_toast_top_margin);
+            centerToast.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                    getResources().getDimension(R.dimen.jc_player_toast_fs_compact));
+            centerToast.setPadding(
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_px_compact),
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_py_compact),
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_px_compact),
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_py_compact));
+        } else {
+            lp.gravity = android.view.Gravity.CENTER;
+            lp.topMargin = 0;
+            centerToast.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                    getResources().getDimension(R.dimen.jc_player_toast_fs_normal));
+            centerToast.setPadding(
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_px_normal),
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_py_normal),
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_px_normal),
+                    getResources().getDimensionPixelSize(R.dimen.jc_player_toast_py_normal));
+        }
+        centerToast.setLayoutParams(lp);
     }
 
     @Override
@@ -1778,30 +1853,60 @@ private static String failedRequestUrl(Throwable error) {
      *
      * <p>当前源的结果**必须保留**（{@code pickBest} 的 margin 比较需要它）。
      */
-    private List<SourceSpeedRanker.Result> alignableOnly(List<SourceSpeedRanker.Result> results, int curEp) {
-        if (results == null || results.isEmpty() || session.sourceList.isEmpty() || curEp < 0) {
-            return results;
+    /**
+     * 可自动切的候选（纯函数，2026-12-14）。
+     *
+     * **不再碰 session**、也不再在主线程跑：只吃「结果 + 当前集 + 当前源 + 源列表快照」，
+     * 判定交给 {@link AlignGate}（epid 严格相等，缺数据才回退集名现算且只认 EXACT）。
+     * 这里之所以要挪出主线程：一集 100 条标题 × 多个源的对齐计算会触发 ANR
+     * （投影仪 API 23，栈见 EpisodeKey.PARSE_CACHE 注释）。
+     */
+    private static AlignableOutcome alignableIn(
+            List<SourceSpeedRanker.Result> results,
+            int curEp,
+            int curSourceIndex,
+            List<PlayerSession.SourceData> sources) {
+        if (results == null || results.isEmpty() || sources.isEmpty() || curEp < 0) {
+            return new AlignableOutcome(results, 0);
         }
-        int curIdx = Math.max(0, Math.min(session.currentSourceIndex, session.sourceList.size() - 1));
-        List<String> curTitles = session.sourceList.get(curIdx).titles;
+        int curIdx = Math.max(0, Math.min(curSourceIndex, sources.size() - 1));
+        PlayerSession.SourceData cur = sources.get(curIdx);
         List<SourceSpeedRanker.Result> out = new ArrayList<>();
         int alignable = 0;
         for (SourceSpeedRanker.Result r : results) {
-            if (r.sourceIndex < 0 || r.sourceIndex >= session.sourceList.size()) continue;
-            if (r.sourceIndex == session.currentSourceIndex) {
+            if (r.sourceIndex < 0 || r.sourceIndex >= sources.size()) continue;
+            // 当前源的结果必须保留（pickBest 的 margin 比较要用它）
+            if (r.sourceIndex == curSourceIndex) {
                 out.add(r);
                 continue;
             }
-            EpisodeAlign.Tier t = EpisodeAlign.align(
-                    curEp, curTitles, session.sourceList.get(r.sourceIndex).titles).tier;
-            if (EpisodeAlign.canAutoSwitch(t)) {
+            PlayerSession.SourceData tgt = sources.get(r.sourceIndex);
+            if (AlignGate.canAutoSwitch(curEp, cur.epids, cur.titles, tgt.epids, tgt.titles)) {
                 out.add(r);
                 alignable++;
             }
         }
-        lastAlignableCount = alignable;
-        return out;
+        return new AlignableOutcome(out, alignable);
     }
+
+    /** 后台对齐结果（可切候选 + 可切数量，数量只用于日志） */
+    private static final class AlignableOutcome {
+        final List<SourceSpeedRanker.Result> list;
+        final int count;
+
+        AlignableOutcome(List<SourceSpeedRanker.Result> list, int count) {
+            this.list = list;
+            this.count = count;
+        }
+    }
+
+    /** 对齐判定专用后台线程（单线程守护）：避免把集名/epid 归一压在主线程 */
+    private static final java.util.concurrent.ExecutorService ALIGN_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "episode-align");
+                t.setDaemon(true);
+                return t;
+            });
 
     private void onSourceProbeDone(String probedFilmId, List<SourceSpeedRanker.Result> results) {
         // 探测批次确实跑完了一轮 → 无论切不切都记录节流(探测流量已发生)
@@ -1815,8 +1920,41 @@ private static String failedRequestUrl(Throwable error) {
         lastProbeFilmId = probedFilmId;
         SourceProbeThrottle.processWide().recordRound(SystemClock.elapsedRealtime(), anySuccess);
         if (isFinishing() || isDestroyed()) return;
+
+        // **主线程只做快照**（2026-12-14）：对齐判定（集名/epid 归一）挪到后台线程，
+        // 否则一集 100 条标题在多源上现算会把主线程拖到 ANR（投影仪实测）。
         final int probeCurEp = session.player != null ? session.player.getCurrentMediaItemIndex() : -1;
-        int best = SourceSpeedRanker.pickBest(alignableOnly(results, probeCurEp), session.currentSourceIndex);
+        final int snapshotCurSourceIndex = session.currentSourceIndex;
+        final List<PlayerSession.SourceData> sources = new ArrayList<>(session.sourceList);
+        ALIGN_EXECUTOR.execute(() -> {
+            AlignableOutcome outcome = alignableIn(results, probeCurEp, snapshotCurSourceIndex, sources);
+            runOnUiThread(() -> applyProbeDecision(
+                    probedFilmId, results, outcome, snapshotCurSourceIndex));
+        });
+    }
+
+    /**
+     * 后台算完对齐后的决策与执行（回到主线程）。
+     *
+     * @param snapshotCurSourceIndex 快照时刻的当前源；与此刻不一致说明期间已手动换源/换片，
+     *                               直接丢弃这次探源结果（否则会把用户刚选的源又切走）。
+     */
+    private void applyProbeDecision(
+            String probedFilmId,
+            List<SourceSpeedRanker.Result> results,
+            AlignableOutcome outcome,
+            int snapshotCurSourceIndex) {
+        if (isFinishing() || isDestroyed() || session == null || session.sourceList.isEmpty()) return;
+        if (snapshotCurSourceIndex != session.currentSourceIndex) return;
+        lastAlignableCount = outcome.count;
+        int best = SourceSpeedRanker.pickBest(outcome.list, session.currentSourceIndex);
+        // 探针是**周期性**跑的，不代表用户此刻卡。没有近期卡顿证据就只把测速结果留下来
+        // （看门狗真卡时会复用 lastProbeResults），不主动换源 —— 否则「明明流畅也被切走」。
+        if (!StallEvidence.fresh(lastStallDetectedAt, SystemClock.elapsedRealtime())) {
+            android.util.Log.i(SourceProbeHelper.TAG,
+                    "decision: no switch (no recent stall; probe results cached only) best=" + best);
+            return;
+        }
         String blockReason = autoSwitchBlockReason(probedFilmId, best);
         if (blockReason != null) {
             android.util.Log.i(SourceProbeHelper.TAG, "decision: no switch (reason="
@@ -1871,6 +2009,8 @@ private static String failedRequestUrl(Throwable error) {
     private void armStallWatchdog() {
         stallHandler.removeCallbacksAndMessages(null);
         stallSince = android.os.SystemClock.elapsedRealtime();
+        // 记录「确实进入过卡顿计时」——探源路径据此判断是否允许主动换源（见 lastStallDetectedAt）
+        lastStallDetectedAt = stallSince;
         stallHandler.postDelayed(this::onStallFire, StallFailoverPolicy.STALL_THRESHOLD_MS);
     }
 
@@ -1902,7 +2042,13 @@ private static String failedRequestUrl(Throwable error) {
                 session.sourceList.size() - 1,
                 session.episodeSwitching || bufferInProgress);
         if (!ok) return;
-        int best = SourceSpeedRanker.pickBest(alignableOnly(lastProbeResults, p.getCurrentMediaItemIndex()),
+        // 与 onSourceProbeDone 同一口径（2026-12-14）：epid 严格相等才可切。
+        // 这处仍在主线程，但走的是 AlignGate 的 epid 快路径（O(1)，不解析集名）；
+        // 只有整片缺 epid 时才回退 parse（缓存已按用户口径撤掉：自动切源只认 epid 全等，
+        // parse 只在这一条极少走的回退路径上，量级够小）。
+        int best = SourceSpeedRanker.pickBest(
+                alignableIn(lastProbeResults, p.getCurrentMediaItemIndex(),
+                        session.currentSourceIndex, session.sourceList).list,
                 session.currentSourceIndex);
         String blockReason = (best == SourceSpeedRanker.NONE) ? "no faster source in probe results"
                 : (best == lastFailoverTarget) ? "same as last failover target (dedup)"
@@ -1948,7 +2094,19 @@ private static String failedRequestUrl(Throwable error) {
     }
 
     /** 更多菜单 → 下载管理: 透传影片上下文给 DownloadActivity(选集/下载中/已完成三 tab). */
-    private void openDownloadManager() {        Intent i = new Intent(this, com.jerocine.player.download.DownloadActivity.class);
+    private void openDownloadManager() {
+        // **跳转前**先释放视频 surface 并暂停（2026-12-14 第二次修）。
+        //
+        // 第一版把释放放在 onStop，实测无效：onStop 在 startActivity 之后才触发，
+        // 此时转场已经开始，合成器要同时处理「视频层 + 新页面上滑」——
+        // 这台投影仪（MStar K625 / API 23）在这种组合下稳定崩在 hwcomposer：
+        //   Fatal signal 11 (SIGSEGV) in tid hwcVsyncThread >>> surfaceflinger <<<
+        //   #01 hwcomposer.maxim.so (platform_event_thread+1368) → 整机重启（BootAnimation）
+        // 提前释放后，转场期间台上只剩一个普通界面层，避开那个组合。
+        // 回来时 onStart 会重新挂上 surface，播放位置不变。
+        if (session.player != null && session.player.isPlaying()) session.player.pause();
+        if (playerView != null) playerView.onPause();
+        Intent i = new Intent(this, com.jerocine.player.download.DownloadActivity.class);
         i.putExtra(EXTRA_FILM_ID, filmId());
         i.putExtra(EXTRA_FILM_NAME, getIntent().getStringExtra(EXTRA_FILM_NAME));
         String sourcesJson = getIntent().getStringExtra(EXTRA_SOURCES_JSON);

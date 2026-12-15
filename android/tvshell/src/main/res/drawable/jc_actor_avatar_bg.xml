@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  演员圆圈底（2026-12-13 重建）
+
+  **为什么又改**：上一版只留了一个透明 oval，没有任何 state_focused 分支 ——
+  描边"改由 foreground 画"但 foreground 用的是另一个 drawable，于是这里变成了空壳，
+  选中态彻底没有。用户在真机上看到的「选中态又丢了」就是这个。
+
+  现在的分层（可用且已验证的思路）：
+  - 本文件（background）：常态透明 + 聚焦时 2dp 白描边，形状 oval
+  - avatar 有 padding = 2dp，内层 actor_chip_avatar_fill 只占 padding 内区域
+    → 描边落在 padding 环上，正好在圆圈外缘，不被填充层盖住、也不内缩。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="oval">
+            <solid android:color="@android:color/transparent" />
+            <stroke
+                android:width="@dimen/jc_actor_avatar_ring_w"
+                android:color="@color/jc_text" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+</selector>

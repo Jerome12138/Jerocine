@@ -75,7 +75,7 @@ function submit(): void {
     <ManageFormField
       v-if="form.pid === 0"
       label="顶栏显示"
-      hint="控制 web/TV 顶部一级导航是否显示该分类; 隐藏后影片仍可搜索、在列表看到"
+      hint="控制 web 顶部一级导航是否显示该分类; 隐藏后影片仍可搜索、在列表看到"
     >
       <!-- filmVisible=false 时置灰: 服务端会强制级联置 false, 表单与行内开关口径一致 -->
       <ManageSwitch v-model="form.show" :disabled="!form.filmVisible" />

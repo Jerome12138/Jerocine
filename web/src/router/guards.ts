@@ -9,7 +9,6 @@ const APP_TITLE = (import.meta.env.VITE_APP_TITLE as string | undefined) ?? 'Jer
  * 鉴权策略（与 user-api-frontend-guide.md 对齐）：
  *  - requiresAuth：缺 token → /login?redirect=...
  *  - requiresAdmin：role != 1 → /index 并 toast"权限不足"（懒加载 user store 避免循环依赖）
- *  - TV 模式：屏蔽 /manage/*
  */
 export function registerGuards(router: Router): void {
   router.beforeEach(async (to) => {
@@ -47,14 +46,6 @@ export function registerGuards(router: Router): void {
       } catch {
         // store / http 加载失败：保守起见送回登录
         return { path: '/login', query: { redirect: to.fullPath } }
-      }
-    }
-
-    // TV 模式禁止访问 /manage（在 useViewMode install 后生效）
-    if (typeof document !== 'undefined') {
-      const mode = document.documentElement.getAttribute('data-mode')
-      if (mode === 'tv' && to.path.startsWith('/manage')) {
-        return { path: '/index' }
       }
     }
 

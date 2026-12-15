@@ -148,14 +148,11 @@ function genSessionId(): string {
 }
 
 function detectPlatform(): string {
-  if (typeof window === 'undefined') return 'web'
-  const w = window as unknown as { JerocineNative?: unknown; JerocinePlayer?: unknown }
-  if (w.JerocineNative || w.JerocinePlayer) return 'android-tv'
   return 'web'
 }
 
 function detectAppVersion(): string {
-  // Web build mode 或者 native 内可以通过 bridge 拿真实 versionCode/Name. 第一版用 build mode.
+  // 版本号取构建模式(如 production), 便于在后台区分不同构建.
   return (import.meta.env.MODE ?? 'production').slice(0, 16)
 }
 
@@ -176,39 +173,6 @@ function collectViewport(): Record<string, unknown> {
   }
 }
 
-/**
- * Native bridge 探活 — diag snapshot 内拷一份, 后台直接看 bridge 是否注入 + invoke
- * 返回值. (web→native 单向验证, native→web 验证靠后续 echoReply 事件落 telemetry.)
- */
-function collectBridge(): Record<string, unknown> {
-  if (typeof window === 'undefined') return {}
-  const w = window as unknown as {
-    JerocineNative?: { invoke?: (m: string, a: string) => string }
-    JerocinePlayer?: unknown
-    Capacitor?: { getPlatform?: () => string; platform?: string }
-  }
-  const out: Record<string, unknown> = {
-    hasJerocineNative: !!w.JerocineNative,
-    hasJerocinePlayer: !!w.JerocinePlayer,
-    hasCapacitor: !!w.Capacitor,
-    hasInvoke: !!w.JerocineNative?.invoke
-  }
-  // 用 getPlatform 这种无副作用的 invoke 做 web→native 一次性 ping
-  try {
-    if (w.JerocineNative?.invoke) {
-      const r = w.JerocineNative.invoke('getPlatform', '')
-      out.invokeProbe = r ? r.slice(0, 200) : ''
-    }
-  } catch (e) {
-    out.invokeProbeError = e instanceof Error ? e.message : String(e)
-  }
-  try {
-    if (w.Capacitor?.getPlatform) out.capacitorPlatform = w.Capacitor.getPlatform()
-  } catch {
-    // ignore
-  }
-  return out
-}
 
 /** 屏幕物理参数 + UA, 仅 diag snapshot 用, 避免每条 error 都重复存 */
 function collectScreen(): Record<string, unknown> {
@@ -331,7 +295,7 @@ class Telemetry {
     })
   }
 
-  /** 开机/手动触发: 上报一条 diag 事件, 内含完整设备/视口/原生壳信息 + bridge 探活. */
+  /** 开机/手动触发: 上报一条 diag 事件, 内含完整设备/视口信息. */
   reportDiag(extraCtx?: Record<string, unknown>): void {
     this.track('action', {
       category: 'diag',
@@ -340,7 +304,6 @@ class Telemetry {
       extra: {
         ...collectViewport(),
         ...collectScreen(),
-        ...collectBridge(),
         ...(extraCtx ?? {})
       }
     })

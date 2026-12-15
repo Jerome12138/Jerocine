@@ -32,7 +32,11 @@ public final class BufferProgressAggregator {
      * @param durationSeconds 该分片时长(秒), 0 合法
      */
     public synchronized void onSegmentDone(int windowIndex, double durationSeconds) {
-        done.putIfAbsent(windowIndex, durationSeconds);
+        // 2026-12-05: TreeMap#putIfAbsent 是 API 24+，minSdk 21 上 Android 6 会崩。
+        // 本方法 synchronized 且 done 是 TreeMap，check-then-put 与 putIfAbsent 逐值等价。
+        if (!done.containsKey(windowIndex)) {
+            done.put(windowIndex, durationSeconds);
+        }
     }
 
     /** cached = 已完成分片时长和, **按窗口序号升序重算**(每次查询重放, 恒单调不减)。 */

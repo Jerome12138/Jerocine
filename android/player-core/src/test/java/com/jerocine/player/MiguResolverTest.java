@@ -3,6 +3,7 @@ package com.jerocine.player;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -301,6 +302,75 @@ public class MiguResolverTest {
         MiguResolver.ResolveException e = assertThrows(MiguResolver.ResolveException.class,
                 () -> r.resolve("migu://1?f=flv"));
         assertEquals(MiguResolver.FailureKind.NETWORK, e.kind);
+    }
+
+    // ==================== 版本过旧（2026-12-15 线上实测） ====================
+
+    /**
+     * 线上真实响应（2026-12-15 用本端签名直接打 playurl 抓到）：
+     * `{"code":"413","rid":"WUDALIANSAI_FUFEI_VERSION_UPGRADE",
+     *   "playCode":"403002020","message":"当前版本不支持播放该内容，请升级最新版本"}`
+     *
+     * 这条**必须**单独分类：以前它落到"未返回播放地址"，被当成签名失效重签 4 次
+     * （每次 7s 超时），用户看到的就是「一直转圈，几十秒后报 2000」。
+     */
+    @Test
+    public void classify_versionUpgradeByCode413() {
+        // 线上真实响应（2026-12-15 本端签名直接打 playurl 抓到）
+        assertEquals(MiguResolver.FailureKind.UPGRADE_REQUIRED,
+                MiguResolver.classifyFailure("413", "WUDALIANSAI_FUFEI_VERSION_UPGRADE",
+                        "当前版本不支持播放该内容，请升级最新版本", false));
+    }
+
+    @Test
+    public void classify_versionUpgradeByRid() {
+        assertEquals(MiguResolver.FailureKind.UPGRADE_REQUIRED,
+                MiguResolver.classifyFailure("500", "XXX_VERSION_UPGRADE", "x", false));
+    }
+
+    @Test
+    public void classify_clientBlacklisted() {
+        // 2026-12-15 线上实测原样响应（本机用与端侧完全相同的 sign/请求头复现）：
+        // {"code":"401","rid":"BLACK_APP_OR_TERMINAL","playCode":"401001007",
+        //  "message":"为了保障您的个人信息安全和更好的用户体验，请更新至最新版本"}
+        // 以前它落到「不是失败」→ 解析器拿不到地址 → 普通 IOException →
+        // ExoPlayer 报 ERROR_CODE_IO_UNSPECIFIED(2000)，用户只看到一个裸错误码。
+        assertEquals(MiguResolver.FailureKind.UPGRADE_REQUIRED,
+                MiguResolver.classifyFailure("401", "BLACK_APP_OR_TERMINAL",
+                        "为了保障您的个人信息安全和更好的用户体验，请更新至最新版本", false));
+        // rid 缺失时只凭文案也要认得（上游字段可能变，别只绑一个 rid）
+        assertEquals(MiguResolver.FailureKind.UPGRADE_REQUIRED,
+                MiguResolver.classifyFailure("401", "", "请更新至最新版本", false));
+    }
+
+    @Test
+    public void classify_keepsExistingKinds() {
+        // 版权/地域优先于版本判断（403 既可能是版权，也可能带升级文案）
+        assertEquals(MiguResolver.FailureKind.RESTRICTED,
+                MiguResolver.classifyFailure("403", "", "COPYRIGHT_AREA_INVALID", true));
+        assertEquals(MiguResolver.FailureKind.SIGN_INVALID,
+                MiguResolver.classifyFailure("661", "", "", false));
+        // 正常响应不是失败
+        assertNull(MiguResolver.classifyFailure("200", "", "ok", false));
+    }
+
+    @Test
+    public void resolve_versionUpgradeNotRetried() {
+        int[] calls = {0};
+        MiguResolver r = new MiguResolver(
+                url -> {
+                    calls[0]++;
+                    return "{}";
+                },
+                json -> {
+                    throw new MiguResolver.ResolveException(
+                            MiguResolver.FailureKind.UPGRADE_REQUIRED, "要升级");
+                });
+        MiguResolver.ResolveException e = assertThrows(MiguResolver.ResolveException.class,
+                () -> r.resolve("migu://1?f=flv"));
+        assertEquals(MiguResolver.FailureKind.UPGRADE_REQUIRED, e.kind);
+        // 换画质 / 重签都不会成功 → 只允许请求一次
+        assertEquals("版本过旧不该重试", 1, calls[0]);
     }
 
     @Test

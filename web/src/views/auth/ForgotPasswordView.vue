@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import * as authApi from '@/api/auth'
@@ -16,10 +16,6 @@ import { useViewMode } from '@/composables/useViewMode'
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
-const { isTV } = useViewMode()
-
-/** TV 渲染组件(方案 B 拆分): TV 模板在 ForgotPasswordTv.vue, 仅 isTV 时挂载 */
-const ForgotPasswordTv = defineAsyncComponent(() => import('./ForgotPasswordTv.vue'))
 
 const form = reactive({ email: '' })
 const loading = ref(false)
@@ -56,12 +52,9 @@ async function handleSubmit(): Promise<void> {
 </script>
 
 <template>
-  <!-- ============ TV: 引导去电脑/手机操作 ============ -->
-  <!-- 渲染组件(方案 B): TV 模板在 ForgotPasswordTv.vue(纯引导卡), 无状态依赖。 -->
-  <ForgotPasswordTv v-if="isTV" />
 
   <!-- ============ 桌面 / 移动 ============ -->
-  <div v-else class="flex flex-col gap-[var(--jc-space-6)]">
+  <div class="flex flex-col gap-[var(--jc-space-6)]">
     <div class="text-center">
       <h1
         class="text-[length:var(--jc-fs-2xl)] font-[var(--jc-fw-black)] tracking-tight text-brand-gradient"
@@ -120,7 +113,3 @@ async function handleSubmit(): Promise<void> {
     </div>
   </div>
 </template>
-
-<style scoped>
-/* 复用 LoginView 的 [data-mode='tv'] 体系类(TV 分支)，桌面/移动走 manage/表单体系类。 */
-</style>

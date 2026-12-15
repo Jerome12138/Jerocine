@@ -2,6 +2,7 @@ package com.jerocine.player;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -84,7 +85,9 @@ public final class LiveGuide {
             if (p.stopMs <= p.startMs) continue;
             sorted.add(p);
         }
-        sorted.sort((a, b) -> Long.compare(a.startMs, b.startMs));
+        // 2026-12-05: List#sort 是 API 24+，minSdk 21 上 Android 6 会崩。
+        // Collections.sort(API 1) + 同一比较器，逐值等价。
+        Collections.sort(sorted, (a, b) -> Long.compare(a.startMs, b.startMs));
 
         SimpleDateFormat fmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
         fmt.setTimeZone(tz != null ? tz : TimeZone.getDefault());

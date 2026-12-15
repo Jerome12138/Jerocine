@@ -4,8 +4,7 @@ import SkeletonGrid from './SkeletonGrid.vue'
 
 /**
  * W1c 骨架网格 — BaseSkeleton 的版式组合(props: count/layout, 内部仍用 BaseSkeleton):
- *   poster    = 桌面海报网格(jc-card-grid, theme.css 全局类)
- *   poster-tv = TV 网格(jc-tv-grid, tv-cards.css 全局类)
+ *   poster    = 海报网格(jc-card-grid, theme.css 全局类)
  *   items     = 裸条目 fragment(无 wrapper, 作页面既有网格容器的直接子元素)
  *   lines     = 单根 BaseSkeleton(count) 纵向行(Search 列表形态)
  * height/ratio/width/shape 原样透传 BaseSkeleton(调用点保持原几何, 不新增视觉)。
@@ -22,21 +21,11 @@ describe('SkeletonGrid', () => {
     expect(w.findAll('.jc-skeleton').length).toBe(12)
   })
 
-  it('layout=poster-tv: jc-tv-grid 包裹', () => {
-    const w = mount(SkeletonGrid, {
-      props: { count: 6, layout: 'poster-tv', height: '280px', ratio: '3/4' }
-    })
-    expect(w.find('.jc-tv-grid').exists()).toBe(true)
-    expect(w.findAll('.jc-skeleton').length).toBe(6)
-    expect(w.find('.jc-card-grid').exists()).toBe(false)
-  })
-
   it('layout=items: 无网格 wrapper(条目=逐个 BaseSkeleton, 与原 v-for DOM 同构)', () => {
     const w = mount(SkeletonGrid, {
       props: { count: 7, layout: 'items', shape: 'rect', ratio: '3/4', width: '100%' }
     })
     expect(w.find('.jc-card-grid').exists()).toBe(false)
-    expect(w.find('.jc-tv-grid').exists()).toBe(false)
     // 与原实现一致: N 个独立 BaseSkeleton(各带 1 个 jc-skeleton-wrap), 作页面网格直接子元素
     expect(w.findAll('.jc-skeleton-wrap').length).toBe(7)
     expect(w.findAll('.jc-skeleton').length).toBe(7)

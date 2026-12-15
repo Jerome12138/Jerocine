@@ -39,8 +39,7 @@ onMounted(async () => {
     <main class="jc-public-layout__main">
       <slot />
     </main>
-    <!-- TV 模式不显示页脚(遥控器无交互价值, 且占据焦点行) -->
-    <PublicFooter v-if="mode !== 'tv'" />
+    <PublicFooter />
     <!-- 移动端底部 tabbar (>= md 自身 hidden) -->
     <MobileTabbar />
     <!-- 滚动 > 600px 后浮出的回顶 FAB -->
@@ -90,41 +89,28 @@ html {
   --jc-side-pad: 0px;
 }
 @media (min-width: 1600px) {
-  html:not([data-mode='tv']) {
+  html {
     --jc-side-pad: 276px;
   }
-  html:not([data-mode='tv']) .jc-public-layout {
+  .jc-public-layout {
     padding-left: var(--jc-side-pad);
   }
   /* footer: 左右各负 margin 拉回全幅背景, padding-left 让内容跟随内容区中心线 */
-  html:not([data-mode='tv']) .jc-public-layout .jc-footer {
+  .jc-public-layout .jc-footer {
     margin-left: calc(-1 * var(--jc-side-pad));
     margin-right: calc(-1 * var(--jc-side-pad));
     padding-left: var(--jc-side-pad);
   }
   /* 顶栏(2026-10-11 用户定稿): 按布局内容区(侧栏右侧)宽度, 不覆盖侧栏区域
    * (全幅玻璃方案已否); 标题与主导航在侧栏出现时隐藏(导航职责移交侧栏) */
-  html:not([data-mode='tv']) .jc-public-layout .jc-header .jc-header__brand,
-  html:not([data-mode='tv']) .jc-public-layout .jc-header .jc-header__nav {
+  .jc-public-layout .jc-header .jc-header__brand,
+  .jc-public-layout .jc-header .jc-header__nav {
     display: none;
   }
   /* 顶栏内容铺满右侧区域(压掉 container-page 的 max-width, 保留 gutter) */
-  html:not([data-mode='tv']) .jc-public-layout .jc-header .jc-header__inner {
+  .jc-public-layout .jc-header .jc-header__inner {
     max-width: none;
   }
 }
 
-/* TV 安全区 + 居中容器 */
-[data-mode='tv'] .jc-public-layout {
-  /* layout 自身保持流式（背景需要全屏），仅 main 居中 */
-}
-[data-mode='tv'] .jc-public-layout__main {
-  min-height: calc(100vh - 96px - 200px);
-}
-/* TV 模式下 .container-page 走 1600 居中（已由 theme.css 内 --jc-container-max-2xl 控制） */
-[data-mode='tv'] .container-page {
-  max-width: var(--jc-container-max-2xl);
-  margin-inline: auto;
-  padding-inline: var(--jc-tv-safe);
-}
 </style>

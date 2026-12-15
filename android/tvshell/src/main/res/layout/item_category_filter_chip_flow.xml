@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  片库左栏的一颗筛选胶囊（2026-12-15 用户第 7 条）。
+
+  与 [`item_category_filter_chip`] 的区别：**宽度由文字决定，只限制一个最小宽**。
+  原来是 match_parent（网格定宽）→ 文字一长就被省略号吃掉，用户看到的是"内容被隐藏"。
+  这里：wrap_content + minWidth，胶囊随文字变宽，不截断。
+-->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/JcChip"
+    android:layout_width="wrap_content"
+    android:layout_height="@dimen/jc_btn_h_sm"
+    android:clickable="true"
+    android:ellipsize="none"
+    android:focusable="true"
+    android:gravity="center"
+    android:minWidth="@dimen/jc_filter_chip_min_w"
+    android:paddingHorizontal="@dimen/jc_filter_chip_px"
+    android:singleLine="true"
+    android:textSize="@dimen/jc_btn_fs_sm" />

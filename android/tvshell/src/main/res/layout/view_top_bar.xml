@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  首页顶部状态栏 view 骨架（2026-12-12 抽成 [JcTopBar] 组件）
+
+  **只剩中部导航胶囊**（相对屏幕居中）。
+
+  2026-12-12 用户定案：左侧应用名去掉、右侧「收藏」与「登录」也去掉 ——
+  这三个入口在金刚区都已存在（收藏卡 / 我的卡），顶栏再放一遍就是重复占位。
+  去掉左右两段后，胶囊在 FrameLayout 里用 layout_gravity="center" 就是屏幕正中，
+  不再受两侧内容宽度影响。
+
+  用 merge：根就是 JcTopBar 自己（FrameLayout），不额外多一层容器。
+-->
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/top_bar_nav"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/jc_home_nav_height"
+        android:layout_gravity="center"
+        android:background="@drawable/jc_tv_nav_bar"
+        android:gravity="center_vertical"
+        android:padding="@dimen/jc_home_nav_padding"
+        android:scrollbars="none" />
+
+</merge>

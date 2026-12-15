@@ -39,8 +39,7 @@ function epLabel(rec: HistoryRecord): string {
     class="jc-continue"
     aria-label="继续观看"
   >
-    <!-- 区块标题(W1e): header/h2 类经 props 整组传入逐字保留(钩子类被 TV 全局覆盖规则
-         命中); 右侧「更多」链接走插槽 —— jc-continue__more 的 hover 样式在页面 scoped 内,
+    <!-- 区块标题(W1e): header/h2 类经 props 整组传入逐字保留; 右侧「更多」链接走插槽 —— jc-continue__more 的 hover 样式在页面 scoped 内,
          插槽内容在父作用域编译才能继续命中 -->
     <SectionHeader
       title="继续观看"
@@ -90,7 +89,7 @@ function epLabel(rec: HistoryRecord): string {
   flex-direction: column;
 }
 /* 区块标题的 __header/__title 样式已随 W1e 收敛进 SectionHeader(值以 uno 工具类等价承载;
-   钩子类 jc-continue__header/__title 保留, TV 全局覆盖规则依赖它们) */
+   钩子类 jc-continue__header/__title 保留) */
 .jc-continue__more {
   color: var(--jc-text-link);
   font-size: var(--jc-fs-sm);
@@ -124,7 +123,7 @@ function epLabel(rec: HistoryRecord): string {
 
 .jc-continue__edge {
   flex-shrink: 0;
-  /* 首尾缩进（web 按页面 gutter; TV 用安全区, 均由变量给出） */
+  /* 首尾缩进（由 theme.css 变量给出） */
   width: var(--jc-rail-edge);
 }
 
@@ -141,20 +140,4 @@ function epLabel(rec: HistoryRecord): string {
 }
 
 /* "看到第 N 集" 角标样式已随 W1d 收敛进 EpisodeBadge(variant=rail, 值不变) */
-</style>
-
-<style>
-/* TV 模式: 与 FilmRow 同款(容器 100vw - 2×安全区, 每行 6 张完整卡片, 间距 +50%);
-   焦点行为直接继承 FilmCard 的 TV 焦点(整卡 outline + 放大), 不再单写。 */
-/* TV 的列数(6) / 卡间距(space-6) / 缩进(安全区) 由 theme.css 的 [data-mode="tv"] 统一覆盖,
-   此处不再重复定义宽度规则（避免与 FilmRow 两处公式不同步）。 */
-[data-mode='tv'] .jc-continue__scroll {
-  padding-block: 16px;
-}
-[data-mode='tv'] .jc-continue__header.container-page {
-  padding-inline: var(--jc-tv-safe);
-}
-[data-mode='tv'] .jc-continue__title {
-  font-size: var(--jc-fs-xl);
-}
 </style>

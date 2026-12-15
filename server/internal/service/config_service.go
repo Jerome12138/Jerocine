@@ -37,13 +37,17 @@ func (s *ConfigService) SiteConfig(ctx context.Context) (*entity.SiteConfig, err
 }
 
 // LatestVersion 取某渠道最新版本; 不存在则兜底一个 v1.0(契约要求不报错)。
-func (s *ConfigService) LatestVersion(ctx context.Context, channel int8) *entity.AppVersion {
+func (s *ConfigService) LatestVersion(ctx context.Context, channel int8) *VersionInfo {
 	v, err := s.versions.Latest(ctx, channel)
+	pol := s.shellPolicy(ctx)
 	if err != nil || v == nil {
 		if err != nil && err != domain.ErrNotFound {
 			// 真错误也兜底, 避免客户端升级检查 500
 		}
-		return &entity.AppVersion{Channel: channel, VersionCode: 1, VersionName: "1.0.0"}
+		return &VersionInfo{
+			AppVersion:  &entity.AppVersion{Channel: channel, VersionCode: 1, VersionName: "1.0.0"},
+			ShellPolicy: pol,
+		}
 	}
-	return v
+	return &VersionInfo{AppVersion: v, ShellPolicy: pol}
 }

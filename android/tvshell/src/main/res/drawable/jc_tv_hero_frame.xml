@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_focused="true"><shape><solid android:color="@color/jc_surface_1"/><stroke android:width="2dp" android:color="@color/jc_accent"/><corners android:radius="20dp"/></shape></item>
-    <item><shape><solid android:color="@color/jc_surface_1"/><stroke android:width="1dp" android:color="@color/jc_tv_stroke"/><corners android:radius="20dp"/></shape></item>
-</selector>
+<!--
+  hero 底部（2026-12-13）：常态底 + 1dp 描边。
+  聚焦描边**不在这里**：它改由 foreground（jc_hero_focus_ring）画 ——
+  background 的描边会被 clipToOutline（hero 有 20dp 圆角）裁掉外侧一半，看起来只有 1dp。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/jc_surface_1" />
+    <stroke android:width="1dp" android:color="@color/jc_tv_stroke" />
+    <corners android:radius="@dimen/jc_radius_xl" />
+</shape>

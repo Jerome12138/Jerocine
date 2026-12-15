@@ -24,7 +24,7 @@ import java.util.Locale;
  * {@code filesDir/crashes/}（环形保留 {@value #KEEP_COUNT} 份），随后
  * <b>交回系统原 handler</b>（系统崩溃对话框/杀进程流程完全不变）。</p>
  *
- * <p>报告可在「设置 → 设备诊断」里看到摘要（两壳共用 {@code JcDeviceDiagnostics.show()}），
+ * <p>报告可在「设置 → 设备诊断」里看到摘要（{@code JcDeviceDiagnostics.show()}），
  * 且诊断文本本就"可一键复制发给维护者"——崩溃摘要随诊断文本一起出去，远程取证闭环。</p>
  *
  * <p>设计约束：</p>

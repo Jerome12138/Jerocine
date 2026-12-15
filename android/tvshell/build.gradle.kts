@@ -40,20 +40,11 @@ android {
         minSdk = 21          // 覆盖坚果 Nano (Android 6.0 / API 23)
         // library 无 applicationId / versionCode / versionName；targetSdk 对库无意义，删掉。
 
-        // 后端 base url（可用 -PapiBase=... 覆盖）
-        val apiBase = (project.findProperty("apiBase") as String?) ?: "http://localhost:9000/"
-        buildConfigField("String", "API_BASE_URL", "\"$apiBase\"")
-        // Web 端地址（二维码指向 /tv-auth?code=...）
-        val webBase = (project.findProperty("webBase") as String?) ?: "http://localhost/"
-        buildConfigField("String", "WEB_BASE_URL", "\"$webBase\"")
-
-        // ⚠️ library 不自动生成 VERSION_NAME / VERSION_CODE, 必须手动补
-        //    (早期 SettingsFragment 直接读它们, 不补就编译失败)。
-        //    单包合并后**只有宿主 :app 一个版本号**(web.*) —— 库的版本若还读 native.*
-        //    就会和真实 APK 版本脱节(抽屉头部/诊断信息会显示早已作废的旧号)。
-        //    这里与宿主同源取值; 运行期展示以 PackageManager 读到的已安装包版本为准。
-        buildConfigField("String", "VERSION_NAME", "\"${jcVersion("web.versionName", "webVersionName")}\"")
-        buildConfigField("int", "VERSION_CODE", jcVersion("web.versionCode", "webVersionCode"))
+        // M2 Task 16（2026-12-05）：原四个 buildConfigField（API_BASE_URL / WEB_BASE_URL /
+        // VERSION_NAME / VERSION_CODE）已删 —— 全仓 src（含测试）零使用方；
+        // 其真实消费全在 :app（JerocineBridge / UpdateChecker 读的是宿主自己的 BuildConfig，
+        // 由 :app 的 versionName/versionCode 自动生成）。tvshell 作为 library 不再复制一份，
+        // 否则会与真实 APK 版本脱节（R6 口径：运行期以 PackageManager 读到的已安装包版本为准）。
     }
 
     buildTypes {
@@ -65,6 +56,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // core library desugaring: minSdk 21 上补齐 Java 8 API 白名单。
+        isCoreLibraryDesugaringEnabled = true
     }
     kotlinOptions {
         jvmTarget = "17"
@@ -72,13 +65,25 @@ android {
     buildFeatures {
         buildConfig = true
     }
+
+    testOptions {
+        unitTests {
+            // Robolectric 要读真实 res（layout/dimen），否则 inflate 会拿不到我们的布局。
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
     implementation(project(":player-core"))
+    // M2 Task 13: 三个纯类已下沉到 shell-core
+    implementation(project(":shell-core"))
 
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.fragment:fragment-ktx:1.8.5")
+    // core library desugaring 运行时（与 player-core 同源版本）
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:${jcVersions.getProperty("dep.desugarJdkLibsVersion")}")
+
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.9")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
 
@@ -106,6 +111,15 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+
+    // Robolectric：JVM 内真实 measure/layout（几何断言层）
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("androidx.test:core:1.6.1")
+
+    // Roborazzi：在 Robolectric 之上把 View 真渲染成 PNG（像素层截图）
+    // 版本与上面 Robolectric 4.18.1 配套；1.81.0 的 kotlin-stdlib 是 2.0.21，与本工程一致。
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.30.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-core:1.30.0")
 }
 
 // Android Lint 守卫(同 player-core): NewApi 提为 fatal, 出包时强制拦 API 误用。
@@ -119,3 +133,6 @@ android {
         disable.add("RestrictedApi")
     }
 }
+
+// Roborazzi 截图任务（recordRoborazziDebug / verifyRoborazziDebug）
+apply(plugin = "io.github.takahirom.roborazzi")

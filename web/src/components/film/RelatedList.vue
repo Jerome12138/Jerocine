@@ -35,7 +35,7 @@ withDefaults(defineProps<Props>(), {
 .jc-related-list__grid {
   display: grid;
   /* 列数/间距取自 theme.css 的全站统一阶梯(与首页"猜你喜欢"网格、FilmGrid 同阶梯):
-     移动 3 → ≥480 4 → ≥768 5 → ≥1024 及以上恒 6; TV 由 theme.css 接管为恒 6。
+     移动 3 → ≥480 4 → ≥768 5 → ≥1024 及以上恒 6。
      改列数只需改 theme.css 一处。 */
   grid-template-columns: repeat(var(--jc-list-cols), minmax(0, 1fr));
   gap: var(--jc-list-gap);

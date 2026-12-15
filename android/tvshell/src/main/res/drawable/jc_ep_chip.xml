@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  选集格子底色（2026-12-13 修）
+
+  问题（用户第 5 条之二）：**当前集获得焦点时会变成「不是当前集」的样子**。
+  原 selector 的第一项是纯 `state_focused`，它不区分是否 selected —— 于是当前集
+  （selected）一旦被遥控器选中，就命中 focused 分支、从品牌渐变变成青底，
+  看起来像「选中状态丢失了」。
+
+  修法：把 `focused + selected` 的组合态单独放在最前，保持品牌渐变、只叠白描边
+  （与「继续观看」主按钮的聚焦语言一致：渐变不变，加描边）。
+
+  状态优先级（自上而下）：
+    1. 当前集 + 聚焦 → 品牌渐变 + 2dp 白描边（仍是当前集，只是被选中）
+    2. 当前集       → 品牌渐变
+    3. 普通集 + 聚焦 → 青底 + 2dp 青描边
+    4. 普通集       → 玻璃底 + 1dp 描边
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item android:state_focused="true" android:state_selected="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:centerColor="#7184F0"
+                android:endColor="#4AD1E5"
+                android:startColor="#9B49E7"
+                android:type="linear" />
+            <stroke
+                android:width="2dp"
+                android:color="@color/jc_text" />
+            <corners android:radius="@dimen/jc_radius_md" />
+        </shape>
+    </item>
+
+    <!--
+      当前集（未聚焦）：品牌渐变 + **1dp 玻璃描边**（2026-12-13 第二次修）
+
+      为什么必须补描边：未选中态是「玻璃底 + 1dp 白描边」，而选中态原来是**裸渐变没有描边**。
+      两者并排时，渐变格右缘是一条没有边界的裸边，紧邻 gap 另一侧却是未选中格的白色描边 ——
+      视觉上就成了「渐变右侧有一道亮的细条，还透出文字」（用户反馈）。
+      补上同色描边后两种状态的外轮廓一致，那道突兀的亮线消失。
+      聚焦时另有 2dp 白描边（上面那项），层级更高。
+    -->
+    <item android:state_selected="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:centerColor="#7184F0"
+                android:endColor="#4AD1E5"
+                android:startColor="#9B49E7"
+                android:type="linear" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/jc_tv_stroke" />
+            <corners android:radius="@dimen/jc_radius_md" />
+        </shape>
+    </item>
+
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/jc_tv_selected_bg" />
+            <stroke
+                android:width="2dp"
+                android:color="@color/jc_text" />
+            <corners android:radius="@dimen/jc_radius_md" />
+        </shape>
+    </item>
+
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/jc_tv_glass_soft" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/jc_tv_stroke" />
+            <corners android:radius="@dimen/jc_radius_md" />
+        </shape>
+    </item>
+</selector>

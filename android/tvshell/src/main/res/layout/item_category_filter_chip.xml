@@ -1,13 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  片库左栏筛选胶囊（2026-12-13 用户：改成小号按钮）
+
+  尺寸档：高 jc_btn_h_sm(32dp) / 内距 jc_btn_px_sm(12dp) / 字 jc_btn_fs_sm(13sp)
+  （原来是 40dp + 8dp 内距，偏大且左右很挤）
+  minWidth 60dp：让「全部」「电影」这类 2 字项宽度一致，一排看起来是整齐的网格，
+  而不是参差的小块。
+  片库左栏已改用 [`item_category_filter_chip_flow`]（宽度随文字、由 JcFlowLayout 排布），
+  本布局仅保留给「定宽网格」形态的旧调用方；间距由装饰器加在项间，自身不带 margin。
+-->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     style="@style/JcChip"
     android:layout_width="match_parent"
-    android:layout_height="40dp"
-    android:layout_margin="4dp"
+    android:layout_height="@dimen/jc_btn_h_sm"
     android:clickable="true"
     android:ellipsize="end"
     android:focusable="true"
     android:gravity="center"
     android:maxLines="1"
-    android:paddingHorizontal="8dp"
-    android:textSize="13sp" />
+    android:minWidth="0dp"
+    android:paddingHorizontal="@dimen/jc_filter_chip_px"
+    android:textSize="@dimen/jc_btn_fs_sm" />

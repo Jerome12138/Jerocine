@@ -664,7 +664,7 @@ export function formatShortDateTime(ts: number | string | Date): string
 
 1. main（:54-58）增加高度链类：`flex flex-col min-h-0`（main 本身 flex-1 不变）。
 2. main 内新增内容包裹层：`<div class="jc-manage-main mx-auto flex w-full min-h-0 flex-1 flex-col max-w-[var(--jc-content-max-w)]">`（居中 + 封顶 1440px + 高度链贯通给页面根）。
-3. 主题令牌（theme.css，归同任务）：追加 `--jc-table-cell-py: 10px;`；`[data-mode='tv']` 下覆写 `12px`（TV 行高略增保遥控可读）。
+3. 主题令牌（theme.css，归同任务）：追加 `--jc-table-cell-py: 10px;`（表格行密度，仅此一处定义）。
 
 **验收标准**（`ManageLayout.spec.ts` 追加）：渲染后 `.jc-manage-main` 存在且类含 `max-w-[var(--jc-content-max-w)]` 与 `min-h-0`；main 含 `min-h-0`；回归既有用例。
 
@@ -794,4 +794,4 @@ map 常量就近放各页（status→文案映射属业务词汇表，不强制�
 1. 组件级：§2 各「验收标准」逐条落 spec；`pnpm exec vitest run src/components/manage src/components/base src/composables/usePagedList.spec.ts src/composables/useManageDialog.spec.ts src/composables/useOverlayStack.spec.ts src/composables/useAsyncAction.spec.ts src/utils` 全绿。
 2. 页面级：迁移组每页完成后跑该页 spec（CronListView.spec.ts 等既有页面 spec 必须继续通过；被替换的样板逻辑相关断言同步改写）。
 3. 全量门禁（收尾）：`pnpm test`（vitest 全量）+ `pnpm run type-check`（vue-tsc）+ `pnpm exec playwright test manage`（e2e，VITE_USE_MOCK=1）。
-4. 手工抽查（非单测可覆盖项）：桌面 1440px 与 2560px 下列表页内容居中封顶、一屏行数提升；窗口缩放表格区滚动且不低于 320px；移动端 375px 卡片流正常；TV 模式（?mode=tv）焦点环与 ESC 行为。
+4. 手工抽查（非单测可覆盖项）：桌面 1440px 与 2560px 下列表页内容居中封顶、一屏行数提升；窗口缩放表格区滚动且不低于 320px；移动端 375px 卡片流正常。

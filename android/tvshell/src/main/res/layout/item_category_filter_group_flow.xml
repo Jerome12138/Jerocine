@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  片库左栏的一个筛选组（标题 + 一组胶囊），2026-12-15 改回「按组一个 item」。
+
+  为什么不继续用「整列摊平成 4 列网格」：
+  用户的第 7 条要求「文字超出时把胶囊加宽，不要隐藏文字，胶囊只限制最小宽度」——
+  网格布局的每个格子是**定宽**的，文字只能被省略；要做到"随文字加宽"就只能是流式排布。
+
+  为什么这里用 JcFlowLayout 而不是嵌套 RecyclerView：
+  嵌套 RecyclerView 是独立焦点域，D-pad 在组末会走不出去（那是前几轮反复出问题的根因）。
+  JcFlowLayout 只是普通 ViewGroup，不拦截焦点搜索，上下键仍由框架在整个页面上几何寻焦。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:orientation="vertical"
+    android:paddingVertical="@dimen/jc_space_1">
+
+    <TextView
+        android:id="@+id/category_filter_group_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:includeFontPadding="false"
+        android:textColor="@color/jc_tv_text_muted"
+        android:textSize="@dimen/jc_fs_xs"
+        android:textStyle="bold" />
+
+    <com.jerocine.tv.ui.view.JcFlowLayout
+        android:id="@+id/category_filter_group_flow"
+        android:paddingTop="@dimen/jc_space_1"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false" />
+</LinearLayout>

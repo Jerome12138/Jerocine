@@ -195,6 +195,13 @@ type SiteConfig struct {
 	// FileBase blob 对外基址(非 DB 列, 由 ConfigService 用 BLOB_BASE_URL 注入, 随公开
 	// GET /config/site 下发)。前端据此识别路径模式下的 blob 前缀; 绝对域模式下出参已是绝对 URL, 前端原样。
 	FileBase string `gorm:"-" json:"fileBase"`
+
+	// ShellDefault 壳默认策略（""=auto / web / native）。json:"-" 硬隔离：
+	// 本实体经 GET /config/site 直接序列化出网，壳策略属灰度参数，不进公开面；
+	// 管理端走独立端点（M4 Task 21）。
+	ShellDefault string `gorm:"column:shell_default" json:"-"`
+	// ShellNativePercent native 分桶百分比 0..100。同样 json:"-"。
+	ShellNativePercent int `gorm:"column:shell_native_percent" json:"-"`
 }
 
 func (SiteConfig) TableName() string { return "site_config" }

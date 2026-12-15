@@ -1,24 +1,19 @@
 # Jerocine影视 — 原生 Android TV 客户端
 
-> ⚠️ **2026-10-15 结构统一**：本模块已从 `tv/app` 上移为顶层 `android/` 工程里的 **`android/tvshell`**
-> （旧 `tv/` 独立工程已删除）。下文提到的 `tv/app` 路径一律对应现在的 `android/tvshell`。
+> **现状（2026-12-14 起）**：安卓端**只有这一套原生实现**。Web 壳（Capacitor/Cordova/WebView）已整体删除，
+> APK 里不再有第二种形态、也不再按设备能力选壳 —— 启动路径固定 `EntryRouterActivity`（无 UI 转发）
+> → 本模块的 `NativeShellActivity`。设备差异由壳内 `VisualTierResolver` 分 **LITE / FULL** 两档
+> （阈值 `MIN_SDK=24` / `MIN_MEMORY_GB=2`），不再是"换一个壳"。
 >
-> ⚠️ **2026-10-11 单包合并**：本模块不再是独立 APK，而是宿主 `android/app` 里的 **`:tvshell` library**，
-> 与 Capacitor 壳（`art.jerocine.app`）打进**同一个包**，由 `EntryRouterActivity` 按设备能力路由
-> （低配/WebView 内核过旧 → 进本模块的 `NativeShellActivity`）。因此：
-> - **不再有 `build-android.sh tv` 目标**（传它会明确报错）；打单一 APK 用 `build-android.sh all`（或 `web`，等价）。
-> - 本模块**无自己的 applicationId / versionCode / versionName**，版本号跟宿主走 `scripts/android-versions.properties` 的 `web.*`。
-> - 下文「技术栈 / 功能 / 后端」描述对本模块内部仍成立；**构建与签名一节已按单包口径重写**。
->
-> 本文其余部分保留合并前语境（历史说明），如需权威现状以仓库根 `CLAUDE.md` 为准。
+> - 本模块是宿主 `android/app` 里的 **`:tvshell` library**，**无自己的 applicationId / versionCode**，
+>   版本号跟宿主走 `scripts/android-versions.properties` 的 `web.*`。
+> - **没有 `build-android.sh tv` 目标**（传它会明确报错）；出包用 `build-android.sh all`（`web` 为等价别名）。
+> - 依赖方向：`:app → :tvshell → :player-core → :shell-core`。
 
-为覆盖**坚果 Nano（Android 6.0 / API 23 / Chromium 48）这类老投影**而做的原生壳。
-Capacitor(WebView) 方案在该设备上跑不动（WebView 内核 48 远低于前端要求），故采用原生实现；
-合并后它作为宿主内的 `:tvshell` library 被 `EntryRouterActivity` 按设备能力路由进来。
+面向 **Android TV / 老投影**（如坚果 Nano：Android 6.0 / API 23）的原生客户端：界面与播放器全为原生实现
+（Android View/XML + Media3 ExoPlayer），不依赖 WebView 内核版本，也不加载任何 web 产物。
 
-> ✅ 单包 minSdk 已降到 **21**（2026-10-12；对 Capacitor/cordova 依赖用 `tools:overrideLibrary` 放行），
-> 所以 API 21–23 的老设备**装得上**这个包，启动后由 `DeviceProbe` 判为低配 → 直接进本原生壳
-> （那条路径上 Capacitor 的类从不加载）。这正是"同一个包、低配也能安装并自动走原生"的设计要点。
+> ✅ minSdk = **21**，API 21–23 的老设备装得上；低配自动走 LITE 档（更少的动效/更保守的缓存与预取）。
 
 ## 技术栈
 
@@ -38,10 +33,10 @@ Capacitor(WebView) 方案在该设备上跑不动（WebView 内核 48 远低于�
 
 ## 构建
 
-本模块**不再单独出包**。打单一 APK（含本壳）在仓库根执行：
+本模块**不单独出包**。打唯一 APK（宿主 + 本壳）在仓库根执行：
 
 ```bash
-scripts/build-android.sh all      # 单包 art.jerocine.app（Capacitor 壳 + 本原生壳）
+scripts/build-android.sh all      # 单包 art.jerocine.app（宿主 :app + 本模块 :tvshell）
 scripts/build-android.sh web      # 等价于 all（web 作兼容别名保留）
 ```
 
@@ -99,5 +94,5 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties   # 或用 Android Studio 打开
 
 ## 待办（设备环节）
 
-- [ ] **坚果 Nano 真机功能 + 性能实测**（单包 minSdk=21 已可安装；待验证：装包成功 → 启动进原生壳 → Capacitor 类未加载 → 界面/滚动正常）
+- [ ] **坚果 Nano 真机功能 + 性能实测**（minSdk=21 已可安装；待验证：装包成功 → 启动进原生壳 → 界面/滚动正常、LITE 档生效）
 - [ ] **新版 View/XML UI 真机视觉与滚动复核**

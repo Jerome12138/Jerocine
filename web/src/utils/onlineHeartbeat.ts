@@ -4,15 +4,9 @@
  * 设计:
  *   - 模块级单例: App.vue 挂载时 start(), 全站只跑一个定时器
  *   - sid 按设备生成(localStorage 持久化; 隐私模式回退内存随机, 刷新换新)
- *   - watching 双信号源:
- *       Web 播放器(video.js)  → setWebWatching(播放/暂停即时置位)
- *       Native(TV ExoPlayer) → touchNativeWatching(playerProgress 事件到达,
- *                              以"最近一次在 15s 内"判观看中, 事件 5s/tick)
+ *   - watching 信号源: Web 播放器(ArtPlayer) → setWebWatching(播放/暂停即时置位)
  *   - 30s 心跳, 定时器不停: 页面不可见时"非观看中"跳过上报(后台标签页不算在线),
- *     观看中(后台听视频 / 原生播放器盖住 WebView)照常上报 ——
- *     安卓原生播放是独立 Activity 盖在 WebView 上, WebView 的 document.hidden 会变 true,
- *     若像旧版一样"隐藏即停表"播放期间就一发心跳都没有了
- *   - 恢复可见立即续报
+ *     观看中(后台听视频)照常上报; 恢复可见立即续报
  *   - PV: 首次载入与每次路由切换各计一次页面访问(心跳带 pv=1, 服务端不去重);
  *     同一页面停留期间的常规心跳不带 pv(服务端按路径变化兜底)
  *   - payload: sid + watching + path(pathname 仅路径, 不含 query/影片标识) + webdriver;
@@ -29,8 +23,6 @@ import { getToken } from '@/utils/token'
 const HB_KEY = 'jc-online-sid'
 const HB_INTERVAL_MS = 30_000
 const HB_ENDPOINT = '/api/v1/online/heartbeat'
-/** Native 播放: 最近一次 playerProgress 在 15s 内视为观看中(原生事件 5s/tick) */
-const NATIVE_WATCH_WINDOW_MS = 15_000
 
 function readSid(): string {
   try {
@@ -51,12 +43,11 @@ let sid = ''
 let timer: number | undefined
 let started = false
 let webWatching = false
-let nativeLastAt = 0
 /** 下一次心跳是否对应一次页面访问(首载/路由切换置位, 发送即消费) */
 let pendingPV = false
 
 function watchingNow(): boolean {
-  return webWatching || Date.now() - nativeLastAt < NATIVE_WATCH_WINDOW_MS
+  return webWatching
 }
 
 /** 页面不可见且非观看中 → 不算在线, 跳过本次上报 */
@@ -114,11 +105,6 @@ export function startOnlineHeartbeat(): void {
 /** Web 播放器(ArtPlayer)播放状态: true=播放中, false=暂停/结束。 */
 export function setWebWatching(v: boolean): void {
   webWatching = v
-}
-
-/** Native(TV ExoPlayer)播放活跃(playerProgress 事件到达)。 */
-export function touchNativeWatching(): void {
-  nativeLastAt = Date.now()
 }
 
 /** 页面访问打点(App.vue 的 router.afterEach 调用): 立即上报一次带 pv=1 的心跳。 */

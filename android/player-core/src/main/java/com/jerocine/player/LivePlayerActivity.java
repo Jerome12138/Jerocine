@@ -196,6 +196,15 @@ public class LivePlayerActivity extends AppCompatActivity {
     private final java.util.Map<String, Long> miguRefreshAtMs = new java.util.HashMap<>();
     /** 同一频道两次重签的最小间隔：太密会变成「反复重载」的死循环。 */
     private static final long MIGU_REFRESH_MIN_INTERVAL_MS = 60_000L;
+
+    /**
+     * 加载超时（2026-12-15）。
+     *
+     * <p>取值口径：正常进入是 1~2 秒；慢网/远区 5~8 秒也能起来。
+     * 15 秒还没任何事件（BUFFERING/READY/错误）基本就是“永远不会来了”（上游拒绝/网络半死），
+     * 继续等对用户毫无价值 —— 此时收 UI + 告诉他可换台/换源，比无限黑屏好。
+     */
+    private static final long LOAD_TIMEOUT_MS = 15_000L;
     /** 媒体 HTTP 客户端：fetchMiguPlayurl 复用同一个（每次新建会白扔连接池，取流变慢）。 */
     private OkHttpClient mediaHttp;
     /** FLV 断流重连闸门：3 次 / 60s 窗口，间隔 1s→2s→4s。 */
@@ -218,6 +227,41 @@ public class LivePlayerActivity extends AppCompatActivity {
 
     private PlayerView playerView;
     private ProgressBar bufferSpinner;
+
+    /**
+     * 全屏加载层的显隐闸门（2026-12-15 第二次修）。
+     * 「谁负责收」原来散落在目录成功/切台/BUFFERING/READY/错误多处，漏一处就永远收不回。
+     * 判据与全部边界见 {@link LiveLoadingGate}，事件序列由 LiveLoadingGateTest 钉住。
+     */
+    private final LiveLoadingGate loadingGate = new LiveLoadingGate();
+
+    /**
+     * 「加载中必有终点」的守卫（2026-12-15）。
+     *
+     * <p>直播只有「成功 / 出错」两条收口路径是不够的：上游拒绝（如咪咕把旧客户端版本拉黑）、
+     * 网络半死、流永远 buffer 这几种情况**不会来任何事件**，加载层就永远盖在屏幕上。
+     * 超时到点就收掉加载层并给出可操作的下一步提示（见 {@link LoadDeadline}）。
+     */
+    private final LoadDeadline loadingDeadline = new LoadDeadline(LOAD_TIMEOUT_MS);
+
+    /**
+     * 「连续失败 → 自动换源」的判定（2026-12-15 用户要求）。
+     * 终态拒绝（版权受限/客户端被拉黑）1 次即换；网络类连续 3 次才换。
+     * 门槛与轮转规则见 {@link LiveSourceFailover}，由 LiveSourceFailoverTest 钉住。
+     */
+    private final LiveSourceFailover sourceFailover = new LiveSourceFailover();
+
+    /** 正在显示的"是否换源"弹窗（防止连续失败叠出多层弹窗）。 */
+    private android.app.AlertDialog failoverDialog;
+    private final Handler loadingDeadlineHandler = new Handler(Looper.getMainLooper());
+    private final Runnable loadingTimeout = () -> {
+        if (loadingDeadline.expired(SystemClock.elapsedRealtime(), loadingGate.isShowing())) {
+            hideLoading();
+            hideBufferSpinner();
+            showCenterToast("加载超时：可换个频道或换个直播源", 5000);
+            Log.w(TAG, "直播加载超时（无 BUFFERING/READY/错误事件）");
+        }
+    };
     private TextView resolutionBadge;
     private String currentResolution = "";
     private TextView centerToast;
@@ -536,7 +580,10 @@ public class LivePlayerActivity extends AppCompatActivity {
             return;
         }
         refreshOverlaySourceNames();
-        hideLoading();
+        // **不要在这里 hideLoading()**（2026-12-15 用户第 8 条）：
+        // 目录解析完成 ≠ 频道出画，紧接着还要拉流/解码，慢的时候是**纯黑屏无提示**。
+        // 改为保持居中加载层，直到第一帧真正可播（见 onPlaybackStateChanged 的 STATE_READY）。
+        showLoading("正在加载直播流…");
         loadChannel(currentSourceIndex, currentChannelIndex);
         syncOverlayHighlight();
     }
@@ -555,12 +602,20 @@ public class LivePlayerActivity extends AppCompatActivity {
     }
 
     private void showLoading(String text) {
+        loadingGate.show();
         if (liveLoadingText != null) liveLoadingText.setText(text);
         if (liveLoading != null) liveLoading.setVisibility(View.VISIBLE);
         if (bufferSpinner != null) bufferSpinner.setVisibility(View.GONE);
+        // 起一次超时计时：任何一次无事件的"永远加载"都会在这里被收掉
+        loadingDeadline.start(SystemClock.elapsedRealtime());
+        loadingDeadlineHandler.removeCallbacks(loadingTimeout);
+        loadingDeadlineHandler.postDelayed(loadingTimeout, LOAD_TIMEOUT_MS);
     }
 
     private void hideLoading() {
+        loadingGate.hide();
+        loadingDeadline.cancel();
+        loadingDeadlineHandler.removeCallbacks(loadingTimeout);
         if (liveLoading != null) liveLoading.setVisibility(View.GONE);
     }
 
@@ -677,9 +732,12 @@ public class LivePlayerActivity extends AppCompatActivity {
         HlsMediaSource.Factory hlsFactory = new HlsMediaSource.Factory(
                 new HlsManifestSplitDataSourceFactory(resolvedDs, resolvedDs));
         hlsFactory.setAllowChunklessPreparation(true);
+        // 终态拒绝（咪咕被拉黑 / 版权受限）不重试：真机实测默认策略会白等 18 秒才报错
+        hlsFactory.setLoadErrorHandlingPolicy(new LiveLoadErrorPolicy());
         // FLV 阶段 0：按地址后缀分派 —— .flv/.ts/mp4 等容器直连走 Progressive（纯 OkHttp，
         // **不入缓存**：直播是无限流，写盘会无限增长）；m3u8/无后缀仍走 HLS（现状不变）。
         jcFactory = new JcMediaSourceFactory(hlsFactory, resolvedDs);
+        jcFactory.setLoadErrorHandlingPolicy(new LiveLoadErrorPolicy());
         MediaSource.Factory msFactory = jcFactory;
         // 解码: 硬解吃不消时回退软解; 异步队列送解码(全机型强制开, 同点播)
         DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this)
@@ -704,7 +762,11 @@ public class LivePlayerActivity extends AppCompatActivity {
             @Override
             public void onPlaybackStateChanged(int state) {
                 syncBufferSpinner();
+                // BUFFERING / READY 都算「播放器已接手」→ 全屏加载层退场
+                // （判据集中在本字段的闸门上；出错由 onPlayerError 收，见 LiveLoadingGate）
+                if (loadingGate.onPlaybackState(state)) hideLoading();
                 if (state == Player.STATE_READY) {
+                    // 首帧可播 → 加载层已在上面按闸门收掉，这里不再重复
                     // 播放正常 → FLV 重连额度复位（一次抖动不该吃掉整场会话的额度）
                     flvReconnectGate.reset();
                     // 收掉上一个频道的失败提示：切到能播的台后还挂着「播放出错…」
@@ -717,6 +779,8 @@ public class LivePlayerActivity extends AppCompatActivity {
                         switchTraceStartMs = 0L;
                     }
                     switching = false; // 装载完成, 清切台标记
+                    // 有画面 = 这个源是好的：清零它的连续失败计数（否则几次抖动会累积成"误判整源不可用"）
+                    sourceFailover.recordSuccess(currentSourceIndex);
                 }
             }
 
@@ -775,6 +839,13 @@ public class LivePlayerActivity extends AppCompatActivity {
 
             @Override
             public void onPlayerError(@NonNull PlaybackException error) {
+                // **出错必须先收全屏加载层**（2026-12-15 用户实测：一直 loading，然后报错 2000）。
+                // 源不可用时永远走不到 BUFFERING/READY，不收的话黑屏被加载层一直盖着。
+                if (loadingGate.onError()) hideLoading();
+                // 出错后不该再有一个"没文字的转圈"留在屏幕中央（用户实测：先全屏 loading 消失、
+                // 再出现一个没有文字的 loading 一直转）。缓冲圈只在 BUFFERING 有意义；
+                // 自愈路径重新 prepare 会再进 BUFFERING，那时它会自己回来。
+                hideBufferSpinner();
                 // behind-live/reset 类 → seekToDefaultPosition+prepare 重定位滑窗边缘,
                 // 不弹错; 防循环由 RecoveryGate 短窗限次(与 PlayerActivity 同款, 原样复用)。
                 if (maybeRecoverBehindLive(error)) return;
@@ -807,9 +878,13 @@ public class LivePlayerActivity extends AppCompatActivity {
                 if (friendly != null) {
                     Log.w(TAG, "直播播放失败 code=" + error.errorCode + " http=" + httpStatus
                             + " url=" + detail);
+                    // 网络类失败也算一次「这个源可能不行」：连续 3 次（中间没有成功过）就自动换源。
+                    // 单频道坏不会触发（成功即清零），整源宕机（Free-TV 实测主机连不上）会被接住。
+                    if (offerFailoverToNextSource("当前直播源连续无法连接", false)) return;
                     showCenterToast(friendly + "\n" + detail, 6000);
                 } else {
                     // 未覆盖的码：保留原诊断行，并补上状态码（截图即可定性）
+                    if (offerFailoverToNextSource("当前直播源连续无法连接", false)) return;
                     String statusText = httpStatus > 0 ? (" HTTP " + httpStatus) : "";
                     showCenterToast("播放出错 " + error.errorCode + " ("
                             + error.getErrorCodeName() + ")" + statusText + "\n" + detail, 8000);
@@ -1149,6 +1224,7 @@ public class LivePlayerActivity extends AppCompatActivity {
      * callback 缺位/直调的残口; handleBack 恒返回 true, 无需再落 super。
      */
     @Override
+    @android.annotation.SuppressLint("MissingSuperCall")
     public void onBackPressed() {
         handleBack();
     }
@@ -1477,6 +1553,9 @@ public class LivePlayerActivity extends AppCompatActivity {
                 || error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
                 || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
                 || error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND;
+        // 2026-12-15：解析阶段的失败（NETWORK / SIGN_INVALID / UNKNOWN）也该给一次重签机会 ——
+        // 它们同样是"地址不可用"，只是发生在取地址而不是取分片的时候。
+        if (!stale) stale = hasResolveFailure(error);
         if (!stale) return false;
         String pid = MiguResolver.pidOf(uri);
         if (pid.isEmpty()) return false;
@@ -1489,6 +1568,24 @@ public class LivePlayerActivity extends AppCompatActivity {
         showCenterToast("正在刷新播放地址…", 1500);
         loadChannel(currentSourceIndex, currentChannelIndex);
         return true;
+    }
+
+    /**
+     * 异常链里是否有「可以靠重签解决」的咪咕解析失败。
+     *
+     * <p>和 {@link #maybeReportMiguFailure} 的分工：那里判定**频道级事实**（受限/被拉黑，重试无意义），
+     * 这里判定**地址级事实**（网络抖动、签名失效，值得重签一次）。
+     */
+    private static boolean hasResolveFailure(PlaybackException error) {
+        for (Throwable t = error.getCause(); t != null; t = t.getCause()) {
+            if (t instanceof MiguResolver.ResolveException) {
+                MiguResolver.FailureKind kind = ((MiguResolver.ResolveException) t).kind;
+                return kind == MiguResolver.FailureKind.NETWORK
+                        || kind == MiguResolver.FailureKind.SIGN_INVALID
+                        || kind == MiguResolver.FailureKind.UNKNOWN;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1507,8 +1604,13 @@ public class LivePlayerActivity extends AppCompatActivity {
     }
 
     /**
-     * 咪咕解析失败分类：版权/地域受限是**频道级**事实，重试无意义，
-     * 也不该记成源失败（否则一个受限频道会把整源拖进阶梯停用）。
+     * 咪咕解析失败分类：版权/地域受限、上游要求升级客户端，都是**频道级**事实，
+     * 重试无意义，也不该记成源失败（否则一个受限频道会把整源拖进阶梯停用）。
+     *
+     * <p>2026-12-15 新增 {@code UPGRADE_REQUIRED}：线上实测咪咕对本站模拟的客户端版本
+     * 返回 `code=413 / rid=WUDALIANSAI_FUFEI_VERSION_UPGRADE /「当前版本不支持播放该内容，
+     * 请升级最新版本」`。此前它被当成"签名失效"反复重签（每次 7s 超时 ×4），
+     * 用户看到的就是「一直转圈，几十秒后报 2000」。现在一次就给出确定结论。
      */
     private boolean maybeReportMiguFailure(PlaybackException error) {
         for (Throwable t = error.getCause(); t != null; t = t.getCause()) {
@@ -1518,9 +1620,92 @@ public class LivePlayerActivity extends AppCompatActivity {
                     showCenterToast("该频道暂不可用（版权限制）", 4000);
                     return true;
                 }
+                if (kind == MiguResolver.FailureKind.UPGRADE_REQUIRED
+                        || kind == MiguResolver.FailureKind.RESTRICTED) {
+                    // 不自动切台：用户可能就想看这个台，贸然跳走更像"乱跳"。
+                    // 但必须把人话给到，并且**立刻收掉缓冲圈**，避免一直转。
+                    hideBufferSpinner();
+                    // 但这两种是**源级**事实（版权受限 / 客户端被拉黑）：同源其它频道一样会失败，
+                    // 所以按用户要求直接换到另一个直播源（门槛见 LiveSourceFailover）。
+                    if (!offerFailoverToNextSource(kind == MiguResolver.FailureKind.UPGRADE_REQUIRED
+                            ? "咪咕频道暂不可用（上游已停用本客户端的旧版本）"
+                            : "该频道暂不可用（版权限制）", true)) {
+                        showCenterToast(kind == MiguResolver.FailureKind.UPGRADE_REQUIRED
+                                ? "咪咕频道暂不可用（上游已停用本客户端的旧版本）；可换个频道或换直播源"
+                                : "该频道暂不可用（版权限制）；可换个频道或换直播源", 6000);
+                    }
+                    Log.w(TAG, "咪咕拒绝本客户端（源级终态）: " + t.getMessage());
+                    return true;
+                }
+                // 2026-12-15：其余类别也必须有人话。原来只认上面两种，
+                // NETWORK / SIGN_INVALID / UNKNOWN 都落到外层的"÷2000 裸错误码"，
+                // 用户完全不知道是签名、网络还是地址不对。
+                // 这里给出分类结论；**不返回 true**，把决定权交回上层（重签/重连/报错）。
+                if (kind == MiguResolver.FailureKind.NETWORK) {
+                    Log.w(TAG, "咪咕取流网络失败: " + t.getMessage());
+                    showCenterToast("咪咕取流失败（网络），正在重试…", 2500);
+                } else if (kind == MiguResolver.FailureKind.SIGN_INVALID) {
+                    Log.w(TAG, "咪咕签名失效: " + t.getMessage());
+                    showCenterToast("咪咕播放地址失效，正在重新获取…", 2500);
+                } else {
+                    Log.w(TAG, "咪咕解析失败(UNKNOWN): " + t.getMessage());
+                    showCenterToast("咪咕频道解析失败；可换个频道或换直播源", 4000);
+                }
             }
         }
         return false;
+    }
+
+    /**
+     * 记录一次**源级**失败；够了就**弹窗问用户**要不要换到下一个源（2026-12-15 用户定案）。
+     *
+     * <p>**不自动切**：用户明确要求"不自动切了，弹窗提示确认吧"。自动切走会打断
+     * 用户可能的其它意图（他就想看这个台、会自己按 ← 换源），弹窗把决定权交回给遥控器。
+     *
+     * <p>门槛仍由 {@link LiveSourceFailover} 决定：终态拒绝（版权受限/客户端被拉黑）
+     * 1 次即问；网络类连续 3 次（中间没成功过）才问。避免"单频道坏一次就弹窗打扰"。
+     *
+     * @param reason   失败原因（弹窗正文）
+     * @param terminal true = 源级终态拒绝
+     * @return true = 已经弹了弹窗（调用方不必再弹"不可用"的 toast）
+     */
+    private boolean offerFailoverToNextSource(String reason, boolean terminal) {
+        boolean dead = sourceFailover.recordFailure(currentSourceIndex, terminal);
+        if (!dead) return false;
+        if (failoverDialog != null && failoverDialog.isShowing()) {
+            // 已经在问了，别叠第二层弹窗（连续失败会连着触发）
+            return true;
+        }
+        Integer next = sourceFailover.nextSourceIndex(currentSourceIndex, sources.size());
+        if (next == null) {
+            showCenterToast("所有直播源当前都不可用，请稍后再试", 6000);
+            Log.w(TAG, "换源询问终止：所有直播源均判定不可用");
+            return true;
+        }
+        final int targetIndex = next;
+        SourceInfo target = sources.get(next);
+        final String targetName = target == null ? ("源" + next) : target.name;
+        Log.w(TAG, "询问换源: " + currentSourceIndex + " -> " + next + "（" + targetName + "）");
+        failoverDialog = com.jerocine.player.ui.JcDialog.message(this)
+                .title("当前直播源无法播放")
+                .message(reason + "。\n\n是否切换到「" + targetName + "」？")
+                .cancelButton("留在本台", null)
+                .confirmButton("切换源", () -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    // 换源后频道下标按新源钳制，从该源第一个频道起播
+                    // （不猜"同名频道"——两源频道体系不同，猜了会播错台）
+                    currentSourceIndex = targetIndex;
+                    currentChannelIndex = 0;
+                    refreshOverlaySourceNames();
+                    loadChannel(currentSourceIndex, currentChannelIndex);
+                })
+                .show();
+        return true;
+    }
+
+    /** 收掉中央缓冲圈（错误路径专用：出错后不该再转圈）。 */
+    private void hideBufferSpinner() {
+        if (bufferSpinner != null) bufferSpinner.setVisibility(View.GONE);
     }
 
     /** 当前媒体项地址（无则空串）。 */

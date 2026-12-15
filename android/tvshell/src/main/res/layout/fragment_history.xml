@@ -7,12 +7,13 @@
     <!-- 列表在 toolbar 之前 → toolbar 位于 z 序上层, 保证触屏能点到返回/登录/管理/清空按钮 -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/history_list"
+        android:nextFocusUp="@id/history_back"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
-        android:paddingStart="36dp"
-        android:paddingTop="80dp"
-        android:paddingEnd="20dp"
+        android:paddingStart="@dimen/jc_page_padding_horizontal"
+        android:paddingTop="@dimen/jc_page_top_padding"
+        android:paddingEnd="@dimen/jc_page_padding_horizontal"
         android:paddingBottom="28dp"
         android:scrollbars="none" />
 
@@ -21,11 +22,12 @@
         android:layout_height="@dimen/jc_toolbar_height"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="36dp">
+        android:paddingHorizontal="@dimen/jc_page_padding_horizontal">
 
         <ImageButton
             android:id="@+id/history_back"
             style="@style/JcIconButton"
+            android:nextFocusDown="@id/history_list"
             android:contentDescription="返回"
             android:src="@drawable/ic_back" />
 
@@ -46,8 +48,8 @@
                 android:id="@+id/history_subtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/jc_text_secondary"
-                android:textSize="14sp" />
+                android:textColor="@color/jc_tv_text_secondary"
+                android:textSize="@dimen/jc_fs_xs" />
         </LinearLayout>
 
         <Button
@@ -93,8 +95,8 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:gravity="center"
-        android:textColor="@color/jc_text_secondary"
-        android:textSize="20sp"
+        android:textColor="@color/jc_tv_text_secondary"
+        android:textSize="@dimen/jc_fs_md"
         android:visibility="gone" />
 
     <TextView
@@ -107,6 +109,6 @@
         android:paddingHorizontal="20dp"
         android:paddingVertical="12dp"
         android:textColor="@color/jc_text"
-        android:textSize="16sp"
+        android:textSize="@dimen/jc_fs_sm"
         android:visibility="gone" />
 </FrameLayout>

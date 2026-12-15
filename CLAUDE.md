@@ -1,16 +1,17 @@
 # Jerocine — 项目协作说明 (CLAUDE.md)
 
-在线观影站。前端 `web/`（Vue3 + Vite + TS + Pinia + UnoCSS，一套代码服务 desktop/mobile/tv，经 Capacitor 8 打成 Android APK），后端 `server/`（Go/Gin + GORM + go-redis），`deploy/` 为 Docker Compose 部署。
+在线观影站。前端 `web/`（Vue3 + Vite + TS + Pinia + UnoCSS，**只服务桌面 / 移动浏览器与管理端**），后端 `server/`（Go/Gin + GORM + go-redis），`deploy/` 为 Docker Compose 部署；安卓端是**纯原生单包 APK**（Kotlin/Java + ExoPlayer，**不含 WebView / Web 壳**，不远程加载线上站点）。
 
 ## ⚠️ 安卓播放器架构事实（agent 先读，勿混淆）
 
-- **web 壳 APK 与 TV 版使用同一个原生安卓播放器**：`android/player-core` 的 `PlayerActivity`（ExoPlayer/Media3 系）。
-  **不是网页播放器**。前端 `web/src/views/public/PlayView.vue`（ArtPlayer）**只在纯 web 端渲染**。
-- 壳（顶层 `android/` 工程）内 `/play` 路由被 router 守卫拦截 → 直接调 `jerocine.playPlaylist` 派发**原生播放器**；
-  `PlayView` 在原生上**根本不挂载**。因此前端样式/行为改动对原生播放器**无效**。
-- **安卓端的一切播放器 UI（控制栏/弹窗/抽屉/过滤提示/下载面板）都是原生实现**（player-core），
-  桌面 web 才用 SPA 里的网页播放器组件。做播放器相关功能时**先在 `android/player-core` 里找**，别在 web 前端里找。
-- 详细机制（派发入口/广告过滤阶梯/预取）见下文「Android APK（Capacitor 壳）」小节。
+- **安卓端是纯原生**：界面与播放器全在 `android/tvshell`（原生 UI）+ `android/player-core`（ExoPlayer/Media3）里，
+  **web 前端不在安卓端运行**（没有 WebView、没有 Capacitor、APK 不加载线上站点）。
+- `web/src/views/public/PlayView.vue`（ArtPlayer）只给**浏览器**用；改前端样式/行为不会影响安卓端观感，
+  改安卓播放器也不影响 web 播放页 —— 两端各自独立。
+- **两端之间没有任何 JS bridge**：`jerocineNative` / `nativePlay` / `nativeLive` / `useNativeAuth` /
+  `window.__jcConfig` / `window.__jcAuth` 已随 Web 壳一并删除。历史、跳过设置、播放设置各端各存一份。
+- 做播放器相关功能时：安卓进 `android/player-core`（共享层）与 `android/tvshell`（壳 UI）；web 进 `PlayView.vue`。
+  详细机制见下文「Android APK（单一原生壳）」小节。
 
 ## 仓库边界（先判断再落笔）
 
@@ -53,15 +54,14 @@
 
 | 脚本 | 作用 | 前置 | 产物 |
 |---|---|---|---|
-| `scripts/build-android.sh` | 打安卓包（**单包**：Capacitor 壳 + 内嵌原生壳，启动按设备能力路由），目标 `all` / `web`（等价，`web` 为兼容别名） | JDK 17+、Android SDK、**正式签名密钥**（仓库外，见下） | `android/app/build/outputs/apk/<variant>/`，并复制一份到系统下载目录 |
+| `scripts/build-android.sh` | 打安卓包（**单包纯原生**：宿主 `:app` + `:tvshell` + `:player-core` + `:shell-core`），目标 `all` / `web`（等价，`web` 为历史别名） | JDK 17+、Android SDK、**正式签名密钥**（仓库外，见下） | `android/app/build/outputs/apk/<variant>/`，并复制一份到系统下载目录 |
 
-> ⚠️ **2026-10-11 单包合并 + 2026-10-15 结构统一**：原 `tv/app` 已改造为宿主里的 `:tvshell` library，
-> 与 Capacitor 壳打进同一个 APK（`art.jerocine.app`），由 `EntryRouterActivity` 按设备能力
-> 路由到 `WebShellActivity` / `NativeShellActivity`。**`tv` 目标已取消**（传它会明确报错），
-> 前端产物也**不随包发布**（WebShell 远程加载线上 SPA，包内只留占位页）。
-> 要回到"两个独立 APK"需回退合并批次的提交，不是换个构建参数能切回来。
-> 全部安卓代码现收敛在**顶层 `android/`** 一个 Gradle 工程；`web/android` 只是本地 junction
-> （Capacitor 平台目录硬约定，不进 git，`scripts/cap-sync.sh` 缺失时自动补建），打 APK 不需要它。
+> ⚠️ **2026-12-14 起：Web 壳已彻底删除，安卓端只剩一套原生实现**。APK（`art.jerocine.app`）里
+> 只有原生壳：`EntryRouterActivity`（无 UI 的 launcher 转发页）→ `NativeShellActivity`，
+> 不再按设备能力选壳，也没有 Capacitor / Cordova / WebView，包内**不含任何前端产物**。
+> **`tv` 目标已取消**（传它会明确报错），`web` 目标仅作历史别名与 `all` 等价。
+> 全部安卓代码收敛在**顶层 `android/`** 一个 Gradle 工程；构建**不需要** `web/node_modules`，
+> 不需要 `web/android` junction，也没有 `cap sync` 步骤。
 
 `scripts/build-android.sh` 用法：
 
@@ -97,29 +97,19 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
   交付成功后水位线才推进到本次实际构建号，**构建失败不推进**，所以重试仍是同一个号、不白烧号。
   `--keep-version` 关掉自动递增（重发同一版用）；`--` 之后用 `-PwebVersionCode=` 显式指定时
   也跳过递增。脚本自动改过版本源文件时会在结尾提醒提交它。
-- **单包构建顺序（2026-10-15 简化）**：`gradlew assemble` 一步 —— **构建链不再跑 `cap sync`**（也不需要
-  node 二进制 / @capacitor/cli / web/android junction；但 **web/node_modules 仍须在盘**——gradle 经
-  `capacitor.settings.gradle` 从中引用 @capacitor/android 运行时，Capacitor 不发 Maven Central，
-  npm 是唯一分发渠道）。APK 不携带前端产物（WebShell 远程加载线上 SPA），
-  只带 `android/web-stub` 占位页，两条构建链彻底解耦。`cap sync` 的全部生成物（占位页 /
-  `capacitor.config.json` / `capacitor.plugins.json` / `res/xml/config.xml` / cordova 兼容层）
-  **已入库**，它们只在四种情况下才会变：升级 @capacitor/*、增删插件、改 `web/capacitor.config.ts`、
-  改 `android/web-stub/` —— 届时手动跑 `bash scripts/cap-sync.sh` 并**提交 diff**。
-  该脚本内建两道保险（踩过的坑，别"顺手简化"掉）：① `cap sync` 必须重定向 stdin（`< /dev/null`）——
-  **stdin 非 TTY 时（脚本/CI/agent 里都是）它会在拷贝完成后读 stdin 一直阻塞**，全程无输出像卡死；
-  ② sync 后把 `capacitor.settings.gradle` 里的 `../node_modules` 改写成 `../web/node_modules`
-  （cap 按"工程在 web/ 下"生成相对路径，物理落顶层 `android/` 后 gradle 会断链报
-  `:capacitor-android "No variants exist"`）。`build-android.sh` 只断言生成物在位（防误删/未提交）。
+- **构建顺序**：`gradlew assemble` 一步，与 web 构建**完全解耦** —— 不跑 `cap sync`、不读 `web/node_modules`、
+  不需要 `@capacitor/cli`。旧的 Capacitor 生成物（`capacitor.config.json` / `capacitor.plugins.json` /
+  `res/xml/config.xml` / cordova 兼容层 / `android/web-stub/` 占位页 / `web/android` junction）与
+  `scripts/cap-sync.sh` 已全部删除，**不要再按旧文档去找它们**。
 - **release 必须用正式密钥**，脚本找不到就报错退出（不静默降级成 debug 签名）。
   密钥不入库，也**刻意不从工程目录里读**——必须显式指定：目录里放好 `keystore.properties`
   （键名 `storePassword` / `keyAlias` / `keyPassword`）后用 `JEROCINE_KEY_DIR=<目录>` 指过去，
   或用 `JEROCINE_KEYSTORE` / `JEROCINE_STORE_PASSWORD` / `JEROCINE_KEY_ALIAS` / `JEROCINE_KEY_PASSWORD`
   逐项给。放仓库里靠 `.gitignore` 挡是单点防线（漏一条规则就泄漏），显式指定还能保证
   「找不到密钥」时永远报错，不会悄悄采用了别处遗留的一份。
-- 只有**一个包**：证书 SHA-256 `0754fe8d…295b`，applicationId `art.jerocine.app`（Capacitor 壳 +
-  内嵌原生壳，由 `EntryRouterActivity` 路由）。`art.jerocine.tv`（原独立 TV 包）**仅存在于已发出的旧包里**，
-  合并后不再产出；单包与旧 TV 包 applicationId 不同，可并存安装、互不覆盖（覆盖升级旧 web 包
-  只要同 applicationId + 更大 versionCode 即可）。
+- 只有**一个包**：证书 SHA-256 `0754fe8d…295b`，applicationId `art.jerocine.app`（纯原生壳）。
+  `art.jerocine.tv`（原独立 TV 包）**仅存在于已发出的旧包里**，合并后不再产出；单包与旧包
+  applicationId 不同，可并存安装、互不覆盖（覆盖升级旧包只要同 applicationId + 更大 versionCode）。
 - 跨平台 macOS / Linux / **Windows 需 Git Bash**（PowerShell/cmd 跑不了 `.sh`）。
 
 ## ⚠️ 部署纪律（用户明确要求，2026-11-26）
@@ -212,18 +202,17 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
 
 ## Android 工程版本控制
 
-- `android/` 源码纳入 git。精细忽略：`build/`、`.gradle/`、`local.properties`、`capacitor-cordova-android-plugins/build/`、**`*.keystore`/`*.jks`/`keystore.properties`(发布密钥严禁 commit)**。
-  **cap sync 生成物（`app/src/main/assets/public`、`capacitor.config.json`、`capacitor.plugins.json`、`res/xml/config.xml`、cordova 兼容层源码）2026-10-15 起全部入库**——新鲜 clone 直接能打 APK，不跑 cap sync。`web/android/`（junction）不入库。
+- `android/` 源码纳入 git。精细忽略：`build/`、`.gradle/`、`local.properties`、**`*.keystore`/`*.jks`/`keystore.properties`(发布密钥严禁 commit)**。
 - res 的 png 图标受仓库根 `*.png` 全局忽略影响，已在 `android/.gitignore` 用 `!` 强制跟踪（漏一个就编译不过）。
 - **构建水位线回写（`scripts/android-versions.properties`）不单独提交**：跟近期功能改动一起提交即可（amend 进当前功能提交，或随下一个提交）—— 单独的水位线提交只会刷屏提交历史。
-- **APK 构建**：见上文「构建脚本清单」的 `scripts/build-android.sh`（= 校验 cap sync 生成物在位 + `gradlew`，并强制校验正式签名；**不再跑 cap sync**）。手工兜底：`cd android && ./gradlew assembleDebug`（debug 无需密钥）。
-- **原生播放器只有一个实现：`android/player-core`**（Java 库，与 `:app`、`:tvshell` 同在顶层 android/ 一个 Gradle 工程里 include，两壳不再自带播放器副本）。
+- **APK 构建**：见上文「构建脚本清单」的 `scripts/build-android.sh`（= 构建号闸门 + `gradlew` + 强制校验正式签名）。手工兜底：`cd android && ./gradlew assembleDebug`（debug 无需密钥）。
+- **原生播放器只有一个实现：`android/player-core`**（Java 库，与 `:app`、`:tvshell`、`:shell-core` 同在顶层 android/ 一个 Gradle 工程里 include；壳里不带播放器副本）。
   - 自定义 Media3 控件布局 `android/player-core/src/main/res/layout/exo_player_control_view.xml`（进度条下方一排[图标+2字]按钮），按钮绑定在 `PlayerDialogHelper.bindControlButtons()`，**不在** `PlayerActivity`。
-  - 该模块**没有 AndroidManifest.xml**：`com.jerocine.player.PlayerActivity` 必须由各壳清单声明（两端都已声明），传参统一走 `PlayerActivity.EXTRA_*` 常量，别写字面量字符串。
+  - 该模块**没有 AndroidManifest.xml**：`com.jerocine.player.PlayerActivity` 必须由壳清单（`:app` / `:tvshell`）声明，传参统一走 `PlayerActivity.EXTRA_*` 常量，别写字面量字符串。
   - **播放器资源只在 player-core 定义一份**：壳里出现同名 drawable/color/style 会**覆盖库资源**（改了 core 不生效），要改样式改 core，别在壳里复制副本。
-  - **单包合并后 `android/player-core` 事实上的角色 = 「单包共享层」**（不只有播放器）：两壳共用的原生 UI 在 `com.jerocine.player.ui`（`JcDialog` / `JcDeviceDiagnostics` / `JcSettingsDrawer` / `GlassToast` / `BrandSplashView`），共用的契约与工具在 `com.jerocine.player.data`（`ShellPrefs` = prefs 名与键名的唯一声明处、`ServerUrl` = 服务器地址归一与站内判定）。**加"两壳都要用"的东西时往这两个包放，别在壳里各写一份**；只有单个壳要的才留壳。依赖方向永远是 `:app → :tvshell → :player-core`，**库不得引用壳的类或资源**。模块名的 `player` 是历史包袱，按"共享层"理解即可（详见私仓 `JerocineHarness/docs/单包合并架构复盘与共性件组织方案-2026-10-12.md`）。
-  - **进程级的东西放宿主 `:app`**（`com.jerocine.app`）：`JerocineApp`（唯一 Application）、`EntryRouterActivity`（唯一 launcher）、`DeviceProbe`（设备探针/壳路由）都在这里 —— 2026-10-12 从 `:tvshell` 迁来。`:app` 因此也 apply 了 Kotlin 插件（这两个类是 Kotlin），并自己声明 `io.coil-kt:coil`（`:tvshell` 里是 `implementation` 作用域、不会传递上来）。
-  - **两壳显示的同一份文案/令牌不得各写一份**：账号行文案在 `JcSettingsDrawer.AccountInfo.loggedIn/loggedOut()` 定义一次；设备能力阈值在 `JcDeviceDiagnostics.MIN_*` 定义一次（`DeviceProbe` 用 `const val` 别名引用）；**颜色/尺寸设计令牌的唯一真源是 core 的 `res/values/colors.xml` + `res/values/dimens.xml`** —— 编程式构建 View 一律经 `col(resId)` / `dimenPx(resId)` 从资源解析（core 的 `JcSettingsDrawer`、web 壳的 `WebShellActivity` 都已收编，壳里不再存第二份 `GF_*` 十六进制）。⚠️ 工程开了 `android.nonTransitiveRClass=true`：**`:app` 的 Java/Kotlin 里引用库资源必须写全限定 `com.jerocine.player.R.color.*`**（`R.color.*` 只含本模块资源）；XML 里的 `@color/jc_*` 不受影响（走合并后的资源命名空间）。
+  - **`android/player-core` 事实上的角色 = 「共享层」**（不只有播放器）：原生 UI 件在 `com.jerocine.player.ui`（`JcDialog` / `JcDeviceDiagnostics` / `JcSettingsDrawer` / `GlassToast` / `BrandSplashView`），共用的契约与工具在 `com.jerocine.player.data`（注：2026-12-05 起视觉档位为 **FULL/LITE 两档**，判定在 `:shell-core` 的 `VisualTierResolver`，阈值 `MIN_SDK=24` / `MIN_MEMORY_GB=2`；旧文档中的档位分级已作废）（`ShellPrefs` = prefs 名与键名的唯一声明处、`ServerUrl` = 服务器地址归一与站内判定）。**能被多处复用的东西往这两个包放，别在壳里各写一份**；只有壳内要的才留壳。依赖方向永远是 `:app → :tvshell → :player-core → :shell-core`，**库不得引用壳的类或资源**。`:shell-core`（2026-12-05 新增）是**非 UI 层**：数据/仓储（`com.jerocine.shell.data`）、视觉档位与动效策略（`motion`）、集身份（`epid`）、播放态（`playback`）、设置（`settings`）、自升级判定（`update`）、埋点与崩溃（`telemetry`）、平台适配（`platform`）、纯逻辑 VM（`vm`）。壳路由/壳策略包（`router`）已随 Web 壳删除。两条硬边界：**R3** 反向依赖禁止（`:shell-core` 不得引用 `:player-core`/`:tvshell`/`:app`）；**R4** UI 与 Android 平台 API 只能在 `platform` 包（`ModuleBoundaryTest` 已拦下两次真实错误：包名 `ui/`、包位置 `settings/`）。模块名的 `player` 是历史包袱，按"共享层"理解即可（详见私仓 `JerocineHarness/docs/单包合并架构复盘与共性件组织方案-2026-10-12.md`）。
+  - **进程级的东西放宿主 `:app`**（`com.jerocine.app`）：`JerocineApp`（唯一 Application）与 `EntryRouterActivity`（唯一 launcher，只做无 UI 转发）都在这里。`:app` 因此也 apply 了 Kotlin 插件（这两个类是 Kotlin），并自己声明 `io.coil-kt:coil`（`:tvshell` 里是 `implementation` 作用域、不会传递上来）。
+  - **同一份文案/令牌不得各写一份**：账号行文案在 `JcSettingsDrawer.AccountInfo.loggedIn/loggedOut()` 定义一次；视觉档位阈值在 `:shell-core` 的 `VisualTierResolver` 定义一次（`JcDeviceDiagnostics.MIN_*` 是其诊断侧同源引用）；**颜色/尺寸设计令牌的唯一真源是 core 的 `res/values/colors.xml` + `res/values/dimens.xml`** —— 编程式构建 View 一律经 `col(resId)` / `dimenPx(resId)` 从资源解析（core 的 `JcSettingsDrawer` 已收编，壳里不再存第二份十六进制）。⚠️ 工程开了 `android.nonTransitiveRClass=true`：**`:app` 的 Java/Kotlin 里引用库资源必须写全限定 `com.jerocine.player.R.color.*`**（`R.color.*` 只含本模块资源）；XML 里的 `@color/jc_*` 不受影响（走合并后的资源命名空间）。
   - **别把"刻意分叉"当冗余清掉**：`jc_tv_dialog_bg` / `jc_tv_toast_bg`（不透明实面，外壳外层用）与 core 的 `jc_dialog_bg` / `jc_toast_bg`（半透明玻璃，播放器内部用）**故意不同名不同值** —— 若同名，壳会覆盖库、把播放器一起改坏。
   - **播放器内的可见文案以"前端 web 播放器"为唯一基准**（`web/src/views/public/PlayView.vue`，ArtPlayer 那套；**不是** `android/app` 壳）。广告过滤角标即五态：`过滤未开启 / 该源无需过滤 / 服务端过滤中 / 未检出广告 / 已过滤 N 段广告`，文案与色调由纯逻辑 `AdFilterStatus` 给出（+2 个 Android 特有态 `过滤未生效 / 过滤失败`），壳层只做 `Tone → drawable` 映射（`jc_badge_dot_{ok,idle,busy}`）。**过滤关掉时不隐藏**（显示"过滤未开启"），只有尚无片源才隐藏 —— 历史上的"开了才显示"会让用户以为功能不存在。改文案两端同步，另有单测锁定优先级。
   - **遥控器按键约定**：`MENU/INFO` = **唤出/收起上下操作栏**（不再弹"播放控制"弹窗 —— 原弹窗里的倍速/选集/换源/过滤/跳过/退出底栏都有按钮，弹窗已删除）；`BACK` = 面板开着先收面板，否则 2s 内双击退出；面板隐藏时 ←→=快进退、↑↓=上/下一集（需再按一次确认）、OK=播/暂。
@@ -231,31 +220,45 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
   - **两个开关类按钮（中转 / 过滤）的显示约定**：文案**恒定不变**（就叫「中转」「过滤」，不写"切到X"、不写"过滤 开/关"），文字**不随开关变色**（`jc_ctl_btn_text.xml` 只保留 focused/pressed 分支）；开/关状态一律由**左上角状态点**表达（绿=开 `jc_status_dot_on`、灰=关 `jc_status_dot_off`）。实现上这两个按钮各套一层 `FrameLayout`、点作为兄弟 View 叠在 `top|start` —— 不能用 compound drawable 拼点（`JcPlayerCtlBtn` 的 `drawableTint` 会把整块染成单色、绿点一起被染掉）。**改这两个按钮的文案/配色前先看这条**。
   - **线路（直连 / 中转）**：默认 **关** = 不包代理 —— 清单由设备自己抓 + 端侧混合过滤（见下条"广告过滤"）；开关态持久化在 `PlayerNetworkModeHelper`（prefs `network_relay_enabled`）。开 = 清单包 `/m3u8/proxy` 且 `proxyMedia=1`，分片也经服务器转发，可绕开直连受限的源、代价是更耗带宽（服务端抓不到的源无法中转，`canSwitchNetworkMode` 直接拦下）。**自愈与开关分属两套状态，别合并**：直连失败（CDN 地域封锁/证书链异常）→ 自动把**那一集**标进 `forceRelayIdx`（`PlayerSession` 里的单集自愈，不落盘、不动开关、不改变状态点），中转再失败则标 `forceRawIdx` 回退原始地址（保能播、牺牲过滤）；`isRelay(idx)` = 用户开关 `relayOn` **或** 本集自愈标记，取反仍优先 `forceRawIdx`。顶部曾有常驻 `network_mode_badge`（直连/中转），**已删**（状态统一由底栏按钮的状态点表达）。
 
-## Android APK（Capacitor 壳）
+## Android APK（单一原生壳）
 
-- APK 以**远程加载**站点 URL 运行（不是本地 capacitor:// 资源），见 `android/app` 主 Activity 的 `loadUrl(...)`。因此：
-  - **前端改动部署线上即对 APK 生效**（APK 清缓存重启即可），无需重打 APK。
-  - **`window.Capacitor` 不会注入**（远程页）→ 壳在 pause/resume `eval("window.Capacitor.triggerEvent(...)")` 会报 undefined。已用 `src/utils/capacitorShim.ts` 垫片兜底；生产(release)包 `onConsoleMessage` 不再弹 Toast。
-- 断网兜底在**原生层** `WebShellActivity`（`showOfflineOverlay`；原 `MainActivity` 已按路由拆分更名），Web 层兜底覆盖不到纯断网。
-- 视频：APK 内有**原生 ExoPlayer 全屏播放器**（`android/player-core` 的 `PlayerActivity` + 壳侧 `JerocineBridge` + 前端 `jerocineNative.ts`），`isNative()` 时 `PlayView` 派发给原生、不渲染网页播放器（ArtPlayer）。
-- **⚠️ 原生播放派发有 3 个入口，配置必须同步**（踩过：只 PlayView 带 `proxyBase`，另两条漏，致原生端侧过滤"代理地址未传"不触发）：
-  1. `router/index.ts` beforeEach 守卫——**APK 上进 `/play` 会被它拦截**（拉 detail → 直接 `jerocine.playPlaylist` → 重定向 `/filmDetail`），**PlayView 在原生上根本不挂载**（其内的 playPlaylist 派发=原生死代码）。收藏/外链/历史进入走这里。
-  2. `FilmDetailView.gotoPlay`——详情页"立即播放/继续观看"直跳原生，**不走 `/play` 路由**。
-  3. `PlayView.applyCurrentEpisodeToPlayer`——仅 **web** 端有效（原生被 #1 拦截）。
-  改 `jerocine.playPlaylist` 入参（`proxyBase`/`skipIntroSec`/`skipOutroSec`/历史 `record`）**必须 #1#2#3 同步**，否则不同入口行为不一致。`proxyBase` 统一用 `jerocineNative.ts` 的 `absApiBase()`。注：原生 **不读 `cfg.adFilter`**（用自身 `PREF_AD_FILTER`，默认开）。
-- **广告过滤 — 端侧本地过滤是唯一路径（⚠️ 2026-10-29 起 commit 69d9efb，下线决定/文档标注日为 2026-10-28：服务端过滤/代理/中转链路全线下线，下述"两条链路/选路阶梯"已成为历史）**：
-  **现状**：设备自己抓 m3u8 → 媒体列表用 `M3u8FilterCore`（Go 内核 Kotlin 移植）**纯本地**绝对化+剔广告（`PlayerAdFilterHelper.filterLocallyFirst`；内核异常兜底=返回原始清单不阻塞播放），无服务端回退；web `PlayView.filterPlaylistChain` 同为纯本地实现（抓取失败 → 原始直链，不过滤保能播）。`FilterPlaylistParser` 对 **master 和媒体表都解析**（Media3 每张表都解析），但 **master 层免过滤直通**（`PlayerUrls.hasMediaSegments`：无 `#EXTINF` 即无分片可剔，URI 绝对化 ExoPlayer 本来就会做 ⇒ 2026-10-19 起 master-direct；web 同款——master 层只做 `new URL(child, cur)` 绝对化后下钻，**媒体列表才过滤**）。
-  **已随 2026-10-29（commit 69d9efb）下线删除（历史，勿再引用）**：服务端 `/v1/m3u8/filter`、`/v1/m3u8/proxy`（服务器现只剩探速 `sample-m3u8`）；两条链路与选路阶梯（`PlayerUrls.buildPlayableUrl`、`PlayerAdFilterHelper.escalateToProxy`、`forceProxyIdx`/`forceRawIdx`、`sourcePreferProxy` 粘性偏好）；`proxyUsable`/play 接口 `adFilterOk` 硬闸（web `nativePlay.ts` 与 TV `Models.PlaySource` 透传链同删）；中转开关与底栏「中转」按钮（位置由「本地⇄在线」`btn_local_toggle` 接替）；`WebSettingsContract.filterMode/relayCache`（web `useWebSettings` 白名单拒收旧键）。**为什么唯一路径放在端侧（2026-09-24 论证，仍成立）**：源站按 IP 拒机房 —— 实测同一 URL 服务端 500（bf=404、U酷=403、**360=连接超时 11~15s**）而设备侧 200；**能回源的源也不快**（0.6~9s）。旧"服务端代理优先"等于每次起播白等一跳，且服务端抓不到的源**永远过滤不了**。
-  **web 层一律把原始地址交给原生**：`sources_json` 不预包装任何代理/过滤形态，过滤与否由原生自己决定。
-  **端侧预取 `PlayerPrefetchHelper`（2026-09-24；2026-10-19 起只对媒体列表过滤；2026-10-29 起全程无服务端往返）**—— 端侧过滤的隐性成本是切集要在过滤窗口白等一趟媒体列表过滤（master 层已免），单次 1.4s（小清单）~5.1s（979 段）。故**进入片尾窗口时**在后台单线程（`jc-prefetch`）**预取下一集**：GET 原始清单（UA 与播放侧一致 `Jerocine/1.0 (Android TV)`，源站可能按 UA 给不同表）→ 媒体列表本地 `M3u8FilterCore` 过滤（master 免过滤但**照写缓存=原始字节**，纯粹让 60s 节流记账工作；播放路径 master-direct 不查缓存）→ 写 `PlayerSession.prefetched`（缓存放 Session 是因为 `PlayerPrefetchHelper` 写、`PlayerAdFilterHelper` 读，两 helper 不能互相引用），并**下钻一层把子表一并预热**（`PlayerUrls.childPlaylistUrls` ≤3 个；子表地址 `PlayerUrls.absolutize` 端侧解析，失败跳过该子表=退化为切集现过滤）。`FilterPlaylistParser` 对媒体列表先 `takePrefetched(uri)`，命中直接用（跳过过滤，但**仍会更新 `filterAttempted`/`pendingFilteredCount`**）。
-  只预取"下一集确实走端侧过滤"的情形（`canPrefetch`：过滤开 + 非 bypass 模式 + 下一集是 m3u8 + 非本地集；**直播恒 false**——冻结滑窗里预取只空转烧请求）。**触发只有一处**：`progressTick`（5s）里 `remaining <= skipOutroMs + 60s` → `schedule()`，与 web 的 `remaining <= outro + PREFETCH_LEAD_S(60)` 同条件；`schedule()` 内用"结果年龄 < 60s 就返回"节流，所以调用方可以 5s 无脑调一次。**刻意不做"起播就预取下一集"**（用户 2026-09-25 拍板）：预取 TTL 只有 10min，而一集 30~45min ⇒ 起播那份到切集时必然过期、对自动连播是白做，唯一能覆盖的"10min 内手动按下一集"窗口太窄；宁可只保留"切集前那一刻一定新鲜"的这一路。失效：`loadPlaylistIntoPlayer` 里 `invalidatePrefetch()`（换片/换源/开关切换；**切集不走装载路径**，所以缓存能活过切集）。另有 TTL 10min、上限 8 条、`prefetchGen` 代际（在途任务换片后写回被丢弃）、`onDestroy` `shutdown()`。预取失败静默 —— 切集时按原路径再付一次全价，不改变行为。**web 播放页的预取（`PlayView.prefetchNextEpisode`）**：自动连播开启时跑完整 `filterPlaylistChain` 把下一集过滤文本存本地 `filteredTextCache`（TTL 10min，离开播放页清空）⇒ 自动切集时缓存命中、过滤窗口归零。
-- 本地联调：APK「连按4次返回→改服务器地址」可填 `http://<电脑IP>:3600` 连本地 dev（`JEROCINE_DEV_PROXY=<后端站点> pnpm dev --host`）。
-- **壳路由（`EntryRouterActivity` → `DeviceProbe`）两条契约**（2026-10-12 真机暴露的两个缺陷，都表现为"用户怎么选都进原生壳"）：
-  - **`ShellPrefs.KEY_SHELL_MODE` 的值域是小写** `auto` / `web` / `native`（写入端：`JcSettingsDrawer.cycleShellMode` 与 web 壳 WebView 不可恢复时的降级 `ServerNavigationWebViewClient`）。**读取端一律做大小写归一**（`DeviceProbe.readUserMode`、`JcSettingsDrawer.shellModeLabel/nextShellMode` 都归过一）—— 曾因写入小写、读取只认枚举大写名 `WEB/NATIVE`，用户选「Web」/「原生」被静默忽略；大写值还会让标签显示「自动」而点一下跳错方向。
-  - **"能不能跑 Web 壳"的判定只有一份**：阈值在 `JcDeviceDiagnostics.MIN_SDK/MIN_WEBVIEW_MAJOR/MIN_MEMORY_GB`，WebView 内核探测走 `JcDeviceDiagnostics.webViewMajorOrZero(ctx)`（`WebView.getCurrentWebViewPackage`，API 26+，**不构造 WebView**、任意线程可调），`DeviceProbe` 引用它们。**别在探针里另写一份取数**：曾因自己反射已废弃的 `getCurrentWebViewPackageName()` 取不到值、被 catch 吞掉后恒返回 0 → 达标设备（Chrome 150 / 7.3GB / API 37）永远进原生壳，且**无日志无报错**。诊断页结论与路由结论必须同源。
-  - **WebView 门槛现值 61**（2026-10-15 起，原 87）：web 前端有低版本兼容打包（`vite.config.ts` 的 plugin-legacy chrome61 + `build.target es2018` + SW 运行时 `jc-assets`），61~86 的老 WebView 能跑 web 壳。**硬地板 Chrome 49** —— Vue 3 响应式依赖 Proxy 无法 polyfill，低于 49 谁来打包都无解。改门槛只动 `MIN_WEBVIEW_MAJOR` 一处，别在探针/文档里抄数字。⚠️ `jc-assets` 缓存策略 **2026-11-02 起为 NetworkFirst**（3s 网络超时回退缓存；原 CacheFirst 在弱网/离线时会把失败响应写进 Cache 抛 `Failed to execute 'put' on 'Cache'`，见 vite.config.ts runtimeCaching 注释）—— 不要改回 CacheFirst，也别按旧文档复述。
-- **Web 端播放设置单一数据源 = `web/src/composables/useWebSettings.ts`（2026-10-18）**：广告过滤(`jc-ad-filter`)/过滤取源方式(`jc-filter-mode`: client=端侧取源**默认** / server=云端取源)/全量中转(`jc-relay-cache`)/自动连播(`jerocine:autoPlayNext`)。三处读写同一份 localStorage：`/settings` 配置页（`SettingsView.vue`，2026-10-10 删过、18 日按新需求重建）、PlayView、安卓设置抽屉（web 壳经 `window.__jcConfig` 钩子，快照格式 `k=v;k=v` 与 player-core `WebSettingsContract` 一一对应 —— **改快照格式两端必须同步**）。web 壳抽屉「播放」组全走这份（原生 prefs 的 `ad_filter_enabled` 在 web 壳无消费者，已不再展示）；原生壳抽屉仍走 `PlayerAdFilterHelper`。web 的下一集预取两种取源模式都跑（client=过滤文本入本地缓存，server=预热服务端过滤缓存）。
-- **普通缓冲的「缓冲中 x%」toast 已下线（2026-10-18 用户要求）**：STATE_BUFFERING 一律只露 spinner（loading 态，`buffer_spinner`）；起播/切集过滤窗口显示「正在准备视频 · 广告过滤中」（`isFilteringWindow`；**装载即 `markEpisodeSwitching()`** —— setMediaItems 首次装载不触发 onMediaItemTransition，冷启动起播的过滤窗口此前恒判 false，已修）。百分比只保留在主动「缓存缓冲」（`BufferPrefetcher` 自带「缓存缓冲 x%」进度 toast），`PlayerBufferToastPolicy` 已删。
+- **纯原生，不加载 web**：APK 里没有 WebView / Capacitor / Web 壳；启动路径 `EntryRouterActivity`
+  （无 UI 转发页）→ `NativeShellActivity`。**前端改动对 APK 不生效**，要改观感必须改原生代码并重新打包。
+- **播放器**：`android/player-core` 的 `PlayerActivity`（ExoPlayer/Media3）。原生壳内换源/选集/跳片头片尾/
+  自动连播/广告过滤全在端侧完成，与 web 播放页无关。
+- **广告过滤 —— 端侧本地过滤是唯一路径**（2026-10-29 起服务端 `/v1/m3u8/filter`、`/v1/m3u8/proxy` 已下线，
+  服务器只剩探速 `sample-m3u8`）：设备自己抓 m3u8 → 媒体列表用 `M3u8FilterCore`（Go 内核 Kotlin 移植）
+  纯本地绝对化 + 剔广告（`PlayerAdFilterHelper.filterLocallyFirst`，内核异常兜底=返回原始清单不阻塞播放）。
+  `FilterPlaylistParser` 对 master 与媒体表都解析，但 **master 层免过滤直通**（`PlayerUrls.hasMediaSegments`
+  无 `#EXTINF` 即无分片可剔）。**为什么在端侧**：源站按 IP 拒机房（实测同一 URL 服务端 500/403/连接超时，
+  设备侧 200），服务端代理等于每次起播白等一跳，且服务端抓不到的源永远过滤不了。web 端自己有同款本地过滤
+  实现（`PlayView.filterPlaylistChain`），两端**不共享代码**。
+- 端侧预取 `PlayerPrefetchHelper`：切集要在过滤窗口白等一趟媒体列表过滤（1.4s~5.1s），故进入片尾窗口
+  （`progressTick` 里 `remaining <= skipOutroMs + 60s` → `schedule()`）时后台单线程预取下一集，结果放
+  `PlayerSession.prefetched`（TTL 10min / 上限 8 条 / `prefetchGen` 代际），并下钻一层预热子表。
+  **刻意不做"起播就预取下一集"**（用户 2026-09-25 拍板：10min TTL 覆盖不了 30~45min 的一集）。
+  换片/换源/开关切换时 `invalidatePrefetch()`；**切集不走装载路径**，所以缓存能活过切集。
+- 本地联调：APK「连按4次返回→改服务器地址」可填 `http://<电脑IP>:3600` 连本地 dev
+  （`JEROCINE_DEV_PROXY=<后端站点> pnpm dev --host`）。
+- **Web 端播放设置单一数据源 = `web/src/composables/useWebSettings.ts`**：广告过滤(`jc-ad-filter`)、
+  自动连播(`jerocine:autoPlayNext`)、弹幕(`jc-danmaku`)、缓冲档位(`jc-buffer-tier`)。读写方是 `/settings`
+  配置页与 PlayView；**安卓原生端的设置抽屉是 Kotlin 侧独立一份（prefs `ad_filter_enabled` 等），与 web
+  无桥接**，改一端不会同步另一端。
+- **普通缓冲的「缓冲中 x%」toast 已下线（2026-10-18 用户要求）**：STATE_BUFFERING 一律只露 spinner
+  （loading 态，`buffer_spinner`）；起播/切集过滤窗口显示「正在准备视频 · 广告过滤中」
+  （`isFilteringWindow`；**装载即 `markEpisodeSwitching()`** —— setMediaItems 首次装载不触发
+  onMediaItemTransition，冷启动起播的过滤窗口此前恒判 false，已修）。百分比只保留在主动「缓存缓冲」
+  （`BufferPrefetcher` 自带「缓存缓冲 x%」进度 toast），`PlayerBufferToastPolicy` 已删。
+- `jc-assets` 缓存策略 **2026-11-02 起为 NetworkFirst**（3s 网络超时回退缓存；原 CacheFirst 在弱网/离线时
+  会把失败响应写进 Cache 抛 `Failed to execute 'put' on 'Cache'`，见 vite.config.ts runtimeCaching 注释）
+  —— 不要改回 CacheFirst，也别按旧文档复述。
+
+## 安卓构建与门禁（2026-12-05 起）
+
+- 构建/单测统一 `GRADLE_USER_HOME=C:/Users/kilim/.gradle` + `--offline`；`:app:assembleDebug` 必跑。
+- 依赖上限与三模块一致版本由 `android/gradle/depcaps.gradle` 的 `checkDepCaps` 守；desugar 在 `:app`/`:tvshell`/`:player-core` 三处为 `2.1.5`。
+- 门禁脚本在私仓 `JerocineHarness/scripts/`（出包 `build-android.sh` 的 9 片段），坐标仍以 `scripts/android-versions.properties` 为准；**水位线回写不单独提交**。
+- API 24+ 误用由 `Api24MethodGuardTest` 守；模块边界由 `:shell-core` 的 `ModuleBoundaryTest` 守（R3/R4/R8）。
 
 ## 播放器弹窗 / 控制面板铁律（player-core，2026-10-09）
 
@@ -266,7 +269,7 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
 - 自定义 View 内容（如跳过设置面板）想与标题左对齐，用 `JcDialog.contentPaddingX(ctx)`（解析 dialogPreferredPadding），别硬编码 24dp。
 - 控制面板自动收起策略 = `PlayerAutoHidePolicy`（**暂停/缓冲中不主动消失**，播放中 3s 自动收），由 `PlayerActivity.updateControllerAutoHide()` 落地。别绕开它直接 `setControllerShowTimeoutMs`。
 - ⚠️ **主题 style 禁止挂无前缀 appcompat attr**（`listChoiceIndicatorSingle` / `listPreferredItemHeightSmall` 等）：库单独编译不报错，壳层 `:app` 资源链接时才炸 `attr not found`（实测 1081 打包失败）。圆圈/行高覆盖一律用 `android:` 前缀属性。
-- ⚠️ **布局里禁止写 `?attr/<appcompat 属性>`**（如 `?attr/dialogPreferredPadding`）：弹窗布局由 **Activity 的 inflater** 解析，而原生壳主题 `Theme.JerocineTV` 继承 `android:Theme.Material.NoActionBar`（**非 AppCompat**）→ 解析不到该属性 → `TextView`/`View` 构造直接抛 `UnsupportedOperationException: Failed to resolve attribute at index N`，**点开即崩**（2026-10-12 真机实测：原生壳里「设备诊断」「服务器地址」「检查更新」三个入口全崩；web 壳/播放器主题恰好是 AppCompat 系所以一直没暴露）。要主题属性就在**代码里** `resolveAttribute(...)` 取值 —— `JcDialog.contentPaddingX(ctx)` 就是这个范式（带 24dp 兜底），界面内边距一律用它，别在 XML 里引 appcompat attr。**改任何两壳共用的布局后，务必在原生壳里也点一遍**（只有它主题不是 AppCompat）。
+- ⚠️ **布局里禁止写 `?attr/<appcompat 属性>`**（如 `?attr/dialogPreferredPadding`）：弹窗布局由 **Activity 的 inflater** 解析，而原生壳主题 `Theme.JerocineTV` 继承 `android:Theme.Material.NoActionBar`（**非 AppCompat**）→ 解析不到该属性 → `TextView`/`View` 构造直接抛 `UnsupportedOperationException: Failed to resolve attribute at index N`，**点开即崩**（2026-10-12 真机实测：原生壳里「设备诊断」「服务器地址」「检查更新」三个入口全崩；播放器主题恰好是 AppCompat 系所以一直没暴露）。要主题属性就在**代码里** `resolveAttribute(...)` 取值 —— `JcDialog.contentPaddingX(ctx)` 就是这个范式（带 24dp 兜底），界面内边距一律用它，别在 XML 里引 appcompat attr。**改任何共享布局后，务必在原生壳里也点一遍**（壳主题 `Theme.JerocineTV` 不是 AppCompat，播放器主题是）。
 
 ## Web CSS 层叠约定（2026-11-06 三次踩坑后固化）
 
@@ -282,10 +285,13 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
 
 **防呆**：`web/src/assets/styles/style-guards.spec.ts` 对以上不变量做静态断言，改坏即红。
 
-## TV / WebView 已知约束
+## Web CSS 通用约束（与端无关）
 
-- TV 焦点环是 `box-shadow`/`outline`，会被祖先 `overflow:hidden/auto/clip` 上下裁切；横滚行/tab 条需留纵向 padding 或用 outline。
-- TV 下 `overflow-x:hidden` 会被 CSS 规范强制把另一轴 `overflow-y` 变 `auto` → 造成嵌套滚动容器、Router `scrollBehavior{top:0}` 滚错对象。统一用 `overflow-x:clip`。
-- **TV 字号阶梯的唯一定义处 = `web/src/assets/styles/theme.css` 里的 `[data-mode="tv"]` 块**（语义约定 `hero/3xl/2xl/xl/lg/md/base/sm/xs/badge` 就写在块内注释里；新增样式对号入座，别在组件里硬编码字号 —— 海报角标统一用 `--jc-fs-badge`）。真机 WebView CSS 视口因 dpr 常被压到 ~960 ⇒ **CSS 值 ×2 ＝ 物理像素**，10-foot 可读下限约 24 物理 px。2026-09-23 按用户反馈把整条阶梯**降了一档**（原值偏大：区块标题 28px 级、角标 14px 级）。
-- **`overflow:hidden` 会把元素变成滚动容器**（即便无滚动条）→ 遥控器聚焦其内元素时浏览器 `scrollIntoView` 会**滚动该容器**，导致这块（如详情页 hero 海报+文字，因 `inset:-40px` 模糊背景使可滚区大于可视框）整体偏移。要裁溢出又不想被聚焦滚动，用 **`overflow:clip`**。
-- **空间导航**（`useSpatialNavigation.ts` `findNearest`）：方向键策略=**「最近一行/列优先（主轴 band 内归一排），排内再按副轴对齐」**。曾用"主轴+0.5×副轴"打分，致"上一行只有偏侧按钮时被更远的对齐行抢走、上一行被跳过"。
+- **`overflow:hidden` 会把元素变成滚动容器**（即便无滚动条）→ 聚焦其内元素时浏览器 `scrollIntoView`
+  会**滚动该容器**，导致整块内容（如详情页 hero 海报+文字，因 `inset:-40px` 模糊背景使可滚区大于可视框）
+  整体偏移。要裁溢出又不想被聚焦滚动，用 **`overflow:clip`**。
+- 需要横向滚动又要纵向裁切时记住 CSS 规范会把另一轴 `overflow` 强制成 `auto`（造成嵌套滚动容器、
+  Router `scrollBehavior{top:0}` 滚错对象），统一用 `overflow-x:clip`。
+
+> 旧的「web TV 模式」字号阶梯（`theme.css` 的 `[data-mode="tv"]` 块）与空间导航（`useSpatialNavigation`）
+> 已随 Web 端 TV 模式删除；安卓端的焦点/字号规则在 `android/tvshell` 内自成一套，与本仓 web 样式无关。

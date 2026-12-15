@@ -85,7 +85,7 @@ function reloadAfterSwUpdate(
 }
 
 /**
- * 用户**显式**「刷新到最新版本」(TV 胶囊行"刷新"按钮, 方案 §6.2)。
+ * 用户**显式**「刷新到最新版本」(顶栏更新徽标里的"刷新", 方案 §6.2)。
  *
  * 与 `location.reload()` 的区别: SW 接管后裸 reload 只会重新吃 **precache 里的旧 index.html**,
  * 拿不到新版本。这里先清掉一次性闸门(用户意图明确 ⇒ 允许后续 chunk 404 继续自愈),
