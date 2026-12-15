@@ -1,9 +1,8 @@
 # 管理端控件组件化规格（SDD）— manage-controls
 
-> 2026-11-05 ｜ 分支 `manage-controls`（worktree `D:\Git\JerocineHarness\.worktrees\manage-controls`，基线 `feat/baseline-non-ep` @ `3dcb9d4`）
+> 控件度量与行为规格（活约定）。
 > 方法论：superpowers SDD + TDD。**本文件是唯一契约：实施不得越规格，宁可少做，缺的记入交付报告。**
-> 配套任务计划（批次划分与 TDD 步骤）已随批次结束归档至私有仓 Harness（原 `docs/specs/manage-controls-plan.md`）。
-> 关联存档（外层 Harness 仓）：`docs/UI组件库重构交付报告-2026-11-04.md`、`docs/审查报告-管理端EP重构与表格库落地-2026-11-04.md`。
+> 本文件只写**当前仍在遵守**的约定；一次性的实施计划与评审记录归档在维护者私有仓，不在本仓。
 
 ---
 
