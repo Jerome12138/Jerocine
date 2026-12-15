@@ -12,7 +12,7 @@ import { ref, watchEffect } from 'vue'
  *   不走 Vue 模板绑定，避免重渲染把它重置回 false。
  * - checked 与 indeterminate 双真时 indeterminate 优先（只渲染横杠）；现有调用点不会双真，
  *   该取舍经 spec 固化（R1 评审）。
- * - input 保留几何位置（absolute + 0 尺寸）供 TV 空间导航按 DOM 寻焦。
+ * - input 保留几何位置（absolute + 0 尺寸）供焦点按 DOM 寻址。
  */
 interface Props {
   modelValue: boolean

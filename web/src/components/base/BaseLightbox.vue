@@ -142,20 +142,3 @@ onBeforeUnmount(() => {
   opacity: 0;
 }
 </style>
-
-<style>
-[data-mode='tv'] .jc-lightbox {
-  backdrop-filter: none;
-  background-color: rgba(0, 0, 0, 0.88);
-}
-[data-mode='tv'] .jc-lightbox__close {
-  width: 56px;
-  height: 56px;
-}
-[data-mode='tv'] .jc-lightbox__close:focus,
-[data-mode='tv'] .jc-lightbox__close:focus-visible {
-  outline: none;
-  box-shadow: var(--jc-tv-focus-ring);
-  background-color: rgba(255, 255, 255, 0.18);
-}
-</style>

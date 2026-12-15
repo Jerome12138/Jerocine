@@ -4,11 +4,6 @@ import { createPinia } from 'pinia'
 import 'virtual:uno.css'
 import '@/assets/styles/reset.css'
 import '@/assets/styles/theme.css'
-import '@/assets/styles/tv-cards.css'
-// 认证页 TV 形态共享样式(jc-tv-login__ 语法): 被 Login/Register/Activate/Forgot/Reset
-// 五页与 BasePasswordField/BaseFormMessage 跨文件共用, 必须紧跟 tv-cards.css 之后
-// (消费其词汇类与 --jc-tv-* 变量; 同特异性时靠此处顺序取胜)
-import '@/assets/styles/auth-tv.css'
 // 老内核兼容层(Chrome<88 flex-gap/aspect-ratio 回退)必须最后加载
 import '@/assets/styles/compat.css'
 
@@ -17,14 +12,10 @@ import router from './router'
 import { installViewMode } from '@/composables/useViewMode'
 import { installNativeAuthHook } from '@/composables/useNativeAuth'
 import { installWebSettingsHook } from '@/composables/useWebSettings'
-import { installCapacitorShim } from '@/utils/capacitorShim'
 import { telemetry } from '@/utils/telemetry'
 
 // Mock 适配器已移除: 重构后对接真实 /api/v1 后端, 不再需要前端 mock。
 
-// 远程加载(APK 壳 loadUrl https://...)下 window.Capacitor 不注入, 但壳在 pause/resume
-// 会调 window.Capacitor.triggerEvent(...) → 报 undefined.triggerEvent. 入口尽早装兜底垫片。
-installCapacitorShim()
 
 const app = createApp(App)
 const pinia = createPinia()

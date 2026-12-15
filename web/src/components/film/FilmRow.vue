@@ -40,7 +40,7 @@ function updateArrows(): void {
  * 用 JS 实测: top = 滚动容器 padding-top + 列宽×2/3(海报 3:4 → 高=列宽×4/3)。
  * 不用 CSS 公式的原因: ① top 的百分比按容器"高度"解析, 列宽里的 % 会算错;
  * ② 此前各断点 top 规则写在 base 规则之前被覆盖, 桌面实际套用了移动端公式(越宽偏越多)。
- * 实测自动覆盖 web(12px pad) / TV(16px pad) 与全部断点, 改列宽无需同步这里。
+ * 实测自动覆盖各端(12px pad)与全部断点, 改列宽无需同步这里。
  */
 function updateArrowTop(): void {
   const vp = viewportEl.value
@@ -61,7 +61,7 @@ function scrollByDir(dir: 1 | -1): void {
 
 let resizeObserver: ResizeObserver | null = null
 
-/** TV / 桌面键盘焦点：把获得焦点的子项滚到视口居中（仅在 row 内部） */
+/** 键盘焦点：把获得焦点的子项滚到视口居中（仅在 row 内部） */
 function onFocusIn(e: FocusEvent): void {
   const target = e.target as HTMLElement | null
   if (!target) return
@@ -120,8 +120,7 @@ function getItemKey(item: Card, idx: number): string | number {
 
 <template>
   <section class="jc-film-row">
-    <!-- 区块标题(W1e): header/h2 类经 props 整组传入逐字保留 —— container-page 与
-         jc-film-row__title 被 TV 全局覆盖规则命中(本文件 [data-mode='tv'] 两处) -->
+    <!-- 区块标题(W1e): header/h2 类经 props 整组传入逐字保留 -->
     <SectionHeader
       v-if="title || moreTo"
       :title="title"
@@ -182,149 +181,3 @@ function getItemKey(item: Card, idx: number): string | number {
     </div>
   </section>
 </template>
-
-<style scoped>
-/* 列数 / 缩进 / 卡间距全部取自 theme.css 的全站统一阶梯(--jc-rail-*),
-   这里只引用不定义 —— 与 ContinueWatchingRow 及各网格页同阶梯(3.2 → 4.2 → 5.2 → 6),
-   改列数只需改 theme.css 一处。 */
-
-.jc-film-row__scroll {
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-  gap: var(--jc-rail-gap);
-  /* 关键: 横向滚动容器 overflow-x:auto 会按 CSS 规范把 overflow-y 强制计算成 auto,
-     导致卡片 hover scale(1.04) 上下溢出的部分被纵向裁切(顶部被截断)。
-     加 padding-block 让放大溢出的上下部分落在 padding 区(属 padding box, 不裁)。 */
-  padding-block: 12px;
-}
-.jc-film-row__scroll::-webkit-scrollbar {
-  display: none;
-}
-
-.jc-film-row__edge {
-  /* 首尾缩进（web 按页面 gutter; TV 用安全区, 均由变量给出） */
-  width: var(--jc-rail-edge);
-}
-
-.jc-film-row__item {
-  scroll-snap-align: start;
-  /* 列宽基准 = 滚动容器宽度(100%), 不用 100vw。
-     公式 = (100% - 1×edge - 可见卡间 gap 道数 × 卡间距) / 列数
-
-     为什么只扣 1 个 edge（而非左右各一个）:
-       初始 scrollLeft=0 时视口内只有"左侧 edge 占位", 右侧没有东西占位,
-       可用宽 = 100% - edge。要让末尾正好露出列数的小数部分 f,
-       即 (m+f)×c + m×gap = 100% - edge（m=整数部分, m 也正好是可见卡间的 gap 道数）。
-       早期误扣 2×edge, 实际露出变成 edge + f×c —— 多出一个 gutter, 且该 gutter 是固定
-       px 而卡片宽随屏宽变化, 于是"露出比例"看起来在 0.3~0.5 张之间飘。已修正。
-
-     整数档(列数=6)时 6×c + 5×gap = 100% - edge, 第 6 张右边缘正好落在视口右边界,
-       即一行恰好 6 张完整卡片。 */
-  width: calc(
-    (100% - var(--jc-rail-edge) - var(--jc-rail-gaps) * var(--jc-rail-gap)) /
-      var(--jc-rail-cols)
-  );
-}
-
-.jc-film-row__mask-left {
-  width: 40px;
-  background-image: var(--jc-mask-row-left);
-  z-index: var(--jc-z-row);
-  /* 默认隐藏；仅桌面(lg)且对应方向仍可滚动时(v-show)显示，避免遮挡边缘卡片 */
-  display: none;
-}
-.jc-film-row__mask-right {
-  width: 40px;
-  background-image: var(--jc-mask-row-right);
-  z-index: var(--jc-z-row);
-  display: none;
-}
-@media (min-width: 1024px) {
-  .jc-film-row__mask-left,
-  .jc-film-row__mask-right {
-    display: block;
-  }
-}
-
-.jc-film-row__arrow {
-  position: absolute;
-  /* top 由 JS 实测写入 --row-arrow-top(见 updateArrowTop): 滚动容器 padding-top + 列宽×2/3。
-     不用 CSS 公式 —— top 的百分比按容器"高"解析, 且断点规则曾被 base 覆盖导致位置错误。 */
-  top: var(--row-arrow-top, 50%);
-  transform: translateY(-50%);
-  height: 44px;
-  width: 44px;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  border-radius: 9999px;
-  background-color: rgba(0, 0, 0, 0.45);
-  color: var(--jc-text-primary);
-  cursor: pointer;
-  z-index: calc(var(--jc-z-row) + 1);
-  opacity: 0;
-  transition:
-    opacity var(--jc-dur-fast) var(--jc-ease-standard),
-    background-color var(--jc-dur-fast) var(--jc-ease-standard);
-}
-.jc-film-row__arrow:hover {
-  background-color: rgba(0, 0, 0, 0.7);
-}
-.jc-film-row__arrow--left {
-  left: 8px;
-}
-.jc-film-row__arrow--right {
-  right: 8px;
-}
-
-@media (hover: hover) and (min-width: 1024px) {
-  .jc-film-row__arrow {
-    display: inline-flex;
-  }
-  .jc-film-row__viewport:hover .jc-film-row__arrow,
-  .jc-film-row__viewport:focus-within .jc-film-row__arrow {
-    opacity: 1;
-  }
-}
-
-</style>
-
-<style>
-/* TV 默认显示箭头（不依赖 hover），加大尺寸.
- * 注意: 用 v-show 控制边界隐藏(canScrollLeft/Right), 这里只给"显示时"的样式;
- * v-show=false 会加 display:none(行内 style 优先级高于本规则), 故边界自动隐藏. */
-[data-mode='tv'] .jc-film-row__arrow {
-  display: inline-flex;
-  opacity: 1;
-  width: 56px;
-  height: 56px;
-}
-/* 焦点环不被横向滚动容器上下裁切.
- * overflow-x:auto(需保留横向滚动) 会把 overflow-y 计算成 auto → 纵向裁切.
- * 不能改 clip(会断横滚). 改为: 在滚动容器内加足够 padding-block, 让焦点框
- * (outline 3px + offset 2px + scale~6px ≈ 11px) 落在 padding 内不被裁. */
-[data-mode='tv'] .jc-film-row__scroll {
-  padding-block: 16px;
-}
-[data-mode='tv'] .jc-film-row__arrow:focus,
-[data-mode='tv'] .jc-film-row__arrow:focus-visible {
-  background-color: rgba(0, 0, 0, 0.85);
-  outline: none;
-  box-shadow: var(--jc-tv-focus-ring);
-}
-
-/* TV 的列数(6) / 卡间距(space-6) / 缩进(安全区) 已在 theme.css 的 [data-mode="tv"] 里
-   覆盖 --jc-rail-*, 组件内不再重复定义宽度规则 —— 避免两处公式不同步。 */
-
-/* TV title 字号: 2xl 在大屏偏大, 降到 xl (行标题不需要那么抢眼) */
-[data-mode='tv'] .jc-film-row__title {
-  font-size: var(--jc-fs-xl);
-}
-
-/* TV header 安全区缩进 */
-[data-mode='tv'] .jc-film-row > header.container-page {
-  padding-inline: var(--jc-tv-safe);
-}
-</style>

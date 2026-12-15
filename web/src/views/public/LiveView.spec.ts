@@ -34,7 +34,7 @@ vi.mock('@/composables/usePlayer', () => ({
 }))
 
 vi.mock('@/composables/useViewMode', () => ({
-  useViewMode: () => ({ isTV: { value: false }, isDesktop: { value: true }, isMobile: { value: false } })
+  useViewMode: () => ({ isDesktop: { value: true }, isMobile: { value: false }, isTablet: { value: false } })
 }))
 
 import { liveApi } from '@/api'

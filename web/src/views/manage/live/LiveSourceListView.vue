@@ -781,7 +781,7 @@ onMounted(async () => {
         <p class="jc-livemgr__desc">维护直播页的 m3u 播放列表源；保存/停用后公开频道列表立即刷新。</p>
       </div>
       <div class="flex items-center gap-[var(--jc-space-3)]">
-        <label class="jc-livemgr__toggle-label" :title="`直播顶栏入口${liveNavOn ? '（已开）' : '（已关）'}: 仅控制 web/TV 顶部导航是否显示「直播」; 侧边栏固定显示, 不受此开关控制`">
+        <label class="jc-livemgr__toggle-label" :title="`直播顶栏入口${liveNavOn ? '（已开）' : '（已关）'}: 仅控制 web 顶部导航是否显示「直播」; 侧边栏固定显示, 不受此开关控制`">
           <span class="jc-livemgr__toggle-state" :class="{ 'jc-livemgr__toggle-state--on': liveNavOn }">
             {{ liveNavOn ? '顶栏显示' : '顶栏隐藏' }}
           </span>

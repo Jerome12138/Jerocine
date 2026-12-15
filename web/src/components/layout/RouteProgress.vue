@@ -108,10 +108,3 @@ onBeforeUnmount(() => {
   transition-duration: 0.18s;
 }
 </style>
-
-<style>
-/* TV 模式: 加粗一点 + 更亮, 大屏才看得清 */
-[data-mode='tv'] .jc-route-progress {
-  height: 4px;
-}
-</style>

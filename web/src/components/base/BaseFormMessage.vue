@@ -5,8 +5,7 @@
  * role="alert" 单点化: 无障碍播报语义只在这一处维护。
  *
  * 视觉 = 原手写段逐字: text-xs + danger 色 + 居中; message 空串不渲染
- * （= 原 v-if="errorMsg" 语义）。宿主可经 class 透传追加类（TV 分支
- * jc-tv-login__err 的 TV scoped 规则以更高特异性接管原样视觉）。
+ * （= 原 v-if="errorMsg" 语义）。宿主可经 class 透传追加类。
  */
 withDefaults(
   defineProps<{

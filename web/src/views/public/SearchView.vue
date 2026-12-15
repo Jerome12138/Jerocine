@@ -6,8 +6,6 @@ import type { Card } from '@/types/film'
 import type { PageMeta } from '@/types/api'
 import FilmGrid from '@/components/film/FilmGrid.vue'
 import FilmCard from '@/components/film/FilmCard.vue'
-import TvOnScreenKeyboard from '@/components/film/TvOnScreenKeyboard.vue'
-import TvSectionHeader from '@/components/base/TvSectionHeader.vue'
 import { useQuerySync } from '@/composables/useQuerySync'
 import { useAbortable } from '@/composables/useAbortable'
 import { useViewMode } from '@/composables/useViewMode'
@@ -20,7 +18,7 @@ import { useNavStore } from '@/stores'
  */
 
 const router = useRouter()
-const { isMobile, isTV } = useViewMode()
+const { isMobile } = useViewMode()
 
 const { params, push } = useQuerySync<{ search: string; current: number }>(
   { search: '', current: 1 },
@@ -54,16 +52,11 @@ const hotKeywords = computed<string[]>(() =>
 const bestMatch = computed<Card | null>(() => list.value[0] ?? null)
 const restList = computed<Card[]>(() => list.value.slice(1))
 
-/** 选词/输入 → 应用搜索: TV 就地更新影片(不导航/不刷新页面), 桌面仍走 URL push。 */
+/** 选词/输入 → 应用搜索：走 URL push（保持页面可分享、可回退）。 */
 function applySearchTerm(kw: string): void {
   const k = kw.trim()
   inputKeyword.value = kw
-  if (isTV.value) {
-    params.value = { ...params.value, search: k, current: 1 }
-    void load()
-  } else {
-    void push({ search: k, current: 1 })
-  }
+  void push({ search: k, current: 1 })
 }
 function pickKeyword(kw: string): void {
   applySearchTerm(kw)
@@ -77,20 +70,6 @@ watch(
   { immediate: true }
 )
 
-/** TV 即时搜索: 每输入一个字母 debounce 350ms 自动搜索(无需按确认) */
-let liveTimer: number | null = null
-watch(inputKeyword, (v) => {
-  if (!isTV.value) return
-  if (liveTimer !== null) window.clearTimeout(liveTimer)
-  const kw = v.trim()
-  liveTimer = window.setTimeout(() => {
-    if (kw !== (params.value.search || '').trim()) {
-      // TV: 就地更新, 不导航(避免整页"刷新"/滚动)
-      params.value = { ...params.value, search: kw, current: 1 }
-      void load()
-    }
-  }, 350)
-})
 
 async function load(): Promise<void> {
   const keyword = (params.value.search || '').trim()
@@ -156,123 +135,8 @@ void load()
 </script>
 
 <template>
-  <!-- ===================== TV(雷鸟卡片式)分支 ===================== -->
-  <section v-if="isTV" class="jc-search-tv container-page">
-    <div class="jc-search-tv__wrap">
-      <!-- ============ 左栏: 输入条 + 字母键盘 + 历史搜索 ============ -->
-      <div class="jc-search-tv__left">
-        <!-- 输入显示条 (对应 inputKeyword) — 空态用浅色小字提示, 不再和已输入的词同样大同样白 -->
-        <div class="jc-search-tv__inputbar">
-          <BaseIcon name="search" size="22px" class="jc-search-tv__inputbar-ic" />
-          <span class="jc-search-tv__kw" :class="{ 'is-placeholder': !inputKeyword }">{{ inputKeyword || '输入关键字 / 拼音首字母' }}</span>
-          <span class="jc-search-tv__caret" aria-hidden="true" />
-        </div>
-
-        <!-- 字母/数字虚拟键盘 (受控 v-model, ENTER 提交搜索) -->
-        <TvOnScreenKeyboard v-model="inputKeyword" @enter="submitSearch" />
-
-        <!-- 历史搜索 (searchHistory, 支持清空) — 原来的"热门搜索"(用顶层分类名伪装的假热词)已删:
-             那只是把分类名当热词摆一遍, 对用户没有信息量, 不如把位置让给真正会用到的历史搜索。 -->
-        <div v-if="searchHistory.length" class="jc-search-tv__block">
-          <TvSectionHeader title="🕘 历史搜索">
-            <template #more>
-              <button
-                type="button"
-                class="jc-search-tv__clear"
-                data-focusable="true"
-                tabindex="0"
-                @click="clearHistory"
-              >
-                清空
-              </button>
-            </template>
-          </TvSectionHeader>
-          <div class="jc-search-tv__chiprow">
-            <span
-              v-for="kw in searchHistory"
-              :key="kw"
-              class="jc-search-tv__hist"
-            >
-              <button
-                type="button"
-                class="jc-tv-chip"
-                data-focusable="true"
-                tabindex="0"
-                @click="pickKeyword(kw)"
-              >
-                {{ kw }}
-              </button>
-              <button
-                type="button"
-                class="jc-search-tv__hist-remove"
-                :aria-label="`移除 ${kw}`"
-                data-focusable="true"
-                tabindex="0"
-                @click="removeHistory(kw)"
-              >
-                <BaseIcon name="close" size="16px" />
-              </button>
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <!-- ============ 右栏: 实时联想 + 结果网格 ============ -->
-      <div class="jc-search-tv__right">
-        <!-- 已搜索: 联想词 + 结果网格 -->
-        <template v-if="oldSearch">
-          <!-- 结果区标题(§C8#5 收编 TvSectionHeader) -->
-          <TvSectionHeader title="搜索结果" :sub="`「${oldSearch}」命中 ${page.total} 部`" />
-
-          <!-- loading 骨架 -->
-          <div v-if="loading && list.length === 0" class="jc-search-tv__skeleton">
-            <BaseSkeleton :count="4" height="280px" />
-          </div>
-
-          <!-- 结果网格: FilmCard(海报 + 下方片名), 复用搜索结果 list -->
-          <div v-else-if="list.length > 0" class="jc-tv-grid">
-            <FilmCard
-              v-for="m in list"
-              :key="String(m.mid)"
-              :item="m"
-              :show-title-below="true"
-            />
-          </div>
-
-          <!-- 空状态 -->
-          <div
-            v-else-if="loaded"
-            class="jc-tv-glass-card jc-search-tv__empty"
-          >
-            <div class="jc-search-tv__empty-title">未查询到对应影片</div>
-            <div class="jc-search-tv__empty-desc">换一个关键词试试，或从首页分类发现内容</div>
-            <RouterLink
-              to="/index"
-              class="jc-tv-btn cyan jc-search-tv__empty-btn"
-              data-focusable="true"
-              tabindex="0"
-            >
-              返回首页
-            </RouterLink>
-          </div>
-        </template>
-
-        <!-- 未搜索: 引导提示 -->
-        <div v-else class="jc-tv-glass-card jc-search-tv__hint">
-          <div class="jc-search-tv__hint-glyph" aria-hidden="true">
-            <BaseIcon name="search" size="1em" />
-          </div>
-          <div class="jc-search-tv__hint-title">开始你的搜索</div>
-          <div class="jc-search-tv__hint-desc">
-            用遥控器在左侧键盘输入片名 / 拼音首字母，回车即搜
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
   <!-- ===================== 桌面 / 移动分支 (原样保留) ===================== -->
-  <div v-else class="jc-search container-page py-[var(--jc-space-6)]">
+  <div class="jc-search container-page py-[var(--jc-space-6)]">
     <!-- 顶部搜索框 -->
     <div class="jc-search__form mx-auto max-w-[640px] mb-[var(--jc-space-8)]">
       <div class="jc-search__input-wrap">
@@ -799,233 +663,5 @@ void load()
 .jc-search__chip-remove:hover {
   color: var(--jc-text-primary);
   background-color: rgba(0, 0, 0, 0.6);
-}
-</style>
-
-<style>
-[data-mode='tv'] .jc-search__input {
-  font-size: var(--jc-fs-lg);
-  height: 56px;
-}
-[data-mode='tv'] .jc-search__poster-link:focus-visible {
-  box-shadow: var(--jc-shadow-focus-ring), var(--jc-shadow-hover);
-}
-
-/* ============ TV(雷鸟卡片式)专属布局, 全部 [data-mode='tv'] 限定 ============ */
-[data-mode='tv'] .jc-search-tv {
-  padding-block: var(--jc-tv-safe-y) var(--jc-space-16);
-}
-[data-mode='tv'] .jc-search-tv__wrap {
-  display: grid;
-  /* 左栏宽 = 字母格总宽(tv-cards.css 的 --jc-tv-kbd-w), 这样输入条/字母格/历史区三者左右边界一致,
-     也就是用户要的"搜索框跟下面 6 格一样宽"(原 240px 是拍脑袋值, 比键盘宽出 6px). */
-  grid-template-columns: var(--jc-tv-kbd-w, 234px) 1fr;
-  gap: var(--jc-space-6);
-  align-items: start;
-}
-[data-mode='tv'] .jc-search-tv__left {
-  display: flex;
-  flex-direction: column;
-  /* 块间距 20→24: 输入条/字母格/历史三块挨得太紧, 四周留白放宽一档 */
-  gap: var(--jc-space-6);
-  /* ⚠️ 必须显式写死宽度 = 字母格总宽(--jc-tv-kbd-w):
-     grid 项的 justify-self 默认 stretch, 一旦挂上负外边距, 盒子会被**撑宽**而不是只平移 ——
-     之前只写 margin-left:-16px, 左栏实际宽 234+16=250px, 块级输入条跟着占满 250px,
-     而字母格是固定列宽 repeat(6,34px) 只有 234px ⇒ 搜索框比 6 格宽 16px(用户反馈"还是宽了")。
-     写死宽度后: 盒宽恒 234px, 负外边距只把它整体左移 16px(减小左边留白), 输入条/字母格/历史区
-     三者左右边界严格一致. */
-  width: var(--jc-tv-kbd-w, 234px);
-  margin-left: -16px;
-}
-[data-mode='tv'] .jc-search-tv__right {
-  min-width: 0;
-}
-
-/* 输入显示条 */
-[data-mode='tv'] .jc-search-tv__inputbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  /* 高 64→52 / 圆角 16→14: 输入条是"显示当前关键字"的窄条, 不需要占满半个左栏 */
-  height: 52px;
-  padding: 0 16px;
-  border-radius: 14px;
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid var(--jc-brand-cyan);
-  box-shadow: 0 0 18px rgba(74, 209, 229, 0.18);
-}
-[data-mode='tv'] .jc-search-tv__inputbar-ic {
-  color: var(--jc-brand-cyan);
-  flex-shrink: 0;
-}
-/* 输入条文字: 字号 base→sm(空态提示原来和输入内容一样大一样白, 太抢眼);
-   空态再小一档(xs) + 弱化色 —— 提示语不该抢"用户到底输了什么"的位置 */
-[data-mode='tv'] .jc-search-tv__kw {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--jc-fs-sm);
-  font-weight: var(--jc-fw-bold);
-  color: var(--jc-text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-[data-mode='tv'] .jc-search-tv__kw.is-placeholder {
-  font-size: var(--jc-fs-xs);
-  font-weight: var(--jc-fw-regular);
-  color: var(--jc-text-muted);
-}
-[data-mode='tv'] .jc-search-tv__caret {
-  width: 2px;
-  height: 26px;
-  flex-shrink: 0;
-  background: var(--jc-brand-cyan);
-  animation: jc-search-tv-blink 1.1s step-end infinite;
-}
-@keyframes jc-search-tv-blink {
-  50% {
-    opacity: 0;
-  }
-}
-
-/* 操作按钮行 */
-[data-mode='tv'] .jc-search-tv__ops {
-  display: flex;
-  gap: var(--jc-space-3);
-  flex-wrap: wrap;
-}
-
-/* 区块容器 */
-[data-mode='tv'] .jc-search-tv__block {
-  display: flex;
-  flex-direction: column;
-}
-[data-mode='tv'] .jc-search-tv__chiprow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-/* 历史搜索 chip: 跟着左栏收窄再收一档(高 40→32 / 内边距 14→10 / 字号 sm→xs) */
-[data-mode='tv'] .jc-search-tv__chiprow .jc-tv-chip {
-  height: 32px;
-  padding: 0 10px;
-  font-size: var(--jc-fs-xs);
-}
-[data-mode='tv'] .jc-search-tv__clear {
-  margin-left: auto;
-  background: transparent;
-  border: none;
-  color: var(--jc-text-muted);
-  font-size: var(--jc-fs-sm);
-  cursor: pointer;
-}
-[data-mode='tv'] .jc-search-tv__clear:focus,
-[data-mode='tv'] .jc-search-tv__clear:focus-visible {
-  outline: none;
-  color: var(--jc-text-primary);
-}
-
-/* 历史 chip + 删除 */
-[data-mode='tv'] .jc-search-tv__hist {
-  display: inline-flex;
-  align-items: center;
-  position: relative;
-}
-[data-mode='tv'] .jc-search-tv__hist-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  margin-left: 4px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.45);
-  border: none;
-  color: var(--jc-text-muted);
-  cursor: pointer;
-}
-[data-mode='tv'] .jc-search-tv__hist-remove:focus,
-[data-mode='tv'] .jc-search-tv__hist-remove:focus-visible {
-  outline: none;
-  color: var(--jc-text-primary);
-  background: rgba(0, 0, 0, 0.7);
-}
-
-/* 右栏: 联想词 */
-[data-mode='tv'] .jc-search-tv__suggest {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: var(--jc-space-6);
-}
-[data-mode='tv'] .jc-search-tv__sg {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  background: var(--jc-tv-glass-soft, rgba(30, 30, 40, 0.7));
-  border: 1px solid var(--jc-tv-stroke, rgba(255, 255, 255, 0.13));
-  color: var(--jc-text-primary);
-  font-size: var(--jc-fs-base);
-  cursor: pointer;
-  text-align: left;
-  min-height: 48px;
-}
-[data-mode='tv'] .jc-search-tv__sg:focus,
-[data-mode='tv'] .jc-search-tv__sg:focus-visible {
-  outline: none;
-}
-[data-mode='tv'] .jc-search-tv__sg-ic {
-  color: var(--jc-text-muted);
-  flex-shrink: 0;
-}
-[data-mode='tv'] .jc-search-tv__sg-txt {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 右栏窄, 4 列更舒展 */
-[data-mode='tv'] .jc-search-tv__right .jc-tv-grid {
-  grid-template-columns: repeat(4, 1fr);
-}
-
-[data-mode='tv'] .jc-search-tv__skeleton {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: var(--jc-space-6);
-}
-
-/* 空态 / 引导态 */
-[data-mode='tv'] .jc-search-tv__empty,
-[data-mode='tv'] .jc-search-tv__hint {
-  text-align: center;
-  padding: 56px 40px;
-}
-[data-mode='tv'] .jc-search-tv__hint-glyph {
-  font-size: var(--jc-fs-hero);
-  line-height: 1;
-  color: var(--jc-text-muted);
-  opacity: 0.6;
-}
-[data-mode='tv'] .jc-search-tv__empty-title,
-[data-mode='tv'] .jc-search-tv__hint-title {
-  margin-top: 16px;
-  font-size: var(--jc-fs-lg);
-  font-weight: var(--jc-fw-bold);
-  color: var(--jc-text-primary);
-}
-[data-mode='tv'] .jc-search-tv__empty-desc,
-[data-mode='tv'] .jc-search-tv__hint-desc {
-  margin-top: 8px;
-  font-size: var(--jc-fs-sm);
-  color: var(--jc-text-muted);
-}
-[data-mode='tv'] .jc-search-tv__empty-btn {
-  margin-top: 20px;
-  text-decoration: none;
 }
 </style>

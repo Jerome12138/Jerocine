@@ -2,8 +2,6 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useViewMode } from '@/composables/useViewMode'
-import { installSpatialNavigationOnce } from '@/composables/useSpatialNavigation'
-import { installDpadBridge } from '@/utils/dpad'
 import { useSiteStore, useNavStore, useHistoryStore } from '@/stores'
 import { buildPlayLink } from '@/stores/history'
 import { jerocine, isNative } from '@/utils/jerocineNative'
@@ -21,88 +19,8 @@ import MinimalLayout from '@/components/layout/MinimalLayout.vue'
 const route = useRoute()
 const router = useRouter()
 
-// 启动 view-mode 检测，写入 <html data-mode>（isTV 供返回键桥判断"主界面"）
-const { isTV } = useViewMode()
-
-// D-pad keyCode → 标准 KeyboardEvent.key 桥接（始终安装；非 TV 模式无副作用）
-const uninstallDpad = installDpadBridge()
-
-// 空间导航：监听 keydown，在 TV 模式下接管方向键 / Enter / Escape
-installSpatialNavigationOnce()
-
-// Capacitor Android BACK 键桥. 优先级:
-//   1. 有弹层 (modal/sidebar) 打开 → 关弹层
-//   2. 根页面 (首页) **不参与路由回退** → 直接走双击退出
-//   3. TV 的"主界面"级页面 (首页 / 一级分类) 之间切换 → 也**不回退**, 一律回首页
-//   4. 其他页面路由有上一页 → router.back()
-//   5. 兜底 → 双击退出: 第一下 toast, 2s 内第二下 return false 让原生退
-//
-// 为什么首页要特判: APK 里 history 栈往往带着"上个会话/外部入口"的记录, 在首页按返回
-// 会回退到那个路由 (观感=页面乱跳/白屏), 用户期望的是"首页＝最外层, 再按就是退出"。
-// 为什么 TV 的分类页也要特判: 顶部频道胶囊(电影片/连续剧/…)是**同一层**的主界面,
-// 在"电影片"按返回若走 router.back() 会回到上一个频道(甚至回退到进 TV 前的路由),
-// 观感像"频道之间来回横跳"; 用户要的是"从主界面返回 = 回首页", 只有二级页
-// (详情/播放/搜索/历史/我的/分类库…) 才回上一页。
-//
-// 用局部 typed 变量绑 window — 之前用 ;(window as X).fn = ... 的"防 ASI" 头分号
-// 在 minifier 里被当 EmptyStatement 删掉, 导致 let backLastTapAt = 0 紧贴下一行
-// (window).gfTvBack 被合并成 `let backLastTapAt=0(window).gfTvBack=...` 直接
-// 调 0(window) 全页报 "0 is not a function" Vue runtime-0.
-const _winBack = window as unknown as {
-  gfTvBack?: () => boolean
-  __gfModalCloser?: () => boolean
-}
-/** 根页面(不参与路由回退, 返回键＝双击退出): 首页 */
-const BACK_ROOT_PAGES: ReadonlySet<string> = new Set(['home'])
-/** TV 主界面级页面(返回键＝回首页, 不回退到上一个主界面): 首页 + 一级分类页 */
-const BACK_TV_MAIN_PAGES: ReadonlySet<string> = new Set(['home', 'classify'])
-let backLastTapAt = 0
-const BACK_DOUBLE_MS = 2000
-_winBack.gfTvBack = (): boolean => {
-  // 0) BaseDialog 弹窗(冷启动续播提示 / 确认框等, body 标 data-jc-modal-open)优先关闭:
-  //    APK 的 BACK 走本桥(不派发按键事件), 故需在此主动关弹窗 —— 派发 Escape 让弹窗走自身 closeOnEsc
-  //    (BaseDialog onKeydown 监听 Escape→handleClose; 确认框据此 answerConfirm(false))。
-  if (typeof document !== 'undefined' && document.body.hasAttribute('data-jc-modal-open')) {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    return true
-  }
-  // 1) 任何 modal 注册了 __gfModalCloser 都优先关 (PublicHeader 抽屉等)
-  const closer = _winBack.__gfModalCloser
-  if (typeof closer === 'function') {
-    try {
-      if (closer()) return true
-    } catch {
-      /* ignore */
-    }
-  }
-  // 2) 根页面: 跳过路由回退, 直接进入"双击退出"分支(见下)
-  const routeName = String(route.name ?? '')
-  const onRootPage = BACK_ROOT_PAGES.has(routeName)
-  // 3) 非根页面: TV 主界面之间(含一级分类)切换不用回退栈, 直接回首页 (replace 免得多一条历史)
-  if (!onRootPage && isTV.value && BACK_TV_MAIN_PAGES.has(routeName)) {
-    void router.replace({ path: '/index' })
-    return true
-  }
-  // 4) 非根页面且 router 有上一页就回
-  if (!onRootPage && window.history.length > 1) {
-    router.back()
-    return true
-  }
-  // 5) 双击退出
-  const now = Date.now()
-  if (now - backLastTapAt < BACK_DOUBLE_MS) {
-    backLastTapAt = 0
-    return false // 让原生 moveTaskToBack/finish
-  }
-  backLastTapAt = now
-  if (isNative()) jerocine.toast('再按一次返回退出', false)
-  return true
-}
-
-onBeforeUnmount(() => {
-  uninstallDpad()
-  delete _winBack.gfTvBack
-})
+// 启动 view-mode 检测，写入 <html data-mode>
+useViewMode()
 
 const layoutMap = {
   public: PublicLayout,
@@ -147,43 +65,6 @@ const siteStore = useSiteStore()
 const navStore = useNavStore()
 const historyStore = useHistoryStore()
 
-/**
- * #14 原生 APK 冷启动续播提示: 取最近一条观看历史, 弹"继续观看"。
- * 仅原生、每次冷启动一次(sessionStorage 去重); 已在 /play 或无历史则跳过。
- * 登录态 history 在登录 watch 里异步 syncFromRemote 填充 list, 故最多等 ~4s。
- */
-async function maybePromptResume(): Promise<void> {
-  if (!isNative()) return
-  try {
-    if (sessionStorage.getItem('jc-resume-prompted') === '1') return
-  } catch {
-    /* 隐私模式忽略 */
-  }
-  let rec = historyStore.list[0]
-  const deadline = Date.now() + 4000
-  while (!rec && Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 250))
-    rec = historyStore.list[0]
-  }
-  if (!rec?.id || !rec.name) return
-  try {
-    sessionStorage.setItem('jc-resume-prompted', '1')
-  } catch {
-    /* ignore */
-  }
-  if (route.path === '/play') return
-  const epLabel = rec.episode || `第 ${Number(rec.episodeIndex ?? 0) + 1} 集`
-  const ok = await confirm({
-    title: '继续观看',
-    desc: `上次看到《${rec.name}》${epLabel}, 是否继续?`,
-    okText: '继续观看',
-    cancelText: '取消',
-    small: true
-  })
-  if (!ok) return
-  // 由当前字段实时拼链接(不用可能过期的 rec.link), 保证接着当前集与进度续播
-  void router.push(buildPlayLink(rec))
-}
 
 // 后台 logo 字段 → 浏览器标签页 icon（无 logo 时回退默认 favicon.svg）
 function applyFavicon(url?: string | null): void {
@@ -198,7 +79,6 @@ function applyFavicon(url?: string | null): void {
 }
 
 onMounted(() => {
-  void maybePromptResume()
 
   // Web 设置账号记忆: 登录态下拉取云端快照合并本地, 设置变更防抖上报(未登录纯本地)
   startCloudSettingsSync()
@@ -241,7 +121,7 @@ onMounted(() => {
       // 拦截器已统一 toast，这里仅吞错避免冒泡
     })
 
-  // 开机一次性 diag snapshot — 设备/视口/UA/mode 全量上报, 后台一眼看到 TV 的实际渲染态
+  // 开机一次性 diag snapshot — 设备/视口/UA/mode 全量上报, 后台一眼看到实际渲染态
   telemetry.reportDiag({ source: 'app-mount' })
 
   // Bridge 双向健康检查 (仅 native): web 发 echoTest → native 200ms 后回 echoReply.

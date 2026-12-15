@@ -5,7 +5,7 @@ import { computed } from 'vue'
  * 管理端 Switch（Element Plus 风格封装，自研、零依赖）
  *
  * props: v-model(modelValue) / disabled / loading / size(large|default|small) / activeText / inactiveText
- * 尺寸: 由 --jc-switch-* 令牌随视口宽度分档(移动/常规/宽屏/TV), 不再按设备二元切换。
+ * 尺寸: 由 --jc-switch-* 令牌随视口宽度分档(移动/常规/宽屏), 不再按设备二元切换。
  */
 interface Props {
   modelValue: boolean
@@ -152,18 +152,10 @@ function toggle(): void {
   }
 }
 
-/* TV 模式 + focus 环 */
+/* 焦点环 */
 .jc-switch:focus,
 .jc-switch:focus-visible {
   outline: none;
   box-shadow: var(--jc-shadow-focus-ring);
-}
-</style>
-
-<style>
-/* TV 模式: 尺寸已由 --jc-switch-* 令牌在 theme.css 的 [data-mode='tv'] 中统一放大, 这里只补 focus 环 */
-[data-mode='tv'] .jc-switch:focus,
-[data-mode='tv'] .jc-switch:focus-visible {
-  box-shadow: var(--jc-tv-focus-ring);
 }
 </style>

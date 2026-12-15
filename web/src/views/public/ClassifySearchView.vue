@@ -47,7 +47,6 @@ const { params, push } = useQuerySync<QueryShape>(initial, {
   }
 })
 
-const { isTV } = useViewMode()
 const navStore = useNavStore()
 const films = ref<Card[]>([])
 const page = ref<PageMeta>({ size: 49, current: 1, pageCount: 0, total: 0 })
@@ -157,57 +156,11 @@ function onPaginate(p: number): void {
   }
 }
 
-/** TV 页头"第 X / Y 页"计数; 翻页边界保护已随 W2a 收编进 TvResultBoard(越界不上抛) */
-const tvPageCount = computed(() => Math.max(1, page.value.pageCount || 1))
-const tvCurrent = computed(() => page.value.current || 1)
 </script>
 
 <template>
-  <!-- ===================== TV 分支 (雷鸟卡片式: 左右分屏, W2a 收编进 TvResultBoard) ===================== -->
-  <TvResultBoard
-    v-if="isTV"
-    class="jc-cs-tv container-page py-[var(--jc-space-6)]"
-    :loading="loading"
-    :loaded="loaded"
-    :error-msg="errorMsg"
-    error-description="请检查链接中的 Pid 参数"
-    :films="films"
-    :page="page"
-    :filter-groups="filterGroups"
-    empty-title="无符合条件的影片"
-    @filter-change="onFilterChange"
-    @paginate="onPaginate"
-  >
-    <!-- 标题切换: 电视剧(分类页) | 电视剧库(当前筛选页, 渐变高亮) + 结果统计
-         (§C8#5 收编 TvSectionHeader, 异形头走默认槽自绘; 页头样式留在本文件的理由不变 —— scoped 命中插槽内容) -->
-    <template #head>
-      <TvSectionHeader v-if="titleName" class="jc-cs-tv__head">
-        <RouterLink
-          :to="{ path: '/filmClassify', query: { Pid: pidStr } }"
-          class="jc-cs-tv__title-link"
-          data-focusable="true"
-          tabindex="0"
-        >
-          {{ titleName }}
-        </RouterLink>
-        <span class="jc-cs-tv__title-divider" aria-hidden="true">|</span>
-        <RouterLink
-          :to="{ path: '/filmClassifySearch', query: { Pid: pidStr } }"
-          class="jc-cs-tv__title-active"
-          data-focusable="true"
-          tabindex="0"
-        >
-          {{ titleName }}库
-        </RouterLink>
-        <span v-if="page.total > 0" class="jc-cs-tv__count">
-          共 <strong>{{ page.total }}</strong> 部影片 · 第 {{ tvCurrent }} / {{ tvPageCount }} 页
-        </span>
-      </TvSectionHeader>
-    </template>
-  </TvResultBoard>
-
   <!-- ===================== 桌面 / 移动分支 (W2b 收编进 FilmResultSection) ===================== -->
-  <div v-else class="jc-classify-search container-page py-[var(--jc-space-6)]">
+  <div class="jc-classify-search container-page py-[var(--jc-space-6)]">
     <!-- 顶部 title 切换：当前页选中"XX 库" -->
     <header
       v-if="titleName"
@@ -296,47 +249,5 @@ const tvCurrent = computed(() => page.value.current || 1)
   .jc-classify__title-link {
     font-size: var(--jc-fs-xl);
   }
-}
-
-/* ===================== TV 分支专属样式 =====================
-   (筛选栏吸边/分屏/竖栏 chip/翻页样式已随 W2a/W2b 分别收编进
-   TvResultBoard / FilmResultSection; 这里只剩页头 —— 头部 DOM 由本视图
-   经 #head 插槽提供, scoped 命中插槽内容, 故页头样式必须留在本文件) */
-.jc-cs-tv__head {
-  margin-bottom: var(--jc-space-3);
-}
-.jc-cs-tv__title-link,
-.jc-cs-tv__title-active {
-  text-decoration: none;
-  /* 与分类页(ClassifyView)页头同级 —— 那边标题走 TvSectionHeader 的 .t = var(--jc-fs-base),
-     这里必须显式给同一个 token, 否则会回到 2xl(36) 比分类页大一大截(用户反馈过不一致) */
-  font-size: var(--jc-fs-base);
-  font-weight: var(--jc-fw-bold);
-  outline: none;
-  border-radius: var(--jc-radius-sm);
-  padding: 2px 4px;
-}
-.jc-cs-tv__title-link {
-  color: var(--jc-text-secondary);
-}
-.jc-cs-tv__title-active {
-  background-image: var(--jc-brand-gradient);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-}
-.jc-cs-tv__title-divider {
-  margin: 0 var(--jc-space-3);
-  color: var(--jc-text-muted);
-  font-size: var(--jc-fs-base);
-}
-.jc-cs-tv__count {
-  margin-left: var(--jc-space-4);
-  color: var(--jc-text-muted);
-  font-size: var(--jc-fs-xs);
-}
-.jc-cs-tv__count strong {
-  color: var(--jc-brand-cyan);
 }
 </style>

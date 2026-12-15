@@ -104,7 +104,7 @@ function pick(key: string, value: string | number): void {
 
 /* 焦点环: 跟随圆角的 outline, 不被祖先 overflow 裁切(与片源胶囊一致)。
    只用 :focus-visible —— 触屏点击/按压不会留下边框环(用户反馈移动端点完胶囊还挂着框),
-   键盘(Tab)与 TV 遥控焦点仍可见。 */
+   键盘(Tab)与遥控器焦点仍可见。 */
 .jc-filter-chip:focus-visible {
   outline: 2px solid var(--jc-brand-cyan);
   outline-offset: 2px;
@@ -127,28 +127,5 @@ function pick(key: string, value: string | number): void {
   .jc-filter-chip:focus-visible {
     outline: none;
   }
-}
-</style>
-
-<style>
-/* TV 模式：放大 chip 高度 + 字号 + 焦点环 */
-[data-mode='tv'] .jc-filter-chip {
-  height: 44px;
-  padding: 0 var(--jc-space-4);
-  font-size: var(--jc-fs-base);
-}
-[data-mode='tv'] .jc-filter-chip:focus,
-[data-mode='tv'] .jc-filter-chip:focus-visible {
-  outline: 3px solid var(--jc-brand-cyan);
-  outline-offset: 2px;
-  box-shadow: 0 0 14px rgba(74, 209, 229, 0.4);
-  background-color: rgba(255, 255, 255, 0.08);
-  color: var(--jc-text-primary);
-}
-[data-mode='tv'] .jc-filter-chip--active {
-  background-color: transparent;
-}
-[data-mode='tv'] .jc-filter-row__title {
-  font-size: var(--jc-fs-base);
 }
 </style>

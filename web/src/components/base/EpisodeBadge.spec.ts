@@ -7,7 +7,6 @@ import EpisodeBadge from './EpisodeBadge.vue'
  *   rail(默认) = 首页继续观看行原款(.jc-continue__ep: z-2, 全宽减 2×space-2 截断)
  *   page       = 历史页原款(.jc-history-ep: z-4, 右侧再留 28px 删除钮位)
  * 公共部分(品牌渐变胶囊+白字+超长省略)两处逐字相同。
- * TV 版(jc-tv-card .ep)不在本件范围(DOM 与 tv-cards.css 全局样式不动)。
  */
 describe('EpisodeBadge', () => {
   it('rail(默认)渲染 rail 形态类', () => {

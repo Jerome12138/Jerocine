@@ -493,7 +493,7 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
   overflow: auto;
 }
 
-/* 桌面/TV 紧凑密度: 单元格纵向 padding 走令牌 (theme.css 定义 --jc-table-cell-py, 缺省 10px) */
+/* 表格紧凑密度: 单元格纵向 padding 走令牌 (theme.css 定义 --jc-table-cell-py, 缺省 10px) */
 .jc-table__th,
 .jc-table__td {
   padding-top: var(--jc-table-cell-py, 10px);

@@ -3,7 +3,7 @@
  * 统一页签形态（复核 #13 / 规格 §3.3）:
  *  - segment（默认）= 胶囊组，逐像素照抄仪表盘在线明细手写胶囊（D①: pill 渐变按钮组已删除）
  *  - underline = 下划线 tab（底边框高亮）
- * 无障碍: role=tablist/tab + aria-selected; 一切项恒 data-focusable（TV 遥控）。
+ * 无障碍: role=tablist/tab + aria-selected; 一切项恒 data-focusable（遥控器/键盘）。
  */
 export interface TabItem<V2 extends string | number = string> {
   value: V2

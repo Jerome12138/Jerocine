@@ -48,11 +48,3 @@ function getItemKey(item: Card, idx: number): string | number {
   gap: var(--jc-list-gap);
 }
 </style>
-
-<style>
-[data-mode='tv'] .jc-film-grid {
-  /* P0: 列数自适应 — 960 视口 ~5 列, 1920 ~7 列, 不再写死 8(大屏卡太小/小屏挤) */
-  grid-template-columns: repeat(auto-fit, minmax(var(--jc-tv-card-min, 200px), 1fr));
-  gap: var(--jc-space-6);
-}
-</style>

@@ -223,7 +223,7 @@ onMounted(() => {
               @update:model-value="toggleSidebarShow(parent)"
             />
           </label>
-          <!-- 顶栏导航显示开关: 仅一级有效, 控制 web/TV 顶部一级导航 -->
+          <!-- 顶栏导航显示开关: 仅一级有效, 控制 web 顶部一级导航 -->
           <label class="jc-cat__toggle" title="只控制顶部导航栏是否显示该一级分类; 隐藏后影片仍可搜索、在列表看到">
             <span class="jc-cat__state" :class="{ 'jc-cat__state--on': parent.show }">
               {{ parent.show ? '顶栏显示' : '顶栏隐藏' }}

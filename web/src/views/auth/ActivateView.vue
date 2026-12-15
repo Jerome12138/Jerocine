@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import * as registerApi from '@/api/register'
@@ -21,10 +21,6 @@ import { getLastUserName } from '@/utils/lastUsername'
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
-const { isTV } = useViewMode()
-
-/** TV 渲染组件(方案 B 拆分): TV 模板在 ActivateTv.vue, 仅 isTV 时挂载 */
-const ActivateTv = defineAsyncComponent(() => import('./ActivateTv.vue'))
 
 const token = computed(() => String(route.query.token ?? '').trim())
 
@@ -129,12 +125,9 @@ async function handleActivate(): Promise<void> {
 </script>
 
 <template>
-  <!-- ============ TV: 引导去电脑/手机完成激活(设密码+确认不适合遥控器) ============ -->
-  <!-- 渲染组件(方案 B): TV 模板在 ActivateTv.vue(纯引导卡), 无状态依赖。 -->
-  <ActivateTv v-if="isTV" />
 
   <!-- ============ 桌面 / 移动 ============ -->
-  <div v-else class="flex flex-col gap-[var(--jc-space-6)]">
+  <div class="flex flex-col gap-[var(--jc-space-6)]">
     <div class="text-center">
       <h1
         class="text-[length:var(--jc-fs-2xl)] font-[var(--jc-fw-black)] tracking-tight text-brand-gradient"
@@ -247,7 +240,3 @@ async function handleActivate(): Promise<void> {
     </form>
   </div>
 </template>
-
-<style scoped>
-/* 复用 LoginView 的 [data-mode='tv'] 体系类(TV 分支)，桌面/移动走 manage/表单体系类。 */
-</style>

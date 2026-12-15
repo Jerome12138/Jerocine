@@ -3,7 +3,7 @@
  * 直播页：直播源切换 + 分组频道列表 + 直播播放。
  *  - 播放复用 usePlayer（isLive 模式：隐藏进度/时长，hls.js 直播跟随）
  *  - 频道数据 = 服务端解析 m3u（带缓存），切源 = 切 liveSourceId 重新拉频道
- *  - TV 模式：频道/源/分组均为 data-focusable，遥控器空间导航可用
+ *  - 遥控器/键盘：频道/源/分组均为 data-focusable
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, nextTick } from 'vue'
 import { liveApi } from '@/api'
@@ -19,7 +19,7 @@ import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
 
-const { isTV, isMobile } = useViewMode()
+const { isMobile } = useViewMode()
 
 /* ---------- 数据 ---------- */
 const sources = ref<LiveSource[]>([])
@@ -421,7 +421,7 @@ const pageTitle = '直播'
             type="button"
             class="jc-live-source-chip"
             :class="{ 'is-active': s.id === activeSource?.id }"
-            :data-focusable="isTV ? 'true' : undefined"
+            :data-focusable="'true'"
             role="tab"
             :aria-selected="s.id === activeSource?.id"
             @click="selectSource(s.id)"
@@ -447,7 +447,7 @@ const pageTitle = '直播'
                 class="jc-live-channel"
                 :class="{ 'is-active': ch.url === activeUrl, 'is-unavailable': channelUnavailable(ch) }"
                 :title="channelUnavailable(ch) ? channelBadgeText(ch) : undefined"
-                :data-focusable="isTV ? 'true' : undefined"
+                :data-focusable="'true'"
                 @click="selectChannel(ch)"
               >
                 <img
@@ -761,14 +761,5 @@ const pageTitle = '直播'
   line-height: 1.2;
   color: var(--jc-text-muted, var(--jc-text-secondary));
   opacity: 0.75;
-}
-
-/* TV: 焦点环 */
-[data-mode='tv'] .jc-live-channel:focus,
-[data-mode='tv'] .jc-live-channel:focus-visible,
-[data-mode='tv'] .jc-live-source-chip:focus,
-[data-mode='tv'] .jc-live-source-chip:focus-visible {
-  outline: none;
-  box-shadow: var(--jc-tv-focus-ring);
 }
 </style>

@@ -46,7 +46,6 @@ const { params, push } = useQuerySync<QueryShape>(initial, {
   }
 })
 
-const { isTV } = useViewMode()
 const navStore = useNavStore()
 const films = ref<Card[]>([])
 const page = ref<PageMeta>({ size: 49, current: 1, pageCount: 0, total: 0 })
@@ -179,11 +178,7 @@ function onPaginate(p: number): void {
   }
 }
 
-/** TV 页头"第 X / Y 页"计数; 翻页边界保护已随 W2a 收编进 TvResultBoard(越界不上抛) */
-const tvPageCount = computed(() => Math.max(1, page.value.pageCount || 1))
-const tvCurrent = computed(() => page.value.current || 1)
-
-/** 当前榜单名(TV/桌面标题用) */
+/** 当前榜单名 */
 const currentBoardName = computed(() => {
   const b = params.value.Board
   if (!b) return '全部榜单'
@@ -192,34 +187,8 @@ const currentBoardName = computed(() => {
 </script>
 
 <template>
-  <!-- ===================== TV 分支 (复用 jc-cs-tv 左右分屏版式, W2a 收编进 TvResultBoard) ===================== -->
-  <TvResultBoard
-    v-if="isTV"
-    class="jc-cs-tv jc-hb-tv container-page py-[var(--jc-space-6)]"
-    :loading="loading"
-    :loaded="loaded"
-    :error-msg="errorMsg"
-    error-description="请稍后重试"
-    :films="films"
-    :page="page"
-    :filter-groups="filterGroups"
-    empty-title="该榜单暂无影片"
-    @filter-change="onFilterChange"
-    @paginate="onPaginate"
-  >
-    <!-- 页头(§C8#5 收编 TvSectionHeader, 异形头走默认槽自绘) -->
-    <template #head>
-      <TvSectionHeader class="jc-cs-tv__head">
-        <span class="jc-hb-tv__title">热榜 · {{ currentBoardName }}</span>
-        <span v-if="page.total > 0" class="jc-cs-tv__count">
-          共 <strong>{{ page.total }}</strong> 部影片 · 第 {{ tvCurrent }} / {{ tvPageCount }} 页
-        </span>
-      </TvSectionHeader>
-    </template>
-  </TvResultBoard>
-
   <!-- ===================== 桌面 / 移动分支 (W2b 收编进 FilmResultSection) ===================== -->
-  <div v-else class="jc-classify-search jc-hot-board container-page py-[var(--jc-space-6)]">
+  <div class="jc-classify-search jc-hot-board container-page py-[var(--jc-space-6)]">
     <header
       class="flex items-center gap-[var(--jc-space-3)] mb-[var(--jc-space-6)]"
     >
@@ -264,26 +233,4 @@ const currentBoardName = computed(() => {
     font-size: var(--jc-fs-xl);
   }
 }
-
-/* TV 标题: 与分类筛选页 jc-cs-tv 标题同档 */
-.jc-hb-tv__title {
-  font-size: var(--jc-fs-base);
-  font-weight: var(--jc-fw-bold);
-}
-
-/* 页头(榜单名+计数)仍由本视图经 #head 插槽提供, scoped 命中插槽内容 —— 留在本文件;
-   分屏/玻璃筛选栏/翻页样式已随 W2a 收编进 TvResultBoard(原 .jc-hb-tv 前缀抄写副本删除) */
-.jc-hb-tv .jc-cs-tv__head {
-  margin-bottom: var(--jc-space-3);
-}
-.jc-hb-tv .jc-cs-tv__count {
-  margin-left: var(--jc-space-4);
-  color: var(--jc-text-muted);
-  font-size: var(--jc-fs-xs);
-}
-.jc-hb-tv .jc-cs-tv__count strong {
-  color: var(--jc-brand-cyan);
-}
-
-/* 桌面/移动筛选栏吸边样式已随 W2b 收编进 FilmResultSection */
 </style>

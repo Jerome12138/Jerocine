@@ -2,13 +2,12 @@
 import BaseIcon from './BaseIcon.vue'
 
 /**
- * 桌面区块标题(W1e): h2 + 右上「更多 ›」。TV 版 jc-tv-sec 已随 §C8#5 收编进 TvSectionHeader(非本件范围)。
+ * 区块标题(W1e): h2 + 右上「更多 ›」。
  * - 默认类 = ClassifyView 桌面同款(FilmRow 的 header/h2/链接与它逐字相同):
  *   header flex items-end justify-between gap-4 mb-3 / h2 fs-lg 粗体 primary snug /
  *   更多链接 text-link fs-sm + data-focusable + tabindex=0 + chevron-right 16px。
  * - headerClass / titleClass: 提供 = **整组替换**默认类 —— 调用方自带完整视觉词汇
- *   (FilmRow/继续观看行/猜你喜欢 的页面钩子类必须逐字保留, TV 字号/安全区覆盖依赖
- *   全局选择器命中这些类); 缺省 = 组件默认类。
+ *   (FilmRow/继续观看行/猜你喜欢 的页面钩子类必须逐字保留); 缺省 = 组件默认类。
  * - 默认插槽: 右侧内容整体替换「更多›」链接(继续观看行带 hover 的链接 / 猜你喜欢 tip
  *   等差异形态); 插槽内容在调用方作用域编译, 页面 scoped 样式(如 hover)继续生效。
  * - bare: 只渲染裸 h2(RelatedList 形态, 无 header 包装与右侧区)。

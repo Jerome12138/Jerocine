@@ -281,7 +281,7 @@ export interface FilmClass {
   id: number
   pid: number
   name: string
-  /** 顶栏导航显示: 000037 起仅一级有意义(二级不再消费此列), 控制 web/TV 顶部导航 */
+  /** 顶栏导航显示: 000037 起仅一级有意义(二级不再消费此列), 控制 web 顶部导航 */
   show: boolean
   /** 侧边栏显示: 桌面常驻侧栏 + 移动抽屉, 一级与二级各自独立可设(000037 新增) */
   sidebarShow: boolean

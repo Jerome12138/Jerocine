@@ -3082,12 +3082,9 @@ watch(
   flex: 1 1 0;
   min-width: 0;
 }
-/* 弹窗内列数（2026-11-06 用户要求）：长名**每行 1 个**、短名（compact）**每行 2 个** —— 大按钮、好点选。
- * TV 例外不覆盖 —— 组件自带 [data-mode='tv'] 的自适应列数为 TV 调优。 */
-[data-mode]:not([data-mode='tv']) .jc-fs-picker__body :deep(.jc-episode-grid) {
-  grid-template-columns: repeat(1, minmax(0, 1fr));
-}
+/* 弹窗内列数（2026-11-06 用户要求）：长名**每行 1 个**、短名（compact）**每行 2 个** —— 大按钮、好点选。 */
 .jc-fs-picker__body :deep(.jc-episode-grid) {
+  grid-template-columns: repeat(1, minmax(0, 1fr));
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -3100,7 +3097,7 @@ watch(
      会在网格无可滚时把滚轮吃掉，已移除。 */
 }
 /* 短名紧凑（compact）：每行 2 个（见上条口径说明） */
-[data-mode]:not([data-mode='tv']) .jc-fs-picker__body :deep(.jc-episode-grid--compact) {
+.jc-fs-picker__body :deep(.jc-episode-grid--compact) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -3179,7 +3176,7 @@ watch(
 /* 平板及以上(≥768px): 首行 = 标题(可单行省略) + 操作按钮组(靠右), 标签行独占第二行。
    断点对齐 useViewMode 的 tablet 档(768-1023) —— 900px 左右也能把按钮收到标题行右侧;
    仅移动端(<768)保持"按钮另起一行"。
-   仅在渲染了 PC/移动按钮组时切换为栅格(:has 守卫, TV 分支已删但保留守卫不动级联)。 */
+   仅在渲染了 PC/移动按钮组时切换为栅格(:has 守卫不动级联)。 */
 @media (min-width: 768px) {
   .jc-play-info:has(.jc-play-toolbar--main) {
     display: grid;
@@ -3382,10 +3379,7 @@ watch(
     min-width: 0;
   }
   /* 集网格: 占满剩余高度 + 纵向滚动 + 滚轮顺畅. 右侧窄栏每行 2 个(用户指定), 细滚动条.
-     A2-5: 排除 TV —— 本规则特异性(0,3,0)反超 EpisodeTabs 的 TV 自适应列数(0,2,0) */
-  [data-mode='tv'] .jc-play-grid__aside :deep(.jc-episode-grid) {
-    grid-template-columns: repeat(auto-fit, minmax(clamp(110px, 11vw, 160px), 1fr));
-  }
+     特异性须高于 EpisodeTabs 自带的自适应列数规则, 否则会被它反超 */
   .jc-play-grid__aside :deep(.jc-episode-grid) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     flex: 1 1 auto;
@@ -3563,16 +3557,12 @@ watch(
 :deep(.art-control-next-episode:hover .art-icon) {
   transform: scale(var(--art-control-icon-scale, 1.1));
 }
-/* 下一集(左置): 与播放按钮间隔, TV 远距离加大 */
+/* 下一集(左置): 与播放按钮间隔, 大屏加大 */
 :deep(.art-control-next-episode) {
   margin-right: 4px;
 }
-[data-mode='tv'] :deep(.art-control-next-episode) {
-  width: 52px;
-  height: 52px;
-}
 /* 移动端: 非全屏隐藏「下一集」(用户要求 A1); 原生全屏时 $player 带 .art-fullscreen 恢复显示。
- * !important 必须: ArtPlayer 的 .art-control{display:flex} 是运行时后注入 <style>, 同特异性会反超本文件的打包 CSS。 */
+ * !important 必须: ArtPlayer 的 .art-control{display:flex} 是运行时后注入 \3c style>, 同特异性会反超本文件的打包 CSS。 */
 .jc-player--mobile :deep(.art-control-next-episode) {
   display: none !important;
 }
@@ -3595,7 +3585,7 @@ watch(
 }
 
 /* 片头/片尾时长控件缩小一档（2026-11-25 用户要求）。
-   ⚠️ 必须放在 scoped 块：:deep() 在非 scoped 的 <style> 里是无效语法，整条规则会被丢弃。 */
+   ⚠️ 必须放在 scoped 块：:deep() 在非 scoped 的 \3c style> 里是无效语法，整条规则会被丢弃。 */
 .jc-player-wrap :deep(.jc-skip-num) {
   gap: 2px;
 }
@@ -3633,49 +3623,10 @@ watch(
 </style>
 
 <style>
-/* TV 模式覆盖 */
-[data-mode='tv'] .jc-player-wrap {
-  border-radius: 16px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
-}
-[data-mode='tv'] .jc-play-view {
-  padding-block: var(--jc-tv-safe);
-  padding-inline: var(--jc-tv-safe);
-}
-/* TV 远距离观看: 控制条/居中播放按钮放大(ArtPlayer 官方 CSS 变量) */
-[data-mode='tv'] .jc-player-wrap .art-video-player {
-  --art-control-height: 64px;
-  --art-control-icon-size: 28px;
-  --art-state-size: 120px;
-}
-/* TV 远距离观看: spinner 对齐 TV 下放大后的播放按钮 */
-[data-mode='tv'] .jc-player-loading__spinner {
-  width: 64px;
-  height: 64px;
-  border-width: 6px;
-}
-/* TV: 广告过滤角标放大(远距可读) */
-[data-mode='tv'] .jc-player-adtag {
-  font-size: 15px;
-  padding: 8px 16px;
-  gap: 9px;
-}
-[data-mode='tv'] .jc-player-adtag::before {
-  width: 9px;
-  height: 9px;
-}
-/* TV: 控制条「下一集」图标放大 */
-[data-mode='tv'] .art-control-next-episode {
-  width: 52px;
-  height: 52px;
-}
-/* TV: 居中播放按钮(art-state)放大 —— 官方 CSS 变量已在上方统一调整 */
-
-/* 桌面/移动(非 TV): 只灭鼠标点击落下的 :focus 焦点框; :focus-visible(键盘 Tab)保留
-   —— WCAG 2.4.7 焦点可见性(此前连键盘焦点环一起灭, 键盘用户在工具条/菜单里丢失位置)。
-   TV 模式保留焦点环(D-pad 定位依赖)。 */
-[data-mode]:not([data-mode='tv']) .jc-play-view button:focus:not(:focus-visible),
-[data-mode]:not([data-mode='tv']) .jc-play-view .art-video-player .art-control:focus:not(:focus-visible) {
+/* 只灭鼠标点击落下的 :focus 焦点框; :focus-visible(键盘 Tab)保留
+   —— WCAG 2.4.7 焦点可见性(此前连键盘焦点环一起灭, 键盘用户在工具条/菜单里丢失位置)。 */
+.jc-play-view button:focus:not(:focus-visible),
+.jc-play-view .art-video-player .art-control:focus:not(:focus-visible) {
   outline: none;
   box-shadow: none;
 }
@@ -3703,12 +3654,7 @@ watch(
   font-size: var(--jc-fs-xs);
   color: var(--jc-text-secondary);
 }
-[data-mode='tv'] .jc-skip-switch:focus,
-[data-mode='tv'] .jc-skip-switch:focus-visible {
-  outline: none;
-  box-shadow: var(--jc-tv-focus-ring);
-}
-/* TV/安卓壳: 倍速/设置面板由 ArtPlayer settings 组件提供, 默认样式已适配触屏, 不再特调 */
+/* 倍速/设置面板由 ArtPlayer settings 组件提供, 默认样式已适配触屏, 不再特调 */
 
 /* ===== 「选集」控件按钮：仅**真全屏**显示（2026-11-06 修「非全屏也有选集按钮」）=====
  * 为什么原来会漏：旧规则是作用域祖先选择器 `.jc-player .art-control-episode-picker`。

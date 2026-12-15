@@ -4,7 +4,7 @@ import BaseDialog from '@/components/base/BaseDialog.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import { answerConfirm, confirmState } from '@/composables/useConfirm'
 
-// 弹窗打开后自动聚焦"确认"按钮: TV 遥控器/键盘可直接按 OK 确认(无需先用方向键找焦点),
+// 弹窗打开后自动聚焦"确认"按钮: 遥控器/键盘可直接按 OK 确认(无需先用方向键找焦点),
 // 续播提示等场景体验更顺; 鼠标端聚焦确认键也是标准行为。延时让 Teleport/过渡渲染完成。
 watch(
   () => confirmState.visible,

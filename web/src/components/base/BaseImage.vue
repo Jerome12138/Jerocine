@@ -164,7 +164,7 @@ onMounted(() => {
     startLoad()
     return
   }
-  // 大屏 / TV 视口预加载更远，移动端更近
+  // 大屏视口预加载更远，移动端更近
   const dataMode =
     typeof document !== 'undefined' ? document.documentElement.getAttribute('data-mode') : ''
   const rootMargin =

@@ -10,8 +10,7 @@ import BaseTag from './BaseTag.vue'
  * 登录链接 + 清空按钮, 包装层恒渲染与原模板一致):
  * - 未提供插槽: 未登录 → header 直接子级裸 <a class="jc-link-btn">;
  * - 提供插槽:   恒渲染 <div class="flex items-center gap-…"> 包 登录链接(未登录时) + 插槽。
- * DOM 类名与结构与两页原模板逐字一致; TV 变体(两页结构互异, 无公共 DOM 词汇)
- * 不在本件范围, 原样留在视图。
+ * DOM 类名与结构与两页原模板逐字一致。
  */
 defineProps<{
   title: string

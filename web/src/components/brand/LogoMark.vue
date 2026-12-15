@@ -2,7 +2,7 @@
 /**
  * LogoMark - 站点品牌字标（纯文字，品牌中立化）
  *
- * - 显示后台 site_config.siteName（渐变色斜体字标，适合 TV 远观视场）
+ * - 显示后台 site_config.siteName（渐变色斜体字标，适合大屏远观视场）
  * - siteName 兜底为中性词「影视」，不硬编码任何个人品牌
  * - 后台 logo 字段不在此渲染图片（用户明确：顶栏保持文字字标，
  *   logo 仅用于浏览器标签页 icon，见 App.vue applyFavicon）

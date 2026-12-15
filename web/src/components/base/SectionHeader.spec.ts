@@ -3,11 +3,10 @@ import { mount, RouterLinkStub } from '@vue/test-utils'
 import SectionHeader from './SectionHeader.vue'
 
 /**
- * W1e 桌面区块标题 — h2 + 右上「更多 ›」(规格 §1 W1e, TV 版 jc-tv-sec 不做):
+ * W1e 区块标题 — h2 + 右上「更多 ›」(规格 §1 W1e):
  * - 默认类 = ClassifyView/FilmRow 桌面同款(header: flex items-end justify-between gap-4 mb-3;
  *   h2: fs-lg 粗体 primary snug; 链接: text-link fs-sm + data-focusable + tabindex=0);
- * - headerClass/titleClass 提供 = 整组替换默认类(FilmRow/Home/继续观看的页面钩子类逐字保留,
- *   TV 字号/安全区覆盖依赖这些类被全局选择器命中);
+ * - headerClass/titleClass 提供 = 整组替换默认类(FilmRow/Home/继续观看的页面钩子类逐字保留);
  * - 默认插槽 = 右侧内容整体替换「更多›」(继续观看行 hover 链接 / 猜你喜欢 tip 形态);
  * - bare = 只渲染裸 h2(RelatedList 形态)。
  */

@@ -75,7 +75,7 @@ function switchByTitle(w: VueWrapper, titlePrefix: string) {
 
 /**
  * 顶级行的两开关:
- *   - 顶栏: title="控制 web/TV 顶部一级导航..."
+ *   - 顶栏: title="控制 web 顶部一级导航..."
  *   - 侧栏: title="侧边栏显示（已关）" 或 "侧边栏显示（已开）"
  *   - 影片: title="关闭后该分类影片从公开列表与搜索中剔除；默认可见"
  * 用足够长的前缀让 find 唯一命中。

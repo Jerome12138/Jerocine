@@ -76,17 +76,6 @@ describe('router guards', () => {
     expect(toast).toHaveBeenCalledWith('error', expect.stringContaining('权限不足'))
   })
 
-  it('TV 模式访问 /manage/* → 重定向 /index', async () => {
-    document.documentElement.setAttribute('data-mode', 'tv')
-    localStorage.setItem('auth-token', 'tok')
-    const { getUserInfo } = await import('@/api/auth')
-    ;(getUserInfo as ReturnType<typeof vi.fn>).mockResolvedValue({ userName: 'admin', role: 1 })
-
-    const router = setupRouter()
-    await router.push('/manage/index')
-    expect(router.currentRoute.value.path).toBe('/index')
-  })
-
   it('未声明 requiresAuth 的路由 → 直接放行', async () => {
     const router = setupRouter()
     await router.push('/')

@@ -29,7 +29,7 @@ export function useDismiss(
     // ESC 归属浮层自身: 捕获段先于弹窗(BaseDialog/ManageSheet 的 window/document bubble)
     // 触发, 处理后阻断传播 —— 否则「弹窗内浮层开着按 ESC」会把浮层和整个弹窗一起关掉
     // (R1 评审 #ESC 穿透; v1 原生 select 的 OS 弹层即在自身层级消费 ESC, 页面级关闭不触发)。
-    // 同节点同段的其他监听(TV 空间导航 window capture)不受 stopPropagation 影响, 照常收到事件。
+    // 同节点同段的其他监听(window capture)不受 stopPropagation 影响, 照常收到事件。
     e.stopPropagation()
     onClose()
   }

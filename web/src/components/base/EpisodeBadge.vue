@@ -5,7 +5,6 @@
  *   - rail(默认): 首页继续观看行原款(原 .jc-continue__ep: z-2, max-width 全宽减 2×space-2);
  *   - page: 历史页原款(原 .jc-history-ep: z-4, max-width 右侧再留 28px 删除钮位)。
  * 空文案的显隐由调用方 v-if 控制(无集数信息时不渲染), 本件只负责视觉与 slot。
- * TV 版(jc-tv-card .ep)不在本件范围(TV DOM 与全局样式不动)。
  */
 withDefaults(defineProps<{ variant?: 'rail' | 'page' }>(), { variant: 'rail' })
 </script>

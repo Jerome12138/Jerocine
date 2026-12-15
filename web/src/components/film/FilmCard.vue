@@ -6,7 +6,7 @@ import { formatHotBadge, hotBoardFull, hotBoardShort } from '@/utils/format'
 
 interface Props {
   item: Card
-  /** 是否显示卡片下方的标题（移动 / 平板 / TV 默认 true，桌面默认 false 由父级决定） */
+  /** 是否显示卡片下方的标题（移动 / 平板默认 true，桌面默认 false 由父级决定） */
   showTitleBelow?: boolean
   /** 评分（可选，1-10） */
   score?: number | string
@@ -42,7 +42,7 @@ const metaText = computed(() => {
   return parts.join(' · ')
 })
 
-/** 标题下方常驻副信息: 年份 · 地区 · 分类 (TV 字号大空间够, 不再省略 area); 评分另算 */
+/** 标题下方常驻副信息: 年份 · 地区 · 分类(不省略 area); 评分另算 */
 const subTextBelow = computed(() => {
   const parts: string[] = []
   if (props.item.year) parts.push(String(props.item.year))
@@ -307,7 +307,7 @@ const scoreText = computed(() => {
   overflow: hidden;
   /* h4 默认 bold → 改中等字重(用户要求卡片名不加粗) */
   font-weight: var(--jc-fw-medium);
-  /* 片名三端阶梯(移动13/平板14/桌面15, TV 15): 2026-11-07 用户反馈"移动端有点大"。
+  /* 片名三端阶梯(移动13/平板14/桌面15): 2026-11-07 用户反馈"移动端有点大"。
      此前没设 font-size, h4 被 preflight font-size:inherit 恒 16px; 令牌定义见 theme.css。 */
   font-size: var(--jc-fs-card-title);
   min-height: calc(var(--jc-fs-card-title) * var(--jc-lh-snug, 1.3) * 2);
@@ -421,43 +421,5 @@ const scoreText = computed(() => {
   text-overflow: ellipsis;
   z-index: 2;
   pointer-events: none;
-}
-</style>
-
-<style>
-[data-mode='tv'] .jc-film-card__mask {
-  opacity: 0;
-}
-/* TV 焦点态：聚焦区域包含整张卡片(封面+下方文字), 焦点环 + 轻微放大.
- * 用 outline(随 border-radius, 不被祖先 overflow 裁切) 而非纯 box-shadow,
- * 解决"卡片聚焦框顶部被截断". 整卡放大用 transform 在卡片根. */
-[data-mode='tv'] .jc-film-card:focus,
-[data-mode='tv'] .jc-film-card:focus-visible {
-  outline: 3px solid var(--jc-brand-cyan);
-  outline-offset: 2px;
-  border-radius: var(--jc-card-radius);
-  transform: scale(1.05);
-  z-index: 5;
-  box-shadow: 0 0 18px 2px rgba(74, 209, 229, 0.4);
-}
-[data-mode='tv'] .jc-film-card:focus .jc-film-card__poster,
-[data-mode='tv'] .jc-film-card:focus-visible .jc-film-card__poster {
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
-}
-[data-mode='tv'] .jc-film-card:focus .jc-film-card__title-below,
-[data-mode='tv'] .jc-film-card:focus-visible .jc-film-card__title-below {
-  color: var(--jc-text-primary);
-}
-/* TV 卡片标题字号由 --jc-fs-card-title 的 TV 覆盖(theme.css, = sm 15px)统一供给,
-   此处不再单独设 font-size —— 与历史/收藏 jc-tv-card .name 同档。 */
-[data-mode='tv'] .jc-film-card__epinfo {
-  font-size: var(--jc-fs-xs);
-}
-/* TV 角标: badge 字号(TV 档 11px) + 左右内边距 4px(上下 1px) —— 比上一版的 2px 舒展,
-   肉眼上不再"贴着字边的紧箍"; 同时仍小于桌面版的 5px, 窄卡片上左右两个角标不会撞. */
-[data-mode='tv'] .jc-film-card__score-badge,
-[data-mode='tv'] .jc-film-card__hot-badge {
-  padding: 1px 4px;
-  gap: 3px;
 }
 </style>

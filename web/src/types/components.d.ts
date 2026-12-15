@@ -32,7 +32,5 @@ declare module 'vue' {
     RouterView: typeof import('vue-router')['RouterView']
     SectionHeader: typeof import('./../components/base/SectionHeader.vue')['default']
     SkeletonGrid: typeof import('./../components/base/SkeletonGrid.vue')['default']
-    TvResultBoard: typeof import('./../components/base/TvResultBoard.vue')['default']
-    TvSectionHeader: typeof import('./../components/base/TvSectionHeader.vue')['default']
   }
 }

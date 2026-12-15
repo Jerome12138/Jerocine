@@ -71,8 +71,8 @@ watch(
   async (v) => {
     if (v) {
       window.addEventListener('keydown', onKeydown)
-      // 打开 = 申请一层: 首层给 body 加 data-jc-modal-open(空间导航 Esc 让位, TV 弹窗里按
-      // Esc 不应整页回退)+ overflow 滚动锁; 多层叠开时计数持有, 谁先关谁释放
+      // 打开 = 申请一层: 首层给 body 加 data-jc-modal-open(弹窗里按 Esc 不应整页回退)
+      // + overflow 滚动锁; 多层叠开时计数持有, 谁先关谁释放
       overlaySeq = acquireOverlay()
       await nextTick()
       // 自动聚焦到对话框，便于键盘 / 遥控器
@@ -170,7 +170,7 @@ const wrapStyle = computed(() => ({
   backdrop-filter: blur(4px);
 }
 .jc-dialog-close {
-  width: var(--jc-ctrl-h); /* 2026-11-05: 原 36px 定值 → 绑标准档(TV 56 覆盖保持) */
+  width: var(--jc-ctrl-h); /* 2026-11-05: 原 36px 定值 → 绑标准档 */
   height: var(--jc-ctrl-h);
   border-radius: var(--jc-radius-md);
   background: transparent;
@@ -208,20 +208,5 @@ const wrapStyle = computed(() => ({
 </style>
 
 <style>
-/* TV 模式：Dialog 居中加大 + 关闭按钮焦点环 */
 /* P0: 弱 WebView 上 backdrop blur 掉帧 → 降级为纯半透明压暗 */
-[data-mode='tv'] .jc-dialog-mask {
-  backdrop-filter: none;
-  background-color: rgba(0, 0, 0, 0.72);
-}
-[data-mode='tv'] .jc-dialog-close {
-  width: 56px;
-  height: 56px;
-}
-[data-mode='tv'] .jc-dialog-close:focus,
-[data-mode='tv'] .jc-dialog-close:focus-visible {
-  outline: none;
-  box-shadow: var(--jc-tv-focus-ring);
-  background-color: rgba(255, 255, 255, 0.08);
-}
 </style>
