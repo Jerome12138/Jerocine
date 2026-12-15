@@ -56,18 +56,28 @@ internal object BoundaryFocus {
         val candidates = ArrayList<View>(96)
         root.addFocusables(candidates, direction, ViewGroup.FOCUSABLES_ALL)
 
-        var aligned: View? = null
-        var alignedDelta = Int.MAX_VALUE
-        var loose: View? = null
-        var looseDelta = Int.MAX_VALUE
+        // 单选口径：**离得近**优先，正交错位要计代价（score = 正向距离 + 正交间隙）。
+        //
+        // 为什么不是"先挑有正交重叠的、其次看距离"（2026-12-15 上一版）：
+        // 分类页第一行「排行榜」的「更多」按钮在标题行右端，正上方还有一条居中导航胶囊。
+        // 从**左侧**卡片按 ↑ 时，导航胶囊与卡片在 X 上有重叠、但离得远；「更多」离得近、
+        // 却因为 X 不重叠被判成"错位"。上一版把重叠当第一优先级 ⇒ 永远选导航，
+        // 「更多」就再也够不着了（用户报「更多经常不能聚焦」）。
+        // 改成单一评分后：右侧卡片按 ↑ 落到「更多」（近），左侧卡片落到导航（重叠、正上方），
+        // 两个方向都符合直觉；片库"左栏 chip 按 ← 回到同高的那一行"也仍然成立
+        // （同高的 chip 正交间隙 0，比错行的那一列得分更低）。
+        var best: View? = null
+        var bestScore = Int.MAX_VALUE
 
         for (v in candidates) {
             if (v === from) continue
             // 不用 isShown：它要求视图已挂到窗口上（Robolectric 里恒为 false，也就没法测）。
             // 这里只看整条祖先链的 visibility —— 被隐藏的浮层/抽屉里的按钮不能被选中。
             if (!v.isFocusable || !visibleChain(v, root)) continue
-            // 本列表内的一律不算 —— 那正是要避免的「跳到同列表的别的行」
-            if (isInside(container, v)) continue
+            // ←/→ 时本列表内的一律不算 —— 那正是要避免的「跳到同列表的别的行」。
+            // ↑/↓ 没有这种失败模式，且同列表里可能有合法的目标（整行标题上的「更多」），
+            // 所以只在左右方向排除。
+            if (isInside(container, v) && (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT)) continue
             val r = rectOf(v)
             if (r.width() <= 0 || r.height() <= 0) continue
 
@@ -79,23 +89,19 @@ internal object BoundaryFocus {
             }
             if (delta < -EDGE_TOLERANCE) continue
 
-            val overlap = if (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT) {
-                overlapLength(origin.top, origin.bottom, r.top, r.bottom)
+            // 正交方向的间隙：重叠为 0，错位时是两段区间的距离
+            val perpGap = if (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT) {
+                gapBetween(origin.top, origin.bottom, r.top, r.bottom)
             } else {
-                overlapLength(origin.left, origin.right, r.left, r.right)
+                gapBetween(origin.left, origin.right, r.left, r.right)
             }
-            // 有正交重叠的候选优先（同一视觉行/列上的兄弟容器），其次才看纯距离
-            if (overlap > 0) {
-                if (delta < alignedDelta) {
-                    aligned = v
-                    alignedDelta = delta
-                }
-            } else if (delta < looseDelta) {
-                loose = v
-                looseDelta = delta
+            val score = delta + perpGap
+            if (score < bestScore) {
+                best = v
+                bestScore = score
             }
         }
-        return aligned ?: loose
+        return best
     }
 
     /** 从 [v] 一路到 [root]，每一层都是 VISIBLE 才算「看得见、可以接手焦点」 */
@@ -148,9 +154,10 @@ internal object BoundaryFocus {
         return Rect(x, y, x + v.width, y + v.height)
     }
 
-    private fun overlapLength(a1: Int, a2: Int, b1: Int, b2: Int): Int {
+    /** 两段区间的**间隙**：重叠时 0，错位时是它们之间的空档长度（越小越"同一行/列"） */
+    private fun gapBetween(a1: Int, a2: Int, b1: Int, b2: Int): Int {
         val lo = if (a1 > b1) a1 else b1
         val hi = if (a2 < b2) a2 else b2
-        return if (hi > lo) hi - lo else 0
+        return if (hi > lo) 0 else lo - hi
     }
 }

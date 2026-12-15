@@ -65,11 +65,22 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library),
 
         title.text = categoryName
         subtitle.text = "| ${categoryName}库"
-        // 左栏筛选列：末项按 ↓ 不该跳到右栏网格（2026-12-14 用户报）
-        filters.layoutManager = BoundaryLinearLayoutManager(requireContext())
-        // 筛选 chip 间距统一走装饰器（项间 8dp，容器边缘不加），与卡片同一套规则
+        // 左栏筛选：**单列表**（组标题跨满整行 + chip 各占 1 列，2026-12-15 去掉嵌套列表）。
+        // 嵌套列表会各自形成独立焦点域，D-pad 在组末 ↓ 处走不出去 —— 那是
+        // 「只能切一个筛选组」「排序组看不到」的真因，不要再套回去。
+        filters.layoutManager = BoundaryGridLayoutManager(requireContext(), FILTER_COLUMNS).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int =
+                    if (filterAdapter.getItemViewType(position) == CategoryFilterAdapter.TYPE_TITLE) {
+                        FILTER_COLUMNS
+                    } else {
+                        1
+                    }
+            }
+        }
+        // chip 间距统一走装饰器（项间 8dp，容器边缘不加），与卡片同一套规则
         filters.addItemDecoration(
-            CardGapDecoration(resources.getDimensionPixelSize(R.dimen.jc_poster_grid_gap)),
+            GridGapDecoration(resources.getDimensionPixelSize(R.dimen.jc_space_2)),
         )
         filters.adapter = filterAdapter
         filters.itemAnimator = null
@@ -129,7 +140,7 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library),
                             progress.isVisible = false
                             count.text = if (page.total > 0) "共 ${page.total} 部影片" else ""
                             val groups = categoryFilterGroups(state.data)
-                            filterAdapter.submitList(groups)
+                            filterAdapter.submitGroups(groups)
                             filters.isVisible = groups.isNotEmpty()
                             posterAdapter.submitList(cards) {
                                 if (!contentRevealed && cards.isNotEmpty()) {

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  片库左栏的「筛选组标题」行（2026-12-15）。
+
+  为什么单独一个布局：左栏原先的层次是
+    RecyclerView(竖向) → 每组一个 item → item 里再套一个 RecyclerView(4 列 chip)
+  —— **每页 7 个嵌套 RecyclerView**。嵌套列表各自是一个焦点域，D-pad 走到
+  "组内最后一行按 ↓" 时，框架在子列表里找不到下一行、又不肯跨出去，
+  焦点就地卡住或跑到页面别处（用户报「只能切一个筛选组」「排序项看不到」就是这个）。
+
+  现在改为**单列表**：标题行跨满整行（spanSize = 列数），chip 各占 1 列。
+  上下左右全部落在同一个焦点域里，由框架正常处理，不再需要任何跨容器补丁。
+-->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/category_filter_group_title"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingTop="@dimen/jc_space_3"
+    android:includeFontPadding="false"
+    android:textColor="@color/jc_tv_text_muted"
+    android:textSize="@dimen/jc_fs_xs"
+    android:textStyle="bold" />

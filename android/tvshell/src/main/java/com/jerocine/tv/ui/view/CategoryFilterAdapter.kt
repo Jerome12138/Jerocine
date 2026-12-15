@@ -1,135 +1,117 @@
 package com.jerocine.tv.ui.view
 
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.jerocine.tv.R
-import com.jerocine.shell.data.FilterTag
-import com.jerocine.shell.data.ServiceLocator
 import com.jerocine.shell.vm.CategoryFilterGroup
+import com.jerocine.shell.vm.CategoryFilterRow
+import com.jerocine.shell.vm.categoryFilterRows
+import com.jerocine.tv.R
 
-/** 左栏每组内一行放几个筛选项（2026-12-14 由 3 改 4，左右栏宽度不变） */
+/** 左栏一行放几个筛选项（2026-12-14 由 3 改 4，左右栏宽度不变） */
 internal const val FILTER_COLUMNS = 4
 
 /**
- * 一组筛选项要占几行（纯函数，便于单测）。
+ * 片库左栏筛选列表（2026-12-15 改为**单列表**）。
  *
- * 2026-12-15 修正：原实现写死 `(size + 2) / 3` —— 列数改成 4 之后，
- * 8 个选项会被算成 3 行（实际 2 行），每组下方多出一整行空白，
- * 用户看到的就是「各筛选模块之间上下间距太大」。
+ * ## 为什么不再嵌套
+ *
+ * 原来是 `RecyclerView(竖向) → 每组一个 item → item 内再套 RecyclerView(4 列 chip)`，
+ * 一页 7 个嵌套 RecyclerView。每个嵌套列表都是**独立焦点域**：
+ * D-pad 在"组内最后一行按 ↓"时，框架在子列表里找不到下一行，又不肯跨出子列表 ——
+ * 真机日志实测：按一次 ↓ 之后焦点就离开了整个筛选列表。用户看到的
+ * 「只能切一个筛选组，继续没作用了」「排序项怎么没了」都是这一个原因。
+ *
+ * 现在整页只有一个列表：**组标题行 spanSize = 列数（跨整行）**，chip 各占 1 列。
+ * 上下左右全在同一焦点域内，由框架原生处理，不需要任何跨容器补丁，
+ * 列表也能随焦点正常滚动（排序组是第 6 组，靠滚动才看得到）。
  */
-internal fun filterRowsFor(count: Int, columns: Int = FILTER_COLUMNS): Int {
-    if (count <= 0 || columns <= 0) return 0
-    return (count + columns - 1) / columns
-}
 class CategoryFilterAdapter(
     private val onSelect: (String, String) -> Unit,
-) : ListAdapter<CategoryFilterGroup, CategoryFilterAdapter.ViewHolder>(GroupDiff) {
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_category_filter_group, parent, false)
-        return ViewHolder(view, onSelect)
+) : ListAdapter<CategoryFilterRow, CategoryFilterAdapter.ViewHolder>(RowDiff) {
+
+    override fun getItemViewType(position: Int): Int = when (getItem(position)) {
+        is CategoryFilterRow.Title -> TYPE_TITLE
+        else -> TYPE_CHIP
     }
 
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(getItem(position))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+        val inflater = LayoutInflater.from(parent.context)
+        return if (viewType == TYPE_TITLE) {
+            ViewHolder(inflater.inflate(R.layout.item_category_filter_group_title, parent, false))
+        } else {
+            ViewHolder(inflater.inflate(R.layout.item_category_filter_chip, parent, false))
+        }
+    }
 
-    class ViewHolder(itemView: View, onSelect: (String, String) -> Unit) :
-        RecyclerView.ViewHolder(itemView) {
-        private val title = itemView.findViewById<TextView>(R.id.category_filter_group_title)
-        private val options = itemView.findViewById<RecyclerView>(R.id.category_filter_options)
-        private val adapter = FilterOptionAdapter(onSelect)
+    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        when (val row = getItem(position)) {
+            is CategoryFilterRow.Title -> holder.bindTitle(row)
+            is CategoryFilterRow.Chip -> holder.bindChip(row, onSelect)
+        }
+    }
 
-        init {
-            // 一行 4 个（2026-12-14 用户：片库左栏筛选项改为一行 4 个）
-            // 左右栏宽度不变，靠收窄胶囊内部左右内距腾出空间（见 item_category_filter_chip）
-            //
-            // 嵌在竖向筛选列里的四列小网格：行末 → 交给右栏结果网格、组末 ↓ 交给下一组。
-            // 统一交接规则在 BoundaryFocus 里，本类不需要任何开关。
-            options.layoutManager = BoundaryGridLayoutManager(itemView.context, FILTER_COLUMNS)
-            // 胶囊的上/下/左/右间距都留出来（2026-12-13 用户要求）。
-            // 用双向装饰器：只加在项与项之间，末列/末行不加，四周因此对称。
-            options.addItemDecoration(
-                GridGapDecoration(itemView.resources.getDimensionPixelSize(R.dimen.jc_space_2)),
-            )
-            options.adapter = adapter
-            options.itemAnimator = null
+    /** 标题行与 chip 共用一种 ViewHolder：两者都是 TextView，只是绑定方式不同 */
+    class ViewHolder(itemView: android.view.View) : RecyclerView.ViewHolder(itemView) {
+        private val label = itemView as TextView
+        private var value = ""
+        private var key = ""
+        private var clickBound = false
+
+        fun bindTitle(row: CategoryFilterRow.Title) {
+            label.text = row.text
+            label.isSelected = false
         }
 
-        fun bind(group: CategoryFilterGroup) {
-            title.text = group.title
-            adapter.bindGroup(group.key, group.current, group.options)
-            options.layoutParams = options.layoutParams.apply {
-                // 行高必须与**胶囊实际高 + 项间 gap** 同源（2026-12-13 修）。
-                // 原来写死 48dp，是按旧的 40dp 胶囊估的；胶囊改成 32dp 后，
-                // 每行多出 16dp 空白 —— 正是用户反馈「类型区域上下间距还是大」的来源之一。
-                // 现在从 dimen 取，组件尺寸一变这里自动跟上。
-                val chipH = itemView.resources.getDimensionPixelSize(R.dimen.jc_btn_h_sm)
-                val rowGap = itemView.resources.getDimensionPixelSize(R.dimen.jc_space_2)
-                // 行数按当前列数算（2026-12-15 修，原写死 3 → 见 filterRowsFor 注释）
-                val rows = filterRowsFor(group.options.size)
-                // 末行没有「下 gap」（GridGapDecoration 只加在项间），所以少算一份
-                height = rows * chipH + (rows - 1).coerceAtLeast(0) * rowGap
+        fun bindChip(row: CategoryFilterRow.Chip, onSelect: (String, String) -> Unit) {
+            key = row.key
+            value = row.tag.value
+            label.text = row.tag.name
+            label.isSelected = row.selected
+            if (!clickBound) {
+                clickBound = true
+                label.installTvFocusAnimation()
+                label.setOnClickListener { onSelect(key, value) }
             }
         }
     }
 
-    private object GroupDiff : DiffUtil.ItemCallback<CategoryFilterGroup>() {
-        override fun areItemsTheSame(oldItem: CategoryFilterGroup, newItem: CategoryFilterGroup) =
-            oldItem.key == newItem.key
-        override fun areContentsTheSame(oldItem: CategoryFilterGroup, newItem: CategoryFilterGroup) =
-            oldItem == newItem
-    }
-}
+    private object RowDiff : DiffUtil.ItemCallback<CategoryFilterRow>() {
+        override fun areItemsTheSame(oldItem: CategoryFilterRow, newItem: CategoryFilterRow): Boolean =
+            when {
+                oldItem is CategoryFilterRow.Title && newItem is CategoryFilterRow.Title ->
+                    oldItem.key == newItem.key
+                oldItem is CategoryFilterRow.Chip && newItem is CategoryFilterRow.Chip ->
+                    oldItem.key == newItem.key && oldItem.tag.value == newItem.tag.value
+                else -> false
+            }
 
-private class FilterOptionAdapter(
-    private val onSelect: (String, String) -> Unit,
-) : ListAdapter<FilterTag, FilterOptionAdapter.ViewHolder>(OptionDiff) {
-    private var key = ""
-    private var current = ""
-
-    fun bindGroup(key: String, current: String, options: List<FilterTag>) {
-        this.key = key
-        this.current = current
-        submitList(options)
-        notifyItemRangeChanged(0, itemCount)
-    }
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_category_filter_chip, parent, false) as TextView
-        return ViewHolder(view) { value -> onSelect(key, value) }
-    }
-
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        holder.bind(getItem(position), current)
+        // 逐项比字段，不写 `oldItem == newItem`：
+        // lint 的 DiffUtilEquals 看不到 sealed interface 的 equals（实现类才是 data class），
+        // 会误报"equals() is not implemented"。逐项比既过 lint 也把比较口径写死。
+        override fun areContentsTheSame(oldItem: CategoryFilterRow, newItem: CategoryFilterRow): Boolean =
+            when {
+                oldItem is CategoryFilterRow.Title && newItem is CategoryFilterRow.Title ->
+                    oldItem.key == newItem.key && oldItem.text == newItem.text
+                oldItem is CategoryFilterRow.Chip && newItem is CategoryFilterRow.Chip ->
+                    oldItem.key == newItem.key &&
+                        oldItem.selected == newItem.selected &&
+                        oldItem.tag.name == newItem.tag.name &&
+                        oldItem.tag.value == newItem.tag.value
+                else -> false
+            }
     }
 
-    class ViewHolder(
-        private val label: TextView,
-        onClick: (String) -> Unit,
-    ) : RecyclerView.ViewHolder(label) {
-        private var value = ""
-
-        init {
-            label.installTvFocusAnimation()
-            label.setOnClickListener { onClick(value) }
-        }
-
-        fun bind(option: FilterTag, current: String) {
-            value = option.value
-            label.text = option.name
-            label.isSelected = option.value == current
-        }
+    /** 宿主入口：提交「按组」的数据，内部摊平成单列表的行 */
+    fun submitGroups(groups: List<CategoryFilterGroup>) {
+        submitList(categoryFilterRows(groups))
     }
 
-    private object OptionDiff : DiffUtil.ItemCallback<FilterTag>() {
-        override fun areItemsTheSame(oldItem: FilterTag, newItem: FilterTag) = oldItem.value == newItem.value
-        override fun areContentsTheSame(oldItem: FilterTag, newItem: FilterTag) = oldItem == newItem
+    companion object {
+        const val TYPE_TITLE = 0
+        const val TYPE_CHIP = 1
     }
-
 }

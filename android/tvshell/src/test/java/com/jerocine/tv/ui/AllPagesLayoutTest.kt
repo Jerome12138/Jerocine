@@ -143,7 +143,8 @@ class AllPagesLayoutTest {
         ItemSpec(R.layout.item_actor_facet_chip, 160),
         ItemSpec(R.layout.item_actor_facets_header, screenW),
         ItemSpec(R.layout.item_category_filter_chip, 240),
-        ItemSpec(R.layout.item_category_filter_group, screenW),
+        // 2026-12-15：左栏改单列表后，组标题单独成一个布局（跨整行），原 group 布局已删
+        ItemSpec(R.layout.item_category_filter_group_title, screenW),
         ItemSpec(R.layout.item_category_header, screenW),
         ItemSpec(R.layout.item_detail_choice, 240),
         ItemSpec(R.layout.item_detail_source, 240),

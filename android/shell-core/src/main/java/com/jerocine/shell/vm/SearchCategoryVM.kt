@@ -203,6 +203,38 @@ fun categoryFilterGroups(content: CategoryLibraryContent): List<CategoryFilterGr
         }
     }
 
+/**
+ * 片库左栏的一行：**组标题**（跨整行）或**一枚筛选项**（占 1 列）。
+ *
+ * 2026-12-15：左栏从"每组一个嵌套 RecyclerView"改成一个平铺列表，
+ * 每一行用这个模型表达。摊平的原因见 [categoryFilterRows]。
+ */
+sealed interface CategoryFilterRow {
+    data class Title(val key: String, val text: String) : CategoryFilterRow
+    data class Chip(val key: String, val tag: FilterTag, val selected: Boolean) : CategoryFilterRow
+}
+
+/**
+ * 把「按组」的筛选数据摊平成单列表的行序列（2026-12-15）。
+ *
+ * 为什么摊平：原来是 `RecyclerView(竖向) → 每组一个 item → item 内再套 RecyclerView(4 列)`，
+ * 一页 7 个嵌套 RecyclerView。每个嵌套列表都是一个独立焦点域，D-pad 在
+ * "组内最后一行按 ↓" 时框架找不到下一行、又不肯跨出子列表，于是焦点就地卡住
+ * （用户报「只能切一个筛选组」「排序项看不到」，实测日志：按一次 ↓ 后焦点已离开列表）。
+ *
+ * 摊平后左栏**只有一个 RecyclerView**：标题行 spanSize = 列数（跨整行），
+ * chip 各占 1 列。上下左右全在同一焦点域内，由框架原生处理。
+ */
+fun categoryFilterRows(groups: List<CategoryFilterGroup>): List<CategoryFilterRow> =
+    groups.flatMap { group ->
+        buildList {
+            add(CategoryFilterRow.Title(group.key, group.title))
+            group.options.forEach { tag ->
+                add(CategoryFilterRow.Chip(group.key, tag, tag.value == group.current))
+            }
+        }
+    }
+
 /** 「全部」筛选项：value 为空串 ⇒ 请求时不带该维度参数 */
 val ALL_FILTER_TAG = FilterTag(name = "全部", value = "")
 
