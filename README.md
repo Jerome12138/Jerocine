@@ -32,7 +32,7 @@ Web 端覆盖桌面 / 移动浏览器（UA 自适应）与管理后台；安卓 
 ## 近期更新（2026-10）
 
 - **老 Android 兼容**：minSdk 21（Android 5.0 起可安装），Android 6 老投影真机全链路修复；公共层 / TV 壳出包强制 lint `NewApi` 守卫，API 误用出包即拦
-- **老浏览器兼容**：web 端 plugin-legacy 双产物 + Service Worker 运行时缓存，Chrome 61+ 可用（硬地板 49，Vue 3 依赖 Proxy；现代浏览器体验零变化）
+- **现代浏览器基线**：web 端只出单套现代产物（不再打包 legacy 分流与 polyfill）+ Service Worker 运行时缓存；老内核用户升级浏览器即可
 - **安卓工程整合**：全部安卓代码收敛到顶层 `android/` 单 Gradle 工程（`app` + `tvshell` + `player-core`），构建链与 web 解耦，clone 后直接打 APK
 - **弹幕上线**：Canvas 弹幕层（danmaku-lite 引擎），B 站 / 腾讯双源；字号 / 透明度 / 显示区域 / 速度 / 同屏上限可调，支持过滤顶部 / 底部 / 彩色弹幕；桌面与平板开放，移动端不开放
 - **Web 设置账号云同步**：登录后弹幕、广告过滤、线路中继缓存、过滤模式、自动下一集等设置自动镜像云端，换设备 / 清缓存后登录即恢复

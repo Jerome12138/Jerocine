@@ -37,7 +37,7 @@ describe('SkeletonGrid', () => {
     expect(w.findAll('.jc-skeleton').length).toBe(5)
   })
 
-  it('几何透传: ratio=3/4 → padding-bottom 133.3333%(padding hack, chrome61 兼容路径不变)', () => {
+  it('几何透传: ratio=3/4 → padding-bottom 133.3333%(padding hack 路径不变)', () => {
     const w = mount(SkeletonGrid, {
       props: { count: 1, layout: 'lines', shape: 'rect', ratio: '3/4', width: '100%' }
     })

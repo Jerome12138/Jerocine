@@ -297,8 +297,8 @@ export const EPKEY_VERSION = 'v1'
  */
 export function epidHash(epid: string): string {
   const bytes = new TextEncoder().encode(epid)
-  // FNV-1a 64-bit —— 纯 JS 32 位半字实现（2026-11-20 web 构建修复）：legacy 目标 chrome64
-  // 无 BigInt（运行时与字面量都不行），改用 {hi, lo} 双 u32 + 16 位肢乘法，float64 全程精确（< 2^53）。
+  // FNV-1a 64-bit —— 纯 JS 32 位半字实现：
+  // 用 {hi, lo} 双 u32 + 16 位肢乘法，float64 全程精确（< 2^53），且不依赖 BigInt。
   // 算法与 Go/android 的 uint64 FNV-1a 逐位等价，黄金值与随机交叉测试（spec）双重锚定。
   let hi = 0xcbf29ce4 >>> 0
   let lo = 0x84222325 >>> 0

@@ -24,7 +24,7 @@
 | D④ | `ManageSelect` 重写为自绘浮层下拉；**API 向后兼容** + 新增 `option`/`trigger` 具名槽 | 原生 `<select>` 弹层由 OS 渲染是"丑"的根源；9 个使用页随组件自动升级 |
 | D⑤ | FilmListView 手写排序菜单并入 ManageSelect v2（图标走槽位） | 消灭最后一处手写下拉浮层 |
 | D⑥ | ManageInput/ManageSelect 加 `size?: 'sm'|'default'|'lg'`（默认 default）；与 sm 按钮同行的工具栏控件用 `sm` | 用户拍板"以影片列表页按钮高度为准"；ManageTextarea 不加（表单专用，已与 default 按钮同高）；顺带全局隐藏 number input 原生 spinner |
-| D⑦ | 弹窗宽度兜底：ManageSheet（modal 态）与 BaseDialog 面板样式**统一加 `max-width: 94vw`**，调用点 width 保持固定 px | EP 用 `min(Xpx,94vw)` 但 CSS `min()` Chrome 79+ 才有，legacy chrome61 不支持；`max-width:94vw` 语义等价且全版本可用、一处改动覆盖全部弹窗 |
+| D⑦ | 弹窗宽度兜底：ManageSheet（modal 态）与 BaseDialog 面板样式**统一加 `max-width: 94vw`**，调用点 width 保持固定 px | EP 用 `min(Xpx,94vw)`，而 `max-width:94vw` 语义等价、兼容面更宽且一处改动覆盖全部弹窗 |
 | D⑧ | 浮层定位 = absolute 内联（同既有级联/排序面板范式）；不做通用翻转；ManageSheet 弹窗内实测裁剪时该使用点用组件预留的 `teleport` prop（Teleport+fixed） | TV 空间导航按 DOM 几何寻焦，内联浮层最稳 |
 | D⑨ | segment 胶囊保持 `min-h-[28px]` 定值 + `text-xs`，**不做分档** | "按原有 UI"优先；分档只适用于表单控件（§5） |
 | D⑩ | 级联祖先归一（EP 移植项）：**先核查服务端 `FilterSpec.CatIDs` 语义**再决定实施 | 若直挂父级的影片需父 id 命中，则在 applyCatFilter 加纯函数归一；否则留档跳过 |
@@ -293,7 +293,7 @@ slots: option(scoped { option, active, selected }), trigger(scoped { selected: S
 
 - 新交互控件（button/input/option/浮层项…）必带 `data-focusable="true"` —— TV 空间导航按 DOM 几何寻焦。
 - 浮层定位 = absolute 内联（同级联/排序面板范式）；不做通用翻转；弹窗内实测裁剪时用组件预留的 `teleport` prop（Teleport+fixed）。
-- 弹窗面板一律 `max-width: 94vw` 兜底（CSS `min()` 在 legacy chrome61 不可用）；调用点 width 保持固定 px。
+- 弹窗面板一律 `max-width: 94vw` 兜底（语义等价于 `min()`，且不依赖较新的 CSS 函数）；调用点 width 保持固定 px。
 - 浮层关闭逻辑用 `composables/useDismiss`（外点 + ESC），键盘循环/确认用 `composables/useListNavigation`；页面不得再手写内联 listener。
 
 ## 组件复用门槛（§6）

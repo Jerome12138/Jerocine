@@ -1,113 +1,10 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import legacy from '@vitejs/plugin-legacy'
 import UnoCSS from 'unocss/vite'
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import { VitePWA } from 'vite-plugin-pwa'
-import postcss from 'postcss'
 import { fileURLToPath, URL } from 'node:url'
-
-// 老内核 flex-gap 兼容 PostCSS 插件(2026-10-23, TV 盒 Chrome 66 实测反馈):
-// flex 容器的 gap 在 Chrome < 84 完全失效 —— 对产物 CSS 里所有"display:flex + gap
-// 同条声明"的规则, 在 @supports not (aspect-ratio: 1/1) 闸门下(Chrome 88+/Safari 15
-// 才有 aspect-ratio, 现代内核命中 false 整块跳过, 不产生双重间距)生成 sibling margin
-// 等价回退: 横向容器 margin-left、flex-direction: column 容器 margin-top;
-// grid 的 gap Chrome 66 本就支持, 明确跳过; display 不在同条声明的 gap 规则跳过
-// (那类由 compat.css 的 .flex.gap-[...] 前缀选择器覆盖)。媒体查询上下文原样保留。
-// ⚠️ 接线必须走 generateBundle 后处理而非 postcss.config: 后者会把 UnoCSS 注入的
-// 虚拟 CSS 也拉进 postcss 解析(其产物有 postcss 8 解析不了的语法, 实测报
-// Missed semicolon), 这里跳过 unocss 资产。
-function flexGapCompatPostCSS() {
-  const pending: { selector: string; prop: string; value: string; media: string | null }[] = []
-  return {
-    postcssPlugin: 'flex-gap-compat',
-    Rule(rule: postcss.Rule) {
-      let display = ''
-      let direction = ''
-      let gap = ''
-      rule.each((node) => {
-        if (node.type !== 'decl') return
-        const prop = node.prop.toLowerCase()
-        if (prop === 'display') display = node.value.toLowerCase()
-        else if (prop === 'flex-direction') direction = node.value.toLowerCase()
-        else if (prop === 'gap') gap = node.value.trim()
-      })
-      if (!gap || (display !== 'flex' && display !== 'inline-flex')) return
-      const parts = gap.split(/\s+/)
-      const rowGap = parts[0]
-      const colGap = parts[1] || parts[0]
-      const isColumn = direction.includes('column')
-      const media =
-        rule.parent?.type === 'atrule' && (rule.parent as postcss.AtRule).name === 'media'
-          ? (rule.parent as postcss.AtRule).params
-          : null
-      pending.push({
-        selector: `${rule.selector} > * + *`,
-        prop: isColumn ? 'margin-top' : 'margin-left',
-        value: isColumn ? rowGap : colGap,
-        media
-      })
-    },
-    RootExit(root: postcss.Root) {
-      if (pending.length === 0) return
-      const supports = postcss.atRule({
-        name: 'supports',
-        params: 'not (aspect-ratio: 1 / 1)',
-        raws: { before: '\n/* 以下由 flex-gap-compat 自动生成(老内核 flex gap 回退), 请勿手改 */\n' }
-      })
-      const byMedia = new Map<string, typeof pending>()
-      for (const item of pending) {
-        const key = item.media ?? ''
-        if (!byMedia.has(key)) byMedia.set(key, [])
-        byMedia.get(key)!.push(item)
-      }
-      for (const [media, items] of byMedia) {
-        let container: postcss.AtRule = supports
-        if (media) {
-          container = postcss.atRule({ name: 'media', params: media })
-          supports.append(container)
-        }
-        for (const item of items) {
-          container.append(postcss.rule({ selector: item.selector, nodes: [postcss.decl({ prop: item.prop, value: item.value })] }))
-        }
-      }
-      root.append(supports)
-      pending.length = 0
-    }
-  }
-}
-flexGapCompatPostCSS.postcssPlugin = 'flex-gap-compat'
-
-// 构建期后处理: 逐个 CSS 产物跑上面的插件(跳过 UnoCSS 的虚拟资产)。
-// ⚠️ 必须 enforce: 'post' + 挂在插件列表末尾 —— vite:css-post 会在自己的
-// generateBundle 里重写 CSS 资产内容, normal 阶段的修改会被它整体覆盖。
-async function flexGapCompatPlugin(): Promise<import('vite').Plugin> {
-  return {
-    name: 'flex-gap-compat',
-    enforce: 'post',
-    apply: 'build',
-    async generateBundle(_, bundle) {
-      for (const file of Object.keys(bundle)) {
-        if (!file.endsWith('.css') || file.includes('unocss')) continue
-        const asset = bundle[file]
-        if (asset.type !== 'asset' || typeof asset.source !== 'string') continue
-        try {
-          const result = await postcss([flexGapCompatPostCSS()]).process(asset.source, { from: file })
-          asset.source = result.css
-        } catch (e) {
-          const err = e as { line?: number; column?: number; reason?: string }
-          if (err?.column) {
-            const src = asset.source as string
-            const at = src.split('\n').slice(0, (err.line ?? 1) - 1).join('\n').length + err.column
-            console.error(`[flex-gap-compat] ${file} @${at}: ${err.reason}\n...${src.slice(Math.max(0, at - 120), at + 120)}...`)
-          }
-          throw e
-        }
-      }
-    }
-  }
-}
 
 // 构建期版本目录: 部署脚本注入 JC_BUILD_TS=YYYYMMDD-HHMMSS, 产物落 dist/assets/<TS>/.
 // 目的: 让 index.html 的资源引用与 Workbox precache manifest 在同一次构建里天然自洽
@@ -155,18 +52,6 @@ export default defineConfig({
   plugins: [
     UnoCSS(),
     vue(),
-    // 低版本 WebView 兼容打包(2026-10-15, 方案 B):
-    // - targets chrome61: 老内核浏览器（Chrome 61+）也能跑本 web 站。
-    //   modern 产物经 build.target es2018 降级语法(?. / ?? 由 esbuild 转换)吃下 61+;
-    //   legacy 产物(SystemJS + core-js)给无 ESM 的 <61 浏览器(nomodule 自动分流)。
-    // - modernPolyfills: true —— modern 产物也注入 core-js 补运行时 API 缺口(replaceAll/at 等,
-    //   61~86 区间的 WebView 常缺), modern 用户多下一个 ~10KB 级并行小文件。
-    // - ⚠️ 硬地板 Chrome 49: Vue 3 响应式依赖 Proxy, 无法 polyfill —— 低于它谁来打包都无解,
-    //   壳侧 DeviceProbe 门槛(JcDeviceDiagnostics.MIN_WEBVIEW_MAJOR=61)与此对齐。
-    legacy({
-      targets: ['chrome >= 61'],
-      modernPolyfills: true
-    }),
     AutoImport({
       imports: ['vue', 'vue-router', 'pinia', '@vueuse/core'],
       dts: 'src/types/auto-imports.d.ts',
@@ -212,10 +97,9 @@ export default defineConfig({
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         // 不做 API/字体 runtimeCaching: 字体外链已删除(§5.2), API 一律走网络不缓存。
-        // 但静态资源要留一条运行时缓存(2026-10-15 方案 B, 2026-11-02 改 NetworkFirst):
-        // legacy 产物被 globIgnores 排除在 precache 之外(不让所有设备离线包翻倍), 低版本
-        // WebView 靠这条在首次加载后把自己的 bundle 存进 Cache Storage, 二次启动弱网/离线
-        // 时回退缓存。产物文件名带 hash 不可变, 缓存内容安全。
+        // 但静态资源要留一条运行时缓存(2026-11-02 改 NetworkFirst): 未被 precache 的资产
+        // (见下方 globIgnores)在首次加载后把自身存进 Cache Storage, 二次启动弱网/离线时回退缓存。
+        // 产物文件名带 hash 不可变, 缓存内容安全。
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/assets/'),
@@ -231,11 +115,7 @@ export default defineConfig({
             }
           }
         ],
-        // legacy 产物(-legacy-* / legacy-polyfills)不进 precache: 只有 <61 的 WebView 会下载它们,
-        // precache 进清单等于让 100% 的 modern 设备为 0% 用得上的文件付离线包体积。
-        // 低版本设备的缓存由上面 runtimeCaching 的 NetworkFirst 在运行时补上(命中缓存
-        // 回退时 Cache Storage 里已有上次成功下载的 bundle)。
-        // globIgnores 里第二块(2026-11-10): video-vendor(artplayer + hls.js), 落盘 737KB
+        // globIgnores: video-vendor(artplayer + hls.js)不进 precache, 落盘 737KB
         // (占清单 30%)、**gzip 后 218KB** 才是真实网络成本 —— 谈收益时必须分清这两个口径。
         // 只有播放页用: usePlayer.ts 静态引入, 而引用它的只有 PlayView / LiveView 两个
         // **懒加载**路由。关键认知(最容易搞反的一点): 懒加载只决定"何时 import 执行",
@@ -249,16 +129,14 @@ export default defineConfig({
         // "we'd rather wait until the networkPromise resolves"), 所以慢链路只是"第一次慢
         // 1.8s 左右"(218KB @ 118KB/s), 不会白屏; 下完即进 jc-assets, 同版本内再进播放页
         // 命中 HTTP 长缓存 + jc-assets, 零成本。
-        globIgnores: ['**/*legacy*', '**/video-vendor-*']
+        globIgnores: ['**/video-vendor-*']
       }
     }),
-    // 老内核 flex-gap 回退必须最后跑(enforce post): 见函数内注释
-    await flexGapCompatPlugin()
   ],
   build: {
-    // es2018: modern 产物要能跑在 WebView 61+(es2020 的 ?. / ?? 需要 Chrome 80)。
-    // esbuild 降级语法; 与上面 legacy 插件的 chrome61 targets 同一口径。
-    target: 'es2018',
+    // 现代浏览器基线：不再为老内核降级语法，也不产出 legacy 分流产物。
+    // 老浏览器用户自行升级（TV 端已是原生实现，web 只服务桌面/移动浏览器）。
+    target: 'es2020',
     cssCodeSplit: true,
     // 版本目录(见顶部 BUILD_TS 说明): 有 TS 时资源落 assets/<TS>/, 否则保持 assets/
     assetsDir: BUILD_TS ? `assets/${BUILD_TS}` : 'assets',
