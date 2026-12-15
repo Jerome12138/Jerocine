@@ -15,7 +15,7 @@ import com.jerocine.shell.platform.ServiceLocatorPlatform
  * 与它并列的 `EntryRouterActivity` / packageName / 版本号都在宿主，它却住在"原生壳"库里，
  * 语义错位（详见 `docs/单包合并架构复盘与共性件组织方案-2026-10-12.md` §3）。
  *
- * 内容为应用级初始化（Web 壳已删除，这里是唯一一套）：
+ * 内容为应用级初始化（全应用唯一一套）：
  * 依赖方向 :app → :tvshell，因此这里引用 tvshell 的 ServiceLocator 是允许的。
  */
 class JerocineApp : Application() {
@@ -70,7 +70,7 @@ class JerocineApp : Application() {
         //   API_BASE = 原生接口根(含 /api, 形状同前端 VITE_API_BASE) —— 接口域运行时不可变;
         //   WEB_BASE = 出厂站点地址（设备码登录页等仍用它拼地址，设置抽屉可改）。
         // M3 Task 19：视觉/动效门面启动时解析一次（档位 + 系统动画开关）并缓存。
-        // 2026-12-14：Web 壳删除后不再有「远端壳策略 / 灰度分桶 / 用户壳选择」，
+        // 不存在「远端策略 / 灰度分桶 / 用户选择」这类入口，
         // 那套拉取与写入（ShellPolicyFetcher / ShellPolicyStore）已一并移除。
         installTelemetryOnce()
 

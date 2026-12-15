@@ -9,7 +9,7 @@
     <string name="download_channel_name">视频下载</string>
     <string name="download_channel_description">影视下载任务进度与状态</string>
 
-    <!-- 下载管理页(两壳共用, 硬编码在布局里会让两壳的翻译/无障碍都失效) -->
+    <!-- 下载管理页(公共页, 硬编码在布局里会让翻译/无障碍都失效) -->
     <string name="download_title">下载管理</string>
     <string name="download_back">返回</string>
     <string name="download_tab_episodes">选集下载</string>
@@ -42,7 +42,7 @@
     <string name="download_batch_export_fmt">导出选中 (%1$d)</string>
     <string name="download_batch_deleted">已删除 %1$d 个任务</string>
     <string name="download_batch_delete_confirm">删除选中的 %1$d 个任务?\n\n将同时删除这些集的下载缓存分片, 之后需要重新下载。已导出的文件不会被删除。</string>
-    <!-- 选集行/空态/复制链接(player-core 两壳共用, 不硬编码) -->
+    <!-- 选集行/空态/复制链接(player-core 公共串, 不硬编码) -->
     <string name="download_episode_name">第 %1$d 集</string>
     <string name="download_copy_link">复制链接</string>
     <string name="download_copied">链接已复制</string>

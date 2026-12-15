@@ -18,7 +18,7 @@ import androidx.annotation.Nullable;
  *       链路抖动误计为 WebView 能力不足"的场景(误计会把弱网用户**永久**踢进原生壳)。</li>
  * </ul>
  *
- * <p>方向语义由 :app 的 NetLinkTest 双向锁定; 两壳调用点的现状行为(含各自注释口径)在
+ * <p>方向语义由 :app 的 NetLinkTest 双向锁定; 各调用点的现状行为(含注释口径)在
  * 下沉时逐分支保留 —— 见两处调用点注释。</p>
  */
 public final class NetLink {
@@ -35,7 +35,7 @@ public final class NetLink {
      * 一次网络探测的结论 → 是否有网。
      *
      * @param determined 探测结论: {@code TRUE}=有网(ActiveNetworkInfo 存在且已连接);
-     *                   {@code FALSE}=无网(**两壳既有口径一致**: 拿得到服务但拿不到
+     *                   {@code FALSE}=无网(**口径一致**: 拿得到服务但拿不到
      *                   ActiveNetworkInfo, 与"拿得到但未连接"同样按无网处理);
      *                   {@code null}=判定不了(拿不到 ConnectivityManager / 探测抛异常)。
      * @param failOpen   方向参数: {@link #FAIL_OPEN} / {@link #FAIL_CLOSED}。

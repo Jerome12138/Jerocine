@@ -12,7 +12,7 @@ import android.webkit.WebView;
 import com.jerocine.player.data.CrashLog;
 
 /**
- * 设备诊断信息收集（2026-12-14：Web 壳删除后只剩这一个入口）。
+ * 设备诊断信息收集（端侧唯一入口）。
  *
  * 展示机型/系统/内核/分辨率/内存/应用版本，**一键复制发给维护者**，远程排障不用再让用户
  * adb logcat。判定口径与原生壳的 LITE/FULL 档位（{@code VisualTierResolver}）同源：
@@ -48,11 +48,8 @@ public final class JcDeviceDiagnostics {
     /**
      * 当前 WebView 内核主版本；读不到返回 0。
      *
-     * <p><b>路由({@code DeviceProbe})与诊断页共用这一份实现</b> —— 两处口径必须一致,
-     * 否则会出现"诊断页说满足 Web 容器条件、路由却判原生壳"的矛盾。2026-10-12 真机实测:
-     * 路由原先自己反射 {@code WebView.getCurrentWebViewPackageName()}, 该 API 已废弃,
-     * 在新系统上取不到值而返回 0 → AUTO 恒判原生壳(API 37 设备 WebView 实为 Chrome 150,
-     * 明明达标却一直进不了 Web 壳)。</p>
+     * <p><b>诊断页与视觉档位判定共用这一份口径</b> —— 两处必须一致，否则会出现
+     * "诊断说 LITE、界面跑 FULL"的矛盾。</p>
      *
      * <p>轻量: 只读包信息, <b>不构造 WebView</b>(不触发内核加载), 任意线程可调。</p>
      */
@@ -120,9 +117,8 @@ public final class JcDeviceDiagnostics {
         /**
          * 一句话判定：这台机器跑的是精简档还是完整档。
          *
-         * 2026-12-14：原来这里回答"能不能跑 Web 容器壳"，Web 壳删除后改答**视觉档位**
-         * （与 `VisualTierResolver.resolve` 同一套阈值，用户在诊断里看到的档位与设置里的
-         * 动效档位是同一个判定）。
+         * 回答**视觉档位**（与 `VisualTierResolver.resolve` 同一套阈值，
+         * 诊断里看到的档位与设置里的动效档位是同一个判定）。
          */
         public String verdict() {
             if (totalRamMB <= 0L) {

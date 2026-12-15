@@ -20,19 +20,11 @@ import com.jerocine.shell.settings.ShellPrefs;
 import java.util.Locale;
 
 /**
- * 设置抽屉 —— 单包双壳**共用一份**（下沉到 player-core，细则 §5.1 / §6.3）。
- * 命名与设计稿 §6.3 对齐（2026-10-12 由 `SettingsDrawerController` 改名 `JcSettingsDrawer`、
- * 内部接口 `Host` 改名 `JcSettingsHost`），与 core `ui` 包其他公共件（`JcDialog` /
- * `JcDeviceDiagnostics` / `GlassToast`）保持同一命名规范。
+ * 设置抽屉 —— 壳层设置的**唯一实现**（在 player-core，与 `JcDialog` / `JcDeviceDiagnostics` /
+ * `GlassToast` 同一命名规范）。
  *
- * 合并前 web 壳在 WebShellActivity 里内联约 450 行构建、原生壳是全页 SettingsFragment；
- * 现在两壳都在 onCreate 里 new 出本控制器，外观与交互完全一致
- * （§10 验收项"设置页在两种模式下同一份抽屉、外观一致"）。
- *
- * 设计原则: 通用项(广告过滤/设备诊断/服务器/版本/检查更新/壳模式/退出)直接处理;
- * 壳特有项(刷新页面/账号登录态/显示模式/减少动效)通过 {@link JcSettingsHost} 回调交给各壳实现:
- * web 壳有"显示模式"无"减少动效", 原生壳相反 —— 由 host.hasDisplayMode()/hasMotionRow()
- * 各自隐藏对方那一行。
+ * 设计原则：抽屉自己负责**通用项**（广告过滤 / 设备诊断 / 服务器 / 版本 / 检查更新 / 退出），
+ * 与当前界面状态相关的项（刷新当前页 / 账号登录态 / 减少动效）通过 {@link JcSettingsHost} 回调交给宿主。
  *
  * 用法:
  *   controller = new JcSettingsDrawer(activity, prefs, host);
@@ -40,20 +32,18 @@ import java.util.Locale;
  *   controller.show();           // 菜单键/按钮触发
  *   controller.hide();           // 外部点击/返回键
  *   controller.refreshAccount(); // 登录态变化时刷新账号行
- *   controller.refreshDisplayMode(); // web 壳显示模式变化时刷新
  */
 public class JcSettingsDrawer {
 
     // ==================== 设计令牌 ====================
     // ⚠️ 颜色/尺寸的**唯一真源**是 player-core 的 res/values/colors.xml + res/values/dimens.xml。
-    //    本类不再写十六进制/数字字面量 —— 历史上本类与 web 壳的 WebShellActivity 各存一份 GF_*
-    //    与 DRAWER_W_DP/ROW_H_DP(加上资源共 3 份), 改一处色必漏另两处(2026-10-12 收编)。
-    //    编程式构建 View 仍需要 int, 但一律经 JcUi.col(...) / JcUi.dimenPx(...) 从资源解析。
-    /** 壳特有操作回调 —— web 壳和原生壳各自实现 */
+    //    本类不写十六进制/数字字面量；编程式构建 View 需要的 int 一律经
+    //    JcUi.col(...) / JcUi.dimenPx(...) 从资源解析（改一处即全局生效）。
+    /** 宿主侧回调（与界面状态相关的项由宿主实现） */
     public interface JcSettingsHost {
-        /** 轻提示 —— 两壳统一走 core 的 {@link GlassToast}(玻璃风格, TV 上观感一致) */
+        /** 轻提示 —— 统一走 core 的 {@link GlassToast}(玻璃风格, TV 上观感一致) */
         void toast(String msg);
-        /** 刷新页面(web: webView.reload; 原生: 刷新数据) */
+        /** 刷新当前页数据 */
         void onRefreshPage();
         /** 退出应用 */
         void onExitApp();
@@ -72,29 +62,9 @@ public class JcSettingsDrawer {
         /** 账号行信息(标题/副标题/按钮文案/是否登录) */
         AccountInfo getAccountInfo();
 
-        // ---- 壳类型 ----
+        // ---- 减少动效 ----
         /**
-         * 当前是不是 Web 壳。
-         *
-         * 抽屉据此收敛"某壳专属"的条目与文案 —— 原生壳下"显示模式"之类 web 专属项不出现，
-         * "刷新页面 / 检查更新"的副标题也不能带 web 口径（"重新加载当前站点" / "GET /app/version/latest"
-         * 在原生壳里是无意义的）。比只看 hasDisplayMode()/hasMotionRow() 更直白:
-         * 那两个是"本壳有没有这一行", 这个是"本壳是谁", 加新差异项时判据不漂。
-         */
-
-        // ---- 显示模式(web 特有; 原生 hasDisplayMode=false 隐藏) ----
-        /** 是否显示"显示模式"行(原生壳返回 false) */
-        boolean hasDisplayMode();
-        /** 循环切换显示模式 */
-        void onCycleDisplayMode();
-        /** 当前显示模式标签 */
-        String getDisplayModeLabel();
-
-        // ---- 减少动效(原生壳特有; web 壳 hasMotionRow=false 隐藏) ----
-        /**
-         * 是否显示"减少动效"行。
-         * 这是原生壳**唯一**的动画开关入口 —— 抽屉化之前它在全页 SettingsFragment 里,
-         * 抽屉必须保留, 否则用户再也改不了(老设备去抖动全靠它)。
+         * 是否显示"减少动效"行（老设备去抖动全靠它，必须是可发现的入口）。
          */
         boolean hasMotionRow();
         /** 循环切换动效档位(auto → on → off) */
@@ -107,12 +77,8 @@ public class JcSettingsDrawer {
     /**
      * 账号行快照。
      *
-     * ⚠️ 文案（标题/副标题/按钮）**只在这里定义一次**：抽屉两壳共用，账号行的字面量也必须同源，
-     *    否则同一个抽屉在两种模式下显示不同的字（§10 验收项「外观一致」会名存实亡）。
-     *    历史上 web 壳曾在 {@code SettingsDrawerLogic} 里另写一套 accountTitle/accountSubtitle/
-     *    accountActionText（其中 accountSubtitle 从未被生产代码调用、且 refreshAccountRow 恒传
-     *    "登录后…" 副标题 ⇒ 已登录时显示的是未登录文案），已删除。
-     *    各壳只负责把"登录态 + 昵称"喂进来，拼装一律走下面两个工厂。
+     * ⚠️ 文案（标题/副标题/按钮）**只在这里定义一次**，避免同一抽屉在不同状态下显示不同字。
+     *    宿主只负责把"登录态 + 昵称"喂进来，拼装一律走下面两个工厂。
      *
      * `title` 取昵称（拿不到才退回"已登录"）；`subtitle` 区分已/未登录两句。
      */
@@ -126,7 +92,7 @@ public class JcSettingsDrawer {
             this.actionText = actionText; this.loggedIn = loggedIn;
         }
 
-        /** 未登录 —— 抽屉两壳唯一来源 */
+        /** 未登录 —— 抽屉唯一来源 */
         public static AccountInfo loggedOut() {
             return new AccountInfo("未登录", "登录后收藏 / 历史 / 跳过设置多端同步", "登录", false);
         }
@@ -148,7 +114,6 @@ public class JcSettingsDrawer {
     private LinearLayout settingsPanel;
     private View settingsFirstFocus;
     private FrameLayout adFilterSwitch;
-    private TextView displayModeValue;
     private TextView motionValue;
     private TextView accountAction;
     private TextView accountTitleView;
@@ -215,7 +180,6 @@ public class JcSettingsDrawer {
         settingsPanel.removeAllViews();
         settingsFirstFocus = null;
         adFilterSwitch = null;
-        displayModeValue = null;
         motionValue = null;
         accountAction = null;
         accountTitleView = null;
@@ -239,7 +203,6 @@ public class JcSettingsDrawer {
         settingsPanel.addView(head, rowParams(ViewGroup.LayoutParams.WRAP_CONTENT, 8));
 
         // ---------- 置顶: 刷新 ----------
-        // 文案随壳: web 壳重新加载站点, 原生壳重新拉取当前页数据 —— 原生壳没有"站点"可言。
         addNavRow("刷新数据",
                 "重新拉取当前页面内容", "", () -> {
             host.onRefreshPage();
@@ -294,10 +257,6 @@ public class JcSettingsDrawer {
                         if (motionValue != null) motionValue.setText(host.getMotionLabel());
                     });
         }
-        if (host.hasDisplayMode()) {
-            displayModeValue = addNavRow("显示模式", "TV → 桌面 → 自动（壳内默认 TV）",
-                    host.getDisplayModeLabel(), host::onCycleDisplayMode);
-        }
         addNavRow("退出应用", "", "", () -> {
             hide();
             host.onExitApp();
@@ -345,15 +304,10 @@ public class JcSettingsDrawer {
         return open;
     }
 
-    /** 登录态变化时刷新账号行(web 壳异步读 web 登录态后调用) */
+    /** 登录态变化时刷新账号行 */
     public void refreshAccount(AccountInfo info) {
         if (accountTitleView != null) accountTitleView.setText(info.title);
         if (accountAction != null) accountAction.setText(info.actionText);
-    }
-
-    /** 显示模式变化时刷新行右侧标签(web 壳) */
-    public void refreshDisplayMode(String label) {
-        if (displayModeValue != null) displayModeValue.setText(label);
     }
 
     // ==================== UI 辅助方法(公式已下沉 core 的 JcUi, 这里仅一行转引保调用点不变) ====================

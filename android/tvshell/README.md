@@ -1,6 +1,6 @@
 # Jerocine影视 — 原生 Android TV 客户端
 
-> **现状（2026-12-14 起）**：安卓端**只有这一套原生实现**。Web 壳（Capacitor/Cordova/WebView）已整体删除，
+> **现状**：安卓端**只有这一套原生实现**（纯原生，无网页渲染层），
 > APK 里不再有第二种形态、也不再按设备能力选壳 —— 启动路径固定 `EntryRouterActivity`（无 UI 转发）
 > → 本模块的 `NativeShellActivity`。设备差异由壳内 `VisualTierResolver` 分 **LITE / FULL** 两档
 > （阈值 `MIN_SDK=24` / `MIN_MEMORY_GB=2`），不再是"换一个壳"。

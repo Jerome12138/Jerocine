@@ -22,7 +22,7 @@ sealed interface LiveSourcesState {
 enum class LiveHiddenReason {
     /** 站点未开启直播（或明确返回空源列表） */
     SITE_DISABLED,
-    /** 站点开了，但本机壳/设备不满足（如 Web 壳无原生播放） */
+    /** 站点开了，但本机设备不满足播放条件 */
     DEVICE_UNSUPPORTED,
 }
 

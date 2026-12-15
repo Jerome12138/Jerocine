@@ -98,7 +98,7 @@ deploy/runtime/
 .kotlin/
 
 
-# 安卓工程已上移到顶层 android/(2026-10-15); web/android 只是本地 junction(Capacitor 硬约定平台目录), 不入库
+# 安卓工程在顶层 android/；web/ 下不会生成安卓工程目录
 /web/android/
 deploy/pkg/
 

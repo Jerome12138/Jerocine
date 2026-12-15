@@ -5,13 +5,7 @@ import java.net.URI;
 /**
  * 服务器地址工具 —— **唯一一份**实现。
  *
- * 合并前这里有两份语义相邻却各写各的实现：原生壳 {@code SettingsModel.kt} 的
- * {@code normalizeServerUrl}（只做去空白/去尾斜杠）与 web 壳 {@code ServerNavigationPolicy}
- * 的 {@code hostOf / isInAppHost}（站内导航判定）。细则 §5.1 要求合并成 core 一份。
- *
- * 2026-12-14：Web 壳删除后，原 web 壳用于「站内导航判定」的 {@code isInAppHost}
- * 已无生产调用方（那是 WebView 顶层导航才需要的判定），一并移除；
- * 保留 {@code normalize} 与 {@code hostOf}（设置抽屉的服务器地址输入仍要用）。
+ * 服务器地址的**唯一**归一实现：{@code normalize}（去空白 / 去尾斜杠）与 {@code hostOf}（取主机）。
  */
 public final class ServerUrl {
 

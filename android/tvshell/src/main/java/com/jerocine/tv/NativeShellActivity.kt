@@ -142,14 +142,14 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         }
         if (savedInstanceState == null) showBrandSplash()
         maybeResumeLive(savedInstanceState)
-        // 冷启动「继续观看」提示（web 壳 App.vue 的 maybePromptResume，迁原生壳时漏搬了）
+        // 冷启动「继续观看」提示
         maybePromptResume(savedInstanceState)
     }
 
     /**
      * 冷启动「继续观看」提示（2026-12-14 补）。
      *
-     * 等价物是 web 壳的 `maybePromptResume`：仅冷启动一次、取最近一条观看历史、
+     * 规则：仅冷启动一次、取最近一条观看历史、
      * 弹「继续观看 / 取消」，确认后**直接续播**（不是跳详情页再点一次）。
      *
      * 数据来源优先本地历史（播放时就会写本地，冷启动立刻有），
@@ -408,7 +408,7 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
     }
 
     /**
-     * MENU 键 → 切换设置抽屉(与 web 壳同语义)
+     * MENU 键 → 切换设置抽屉
      */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
 
@@ -509,7 +509,7 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
     override fun onExitApp() { finishAffinity() }
 
     /**
-     * 检查更新 —— 原生壳没有自升级通道(下载/安装走 web 壳的 UpdateChecker),
+     * 检查更新 —— 端侧不自升级(下载/安装不在本壳范围内),
      * 这里只查服务端最新版本并如实告知, 与抽屉化之前的全页设置页行为一致。
      */
     override fun onCheckUpdate() {
@@ -529,21 +529,20 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         }
     }
 
-    /** 设备诊断 —— 共用 core 的一份实现(单包双壳同一套字段与判定, 细则 §5.1) */
+    /** 设备诊断 —— 共用 core 的一份实现 */
     override fun onDeviceDiagnostics() {
         JcDeviceDiagnostics.show(this)
     }
 
     /**
-     * 站点地址编辑 —— 原生壳的**唯一**站点切换入口(低配机跑不了 web 壳,
-     * 之前的实现只是提示"请去 web 壳改", 等于把入口关了)。
+     * 站点地址编辑 —— 站点切换的唯一入口。
      * 保存走 ServiceLocator.setServer, 它会同时写 TokenStore 与壳层共享 prefs,
-     * 保证切壳模式后两壳加载的是同一个站点。
+     * 保证切换后接口与站点地址同步（`ServerUrl` 侧仍是同一份归一规则）。
      * 2026-10-29 解耦: 这里只改"页面站点地址"; 安卓自身接口域由构建注入
      * (JEROCINE_API_BASE), 不随本入口漂移。
      */
     override fun onServerUrlEdit() {
-        // 弹窗与归一化都在 core 的 JcServerUrlPrompt(两壳同一份); 本壳回调只做持久化+反馈
+        // 弹窗与归一化都在 core 的 JcServerUrlPrompt; 本壳回调只做持久化+反馈
         JcServerUrlPrompt.show(this, ServiceLocator.serverBase) { url ->
             runCatching { ServiceLocator.setServer(url) }
                 .onSuccess { toast("已保存：${ServiceLocator.serverBase}") }
@@ -563,9 +562,9 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
     }
 
     override fun getAccountInfo(): JcSettingsDrawer.AccountInfo {
-        // 文案拼装一律走 core 的工厂(AccountInfo.loggedIn/loggedOut) —— 两壳账号行必须同源,
+        // 文案拼装一律走 core 的工厂(AccountInfo.loggedIn/loggedOut) —— 账号行文案必须同源,
         // 否则同一个抽屉在两种模式下显示不同的字。这里只喂"登录态 + 昵称"。
-        // 原生壳自登录有昵称; web 壳登录只存了 token(昵称在前端 localStorage) ⇒ 传空退回"已登录"。
+        // 拿不到昵称时传空，工厂会退回"已登录"。
         return if (ServiceLocator.isLoggedIn) {
             JcSettingsDrawer.AccountInfo.loggedIn(ServiceLocator.tokenStore.userName ?: "")
         } else {
@@ -573,9 +572,6 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         }
     }
 
-    override fun hasDisplayMode(): Boolean = false
-    override fun onCycleDisplayMode() {}
-    override fun getDisplayModeLabel(): String = ""
 
     // ---- 减少动效(原生壳特有; 抽屉里的唯一入口) ----
     override fun hasMotionRow(): Boolean = true

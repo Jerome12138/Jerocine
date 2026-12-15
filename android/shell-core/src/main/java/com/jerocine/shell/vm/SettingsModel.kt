@@ -1,7 +1,7 @@
 package com.jerocine.shell.vm
 
 // 服务器地址归一化已下沉 core: com.jerocine.player.data.ServerUrl.normalize
-// (原 normalizeServerUrl 与 web 壳 ServerNavigationPolicy.hostOf 语义相邻、各写一份 → 合并;
+// (归一化与 hostOf 语义相邻、曾各写一份 → 已合并;
 //  单测见 player-core 的 ServerUrlTest)
 
 fun reduceMotionLabel(mode: String): String = when (mode) {

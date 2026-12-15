@@ -50,8 +50,8 @@ public class PlayerAdFilterHelper {
      * 读取持久化的广告过滤开关(默认开) — 供设置页 / 壳层设置抽屉查询。
      *
      * 开关态既要在播放器内持久化,
-     * 又要被"播放器之外"(tv 壳设置抽屉 / web 壳设置抽屉)读写, 所以键名只在这里定义一次,
-     * 键名只在本类定义一次（Web 壳已删除，不再有 localStorage 侧的同名键），
+     * 又要被"播放器之外"(设置抽屉)读写, 所以键名只在这里定义一次,
+     * 键名只在本类定义一次（不存在第二处同名键），
      * 避免各处硬编码 "ad_filter_enabled" 后漂移。
      */
     public static boolean isAdFilterEnabled(Context context) {

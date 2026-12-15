@@ -24,7 +24,7 @@ import java.util.Locale;
 /**
  * 下载前台服务 — Media3 {@link DownloadService} 子类.
  *
- * <p>两壳 manifest 各自声明(遵循 PlayerActivity 先例); 服务在下载入队时被
+ * <p>由 manifest 声明(遵循 PlayerActivity 先例); 服务在下载入队时被
  * {@link DownloadEngine#enqueue} 通过 {@link #sendAddDownload} 拉起, 前台通知实时显示任务数与进度.
  */
 public class JerocineDownloadService extends DownloadService {

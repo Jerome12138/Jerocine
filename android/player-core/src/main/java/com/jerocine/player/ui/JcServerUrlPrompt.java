@@ -12,9 +12,9 @@ import com.jerocine.player.R;
 import com.jerocine.player.data.ServerUrl;
 
 /**
- * 服务器地址输入弹窗 —— 单包双壳共用的**唯一一份**（2026-11-05 组件化二期 A2 下沉）。
+ * 服务器地址输入弹窗 —— **唯一一份**实现。
  *
- * <p>下沉前两壳各写一份（web 壳 {@code WebShellActivity.promptServerUrl} 手写
+ * <p>此前各处各写一份（
  * AlertDialog + 内联归一化；原生壳 {@code NativeShellActivity.onServerUrlEdit}
  * JcDialog.custom + 本地 withScheme），行为已漂移。统一规则：</p>
  * <ul>
@@ -25,9 +25,9 @@ import com.jerocine.player.data.ServerUrl;
  *       {@link JcDialog#contentPaddingX} 与标题左对齐。</li>
  * </ul>
  *
- * <p>壳特有逻辑留在 {@code onSave} 回调里：web 壳写 jerocine_prefs/server_url +
+ * <p>持久化逻辑留在 {@code onSave} 回调里：写 jerocine_prefs/server_url +
  * {@code ServiceLocator.setServer} + 重新 loadUrl；原生壳 {@code ServiceLocator.setServer}
- * + toast 反馈。软键盘拉起（原生壳既有写法）随弹窗下沉，两壳一致。</p>
+ * + toast 反馈。软键盘拉起随弹窗一起提供，各入口一致。</p>
  */
 public final class JcServerUrlPrompt {
 
@@ -52,7 +52,7 @@ public final class JcServerUrlPrompt {
         input.setHint("https://example.com");
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         input.setSingleLine(true);
-        // 玻璃暗色弹窗里 EditText 用浅色文字/提示 —— 两壳原实现同款
+        // 玻璃暗色弹窗里 EditText 用浅色文字/提示
         // (取色/取尺寸一律走 JcUi 唯一入口 —— A3 令牌入口铁律, R1 评审收编)
         input.setTextColor(JcUi.col(activity, R.color.jc_text));
         input.setHintTextColor(JcUi.col(activity, R.color.jc_text_tertiary));

@@ -59,7 +59,7 @@ class UpdateDecisionTest {
 
     @Test
     fun parsesResponseWithUnknownFieldsIgnored() {
-        // 2026-12-14：Web 壳删除后 `shellPolicy` 字段已从 AppVersion 移除。
+        // `shellPolicy` 字段已从 AppVersion 移除。
         // 这里保留一条「老响应带 shellPolicy」的回归：服务端可能还在下发，客户端必须当未知字段忽略。
         val legacy = """{"id":1,"channel":0,"versionCode":1138,"versionName":"1.1.0",
             "apkUrl":"https://x/a.apk","changelog":"c","force":false,

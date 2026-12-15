@@ -10,7 +10,7 @@ import org.junit.Test;
  * {@link JcSettingsDrawer.AccountInfo} 的 JVM 单测（本机可跑，不需要设备/模拟器）：
  *   cd android && ./gradlew :player-core:testDebugUnitTest
  *
- * 为什么要单测一个"字符串工厂"：设置抽屉是**两壳共用**的，账号行文案只在 core 定义一次，
+ * 为什么要单测一个"字符串工厂"：设置抽屉是**唯一一份**，账号行文案只在 core 定义一次，
  * 一旦有人把它改回两边各拼各的，或改了字面量而只改一边，同一个抽屉就会在两种模式下显示不同的字。
  * 这里把字面量钉住，任何一侧漂移都会让用例变红。
  */
@@ -37,7 +37,7 @@ public class AccountInfoTest {
 
     @Test
     public void loggedIn_fallsBackWhenNameMissing() {
-        // web 壳登录只存 token（昵称在前端 localStorage），喂空串是常态 —— 不能渲染成空标题
+        // 只有 token 拿不到昵称时，喂空串是常态 —— 不能渲染成空标题
         for (String blank : new String[] {null, "", "   "}) {
             JcSettingsDrawer.AccountInfo a =
                     JcSettingsDrawer.AccountInfo.loggedIn(blank);

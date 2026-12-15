@@ -53,7 +53,7 @@ fun launchNativePlayer(context: Context, payload: NativePlayerPayload) {
  *
  * 壳层不再预拉「全部源 × 全部频道」：直接起 LivePlayerActivity，由播放器自己
  * 先显示加载态、再拉上次看的那个源起播、其余源后台补 —— 点「直播」立刻有反应，
- * 且 Web 壳走的是同一个 Activity + 同一个模式，两端行为一致。
+ * 各入口都走同一个 Activity + 同一个模式，行为一致。
  */
 fun launchLiveCatalog(context: Context, apiBase: String) {
     val intent = Intent(context, LivePlayerActivity::class.java).apply {

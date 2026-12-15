@@ -9,18 +9,11 @@ import com.jerocine.tv.NativeShellActivity;
 /**
  * 唯一 launcher Activity。
  *
- * 2026-12-14：**Web 壳已删除**，本类不再做任何路由选择 —— 它现在只是一层
- * 「无 UI 的透明转发页」，保证桌面图标的启动路径不变（launcher 声明留在这里，
- * 外部 deep link 的 extras 也照旧透传给原生壳）。
+ * 本类只做一件事：把启动意图**透明转发**给原生壳，保证桌面图标的启动路径稳定
+ * （launcher 声明留在这里，外部 deep link 的 extras 照旧透传）。
+ * 设备能力差异由原生壳内部的 `VisualTierResolver` 分 LITE/FULL 两档处理。
  *
- * 曾经承担的三件事，现状：
- * - <b>设备能力探针</b>（SDK/WebView/内存三阈值 → WEB/NATIVE）：随 Web 壳一并删除。
- *   低配设备现在由原生壳内部的 `VisualTierResolver` 分 LITE/FULL 两档，
- *   不再需要「换一个壳」这种更重的降级手段。
- * - <b>用户壳选择</b>（auto/web/native）：只剩一个壳，选择项已无意义。
- * - <b>远端壳策略</b>（ShellPolicy / nativePercent 灰度）：同上。
- *
- * 设计为无 UI 的透明转发页：用户看到的第一帧就是原生壳的启动画面。
+ * 无 UI：用户看到的第一帧就是原生壳的启动画面。
  */
 public class EntryRouterActivity extends Activity {
 

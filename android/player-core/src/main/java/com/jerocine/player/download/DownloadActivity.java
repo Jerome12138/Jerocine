@@ -134,7 +134,7 @@ public class DownloadActivity extends AppCompatActivity {
         engine = DownloadEngine.get(this);
 
         bindViews();
-        // 问题1: 壳层主题(如 web 壳 AppTheme)自带 ActionBar 时, 页顶会挂一条系统亮色标题栏
+        // 问题1: 壳层主题自带 ActionBar 时, 页顶会挂一条系统亮色标题栏
         // 显示应用名"Jerocine影视" —— 下载页有自己的标题栏(返回+标题), 这里统一隐藏
         // (不依赖 manifest 主题是否 NoActionBar)。
         androidx.appcompat.app.ActionBar ab = getSupportActionBar();
@@ -364,7 +364,7 @@ public class DownloadActivity extends AppCompatActivity {
      *
      * <p>必须显式铺样式: {@code new Button(this)} 走的是 Material 默认主题(亮色实底+大圆角),
      * 在深色玻璃页面上非常突兀; 且默认背景不含 state_focused 分支 → D-pad 看不到焦点。
-     * (问题2/5: 旧 smallAction 继承壳层 Material 主题 —— web 壳 AppTheme 是 Light.DarkActionBar,
+     * (问题2/5: 旧 smallAction 继承壳层 Material 主题 —— Light.DarkActionBar,
      * 按钮渲染成亮灰实底深色字, 与整页深色玻璃风格完全脱节(2026-10-08 pad 截图实锤)。)
      *
      * <p>两形态差异逐字段保持原值:

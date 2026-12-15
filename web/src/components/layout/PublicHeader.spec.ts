@@ -6,8 +6,7 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 /**
  * PublicHeader 结构守护（2026-12-14 重写）。
  *
- * 本文件原来锁的是「顶栏最右的刷新 / 设置按钮」（TV 模式专属入口）。
- * Web 端 TV 模式删除后，那组按钮（`TvHeaderActions` / `.jc-tv-actions`）一并移除，
+ * 本文件锁的是顶栏结构：只保留站名 / 搜索 / 导航 / 移动端菜单。
  * 原三条断言已无对象；这里换成两条仍有价值的结构事实。
  */
 
@@ -51,7 +50,7 @@ describe('PublicHeader × 顶栏结构', () => {
     expect(wrapper.find('.jc-header__nav').exists()).toBe(true)
   })
 
-  it('不再有 TV 模式的顶栏操作区（Web 端 TV 模式已删除）', async () => {
+  it('顶栏没有额外的操作区按钮', async () => {
     const wrapper = await mountHeader(router)
     expect(wrapper.find('.jc-tv-actions').exists()).toBe(false)
   })

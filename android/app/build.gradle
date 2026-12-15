@@ -1,5 +1,5 @@
 apply plugin: 'com.android.application'
-// 宿主 :app 承载进程级 Kotlin 代码（JerocineApp，2026-10-12 从 :tvshell 迁来；原 DeviceProbe 已随 Web 壳删除），
+// 宿主 :app 承载进程级 Kotlin 代码（JerocineApp，2026-10-12 从 :tvshell 迁来），
 // 需要自己 apply Kotlin 插件（版本由根 buildscript classpath 统一提供）。
 apply plugin: 'org.jetbrains.kotlin.android'
 
@@ -35,7 +35,7 @@ if (media3Version == null || okhttpVersion == null) {
 //   JEROCINE_API_BASE  接口根, 形状与前端 VITE_API_BASE 一致: 含 /api、不含版本号
 //                      (如 https://jerocine.art/api), 代码侧拼 /v1/xxx。
 //                      /api 是部署拓扑(反代挂载点)属配置; /v1 是代码契约(DTO/端点形状)属代码。
-//   JEROCINE_WEB_BASE  出厂站点地址(web 壳加载页/设置抽屉的默认值, 如 https://jerocine.art)。
+//   JEROCINE_WEB_BASE  出厂站点地址(设置抽屉里「服务器地址」的默认值, 如 https://jerocine.art)。
 // 优先级: gradle property(-PjerocineApiBase) > 环境变量 > 占位默认。
 // 占位用 .invalid(RFC 2606 保留 TLD): 公开仓自构建不注入时"明确没配后端"而非悄悄连错家;
 // 两者都注入才有完整功能的 APK。
@@ -156,7 +156,7 @@ try {
 
 // Android Lint 策略(2026-10-15 定稿): 本模块**不设** NewApi fatal 守卫 —— 与 player-core/tvshell 分层:
 //   - player-core(公共页面) / tvshell: error 'NewApi', API 兼容性硬要求(低配老设备必经路径)。
-//   - :app(宿主): 只做 launcher 转发（Web 壳已删除），允许使用现代 API,
+//   - :app(宿主): 只做 launcher 转发，允许使用现代 API,
 //     NewApi 保持默认 error 级(只进 lint 报告, 不断构建)。
 //   ⚠️ 例外纪律: 本模块里的**进程级代码**(JerocineApp)在 Android 6 设备上照样执行,
 //   涉及高版本 API 仍须手写 Build.VERSION.SDK_INT guard —— lint 管不到这层约定, 靠评审把关。

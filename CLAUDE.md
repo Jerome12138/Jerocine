@@ -1,15 +1,15 @@
 # Jerocine — 项目协作说明 (CLAUDE.md)
 
-在线观影站。前端 `web/`（Vue3 + Vite + TS + Pinia + UnoCSS，**只服务桌面 / 移动浏览器与管理端**），后端 `server/`（Go/Gin + GORM + go-redis），`deploy/` 为 Docker Compose 部署；安卓端是**纯原生单包 APK**（Kotlin/Java + ExoPlayer，**不含 WebView / Web 壳**，不远程加载线上站点）。
+在线观影站。前端 `web/`（Vue3 + Vite + TS + Pinia + UnoCSS，只服务桌面 / 移动浏览器与管理端），后端 `server/`（Go/Gin + GORM + go-redis），`deploy/` 为 Docker Compose 部署；安卓端是**纯原生单包 APK**（Kotlin/Java + ExoPlayer）。
 
 ## ⚠️ 安卓播放器架构事实（agent 先读，勿混淆）
 
 - **安卓端是纯原生**：界面与播放器全在 `android/tvshell`（原生 UI）+ `android/player-core`（ExoPlayer/Media3）里，
-  **web 前端不在安卓端运行**（没有 WebView、没有 Capacitor、APK 不加载线上站点）。
+  **web 前端不在安卓端运行**（任何安卓端界面都不经过网页渲染）。
 - `web/src/views/public/PlayView.vue`（ArtPlayer）只给**浏览器**用；改前端样式/行为不会影响安卓端观感，
   改安卓播放器也不影响 web 播放页 —— 两端各自独立。
 - **两端之间没有任何 JS bridge**：`jerocineNative` / `nativePlay` / `nativeLive` / `useNativeAuth` /
-  `window.__jcConfig` / `window.__jcAuth` 已随 Web 壳一并删除。历史、跳过设置、播放设置各端各存一份。
+  历史、跳过设置、播放设置各端各存一份。
 - 做播放器相关功能时：安卓进 `android/player-core`（共享层）与 `android/tvshell`（壳 UI）；web 进 `PlayView.vue`。
   详细机制见下文「Android APK（单一原生壳）」小节。
 
@@ -56,12 +56,10 @@
 |---|---|---|---|
 | `scripts/build-android.sh` | 打安卓包（**单包纯原生**：宿主 `:app` + `:tvshell` + `:player-core` + `:shell-core`），目标 `all` / `web`（等价，`web` 为历史别名） | JDK 17+、Android SDK、**正式签名密钥**（仓库外，见下） | `android/app/build/outputs/apk/<variant>/`，并复制一份到系统下载目录 |
 
-> ⚠️ **2026-12-14 起：Web 壳已彻底删除，安卓端只剩一套原生实现**。APK（`art.jerocine.app`）里
-> 只有原生壳：`EntryRouterActivity`（无 UI 的 launcher 转发页）→ `NativeShellActivity`，
-> 不再按设备能力选壳，也没有 Capacitor / Cordova / WebView，包内**不含任何前端产物**。
-> **`tv` 目标已取消**（传它会明确报错），`web` 目标仅作历史别名与 `all` 等价。
-> 全部安卓代码收敛在**顶层 `android/`** 一个 Gradle 工程；构建**不需要** `web/node_modules`，
-> 不需要 `web/android` junction，也没有 `cap sync` 步骤。
+> APK（`art.jerocine.app`）只有一套原生实现：`EntryRouterActivity`（无 UI 的 launcher 转发页）
+> → `NativeShellActivity`；设备能力只影响壳内视觉档位（FULL/LITE），不影响入口。
+> **`tv` 目标已取消**（传它会明确报错），`web` 目标仅作别名与 `all` 等价。
+> 全部安卓代码收敛在**顶层 `android/`** 一个 Gradle 工程；构建**不依赖** `web/` 目录的任何内容。
 
 `scripts/build-android.sh` 用法：
 
@@ -97,10 +95,8 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
   交付成功后水位线才推进到本次实际构建号，**构建失败不推进**，所以重试仍是同一个号、不白烧号。
   `--keep-version` 关掉自动递增（重发同一版用）；`--` 之后用 `-PwebVersionCode=` 显式指定时
   也跳过递增。脚本自动改过版本源文件时会在结尾提醒提交它。
-- **构建顺序**：`gradlew assemble` 一步，与 web 构建**完全解耦** —— 不跑 `cap sync`、不读 `web/node_modules`、
-  不需要 `@capacitor/cli`。旧的 Capacitor 生成物（`capacitor.config.json` / `capacitor.plugins.json` /
-  `res/xml/config.xml` / cordova 兼容层 / `android/web-stub/` 占位页 / `web/android` junction）与
-  `scripts/cap-sync.sh` 已全部删除，**不要再按旧文档去找它们**。
+- **构建顺序**：`gradlew assemble` 一步，与 web 构建**完全解耦** —— 安卓构建不读取 `web/` 的任何产物或依赖，
+  web 构建也不产出安卓侧配置。
 - **release 必须用正式密钥**，脚本找不到就报错退出（不静默降级成 debug 签名）。
   密钥不入库，也**刻意不从工程目录里读**——必须显式指定：目录里放好 `keystore.properties`
   （键名 `storePassword` / `keyAlias` / `keyPassword`）后用 `JEROCINE_KEY_DIR=<目录>` 指过去，
@@ -210,7 +206,7 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
   - 自定义 Media3 控件布局 `android/player-core/src/main/res/layout/exo_player_control_view.xml`（进度条下方一排[图标+2字]按钮），按钮绑定在 `PlayerDialogHelper.bindControlButtons()`，**不在** `PlayerActivity`。
   - 该模块**没有 AndroidManifest.xml**：`com.jerocine.player.PlayerActivity` 必须由壳清单（`:app` / `:tvshell`）声明，传参统一走 `PlayerActivity.EXTRA_*` 常量，别写字面量字符串。
   - **播放器资源只在 player-core 定义一份**：壳里出现同名 drawable/color/style 会**覆盖库资源**（改了 core 不生效），要改样式改 core，别在壳里复制副本。
-  - **`android/player-core` 事实上的角色 = 「共享层」**（不只有播放器）：原生 UI 件在 `com.jerocine.player.ui`（`JcDialog` / `JcDeviceDiagnostics` / `JcSettingsDrawer` / `GlassToast` / `BrandSplashView`），共用的契约与工具在 `com.jerocine.player.data`（注：2026-12-05 起视觉档位为 **FULL/LITE 两档**，判定在 `:shell-core` 的 `VisualTierResolver`，阈值 `MIN_SDK=24` / `MIN_MEMORY_GB=2`；旧文档中的档位分级已作废）（`ShellPrefs` = prefs 名与键名的唯一声明处、`ServerUrl` = 服务器地址归一与站内判定）。**能被多处复用的东西往这两个包放，别在壳里各写一份**；只有壳内要的才留壳。依赖方向永远是 `:app → :tvshell → :player-core → :shell-core`，**库不得引用壳的类或资源**。`:shell-core`（2026-12-05 新增）是**非 UI 层**：数据/仓储（`com.jerocine.shell.data`）、视觉档位与动效策略（`motion`）、集身份（`epid`）、播放态（`playback`）、设置（`settings`）、自升级判定（`update`）、埋点与崩溃（`telemetry`）、平台适配（`platform`）、纯逻辑 VM（`vm`）。壳路由/壳策略包（`router`）已随 Web 壳删除。两条硬边界：**R3** 反向依赖禁止（`:shell-core` 不得引用 `:player-core`/`:tvshell`/`:app`）；**R4** UI 与 Android 平台 API 只能在 `platform` 包（`ModuleBoundaryTest` 已拦下两次真实错误：包名 `ui/`、包位置 `settings/`）。模块名的 `player` 是历史包袱，按"共享层"理解即可（详见私仓 `JerocineHarness/docs/单包合并架构复盘与共性件组织方案-2026-10-12.md`）。
+  - **`android/player-core` 事实上的角色 = 「共享层」**（不只有播放器）：原生 UI 件在 `com.jerocine.player.ui`（`JcDialog` / `JcDeviceDiagnostics` / `JcSettingsDrawer` / `GlassToast` / `BrandSplashView`），共用的契约与工具在 `com.jerocine.player.data`（注：2026-12-05 起视觉档位为 **FULL/LITE 两档**，判定在 `:shell-core` 的 `VisualTierResolver`，阈值 `MIN_SDK=24` / `MIN_MEMORY_GB=2`；旧文档中的档位分级已作废）（`ShellPrefs` = prefs 名与键名的唯一声明处、`ServerUrl` = 服务器地址归一与站内判定）。**能被多处复用的东西往这两个包放，别在壳里各写一份**；只有壳内要的才留壳。依赖方向永远是 `:app → :tvshell → :player-core → :shell-core`，**库不得引用壳的类或资源**。`:shell-core`（2026-12-05 新增）是**非 UI 层**：数据/仓储（`com.jerocine.shell.data`）、视觉档位与动效策略（`motion`）、集身份（`epid`）、播放态（`playback`）、设置（`settings`）、自升级判定（`update`）、埋点与崩溃（`telemetry`）、平台适配（`platform`）、纯逻辑 VM（`vm`）。壳路由/壳策略包（`router`）已移除。两条硬边界：**R3** 反向依赖禁止（`:shell-core` 不得引用 `:player-core`/`:tvshell`/`:app`）；**R4** UI 与 Android 平台 API 只能在 `platform` 包（`ModuleBoundaryTest` 已拦下两次真实错误：包名 `ui/`、包位置 `settings/`）。模块名的 `player` 是历史包袱，按"共享层"理解即可（详见私仓 `JerocineHarness/docs/单包合并架构复盘与共性件组织方案-2026-10-12.md`）。
   - **进程级的东西放宿主 `:app`**（`com.jerocine.app`）：`JerocineApp`（唯一 Application）与 `EntryRouterActivity`（唯一 launcher，只做无 UI 转发）都在这里。`:app` 因此也 apply 了 Kotlin 插件（这两个类是 Kotlin），并自己声明 `io.coil-kt:coil`（`:tvshell` 里是 `implementation` 作用域、不会传递上来）。
   - **同一份文案/令牌不得各写一份**：账号行文案在 `JcSettingsDrawer.AccountInfo.loggedIn/loggedOut()` 定义一次；视觉档位阈值在 `:shell-core` 的 `VisualTierResolver` 定义一次（`JcDeviceDiagnostics.MIN_*` 是其诊断侧同源引用）；**颜色/尺寸设计令牌的唯一真源是 core 的 `res/values/colors.xml` + `res/values/dimens.xml`** —— 编程式构建 View 一律经 `col(resId)` / `dimenPx(resId)` 从资源解析（core 的 `JcSettingsDrawer` 已收编，壳里不再存第二份十六进制）。⚠️ 工程开了 `android.nonTransitiveRClass=true`：**`:app` 的 Java/Kotlin 里引用库资源必须写全限定 `com.jerocine.player.R.color.*`**（`R.color.*` 只含本模块资源）；XML 里的 `@color/jc_*` 不受影响（走合并后的资源命名空间）。
   - **别把"刻意分叉"当冗余清掉**：`jc_tv_dialog_bg` / `jc_tv_toast_bg`（不透明实面，外壳外层用）与 core 的 `jc_dialog_bg` / `jc_toast_bg`（半透明玻璃，播放器内部用）**故意不同名不同值** —— 若同名，壳会覆盖库、把播放器一起改坏。
@@ -222,8 +218,8 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
 
 ## Android APK（单一原生壳）
 
-- **纯原生，不加载 web**：APK 里没有 WebView / Capacitor / Web 壳；启动路径 `EntryRouterActivity`
-  （无 UI 转发页）→ `NativeShellActivity`。**前端改动对 APK 不生效**，要改观感必须改原生代码并重新打包。
+- **纯原生**：启动路径 `EntryRouterActivity`（无 UI 转发页）→ `NativeShellActivity`。
+  **前端改动对 APK 不生效**，要改观感必须改原生代码并重新打包。
 - **播放器**：`android/player-core` 的 `PlayerActivity`（ExoPlayer/Media3）。原生壳内换源/选集/跳片头片尾/
   自动连播/广告过滤全在端侧完成，与 web 播放页无关。
 - **广告过滤 —— 端侧本地过滤是唯一路径**（2026-10-29 起服务端 `/v1/m3u8/filter`、`/v1/m3u8/proxy` 已下线，
@@ -273,7 +269,7 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
 
 ## Web CSS 层叠约定（2026-11-06 三次踩坑后固化）
 
-**加载顺序**：`virtual:uno.css` → `reset` → `theme.css` → `tv-cards` → `auth-tv` → `compat`
+**加载顺序**：`virtual:uno.css` → `reset` → `theme.css` → `compat`
 →（组件 `<style>` 随各自 chunk 注入，**最晚**）。同特异性下「后者胜」，由此定三条硬约定：
 
 1. **theme.css 里凡会被 UnoCSS 工具类使用的属性（`position` / `outline` / `box-shadow` / `overflow` 等），一律用 `:where()` 包一层**（特异性归零，让工具类优先）。
@@ -293,5 +289,4 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
 - 需要横向滚动又要纵向裁切时记住 CSS 规范会把另一轴 `overflow` 强制成 `auto`（造成嵌套滚动容器、
   Router `scrollBehavior{top:0}` 滚错对象），统一用 `overflow-x:clip`。
 
-> 旧的「web TV 模式」字号阶梯（`theme.css` 的 `[data-mode="tv"]` 块）与空间导航（`useSpatialNavigation`）
-> 已随 Web 端 TV 模式删除；安卓端的焦点/字号规则在 `android/tvshell` 内自成一套，与本仓 web 样式无关。
+> web 只有 mobile / tablet / desktop 三档；安卓端的焦点与字号规则在 `android/tvshell` 内自成一套，与本仓 web 样式无关。

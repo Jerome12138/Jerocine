@@ -156,7 +156,7 @@ export default defineConfig({
     UnoCSS(),
     vue(),
     // 低版本 WebView 兼容打包(2026-10-15, 方案 B):
-    // - targets chrome61: WebView 61~86 的电视/盒子(无 Play 商店, WebView 停在出厂版)也能跑 web 壳。
+    // - targets chrome61: 老内核浏览器（Chrome 61+）也能跑本 web 站。
     //   modern 产物经 build.target es2018 降级语法(?. / ?? 由 esbuild 转换)吃下 61+;
     //   legacy 产物(SystemJS + core-js)给无 ESM 的 <61 浏览器(nomodule 自动分流)。
     // - modernPolyfills: true —— modern 产物也注入 core-js 补运行时 API 缺口(replaceAll/at 等,

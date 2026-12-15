@@ -63,7 +63,7 @@ import okhttp3.OkHttpClient;
 
 /**
  * 直播播放器 — 独立于点播 {@link PlayerActivity} 的 Activity(2026-11-07 用户拍板:
- * 直播走独立壳, 不复用点播播放器; 两壳 manifest 已预注册本类)。
+ * 直播走独立壳, 不复用点播播放器; manifest 已注册本类)。
  *
  * <p>与点播的关键差异(均 2026-11-07 用户拍板):
  * <ul>
@@ -400,7 +400,7 @@ public class LivePlayerActivity extends AppCompatActivity {
         overlayController.setEpgSource(apiBase, new LiveEpgClient(buildMediaHttp()));
 
         // 直播页数据**一律由播放器自取**（2026-12-04 用户定稿「不兼容旧的了」）：
-        // Web 壳/原生壳都只负责启动播放器，payload 里的 sources/episodes 不再支持 ——
+        // 入口只负责启动播放器，payload 里的 sources/episodes 不再支持 ——
         // 旧载荷只带 url/title，分组列会退化成唯一一个「全部频道」，正是「分组没显示」
         // 的来源；接口根缺失就直接明说，不再退回载荷假装能播。
         if (apiBase == null || apiBase.trim().isEmpty()) {

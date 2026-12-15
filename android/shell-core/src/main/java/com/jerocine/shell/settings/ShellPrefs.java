@@ -3,7 +3,7 @@ package com.jerocine.shell.settings;
 /**
  * 壳层 prefs 契约 —— **唯一声明处**。
  *
- * 2026-12-14：Web 壳已删除，本类曾经承载的「切壳」相关键一并移除：
+ * 本类只保留 prefs 名与服务器地址键；壳路由/灰度相关键已移除：
  * - `KEY_SHELL_MODE`（auto / web / native 用户选择）
  * - `KEY_SHELL_DEFAULT` / `KEY_SHELL_NATIVE_PERCENT` / `KEY_SHELL_POLICY_TS`（远端壳策略与灰度分桶）
  * - `KEY_SHELL_INSTALL_ID`（灰度分桶输入）

@@ -19,7 +19,7 @@ class TokenStore(private val store: KeyValueStore) {
         get() = store.getString(KEY_USER, null)
         set(v) { store.putString(KEY_USER, v) }
 
-    /** 站点地址（web 壳加载页；接口域 2026-10-29 起由构建注入, 不再跟这里走） */
+    /** 站点地址（设备登录页等；接口域 2026-10-29 起由构建注入, 不再跟这里走） */
     var server: String?
         get() = store.getString(KEY_SERVER, null)
         set(v) { store.putString(KEY_SERVER, v) }

@@ -11,7 +11,7 @@ import com.jerocine.shell.settings.ShellPrefs
  *   - 接口根: 构建期注入(JEROCINE_API_BASE, 含 /api 不含 /v1, 形状同前端 VITE_API_BASE),
  *     运行时不可变; 未注入时构建期占位为 *.invalid(见 :app build.gradle, 防"悄悄连错家")
  *     —— 接口全失败, 必须注入真实域; 仅显式空注入(-PjerocineApiBase="")才回退旧行为;
- *   - 站点地址: serverBase, 设置抽屉可改, 只影响 web 壳加载页 / device 登录页。
+ *   - 站点地址: serverBase, 设置抽屉可改, 供接口与设备登录页使用。
  */
 object ServiceLocator {
 
@@ -29,7 +29,7 @@ object ServiceLocator {
     @Volatile
     var serverBase: String = DEFAULT_SERVER
         private set
-        /* 语义(2026-10-29 解耦后): 站点地址 —— web 壳加载页 / device 登录页 / 出厂默认。
+        /* 语义(2026-10-29 解耦后): 站点地址 —— 设备登录页 / 出厂默认。
            安卓自身接口不再跟随它(走 injectedApiBase), 除非构建未注入(空→回退旧行为)。 */
 
     @Volatile
@@ -54,7 +54,7 @@ object ServiceLocator {
         tokenStore = TokenStore(store)
         token = tokenStore.token
         tokenStore.server?.takeIf { it.isNotBlank() }?.let { serverBase = it }
-        // 老 web 壳用户升级到单包后的一次性迁移: 后端地址此前只存在壳层 prefs
+        // 一次性迁移: 后端地址此前只存在壳层 prefs
         // (jerocine_prefs/server_url), TokenStore.server 还是空 ⇒ 不迁移的话原生壳会连默认后端。
         if (tokenStore.server.isNullOrBlank()) {
             shellPrefs.getString(ShellPrefs.KEY_SERVER_URL, null)
@@ -98,7 +98,7 @@ object ServiceLocator {
 
     
     /**
-     * 运行时切换站点地址(web 壳加载页等)。Java 侧(web 壳 WebShellActivity)也要能调,
+     * 运行时切换站点地址。Java 侧也要能调,
      * 故 @JvmStatic, 与 saveToken/currentToken 一致。
      * 注意: 只影响站点地址; 接口域由构建注入(applyInjectedApiBase), 不随这里变。
      */
@@ -106,8 +106,8 @@ object ServiceLocator {
     fun setServer(url: String) {
         serverBase = url.trim().trimEnd('/')
         if (::tokenStore.isInitialized) tokenStore.server = serverBase
-        // 镜像到壳层共享 prefs —— web 壳读的是 jerocine_prefs/server_url(UpdateChecker /
-        // promptServerUrl 都是它)。单包内两壳必须收敛到同一个后端地址, 否则切换壳模式后
+        // 镜像到壳层共享 prefs —— 壳层读的是 jerocine_prefs/server_url(
+        // 都读它)。接口与站点地址必须收敛到同一个后端, 否则
         // 会连到不同后端。键名只在 ShellPrefs 定义一次。
         shellPrefsStore?.putString(ShellPrefs.KEY_SERVER_URL, serverBase)
         rebuild()
@@ -122,7 +122,7 @@ object ServiceLocator {
     }
 
     /**
-     * 仅存 token（web 壳登录时只有 jwt, 没有 userName —— userName 由前端 localStorage 管理）。
+     * 仅存 token（设备码登录只有 jwt，没有 userName）。
      * 供 Java 侧 UpdateChecker / JerocineBridge 调用, 统一 token 存储到 TokenStore(加密),
      * 切壳模式时登录态不丢。
      */

@@ -17,13 +17,13 @@ import com.jerocine.player.R;
 
 /**
  * 共享玻璃 Toast — 把系统默认灰底小条统一换成项目的暗色玻璃拟态风.
- * **单包双壳共用**（下沉自 web 壳, 细则 §5.1）: 两壳的 Host.toast 都走这里, TV 上观感一致。
+ * Host.toast 都走这里，各入口观感一致。
  *
  * 实现: new Toast(ctx) + setView(自定义玻璃布局 @layout/jc_toast), 复用 @drawable/jc_toast_bg
  * (与 PlayerActivity 内 center_toast 同款: 半透明深色面 + 1px 细描边 + 大圆角 + 白字),
  * 与全局玻璃令牌(colors.xml)一致, 不另造样式. 居中靠下显示, 支持可选左侧图标.
  *
- * WebShellActivity / NativeShellActivity / PlayerActivity / JerocineBridge / UpdateChecker
+ * NativeShellActivity / PlayerActivity / DownloadActivity 等各入口
  * 的所有 Toast.makeText(...).show() 均改走此处, 文案不变.
  *
  * 注: setView/new Toast 在 API30+ 对"文本 toast"已弃用, 但对自定义 view toast 仍受支持且按预期工作;

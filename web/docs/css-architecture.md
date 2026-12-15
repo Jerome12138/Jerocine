@@ -14,8 +14,6 @@
 virtual:uno.css   （UnoCSS 工具类 + shortcuts）
 reset.css
 theme.css         （设计令牌 + 全局元素样式：:root / :focus-visible / .jc-hotarea / .jc-scrollauto …）
-tv-cards.css      （TV 词汇类）
-auth-tv.css       （认证页 TV 共享语法）
 compat.css        （老内核回退，必须最后）
 ```
 

@@ -3,14 +3,14 @@
 # Jerocine Android 一键构建
 #
 # 用法:
-#   scripts/build-android.sh all                    # 单一 APK: Capacitor 壳 + 内嵌原生壳(art.jerocine.app)
+#   scripts/build-android.sh all                    # 单一 APK(art.jerocine.app): 纯原生壳
 #   scripts/build-android.sh web                    # 同 all(单包合并后二者等价, web 作兼容别名保留)
 #   scripts/build-android.sh all --debug            # 出 debug 包(不需要正式密钥, 仅供本机试装)
 #   scripts/build-android.sh all -- -PwebVersionCode=1042   # -- 之后原样透传给 gradle
 #
 # ⚠️ 单包合并(2026-10-11)后只有一个 APK: 两个壳都在里面, 由 EntryRouterActivity 按设备能力路由,
 #    产物不再分 web/native 两套。`tv` 目标会明确报错, 不再静默失败。
-#    前端产物不随包发布（Web 壳已删除，包内不再含任何前端产物）。
+#    前端产物不随包发布（包内不含任何前端产物）。
 #
 # 产物: android/app/build/outputs/apk/<variant>/ 下(工程在顶层 android/, 2026-10-15 上移;
 #       web/android 只是本地 junction), 并按下面规则复制一份到系统下载目录:
@@ -55,7 +55,7 @@ Jerocine Android 一键构建
   scripts/build-android.sh [all|web] [选项] [-- <gradle 参数>...]
 
 目标:
-  all          单一 APK (art.jerocine.app): Capacitor 壳 + 内嵌原生壳, 启动按设备能力路由
+  all          单一 APK (art.jerocine.app): 纯原生壳, 设备差异由壳内视觉档位处理
   web          同 all —— 单包合并后只有这一个包, web 作兼容别名保留
   tv           ⚠️ 已取消: 原 tv/app 现为 android/tvshell library, 不再产出独立 APK
 
@@ -451,7 +451,7 @@ meta_field() {
   sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\"\{0,1\}\([^,\"[:space:]]*\)\"\{0,1\}.*/\1/p" "$1" | head -1 || true
 }
 
-# 2026-12-14：**Web 壳已删除**（Capacitor / Cordova / assets/public / cap-sync 全线移除），
+# 包内不再有任何前端产物或网页容器相关配置，
 # 包内不再携带任何前端产物，构建也不再依赖 web/node_modules。
 # 曾经的四条 cap-sync 生成物断言随之删除（它们守的东西已经不存在）。
 
@@ -463,7 +463,7 @@ build_web() {
   # 因此**不再禁止** java.util.function。仍未覆盖的是库方法(List.sort / Map#putIfAbsent /
   # Collection#removeIf / String#codePoints 等), 它们不在白名单, 继续由下面片段扫描 +
   # Api24MethodGuardTest + 两模块 lint NewApi=fatal 三层拦下。
-  # 扫描范围: tvshell + player-core + shell-core（三者都在 minSdk 21 设备上执行——老设备走 LITE 原生壳，Web 壳进程同样会跑 shell-core 的遥测/路由/数据层）。例外只有 :app：经 EntryRouter 只跑在 API 24+，允许现代 API。
+  # 扫描范围: tvshell + player-core + shell-core（三者都在 minSdk 21 设备上执行——老设备走 LITE 档）。例外只有 :app：经 EntryRouter 只跑在 API 24+，允许现代 API。
   # 片段均为精确形态, 避免泛化 .sort( 误伤 Collections.sort / Arrays.sort 等 API 1 合法调用。
   # 边界说明: `List#sort` 这类**实例方法**无法在不误伤的前提下 grep（任何 `xxx.sort(` 都可能是
   # 合法调用），故本层不列它 —— 由 Api24MethodGuardTest（白名单比对）与两模块 lint NewApi

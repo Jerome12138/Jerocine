@@ -76,7 +76,7 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             viewModel.search(keyword.trim())
             // 这里**不写历史**（2026-12-14 第二次修正）：
             // 按输入停顿记会把 X / XZ / XZJ 三条前缀全落下（真机截图可见），
-            // 而 web 的 Tv 模式只在「提交搜索」时记一条。端侧没有提交键，
+            // 而 web 端只在「提交搜索」时记一条。端侧没有提交键，
             // 等价语义是「点开结果」或「离开搜索页」——见下面两处 recordSearch。
         }
         keyboard.itemAnimator = null

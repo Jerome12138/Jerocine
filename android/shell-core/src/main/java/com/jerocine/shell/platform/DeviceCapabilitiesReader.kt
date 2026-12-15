@@ -24,7 +24,7 @@ object DeviceCapabilitiesReader {
      * 设备总内存（字节）。读不到时返回 **0**。
      *
      * <p>注意：0 在 [com.jerocine.shell.motion.VisualTierResolver] 里按**不达标**处理（D6），
-     * 即读不到就降档 —— 宁可少效果，也不把老设备送进会崩的 Web 壳。
+     * 即读不到就降档 —— 宁可少效果，也不让老设备跑满效果。
      */
     fun totalMemoryBytes(context: Context): Long {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager

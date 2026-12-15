@@ -34,7 +34,7 @@ pnpm build        # 产物输出 dist/（含 vue-tsc 严格类型门禁，CI/部
 
 ## 三套视图模式
 
-通过 `<html data-mode="mobile|tablet|desktop">` 切换（**三档，没有 tv 档** —— web 端 TV 模式已于 2026-12-14 删除）：
+通过 `<html data-mode="mobile|tablet|desktop">` 切换（三档）：
 
 - 自动检测：视口宽度
 - 详见 `src/composables/useViewMode.ts`
@@ -52,6 +52,5 @@ Web 端与安卓端**完全独立**：
 - 本目录 `pnpm build` 产物（`dist/`）由 nginx 发布，只服务浏览器用户；
 - 安卓 / TV 是仓库根 `../android` 里的纯原生工程（Kotlin/Java + ExoPlayer），**不含 WebView、不加载本目录产物**，
   打包入口是仓库根 `scripts/build-android.sh all`；
-- 早期的 Capacitor Web 壳（`cap sync` / `web-stub` 占位页 / `web/android` junction / `@capacitor/*` 依赖）已整体删除，
-  本目录不再有任何 `cap:*` 脚本；`window.__jcConfig` / `__jcAuth` 等壳内钩子也已移除。
+- 本目录不含任何壳相关的配置、脚本或插件依赖；`package.json` 里只有 web 自身需要的依赖。
 - 设置、历史、跳过片头片尾**各端各存一份**（web 存 localStorage，安卓存私有 prefs），两端之间没有桥接同步。

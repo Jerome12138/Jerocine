@@ -214,7 +214,7 @@ Layer 4  系统配置 (Site / Security / About)
 
 ## 5. Wireframes (10 核心页面)
 
-> 命名说明：所有断点 ≥1024 视为 **Desktop**，768-1023 为 **Tablet**，<768 为 **Mobile**。（原 TV 模式 `[data-mode='tv']` 已于 2026-12-14 删除，web 只剩这三档。）
+> 命名说明：所有断点 ≥1024 视为 **Desktop**，768-1023 为 **Tablet**，<768 为 **Mobile**。（web 只有这三档。）
 
 ### 5.1 Home `/index`
 

@@ -33,7 +33,7 @@ import { indexByServerEpid } from '@/utils/episodeKey'
  * - EpisodeTabs：sources=detail.sources；选集走 router.push
  * - RelatedList：传入 relate
  *
- * 2026-12-14：Web 端 TV 模式已删除，本页只渲染桌面/移动形态。
+ * 本页只渲染桌面 / 移动形态。
  * (cover 模糊大背景 + 左竖海报 + 右信息 + 操作组 + 选集 + 相关推荐 6 列 FilmCard)。
  */
 

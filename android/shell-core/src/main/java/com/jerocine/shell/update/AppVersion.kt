@@ -21,7 +21,7 @@ data class AppVersion(
     @SerialName("force") val force: Boolean = false,
     @SerialName("whitelist") val whitelist: List<String> = emptyList(),
     @SerialName("createdAt") val createdAt: Long = 0,
-    // 2026-12-14：`shellPolicy`（远端壳策略）字段随 Web 壳删除一并移除。
+    // `shellPolicy`（远端分发策略）字段已移除。
     // 服务端若仍下发该字段也无害：Json 配置了 ignoreUnknownKeys。
 ) {
     companion object {

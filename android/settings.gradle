@@ -3,7 +3,7 @@
 //   tvshell      = 原生 TV 壳 library
 //   player-core  = 播放器/下载等公共层（原生壳与独立播放 Activity 共用）
 //   shell-core   = 非界面共享层（数据/缓存/焦点/档位等纯逻辑）
-// Web 壳（Capacitor / Cordova）与 web/android junction 已随 Web 壳一并删除。
+// 模块清单即全部安卓代码；本工程不依赖 web/ 目录。
 include ':app'
 include ':player-core'
 include ':tvshell'

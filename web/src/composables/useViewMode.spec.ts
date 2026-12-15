@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
  * useViewMode：三档检测（2026-12-14 重写）。
  *
  * 原文件覆盖四档（含 TV 档）+ 原生壳显示模式钩子（`__jcSetMode` / `jc-native-mode`）。
- * Web 端 TV 模式与原生壳集成都已删除，对应用例一并移除；保留三档与持久化语义。
+ * 只覆盖三档检测与持久化语义。
  */
 describe('useViewMode 三档检测', () => {
   beforeEach(() => {

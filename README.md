@@ -80,8 +80,7 @@ Jerocine/
 └─ deploy/     # 部署编排（docker-compose / Dockerfile / nginx / apk/）
 ```
 
-> ℹ️ 打 APK 与 web 构建**完全解耦**：不需要 `web/node_modules`、没有 `cap sync`、也不存在
-> `web/android` junction（这些 Capacitor 时代的机制已随 Web 壳删除）。
+> ℹ️ 打 APK 与 web 构建**完全解耦**：安卓构建不读取 `web/` 的任何产物或依赖。
 
 各模块细节见各自 README：[server](./server/README.md) · [web](./web/README.md) · [deploy](./deploy/README.md)。
 

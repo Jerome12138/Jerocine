@@ -3,9 +3,9 @@ import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 /**
  * 三档视图模式：mobile / tablet / desktop
  *
- * 2026-12-14：**TV 模式已删除**（Web 端不再有 `data-mode="tv"` 布局体系）。
+ * web 只有三档：mobile / tablet / desktop。
  * 随之移除：UA/视口 TV 探测、`jc-native-mode` 壳覆盖键与 `window.__jcSetMode` 钩子、
- * Capacitor 平台探测（Web 壳已删除）。
+
  *
  * 判定（高 → 低）：localStorage['jc-mode'] → URL `?mode=` → 视口宽度
  *   < 768 → mobile，768–1023 → tablet，>= 1024 → desktop

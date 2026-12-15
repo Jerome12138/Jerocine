@@ -9,7 +9,7 @@ package com.jerocine.shell.motion
  * <p>口径（D1 + D6 已定）：
  * - `sdkInt < 24` **或** 总内存 < 2 GiB → [VisualTier.LITE]
  * - 两者同时达标 → [VisualTier.FULL]
- * - **内存读到 0（读不到）= 不达标 → LITE**：宁可降档，也不把老设备送进会崩的 Web 壳
+ * - **内存读到 0（读不到）= 不达标 → LITE**：宁可降档，也不让老设备跑满效果
  *
  * <p>纯函数、无 Android 依赖，可直接 JVM 单测。
  */

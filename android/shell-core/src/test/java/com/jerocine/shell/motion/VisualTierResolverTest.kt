@@ -9,7 +9,7 @@ import org.junit.Test
  * <p>阈值单一来源 = [VisualTierResolver]；本测试把 D1 + D6 的口径钉死：
  * - LITE：`sdkInt < 24` **或** 总内存 < 2 GiB
  * - FULL：两者同时达标
- * - **D6：内存读不到（0 字节）= 不达标 → LITE**（不能当达标，否则老设备被送进会崩的 Web 壳）
+ * - **D6：内存读不到（0 字节）= 不达标 → LITE**（不能当达标，否则老设备被判定为可跑满效果）
  */
 class VisualTierResolverTest {
 

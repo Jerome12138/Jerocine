@@ -11,8 +11,8 @@ import androidx.core.content.ContextCompat;
 import com.jerocine.player.R;
 
 /**
- * 编程式 UI 构建的共享工具 —— dp 换算 / 资源取色取尺寸 / 玻璃风格背景的**唯一实现**（单包双壳共用，
- * 组件化二期 A3 下沉）。此前 WebShellActivity 与 JcSettingsDrawer 各存一份逐行相同的
+ * 编程式 UI 构建的共享工具 —— dp 换算 / 资源取色取尺寸 / 玻璃风格背景的**唯一实现**。
+ * 此前各处各存一份逐行相同的
  * dp()/col()/buildDrawerButtonBg()，BrandSplashView / DownloadActivity 又各有一份 dp() ——
  * 公式漂移风险集中在壳层；现在公式只在本类存在一份，壳层方法仅剩一行转引。
  *
@@ -26,7 +26,7 @@ public final class JcUi {
 
     /**
      * dp → px（TypedValue 语义：v*density 后截断）。
-     * 与原 WebShellActivity.dp / JcSettingsDrawer.dp / BrandSplashView.dp 逐行等值 —— 值不变。
+     * 与原先各处的 dp() 逐行等值 —— 值不变。
      */
     public static int dp(Context ctx, int v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
@@ -49,7 +49,7 @@ public final class JcUi {
     }
 
     /**
-     * 从资源取色 —— 编程式 View 构建的**唯一取色入口**（原 WebShellActivity.col /
+     * 从资源取色 —— 编程式 View 构建的**唯一取色入口**（原
      * JcSettingsDrawer.col 逐行等值）。
      */
     public static int col(Context ctx, int colorResId) {
@@ -58,7 +58,7 @@ public final class JcUi {
 
     /**
      * 抽屉行/按钮背景: 聚焦=青色描边+浅青底, 按下=深青, 常态=玻璃面。
-     * 原 WebShellActivity.buildDrawerButtonBg ≡ JcSettingsDrawer.buildDrawerButtonBg（逐行相同）
+     * 与 JcSettingsDrawer 的按钮底绘制逐行相同
      * 合并为这一份（组件化二期 A3"两份逐行合并"）。
      */
     public static Drawable glassButtonBg(Context ctx) {
@@ -85,7 +85,7 @@ public final class JcUi {
 
     /**
      * 玻璃浮层/卡片背景: 半透明深色面 + 1px 细描边 + 大圆角(供抽屉/无网络页等编程式浮层复用)。
-     * 原 WebShellActivity.buildGlassPanelBg(radiusDp) 逐行等值。
+     * 与各处的玻璃面板底绘制逐行等值。
      */
     public static Drawable glassPanelBg(Context ctx, int radiusDp) {
         GradientDrawable g = new GradientDrawable();

@@ -20,7 +20,7 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/AppTheme">
 
-        <!-- 入口路由器: 唯一 launcher, 透明转发到 NativeShell（Web 壳已删除） -->
+        <!-- 入口路由器: 唯一 launcher, 透明转发到 NativeShell -->
         <activity
             android:name=".EntryRouterActivity"
             android:exported="true"

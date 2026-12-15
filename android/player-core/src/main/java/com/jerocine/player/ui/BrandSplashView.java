@@ -17,8 +17,7 @@ import com.jerocine.player.R;
 /**
  * 原生品牌首屏(方案 §7) —— 替代原来"黑底 + 裸转圈"的启动动画。
  *
- * **单包双壳共用**（下沉自 web 壳，细则 §5.1）：品牌 logo 资源 {@code ic_logo_rounded}
- * 也一并收敛到 player-core 一份，两壳不再各存一份副本。
+ * 品牌 logo 资源 {@code ic_logo_rounded} 收在 player-core 一份。
  *
  * 形态: 站点根背景色(@color/jc_bg #0B0B0F) + 居中品牌 logo + 品牌名 + 底部呼吸 loading(三点)。
  * 系统 splash(styles.xml 的 AppTheme.NoActionBarLaunch.windowBackground)与它同色 ⇒ 无跳变。
@@ -28,7 +27,7 @@ import com.jerocine.player.R;
  *  2. **不拦截遥控器按键**: 本视图 setFocusable(false) / setClickable(false) ⇒ 不吃 D-pad,
  *     按键直接落到 WebView(否则用户会觉得首屏"假死");
  *  3. **必须有超时兜底**: 加载失败信号由 ServerNavigationWebViewClient 提供(它**继承**
- *     BridgeWebViewClient, 只加导航判定 + 失败计数, 不破坏 Capacitor 注入); 本视图自身
+ *     只加导航判定 + 失败计数); 本视图自身
  *     仍由调用方给一个 15s 超时强制淡出, 避免任何原因导致"卡在首屏"。
  *
  * 淡出由 {@link #fadeOutAndRemove(Runnable)} 驱动(幂等), 200ms 后把自身从父容器移除。

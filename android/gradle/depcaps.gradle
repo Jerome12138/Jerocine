@@ -7,7 +7,7 @@
 //
 // 用法:
 //   cd android && GRADLE_USER_HOME=C:/Users/kilim/.gradle ./gradlew checkDepCaps --offline
-// 期望: PASS（Web 壳删除后不再有 capaciator 传递依赖，靠 :tvshell/:player-core 的显式版本满足上限）。
+// 期望: PASS（依赖版本全部由 :tvshell / :player-core 显式声明满足上限）。
 // 负向: 临时把任一上限压低 → 必须 FAIL 并指名制品 → 改回。
 // ============================================================
 

@@ -102,7 +102,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
     public static final String EXTRA_CATALOG = "catalog_mode";
     /** 直播标志(Q③): 直播入口 buildLivePlayerPayload 必须带上;
      *  旧载荷不传 = false(向后兼容, 一律按 VOD 处理)。
-     *  （原 web 侧 nativeLive.ts / JerocineBridge 两个入口已随 Web 壳整体删除。） */
+     *  （无载荷的入口一律按 VOD 处理。） */
     public static final String EXTRA_IS_LIVE = "is_live";
     public static final String EXTRA_CACHE_DIR = "cache_dir";
 

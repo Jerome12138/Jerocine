@@ -89,10 +89,8 @@ lint/tmp/
 # Android Profiling
 *.hprof
 
-# 2026-10-15 起构建链不再跑 cap sync —— 其生成物全部入库(占位页/capacitor.config.json/
-# capacitor.plugins.json/res/xml/config.xml/capacitor-cordova-android-plugins 源码)。
+# 安卓构建产物一律不入库（build/ 与本地 Gradle 目录由下方规则兜住）。
 # 只有 build/ 是真产物; 重新生成这些文件请跑 scripts/cap-sync.sh 并提交 diff。
-capacitor-cordova-android-plugins/build/
 
 # 2026-10-15 工程上移到顶层 android/ 后补:
 # 密钥与机器相关文件严禁 commit(正式密钥由 JEROCINE_KEY_DIR 提供, 工程里只有本机遗留副本)
