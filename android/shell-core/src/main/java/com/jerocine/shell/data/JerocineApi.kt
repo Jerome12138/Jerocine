@@ -98,7 +98,7 @@ interface JerocineApi {
     suspend fun login(@Body body: LoginReq): LoginResp
 
     @GET("app/version/latest")
-    suspend fun latestVersion(@Query("channel") channel: Int = 0): AppVersion
+    suspend fun latestVersion(@Query("channel") channel: Int = 0): com.jerocine.shell.update.AppVersion
 
     /** 同一端点的原始 JSON（M4 Task 24：策略字段需要原样解析，不能走类型化模型）。 */
     @GET("app/version/latest")

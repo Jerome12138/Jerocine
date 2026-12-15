@@ -125,7 +125,7 @@ class FilmRepository(
     /** 原始 JSON 转发（M4 Task 24：策略字段需原样解析）。 */
     suspend fun latestVersionRaw(channel: Int = 0): String = api.latestVersionRaw(channel)
 
-    suspend fun latestVersion(channel: Int = 0): AppVersion =
+    suspend fun latestVersion(channel: Int = 0): com.jerocine.shell.update.AppVersion =
         call { api.latestVersion(channel) }
 }
 

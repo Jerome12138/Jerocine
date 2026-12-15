@@ -114,8 +114,8 @@ private class FakeJerocineApi : JerocineApi {
         LoginResp(userName = body.account, token = "tok")
 
     override suspend fun latestVersionRaw(channel: Int): String = "{}"
-    override suspend fun latestVersion(channel: Int): AppVersion =
-        AppVersion(versionCode = 2, versionName = "0.2.0")
+    override suspend fun latestVersion(channel: Int): com.jerocine.shell.update.AppVersion =
+        com.jerocine.shell.update.AppVersion(versionCode = 2, versionName = "0.2.0")
 
     override suspend fun liveSources(): LiveSourcesResp = LiveSourcesResp()
 

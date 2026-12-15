@@ -42,6 +42,9 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
     private val exitGate = DoubleBackExitGate()
     private var settingsDrawer: JcSettingsDrawer? = null
 
+    /** APK 自升级流程（冷启动检查 + 抽屉手动检查 + 下载安装），见 AppUpdateFlow */
+    private val updateFlow by lazy { com.jerocine.tv.update.AppUpdateFlow(this) }
+
     /**
      * 冷启动品牌启动画面（2026-12-15 用户第 1 条）。
      *
@@ -142,8 +145,13 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         }
         if (savedInstanceState == null) showBrandSplash()
         maybeResumeLive(savedInstanceState)
-        // 冷启动「继续观看」提示
-        maybePromptResume(savedInstanceState)
+        // 冷启动：**先查版本**，有更新就先弹更新弹窗（用户 2026-12-15：版本提示优先于续播提示），
+        // 没有更新（或查询超时/失败）才轮到「继续观看」。
+        if (savedInstanceState == null) {
+            updateFlow.checkAtStartup(this) { maybePromptResume(null) }
+        }
+        // 配置变更/进程重建（savedInstanceState != null）：两套冷启动流程都不进 ——
+        // 用户本来就在自己那一页上，弹窗会打断他。
     }
 
     /**
@@ -509,24 +517,11 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
     override fun onExitApp() { finishAffinity() }
 
     /**
-     * 检查更新 —— 端侧不自升级(下载/安装不在本壳范围内),
-     * 这里只查服务端最新版本并如实告知, 与抽屉化之前的全页设置页行为一致。
+     * 检查更新（设置抽屉）—— 手动触发，走与冷启动同一套流程：
+     * 有更新弹更新弹窗（含下载安装），没有更新明确告诉用户"已是最新版"。
      */
     override fun onCheckUpdate() {
-        lifecycleScope.launch {
-            val text = runCatching { ServiceLocator.repository.latestVersion() }
-                .fold(
-                    onSuccess = { v ->
-                        "最新版本 ${v.versionName} (${v.versionCode})" + if (v.force) " · 强制更新" else ""
-                    },
-                    onFailure = { "检查失败：${it.message ?: "网络异常"}" }
-                )
-            JcDialog.message(this@NativeShellActivity)
-                .title("检查更新")
-                .message(text)
-                .confirmButton("知道了")
-                .show()
-        }
+        updateFlow.checkManually(this)
     }
 
     /** 设备诊断 —— 共用 core 的一份实现 */

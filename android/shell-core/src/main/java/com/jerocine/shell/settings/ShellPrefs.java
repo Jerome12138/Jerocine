@@ -19,5 +19,13 @@ public final class ShellPrefs {
     /** 服务器地址（设备码登录/站点跳转用；设置抽屉可改） */
     public static final String KEY_SERVER_URL = "server_url";
 
+    /**
+     * 自升级：用户点过「暂不更新」的 versionCode（2026-12-15）。
+     *
+     * <p>存的是**版本号本身**而不是"已忽略"布尔位：服务端一发新版本就该重新提示，
+     * 布尔位会让用户永远收不到更新。强制更新不看这个键（判定顺序见 UpdateDecider）。
+     */
+    public static final String KEY_UPDATE_IGNORED_CODE = "update_ignored_code";
+
     private ShellPrefs() {}
 }

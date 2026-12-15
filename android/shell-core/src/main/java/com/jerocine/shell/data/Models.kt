@@ -414,19 +414,6 @@ data class LoginResp(
     val role: Int = 0
 )
 
-@Serializable
-data class AppVersion(
-    val id: Long = 0,
-    val channel: Int = 0,
-    val versionCode: Int = 0,
-    val versionName: String = "",
-    val apkUrl: String = "",
-    val changelog: String = "",
-    val force: Boolean = false,
-    val whitelist: List<String> = emptyList(),
-    val createdAt: Long = 0
-)
-
 /** GET /me */
 @Serializable
 data class MeResp(
