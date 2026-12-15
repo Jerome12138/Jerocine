@@ -15,7 +15,7 @@ fun View.installTvFocusAnimation(modeProvider: () -> String = { com.jerocine.pla
             .scaleY(if (focused) motion.scale else 1f)
             .setDuration(motion.durationMs)
             .start()
-        target.translationZ = if (focused) 8f else 0f
+        target.translationZ = if (focused) FOCUS_TRANSLATION_Z else 0f
     }
 }
 
@@ -67,7 +67,7 @@ fun View.installTvCardFocusAnimation(
             // 时长仍跟随档位：LITE/关动效 = 0（直出），FULL = 120ms
             .setDuration(motion.durationMs)
             .start()
-        target.translationZ = if (focused) 8f else 0f
+        target.translationZ = if (focused) FOCUS_TRANSLATION_Z else 0f
     }
 }
 
@@ -77,3 +77,12 @@ fun View.installTvCardFocusAnimation(
  * 同时减小了「放大后超出卡片边界、被邻居或外层容器裁掉」的概率。
  */
 const val CARD_FOCUS_SCALE = 1.05f
+
+/**
+ * 聚焦时把控件抬到的 Z（2026-12-15）。
+ *
+ * 原本是两个地方各写一个魔数 `8f`，现在收成一个常量 —— 因为**同层里还有别的元素
+ * 需要叠在上面**（详情页「立即播放」按钮里的准备中转圈）。Z 高的先赢过"书写顺序"，
+ * 所以那些元素必须显式取一个更大的值；有了这个常量，单测才能断言"它确实更大"。
+ */
+const val FOCUS_TRANSLATION_Z = 8f

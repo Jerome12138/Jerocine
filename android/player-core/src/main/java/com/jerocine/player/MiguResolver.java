@@ -97,6 +97,15 @@ public final class MiguResolver {
     public enum FailureKind {
         /** 频道级版权/地域限制：重试无意义，应显示「该频道暂不可用」 */
         RESTRICTED,
+        /**
+         * 上游要求升级客户端版本（2026-12-15 实测：code=413 /
+         * rid=WUDALIANSAI_FUFEI_VERSION_UPGRADE / 「当前版本不支持播放该内容，请升级最新版本」）。
+         *
+         * 重试、重签、换画质都**不会**成功 —— 本端模拟的客户端版本已被上游判旧。
+         * 必须单独分类，否则会被当成 {@link #SIGN_INVALID} 反复重签，
+         * 用户看到的就是「一直转圈，几十秒后报 2000」。
+         */
+        UPGRADE_REQUIRED,
         /** 签名/参数失效（661、空地址）：可重签一次 */
         SIGN_INVALID,
         /** 网络错误：可退避重试 */
@@ -293,7 +302,8 @@ public final class MiguResolver {
                 raw = fetchStreamUrl(p.pid, rate, timestampMs);
                 if (raw != null && !raw.isEmpty()) break;
             } catch (ResolveException e) {
-                if (e.kind == FailureKind.RESTRICTED) throw e;
+                // 版权限制 / 版本过旧：换画质同样不成立，立即上抛，别把三档画质都试一遍
+                if (e.kind == FailureKind.RESTRICTED || e.kind == FailureKind.UPGRADE_REQUIRED) throw e;
                 last = e;
             }
         }
@@ -391,6 +401,55 @@ public final class MiguResolver {
         return "";
     }
 
+    /**
+     * playurl 响应的失败分类（**纯函数**，不依赖 org.json）。
+     *
+     * <p>抽出来的原因：JVM 单测里 `org.json` 是 android.jar 的空壳（调用即抛），
+     * 分类逻辑留在解析器里就没法测 —— 而这里恰恰是最要紧的一层判断。
+     *
+     * @param code  响应 code 字段（字符串形态，兼容 "413" 与 413）
+     * @param rid   响应 rid 字段（如 WUDALIANSAI_FUFEI_VERSION_UPGRADE）
+     * @param msg   message 字段
+     * @param is403 code 数值为 403（版权/地域）
+     * @return 失败分类；null 表示不是失败（继续取播放地址）
+     */
+    static FailureKind classifyFailure(String code, String rid, String msg, boolean is403) {
+        // 版权/地域限制：按频道屏蔽，不是源故障
+        if (msg.contains("COPYRIGHT_AREA_INVALID") || msg.contains("COPYRIGHT_SHIELD_INVALID")
+                || is403) {
+            return FailureKind.RESTRICTED;
+        }
+        // 版本过旧（2026-12-15 线上实测）：code=413 + rid=..._VERSION_UPGRADE，
+        // 文案「当前版本不支持播放该内容，请升级最新版本」。重试/换画质都不会成功。
+        if ("413".equals(code) || (rid != null && rid.contains("VERSION_UPGRADE"))
+                || (msg != null && msg.contains("升级"))) {
+            return FailureKind.UPGRADE_REQUIRED;
+        }
+        // **客户端被上游拉黑（2026-12-15 真机 + 本机 curl 双重复现）**：
+        // code=401 + rid=BLACK_APP_OR_TERMINAL（playCode 401001007），
+        // 文案「为了保障您的个人信息安全和更好的用户体验，请更新至最新版本」。
+        //
+        // 这一条原本落到 `return null`（"不是失败"）→ 解析器拿不到地址 → 抛出
+        // 普通 IOException → ExoPlayer 归为 ERROR_CODE_IO_UNSPECIFIED(2000)。
+        // 用户看到的就是「一直 loading，然后一个裸错误码 2000」，完全不知道发生了什么。
+        //
+        // 实测边界（本机用与端侧完全相同的 sign/请求头验证）：
+        // - 版本 2600034600 恒返回 BLACK_APP_OR_TERMINAL，与渠道 ID、额外参数无关；
+        // - 版本 2600034000~2600034900 / 2600037000 返回 401 CHECK_ENCRY_NOT_MATCH。
+        // ⇒ 上游对**已知版本先查黑名单**，命中即拒；换画质/重试/换参数都不会成功。
+        if (rid != null && rid.contains("BLACK_APP_OR_TERMINAL")) {
+            return FailureKind.UPGRADE_REQUIRED;
+        }
+        if (msg != null && msg.contains("更新至最新版本")) {
+            return FailureKind.UPGRADE_REQUIRED;
+        }
+        // 签名失效：可重签一次
+        if ("661".equals(code) || (msg != null && msg.contains("661"))) {
+            return FailureKind.SIGN_INVALID;
+        }
+        return null;
+    }
+
     /** 生产用解析器：org.json（与播放层其余 JSON 处理同口径）。 */
     static final class OrgJsonParser implements ResponseParser {
         @Override
@@ -398,14 +457,12 @@ public final class MiguResolver {
             try {
                 JSONObject root = new JSONObject(json == null ? "" : json);
                 String msg = root.optString("message", "");
-                // 版权/地域限制：按频道屏蔽，不是源故障
-                if (msg.contains("COPYRIGHT_AREA_INVALID") || msg.contains("COPYRIGHT_SHIELD_INVALID")
-                        || root.optInt("code", 0) == 403) {
-                    throw new ResolveException(FailureKind.RESTRICTED, "咪咕版权限制: " + msg);
-                }
                 String code = root.optString("code", "");
-                if ("661".equals(code) || msg.contains("661")) {
-                    throw new ResolveException(FailureKind.SIGN_INVALID, "咪咕签名失效(661)");
+                String rid = root.optString("rid", "");
+                FailureKind kind = classifyFailure(code, rid, msg, root.optInt("code", 0) == 403);
+                if (kind != null) {
+                    throw new ResolveException(kind, "咪咕拒绝: code=" + code + " rid=" + rid
+                            + " msg=" + msg);
                 }
                 JSONObject body = root.optJSONObject("body");
                 if (body == null) return "";

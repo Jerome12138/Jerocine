@@ -197,6 +197,19 @@
                                 android:text="立即播放"
                                 android:textAllCaps="false" />
 
+                            <!--
+                              转圈必须**画在按钮之上**（2026-12-15，真机实证过的结论）。
+
+                              真因：`installTvFocusAnimation` 聚焦时把按钮 `translationZ` 抬到 8(px)，
+                              而 FrameLayout 里 Z 高者优先于"书写顺序"—— 按钮盖住了排在它后面的转圈。
+                              表现就是用户描述的那样："聚焦在按钮上时转圈始终不显示，移开焦点就显示出来"。
+
+                              **远期口径（范例，其他叠加指示器同样适用）**：叠在可聚焦控件之上的指示器
+                              必须显式给一个**显著大于任何控件抬升值**的 Z，不要指望"写在后面就画在上面"。
+                              12dp 理论够（≈24px），但 Material 按钮还可能叠加主题 elevation，
+                              所以这里取 24dp 留足余量；单测 `DetailPlaySpinnerZTest` 钉住"严格大于抬升值"。
+                              不需要给按钮换底色（用户已明确不要）。
+                            -->
                             <ProgressBar
                                 android:id="@+id/detail_play_progress"
                                 android:layout_width="24dp"
@@ -204,6 +217,7 @@
                                 android:layout_gravity="center_vertical|end"
                                 android:layout_marginEnd="@dimen/jc_space_3"
                                 android:indeterminateTint="@color/jc_text"
+                                android:translationZ="24dp"
                                 android:visibility="gone" />
                         </FrameLayout>
 
