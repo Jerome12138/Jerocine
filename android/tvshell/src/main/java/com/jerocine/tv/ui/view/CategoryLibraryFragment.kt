@@ -68,24 +68,9 @@ class CategoryLibraryFragment : Fragment(R.layout.fragment_category_library),
         // 左栏筛选：**单列表**（组标题跨满整行 + chip 各占 1 列，2026-12-15 去掉嵌套列表）。
         // 嵌套列表会各自形成独立焦点域，D-pad 在组末 ↓ 处走不出去 —— 那是
         // 「只能切一个筛选组」「排序组看不到」的真因，不要再套回去。
-        filters.layoutManager = BoundaryGridLayoutManager(requireContext(), FILTER_COLUMNS).apply {
-            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                override fun getSpanSize(position: Int): Int =
-                    if (filterAdapter.getItemViewType(position) == CategoryFilterAdapter.TYPE_TITLE) {
-                        FILTER_COLUMNS
-                    } else {
-                        1
-                    }
-            }
-        }
-        // chip 间距统一走装饰器（项间 8dp）。**uniformCells=true**：末列也留 gap，
-        // 这样 4 颗胶囊同宽同距，不会出现"最后一颗宽出 8dp"（用户 2026-12-15 反馈）。
-        filters.addItemDecoration(
-            GridGapDecoration(
-                resources.getDimensionPixelSize(R.dimen.jc_space_2),
-                uniformCells = true,
-            ),
-        )
+        // 左栏：单列表，每组一个 item，组内胶囊用 JcFlowLayout 流式排布
+        // （2026-12-15 第 7 条：文字长就加宽胶囊，不截断；且不引入嵌套 RecyclerView 的焦点域问题）
+        filters.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(requireContext())
         filters.adapter = filterAdapter
         filters.itemAnimator = null
         list.layoutManager = BoundaryGridLayoutManager(requireContext(), RESULT_COLUMN_COUNT)

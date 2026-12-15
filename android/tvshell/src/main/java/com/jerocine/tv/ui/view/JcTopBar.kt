@@ -46,9 +46,20 @@ class JcTopBar @JvmOverloads constructor(
             NavGapDecoration(resources.getDimensionPixelSize(R.dimen.jc_nav_item_gap)),
         )
         // 聚焦时胶囊放大 1.05 + 2dp 描边 —— 放大后的边会超出胶囊条自身的边界，
-        // 被外层裁掉就成了「聚焦边框被截断一部分」（用户报的现象）。
-        // 这里按项目统一的溢出口径处理（见 FocusOverflow）：自身放开裁切，
-        // 祖先只放开 padding 裁切，Y 向另留 jc_focus_overflow_pad 的落点。
-        FocusOverflow.allowOverflow(navigation)
+        // 被外层裁掉就成了「聚焦边框被截断一部分」。
+        //
+        // ⚠️ **不要**用 FocusOverflow.allowOverflow()：它会引导列表把上下 padding 补到
+        // jc_focus_overflow_pad(8dp)，而导航条的内距只有 4dp —— 补完之后胶囊就不再上下居中了
+        // （真机实测：胶囊顶 8dp、底 0dp，用户报的第 2 条就是这个）。
+        // 顶栏这里只需要"别裁"，不需要额外留白：4dp 内距已经大于 1.05 放大所需的 ~1dp。
+        navigation.clipChildren = false
+        navigation.clipToPadding = false
+        var parent: android.view.ViewParent? = navigation.parent
+        var depth = 0
+        while (parent is android.view.ViewGroup && depth < 32) {
+            parent.clipToPadding = false
+            parent = parent.parent
+            depth++
+        }
     }
 }

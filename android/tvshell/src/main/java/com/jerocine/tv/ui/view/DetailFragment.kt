@@ -414,6 +414,7 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         // 「点立即播放，焦点跑到收藏上」。这里改成"保持可聚焦、用标记挡住重复点击"。
         if (playInFlight) return
         playInFlight = true
+        val startedAt = android.os.SystemClock.elapsedRealtime()
         play.isSelected = true
         loading.isVisible = true
         error.isVisible = false
@@ -456,6 +457,13 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
                             updatedAt = System.currentTimeMillis(),
                         ),
                     )
+                }
+                // 「准备中」至少显示这么长时间再跳播放器（2026-12-15 用户第 4 条：
+                // 原来命中缓存时 payload 几毫秒就回来了，转圈还没绘制就已 startActivity，
+                // 用户看到的是"点了没反应"。留一小段可见反馈时间，主观上更快，也更明确。）
+                val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+                if (elapsed < PREPARE_FEEDBACK_MS) {
+                    kotlinx.coroutines.delay(PREPARE_FEEDBACK_MS - elapsed)
                 }
                 launchNativePlayer(requireContext(), payload)
             }.onFailure { throwable ->
@@ -639,6 +647,9 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
     }
 
     companion object {
+        /** 「准备中」转圈至少可见的时长（ms）——见 startPlayback 里的说明 */
+        private const val PREPARE_FEEDBACK_MS = 350L
+
         private const val ARG_MID = "mid"
         private const val ARG_PREVIEW_NAME = "previewName"
         private const val ARG_PREVIEW_COVER = "previewCover"

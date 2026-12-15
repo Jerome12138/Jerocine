@@ -20,7 +20,7 @@
         <LinearLayout
             android:id="@+id/home_recent_panel"
             android:layout_width="0dp"
-            android:layout_height="@dimen/jc_home_row_h"
+            android:layout_height="wrap_content"
             android:layout_marginEnd="@dimen/jc_panel_gap"
             android:layout_weight="1"
             android:background="@drawable/jc_tv_panel_cyan"

@@ -174,7 +174,14 @@ class HomeFragment : Fragment(R.layout.fragment_home),
             // 必须先用 findContainingItemView 找到它所属的**列表项**再取位置。
             val located = ListFocusAnchor.locate(sections, newFocus)
                 ?: return@addOnGlobalFocusChangeListener
-            focusRestorer.record(located.first, mid, located.second)
+            // **头部（hero + 近期历史 + 金刚区）只记"区域"，不记具体影片**（2026-12-15 用户第 5 条）：
+            // hero 是自动轮播的，记下"当时是哪一部"几秒后必然失效；一旦失效就会去别行找同片，
+            // 于是焦点乱跳。记成"第 0 项 + 无标识"，恢复时只把焦点交回头部区域。
+            if (located.first == HEADER_ITEM_POSITION) {
+                focusRestorer.record(HEADER_ITEM_POSITION, null, located.second)
+            } else {
+                focusRestorer.record(located.first, mid, located.second)
+            }
         }
         // 持续记录第一个可见项与它的顶部偏移（见 scrollAnchorPos 注释）
         sections.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -291,13 +298,16 @@ class HomeFragment : Fragment(R.layout.fragment_home),
                                         // 只在「焦点完全没了」时补一次，且延后一帧确认
                                         // （commit 回调里 layout 未必完成，立即查会误判）。
                                         val focusedMid = focusRestorer.anchor?.stableId
-                                        if (focusedMid != null && hasPosters) {
+                                        val headerAnchor = focusedMid == null &&
+                                            focusRestorer.anchor?.position == HEADER_ITEM_POSITION
+                                        if (hasPosters && (focusedMid != null || headerAnchor)) {
                                             sections.post {
                                                 if (sections.findFocus() == null) {
-                                                    val back = sectionAdapter.requestPosterFocus(
-                                                        sections, focusedMid, headerAdapter.itemCount, 0,
-                                                        preferredRow = anchor?.position,
-                                                    )
+                                                    val back = focusedMid != null &&
+                                                        sectionAdapter.requestPosterFocus(
+                                                            sections, focusedMid, headerAdapter.itemCount, 0,
+                                                            preferredRow = anchor?.position,
+                                                        )
                                                     if (!back) headerAdapter.requestInitialFocus(sections)
                                                 }
                                             }
@@ -311,17 +321,25 @@ class HomeFragment : Fragment(R.layout.fragment_home),
                                         // 会按 mid 反查所在行并滚动，不需要我们用下标去猜）。
                                         // mid 为空（离开时焦点在 hero/金刚区/导航上）时只恢复滚动位置。
                                         val focusedMid = anchor?.stableId
-                                        val restored = focusedMid != null && hasPosters &&
-                                            sectionAdapter.requestPosterFocus(
-                                                sections, focusedMid, headerAdapter.itemCount, scrollAnchorOffset,
-                                                // 行下标优先：同一部片会出现在多行，只按 mid 会落到别行
-                                                preferredRow = anchor?.position,
-                                            )
-                                        if (!restored) {
-                                            lm.scrollToPositionWithOffset(target, scrollAnchorOffset)
-                                            // **不要**在这里让 requestInitialFocus 再滚顶：
-                                            // 上面刚按锚点恢复好位置，再滚一次会把恢复结果冲掉
+                                        if (focusedMid == null && anchor?.position == HEADER_ITEM_POSITION) {
+                                            // 离开时焦点在**头部区域**（hero / 近期历史 / 金刚区）：
+                                            // 只把焦点交回头部，不去猜"当时是哪一部片"（hero 会轮播，猜必错）
+                                            lm.scrollToPositionWithOffset(HEADER_ITEM_POSITION, scrollAnchorOffset)
                                             headerAdapter.requestInitialFocus(sections)
+                                        } else {
+                                            val restored = focusedMid != null && hasPosters &&
+                                                sectionAdapter.requestPosterFocus(
+                                                    sections, focusedMid, headerAdapter.itemCount,
+                                                    scrollAnchorOffset,
+                                                    // **只在离开时那一行里找**；找不到就回页面顶部，
+                                                    // 绝不去别行搜同一部片（用户第 5 条）
+                                                    preferredRow = anchor?.position,
+                                                )
+                                            if (!restored) {
+                                                // 兜底 = **回页面顶部**（用户明确："不行就回页面顶部"）
+                                                lm.scrollToPositionWithOffset(0, 0)
+                                                headerAdapter.requestInitialFocus(sections)
+                                            }
                                         }
                                     } else {
                                         scrollAnchorApplied = true
@@ -362,7 +380,12 @@ class HomeFragment : Fragment(R.layout.fragment_home),
         val rv = sectionsRef
         val focused = view?.findFocus()
         val mid = focused?.tag as? Long
-        if (rv != null && focused != null && mid != null) {
+        val focusedInHeader = focused != null && rv != null &&
+            ListFocusAnchor.locate(rv, focused)?.first == HEADER_ITEM_POSITION
+        if (rv != null && focused != null && focusedInHeader) {
+            // 头部区域（hero / 近期历史 / 金刚区）：只记区域，不记具体影片
+            focusRestorer.record(HEADER_ITEM_POSITION, null, 0)
+        } else if (rv != null && focused != null && mid != null) {
             // 同 onViewCreated 里的加固：focused 可能不是 RecyclerView 的直接子，
             // 直接 getPosition(focused) 会因 LayoutParams 类型不符而抛 ClassCastException。
             val located = ListFocusAnchor.locate(rv, focused)
@@ -457,6 +480,12 @@ class HomeFragment : Fragment(R.layout.fragment_home),
      */
     private fun focusNav() {
         val nav = view?.findViewById<JcTopBar>(R.id.home_top_bar)?.navigation ?: return
+        // **聚焦当前选中的那一项**（用户 2026-12-15 第 1 条：返回后要回到"当前标签项"，
+        // 而不是永远落在「首页」上）。
+        //
+        // 不能只 `nav.requestFocus()`：RecyclerView 拿到焦点后，系统默认把焦点交给
+        // **第一个可聚焦子项**（= 首页），与"当前标签"无关 —— 真机现象就是这个。
+        if (focusNavItem(nav, navAdapter.selectedPosition())) return
         nav.requestFocus()
         if (nav.hasFocus() || nav.findFocus() != null) return
         for (i in 0 until nav.childCount) {
@@ -587,5 +616,12 @@ class HomeFragment : Fragment(R.layout.fragment_home),
 
     companion object {
         fun newInstance() = HomeFragment()
+
+        /**
+         * 首页列表第 0 项 = 头部（hero 轮播 + 近期历史 + 金刚区）。
+         * 锚点落在这一项时只记「区域」，不记具体影片（2026-12-15 用户第 5 条：
+         * hero 会轮播，记"当时是哪一部"几秒后必然失效）。
+         */
+        const val HEADER_ITEM_POSITION = 0
     }
 }

@@ -9,6 +9,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.jerocine.tv.ui.view.holdsFocus
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,7 +35,7 @@ class NavFocusOwnershipTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private fun navList(): RecyclerView {
+    private fun navList(itemCount: Int = 3): RecyclerView {
         val list = RecyclerView(context)
         list.layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
         list.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -49,7 +50,7 @@ class NavFocusOwnershipTest {
 
             override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) = Unit
 
-            override fun getItemCount(): Int = 2
+            override fun getItemCount(): Int = itemCount
         }
         val root = FrameLayout(context)
         root.addView(list, ViewGroup.LayoutParams(600, 60))
@@ -100,5 +101,33 @@ class NavFocusOwnershipTest {
     @Test
     fun `传 null 直接 false（首页还没建视图时）`() {
         assertFalse(holdsFocus(null))
+    }
+
+    // ===================== 返回后聚焦「当前标签项」（2026-12-15 用户第 1 条） =====================
+
+    private fun navWithItems(): RecyclerView = navList(itemCount = 3)
+
+    @Test
+    fun `把焦点交给指定位置的导航项 而不是永远第一项`() {
+        val nav = navWithItems()
+        // 先让框架自己拿焦点（这一步就是老实现的路径：会落到第一项）
+        nav.requestFocus()
+        val first = nav.getChildAt(0)
+        assertTrue("前提：默认 requestFocus 会落到第一项", first.hasFocus())
+
+        // 现在要求交给第 3 项（模拟"当前标签是第 3 个"）
+        com.jerocine.tv.ui.view.focusNavItem(nav, 2)
+        val third = nav.getChildAt(2)
+        assertTrue("焦点必须落在被指定的那一项上", third.hasFocus())
+        assertFalse("第一项不能再占着焦点", first.hasFocus())
+    }
+
+    @Test
+    fun `越界或没有选中项时返回 false 不改焦点`() {
+        val nav = navWithItems()
+        nav.requestFocus()
+        val before = nav.findFocus()
+        assertFalse(com.jerocine.tv.ui.view.focusNavItem(nav, -1))
+        assertEquals("没有选中项时不该动焦点", before, nav.findFocus())
     }
 }

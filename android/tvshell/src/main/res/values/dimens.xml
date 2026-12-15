@@ -201,6 +201,9 @@
     <dimen name="jc_search_field_h">44dp</dimen>
     <!-- 片库左栏筛选胶囊内距：一行 4 个后每列更窄，左右内距 12→8dp（用户：内部左右 padding 有点多） -->
     <dimen name="jc_filter_chip_px">8dp</dimen>
+    <!-- 片库左栏胶囊的**最小宽**（2026-12-15 用户第 7 条：只限制最小宽，文字长就自己变宽）。
+         取「全部 / 电影」这类 2 字项的自在宽度，保证一排看起来仍是整齐的起点。 -->
+    <dimen name="jc_filter_chip_min_w">60dp</dimen>
     <!-- 搜索键盘按键（2026-12-14 一行 6 个圆角方块）：高 46→36dp（用户：上下内边距太多） -->
     <dimen name="jc_tv_key_h">32dp</dimen>
     <!-- 键盘区总高：7 行 × (36 + 6 gap) = 294dp（6 列：字母数字 6 行 + 功能键 1 行） -->
@@ -265,14 +268,15 @@
     <dimen name="jc_home_recent_list_h">200dp</dimen>
     <!--
       首页「近期历史 + Hero」这一行的**确定性行高**（2026-12-15）。
-      = 面板上下内距 ×2 + 标题行 36dp + 历史卡列表高。
+      = 面板上下内距(8+8) + 标题行 36dp + 历史卡列表上内距 8dp + 历史卡列表高 200dp = 260dp。
+      ⚠️ 少算一样就会出现「卡片被裁/文字下面溢出」（用户 2026-12-15 报的正是这个）。
 
       为什么需要它：Hero 原来是 layout_height="match_parent"，而行容器是 wrap_content ——
       match_parent 在"父高未知"时按**可用空间**测量，于是页面刷新重建 holder 的那一帧，
       Hero 会先撑到很高、随后被等高同步拉回来，肉眼看就是「Hero 短暂放大再恢复」。
       给一个与面板等高的确定初值，首帧就不会跳。
     -->
-    <dimen name="jc_home_row_h">252dp</dimen>
+    <dimen name="jc_home_row_h">260dp</dimen>
     <dimen name="jc_ctrl_h_sm">@dimen/jc_btn_h_md</dimen>
     <dimen name="jc_ctrl_h_lg">@dimen/jc_btn_h_lg</dimen>
     <dimen name="jc_ctrl_fs">@dimen/jc_btn_fs_lg</dimen>

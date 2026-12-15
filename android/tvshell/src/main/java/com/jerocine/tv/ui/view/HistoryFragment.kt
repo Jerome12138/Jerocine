@@ -37,6 +37,9 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
     /** 首次拉取完成标志：onResume 里据此决定是否重新绑定（让直播条目时间跟随） */
     private var itemsInitialized = false
 
+    /** 取数失败时的提示文案（空 = 没失败）；失败也必须有可见反馈，不能白屏 */
+    private var failedMessage = ""
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val list = view.findViewById<RecyclerView>(R.id.history_list)
         val manage = view.findViewById<Button>(R.id.history_manage)
@@ -106,10 +109,20 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
     private fun loadHistory() {
         showLoading(true)
         viewLifecycleOwner.lifecycleScope.launch {
-            items = if (ServiceLocator.isLoggedIn) {
-                ServiceLocator.userRepository.historyList(page = 1, size = 60)
-            } else {
-                ServiceLocator.tokenStore.localHistories().map { it.toHistoryItem() }
+            // 取数异常**必须兜住**（2026-12-15）：原来没有 try/catch，接口一失败
+            // 整个协程就静默中断 —— items 保持空、loading 一直转，用户看到的是"进入历史页没有数据"。
+            // 现在失败时保留已有内容并给出提示文案，页面始终可退出。
+            val loaded = runCatching {
+                if (ServiceLocator.isLoggedIn) {
+                    ServiceLocator.userRepository.historyList(page = 1, size = 60)
+                } else {
+                    ServiceLocator.tokenStore.localHistories().map { it.toHistoryItem() }
+                }
+            }
+            loaded.onSuccess { items = it }
+            loaded.onFailure { failure ->
+                if (!itemsInitialized) items = emptyList()
+                failedMessage = failure.message?.takeIf { it.isNotBlank() } ?: "观看历史加载失败"
             }
             itemsInitialized = true
             bindItems()
@@ -143,8 +156,14 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
         // 空态统一判定：未登录 → 导向登录（history_login），登录后空 → 只给文案，都不给重试
         val emptyRender = ListStatePresenter.history(items.size, hasLiveEntry(), ServiceLocator.isLoggedIn)
         view.findViewById<TextView>(R.id.history_message).apply {
-            text = emptyRender.message
-            isVisible = emptyRender.messageVisible
+            // 有失败就优先显示失败原因（列表为空时用户至少知道"是加载失败"而不是"我没有历史"）
+            if (failedMessage.isNotBlank() && items.isEmpty()) {
+                text = failedMessage
+                isVisible = true
+            } else {
+                text = emptyRender.message
+                isVisible = emptyRender.messageVisible
+            }
         }
         view.findViewById<Button>(R.id.history_login).isVisible =
             emptyRender.action == EmptyAction.LOGIN || (emptyRender.action == EmptyAction.NONE && !ServiceLocator.isLoggedIn)

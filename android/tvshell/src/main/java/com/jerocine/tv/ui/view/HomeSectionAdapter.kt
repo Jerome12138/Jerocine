@@ -50,11 +50,9 @@ class HomeSectionAdapter(
     /**
      * 把焦点放回「某一张海报」。
      *
-     * @param preferredRow 离开时焦点的**行下标**（含 header 偏移前的 adapter 位置）。
-     *        2026-12-15 用户第 5 条修的就是这里：原来只按 mid 找行，
-     *        而**同一部片会同时出现在「热门榜单」和别的分类行**里，
-     *        `indexOfFirst` 命中的可能是别行的那一份 —— 用户看到「焦点跳到下面别的分类的同一影片」。
-     *        现在先在离开时那一行里找，找不到才退回全局按 mid 搜。
+     * @param preferredRow 离开时焦点的**行下标**（adapter 位置，含 header 偏移）。
+     *        2026-12-15 用户第 5 条：只在这一行里找；找不到由调用方回退到页面顶部，
+     *        **绝不**全局按 mid 搜（同一部片会出现在多行，全局搜会跳到别行那一份）。
      */
     fun requestPosterFocus(
         outer: RecyclerView,
@@ -67,14 +65,13 @@ class HomeSectionAdapter(
             val pair = currentList.getOrNull(index) ?: return false
             return pair.left.items.any { it.mid == mid } || pair.right?.items?.any { it.mid == mid } == true
         }
+        // **只在离开时那一行里找，不回退全局按 mid 搜**（2026-12-15 用户第 5 条）：
+        // 同一部片会出现在多行（热门榜单 + 各分类行），全局搜到的往往是别行那一份 ——
+        // 用户看到的「焦点跳到下面别的分类的同一影片」就是它。
+        // 找不到就返回 false，由调用方回退到「页面顶部」，绝不乱跳。
         val preferredIndex = preferredRow?.minus(adapterOffset)
-        val pairIndex = when {
-            // ① 优先：离开时那一行里就有这张卡
-            preferredIndex != null && preferredIndex >= 0 && pairHasMid(preferredIndex) -> preferredIndex
-            // ② 兜底：该卡换行/顺序变了 → 全局按 mid 找
-            else -> currentList.indices.firstOrNull { pairHasMid(it) } ?: -1
-        }
-        if (pairIndex < 0) return false
+        if (preferredIndex == null || preferredIndex < 0 || !pairHasMid(preferredIndex)) return false
+        val pairIndex = preferredIndex
         val outerPosition = pairIndex + adapterOffset
         val lm = outer.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager
         if (offset != Int.MIN_VALUE && lm != null) {

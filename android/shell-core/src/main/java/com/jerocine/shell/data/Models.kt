@@ -252,9 +252,23 @@ data class HistoryItem(
         }
     }
 
+    /**
+     * 历史卡的「看到第几集」文案。
+     *
+     * 服务端下发的 `episode` 有两种形态：**真实集名**（如「第 12 集」「EP12」「20260812期」）
+     * 或者**裸序号**（如 `12`）。裸序号直接显示出来就是孤零零一个数字
+     * （用户 2026-12-15 报「近期历史的影片图片底部的集名显示只有数字了」），所以这里补成「第 N 集」。
+     *
+     * 判定用"整串都是数字"，不做别的猜测：真集名原样显示，只有纯数字才包壳。
+     */
     fun episodeLabel(): String {
-        val label = (episode as? JsonPrimitive)?.contentOrNull.orEmpty()
-        return label.ifBlank { "第 ${episodeNumber() + 1} 集" }
+        val label = (episode as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+        if (label.isEmpty()) return "第 ${episodeNumber() + 1} 集"
+        val allDigits = label.all { it.isDigit() }
+        // "0" 是"还没看到某集"的占位（服务端会下发 0），显示成「第 0 集」没有意义，
+        // 这时退回用 episodeIndex 推出来的集号（至少是 1 起的真实序号）。
+        if (allDigits && label.toIntOrNull() == 0) return "第 ${episodeNumber() + 1} 集"
+        return if (allDigits) "第 $label 集" else label
     }
 
     fun progressFraction(): Float =

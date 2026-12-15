@@ -6,7 +6,8 @@
   （原来是 40dp + 8dp 内距，偏大且左右很挤）
   minWidth 60dp：让「全部」「电影」这类 2 字项宽度一致，一排看起来是整齐的网格，
   而不是参差的小块。
-  胶囊之间的间距（上下左右）由 GridGapDecoration 只加在项与项之间，自身不带 margin。
+  片库左栏已改用 [`item_category_filter_chip_flow`]（宽度随文字、由 JcFlowLayout 排布），
+  本布局仅保留给「定宽网格」形态的旧调用方；间距由装饰器加在项间，自身不带 margin。
 -->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     style="@style/JcChip"

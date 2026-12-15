@@ -707,6 +707,13 @@ public class LivePlayerActivity extends AppCompatActivity {
             @Override
             public void onPlaybackStateChanged(int state) {
                 syncBufferSpinner();
+                // **BUFFERING 也要收**（2026-12-15 用户第 8 条：按 OK 目录都就绪了 loading 还在）：
+                // 目录解析完还会拉流，慢网下可能迟迟到不了 READY —— 一直盖着全屏 loading
+                // 会让用户以为界面卡死。播放器一旦进入 BUFFERING，说明"取流"这件事交给了播放器，
+                // 后续的等待由它自己的 bufferSpinner 表达，全屏 loading 就该退场。
+                if (state == Player.STATE_BUFFERING) {
+                    hideLoading();
+                }
                 if (state == Player.STATE_READY) {
                     hideLoading(); // 首帧可播 → 收掉居中加载层
                     // 播放正常 → FLV 重连额度复位（一次抖动不该吃掉整场会话的额度）
