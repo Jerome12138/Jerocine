@@ -35,6 +35,7 @@ import { epidFor, derivedNumFor, indexByServerEpid, derivedNumSourceFor } from '
 import { pickEpisodeForMeasure } from '@/utils/measurePick'
 import { usePlayerGestures } from '@/composables/usePlayerGestures'
 import { useFilmHistory, buildPlayLink } from '@/composables/useFilmHistory'
+import { BUFFER_PRESETS, NEXT_EP_PREFETCH_LEAD_S } from './bufferPresets'
 import { useSkipSettings, normalizeSkipSec } from '@/composables/useSkipSettings'
 import type { SkipConfig } from '@/composables/useSkipSettings'
 import { useHistoryStore } from '@/stores/history'
@@ -162,15 +163,8 @@ const currentEpisodeIndex = ref<number>(0)
 /** 缓冲档位 → preload 与"下一集预取提前量"（2026-11-25）。
  *  ⚠️ 必须在 usePlayer(...) 调用**之前**定义：preload 是 usePlayer 参数的一部分，
  *  在其后定义会触发 TDZ（Cannot access before initialization）。 */
-const BUFFER_PRESETS = [
-  { key: 'saver', label: '省流', desc: '缓冲15s', preload: 'none' as const },
-  { key: 'normal', label: '标准', desc: '缓冲40s', preload: 'metadata' as const },
-  { key: 'smooth', label: '流畅', desc: '缓冲60s · 并发2', preload: 'auto' as const },
-  { key: 'ultra', label: '极致', desc: '缓冲120s · 并发4', preload: 'auto' as const }
-] as const
-
-/** 下一集预取提前量（秒）—— 不随缓冲档位变化，固定用默认值（用户 2026-11-25 要求）。 */
-const NEXT_EP_PREFETCH_LEAD_S = 60
+// 缓冲档位预设与下一集预取提前量已抽到 ./bufferPresets（单一事实源，
+// 便于测试锁住「文案 ⇄ 实际并发值」一致）。下面 import 见文件顶部。
 const BUFFER_DEFAULT = BUFFER_PRESETS[1]
 const bufferTier = useWebSettings().bufferTier
 const bufferPreset = computed(() => BUFFER_PRESETS[bufferTier.value] ?? BUFFER_DEFAULT)

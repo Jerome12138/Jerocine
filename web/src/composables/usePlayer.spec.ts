@@ -3,7 +3,15 @@ import { setBufferTier } from './useWebSettings'
 import { mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import Artplayer from 'artplayer'
-import { usePlayer, resolutionLabel, type UsePlayerOptions, type UsePlayerReturn } from './usePlayer'
+import {
+  usePlayer,
+  resolutionLabel,
+  PREFETCH_LANES_BY_TIER,
+  SECONDS_PER_LANE,
+  prefetchLanesFor,
+  type UsePlayerOptions,
+  type UsePlayerReturn
+} from './usePlayer'
 
 /**
  * usePlayer composable 测试（ArtPlayer + hls.js 桩替，2026-10-30 迁移配套）。
@@ -1072,5 +1080,48 @@ describe('usePlayer — 补充盲区(覆盖率补强)', () => {
     expect(api.videoSize.value).toEqual({ width: 640, height: 360 })
     api.dispose()
     expect(api.videoSize.value).toBeNull()
+  })
+})
+
+// ==================== 2026-12-15：档位 ⇄ 预取路数 一致性 ====================
+//
+// 锁的是一个曾持续 20 天的 UI 谎言：面板写「流畅·并发2 / 极致·并发4」，
+// 而预取器从未接收 maxInflight（实跑恒 2）。
+// 2026-12-15 后半段又改了口径：不再写死片数，深度 = 路数 × 60 s ÷ 分片时长。
+describe('缓冲档位 ⇄ 预取路数 一致性', () => {
+  it('标准 1 路、流畅 2 路、极致 4 路，只有省流不预取', () => {
+    // 2026-12-15：标准档原本是 0（不预取），但它正是默认档位 ——
+    // 那样绝大多数用户根本用不上预取。改为 1 路。
+    expect(prefetchLanesFor(0)).toBe(0)
+    expect(prefetchLanesFor(1)).toBe(1)
+    expect(prefetchLanesFor(2)).toBe(2)
+    expect(prefetchLanesFor(3)).toBe(4)
+  })
+
+  it('每路固定 60 s（2路=120s / 4路=240s）', () => {
+    expect(SECONDS_PER_LANE).toBe(60)
+    expect(prefetchLanesFor(2) * SECONDS_PER_LANE).toBe(120)
+    expect(prefetchLanesFor(3) * SECONDS_PER_LANE).toBe(240)
+  })
+
+  it('越界档位不预取（保守）', () => {
+    expect(prefetchLanesFor(9)).toBe(0)
+    expect(prefetchLanesFor(-1)).toBe(0)
+  })
+
+  it('面板文案「N 路预取」与实际取值一致（文案即事实）', async () => {
+    const { BUFFER_PRESETS } = await import('@/views/public/bufferPresets')
+    BUFFER_PRESETS.forEach((ps, tier) => {
+      const m = /(\d+)路预取/.exec(ps.desc)
+      if (!m) return // 省流/标准不写预取路数，跳过
+      expect(Number(m[1]), `档位 ${ps.label} 的文案与实际不一致`).toBe(
+        prefetchLanesFor(tier)
+      )
+    })
+  })
+
+  it('表格长度与预设档位数一致', async () => {
+    const { BUFFER_PRESETS } = await import('@/views/public/bufferPresets')
+    expect(PREFETCH_LANES_BY_TIER.length).toBe(BUFFER_PRESETS.length)
   })
 })

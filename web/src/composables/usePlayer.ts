@@ -350,6 +350,30 @@ interface PlayerListener {
 
 const { bufferTier } = useWebSettings()
 
+/** 缓冲档位 → 预取路数。索引即档位：0 省流 / 1 标准 1 路 / 2 流畅 2 路 / 3 极致 4 路。
+ *
+ * 2026-12-15：名字从「并发」改为「路」——对用户来说「2 路预取」比「并发2」更直白（用户定）。
+ * **标准档也有 1 路**：它是默认档位（`useWebSettings` 默认 1），若为 0 则绝大多数用户
+ * 根本用不上预取 —— 功能对默认用户无效（2026-12-15 用户指出）。
+ * 这张表是**为兑现 UI 文案而存在**：`PlayView` 的 `BUFFER_PRESETS` 一直写着
+ * 「流畅·并发2 / 极致·并发4」，但本模块此前只传 `ahead`、`maxInflight` 用零件默认值
+ * ⇒ 「极致·4 路」从未生效。改这里必须同步改文案（有测试锁住）。 */
+export const PREFETCH_LANES_BY_TIER = [0, 1, 2, 4] as const
+
+/** 每路预取覆盖的秒数：单路 60 s ⇒ 2 路 120 s / 4 路 240 s（2026-12-15 用户定）。
+ *
+ * 深度不再写死成片数 —— 实际深度 =路数 × 60 s ÷ 平均分片时长。
+ * 并发越多铺得越远：并发快才来得及把远端备好；单路铺太长反而每片都下不完。 */
+export const SECONDS_PER_LANE = 60
+
+/** 取预取路数；越界档位回 0（不预取，保守） */
+export function prefetchLanesFor(tier: number): number {
+  return PREFETCH_LANES_BY_TIER[tier] ?? 0
+}
+
+/** 兼容旧名（内部 test 与调用点曾用 prefetchInflightFor） */
+export const prefetchInflightFor = prefetchLanesFor
+
 export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
   tuneGlobals()
 
@@ -598,10 +622,12 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
       // 让 hls.js 真去取时命中浏览器 HTTP 缓存（no-cache 源站最多多一次 304 校验）。
       // 只有 no-store 才自我禁用。锚点必须是 FRAG_LOADING（加载前线），不能用 FRAG_CHANGED
       //（播放位置永远在缓冲区后面，会白下已缓冲的分片 —— 2026-11-25 线上踩过）。
-      // 档位越高越激进；省流/标准 保持 0 = 完全关闭，与前行为一致。
-      // 注意：这两个声明必须放在下面 watch 之前（评审指出"先用后声明"顺序脆弱）。
-      const prefetchAheadByTier = (tier: number): number => [0, 0, 2, 4][tier] ?? 0
-      const prefetcher = createSegmentPrefetcher({ ahead: prefetchAheadByTier(bufferTier.value) })
+      // 档位 → 预取路数，见模块级 PREFETCH_LANES_BY_TIER；深度由「路数 × 60 s ÷ 分片时长」算。
+      const prefetcher = createSegmentPrefetcher({
+        ahead: 0, // 保底值：拿不到分片时长时才用，正常由 secondsPerLane 换算
+        maxInflight: prefetchLanesFor(bufferTier.value),
+        secondsPerLane: SECONDS_PER_LANE
+      })
       // 评审：hls 有多条销毁路径（本文件 hooks、loadInternal 的 staleHls、错误恢复等），
       // 逐条手挂必漏。挂到 hls 自身的 DESTROYING 事件上，一次覆盖所有路径
       //（dist 确认：Events.DESTROYING = "hlsDestroying"）。
@@ -627,19 +653,41 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
       hls.on(Hls.Events.DESTROYING, () => {
         detachPrefetchPause()
         prefetcher.destroy()
+        // 销毁时撤掉指标出口，避免下次 init 前读到上一会话的陈旧数字
+        try {
+          delete (window as unknown as Record<string, unknown>).__jcPrefetchStats
+        } catch {
+          /* 静默：指标只是调试辅助 */
+        }
       })
+
+      // 指标出口（P6）：控制台跑 `__jcPrefetchStats()` 即可看到命中率/白跑率。
+      // 为什么用 window 而不搞 UI：这是排障工具，不是用户功能；埋在控制台就行，
+      // 但**必须存在** —— 否则「预取有没有用」永远只能靠 devtools 截图肉眼推。
+      try {
+        ;(window as unknown as Record<string, unknown>).__jcPrefetchStats = () =>
+          prefetcher.getStats()
+      } catch {
+        /* 静默：极简环境（无 window）下不影响播放 */
+      }
 
       // 档位切换即时生效：hls.js 每个分片都会读最新 config，无需重建实例
       watch(bufferTier, () => {
         const bp = hlsBufferParams(lowBw)
         hls.config.maxBufferLength = bp.max
         hls.config.maxMaxBufferLength = bp.maxMax
-        prefetcher.setAhead(prefetchAheadByTier(bufferTier.value))
+        // 只调 setMaxInflight：深度由路数推导（内部会 computeAhead + pump）。
+        // 不能调 setAhead(0)，那会把 ahead 直接置 0 ⇒ 预取被关掉。
+        prefetcher.setMaxInflight(prefetchInflightFor(bufferTier.value))
       })
-      let prefetchFragments: { url: string }[] = []
+      let prefetchFragments: { url: string; duration?: number }[] = []
       hls.on(Hls.Events.LEVEL_LOADED, (_e, data) => {
         try {
-          prefetchFragments = (data?.details?.fragments ?? []).map((f) => ({ url: f.url }))
+          // duration 必需：预取深度按「路数 × 60 s ÷ 平均分片时长」换算。
+          prefetchFragments = (data?.details?.fragments ?? []).map((f) => ({
+            url: f.url,
+            duration: typeof f.duration === 'number' ? f.duration : undefined
+          }))
           prefetcher.onLevel(prefetchFragments)
         } catch {
           /* 结构变动时静默：预取只是优化，绝不影响播放 */
