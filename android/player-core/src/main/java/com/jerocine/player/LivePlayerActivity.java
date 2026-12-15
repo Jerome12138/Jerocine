@@ -243,6 +243,16 @@ public class LivePlayerActivity extends AppCompatActivity {
      * 超时到点就收掉加载层并给出可操作的下一步提示（见 {@link LoadDeadline}）。
      */
     private final LoadDeadline loadingDeadline = new LoadDeadline(LOAD_TIMEOUT_MS);
+
+    /**
+     * 「连续失败 → 自动换源」的判定（2026-12-15 用户要求）。
+     * 终态拒绝（版权受限/客户端被拉黑）1 次即换；网络类连续 3 次才换。
+     * 门槛与轮转规则见 {@link LiveSourceFailover}，由 LiveSourceFailoverTest 钉住。
+     */
+    private final LiveSourceFailover sourceFailover = new LiveSourceFailover();
+
+    /** 正在显示的"是否换源"弹窗（防止连续失败叠出多层弹窗）。 */
+    private android.app.AlertDialog failoverDialog;
     private final Handler loadingDeadlineHandler = new Handler(Looper.getMainLooper());
     private final Runnable loadingTimeout = () -> {
         if (loadingDeadline.expired(SystemClock.elapsedRealtime(), loadingGate.isShowing())) {
@@ -769,6 +779,8 @@ public class LivePlayerActivity extends AppCompatActivity {
                         switchTraceStartMs = 0L;
                     }
                     switching = false; // 装载完成, 清切台标记
+                    // 有画面 = 这个源是好的：清零它的连续失败计数（否则几次抖动会累积成"误判整源不可用"）
+                    sourceFailover.recordSuccess(currentSourceIndex);
                 }
             }
 
@@ -866,9 +878,13 @@ public class LivePlayerActivity extends AppCompatActivity {
                 if (friendly != null) {
                     Log.w(TAG, "直播播放失败 code=" + error.errorCode + " http=" + httpStatus
                             + " url=" + detail);
+                    // 网络类失败也算一次「这个源可能不行」：连续 3 次（中间没有成功过）就自动换源。
+                    // 单频道坏不会触发（成功即清零），整源宕机（Free-TV 实测主机连不上）会被接住。
+                    if (offerFailoverToNextSource("当前直播源连续无法连接", false)) return;
                     showCenterToast(friendly + "\n" + detail, 6000);
                 } else {
                     // 未覆盖的码：保留原诊断行，并补上状态码（截图即可定性）
+                    if (offerFailoverToNextSource("当前直播源连续无法连接", false)) return;
                     String statusText = httpStatus > 0 ? (" HTTP " + httpStatus) : "";
                     showCenterToast("播放出错 " + error.errorCode + " ("
                             + error.getErrorCodeName() + ")" + statusText + "\n" + detail, 8000);
@@ -1604,12 +1620,21 @@ public class LivePlayerActivity extends AppCompatActivity {
                     showCenterToast("该频道暂不可用（版权限制）", 4000);
                     return true;
                 }
-                if (kind == MiguResolver.FailureKind.UPGRADE_REQUIRED) {
+                if (kind == MiguResolver.FailureKind.UPGRADE_REQUIRED
+                        || kind == MiguResolver.FailureKind.RESTRICTED) {
                     // 不自动切台：用户可能就想看这个台，贸然跳走更像"乱跳"。
                     // 但必须把人话给到，并且**立刻收掉缓冲圈**，避免一直转。
                     hideBufferSpinner();
-                    showCenterToast("咪咕频道暂不可用（上游已停用本客户端的旧版本）；可换个频道或换直播源", 6000);
-                    Log.w(TAG, "咪咕拒绝本客户端版本（BLACK_APP_OR_TERMINAL / 要求升级）: " + t.getMessage());
+                    // 但这两种是**源级**事实（版权受限 / 客户端被拉黑）：同源其它频道一样会失败，
+                    // 所以按用户要求直接换到另一个直播源（门槛见 LiveSourceFailover）。
+                    if (!offerFailoverToNextSource(kind == MiguResolver.FailureKind.UPGRADE_REQUIRED
+                            ? "咪咕频道暂不可用（上游已停用本客户端的旧版本）"
+                            : "该频道暂不可用（版权限制）", true)) {
+                        showCenterToast(kind == MiguResolver.FailureKind.UPGRADE_REQUIRED
+                                ? "咪咕频道暂不可用（上游已停用本客户端的旧版本）；可换个频道或换直播源"
+                                : "该频道暂不可用（版权限制）；可换个频道或换直播源", 6000);
+                    }
+                    Log.w(TAG, "咪咕拒绝本客户端（源级终态）: " + t.getMessage());
                     return true;
                 }
                 // 2026-12-15：其余类别也必须有人话。原来只认上面两种，
@@ -1629,6 +1654,53 @@ public class LivePlayerActivity extends AppCompatActivity {
             }
         }
         return false;
+    }
+
+    /**
+     * 记录一次**源级**失败；够了就**弹窗问用户**要不要换到下一个源（2026-12-15 用户定案）。
+     *
+     * <p>**不自动切**：用户明确要求"不自动切了，弹窗提示确认吧"。自动切走会打断
+     * 用户可能的其它意图（他就想看这个台、会自己按 ← 换源），弹窗把决定权交回给遥控器。
+     *
+     * <p>门槛仍由 {@link LiveSourceFailover} 决定：终态拒绝（版权受限/客户端被拉黑）
+     * 1 次即问；网络类连续 3 次（中间没成功过）才问。避免"单频道坏一次就弹窗打扰"。
+     *
+     * @param reason   失败原因（弹窗正文）
+     * @param terminal true = 源级终态拒绝
+     * @return true = 已经弹了弹窗（调用方不必再弹"不可用"的 toast）
+     */
+    private boolean offerFailoverToNextSource(String reason, boolean terminal) {
+        boolean dead = sourceFailover.recordFailure(currentSourceIndex, terminal);
+        if (!dead) return false;
+        if (failoverDialog != null && failoverDialog.isShowing()) {
+            // 已经在问了，别叠第二层弹窗（连续失败会连着触发）
+            return true;
+        }
+        Integer next = sourceFailover.nextSourceIndex(currentSourceIndex, sources.size());
+        if (next == null) {
+            showCenterToast("所有直播源当前都不可用，请稍后再试", 6000);
+            Log.w(TAG, "换源询问终止：所有直播源均判定不可用");
+            return true;
+        }
+        final int targetIndex = next;
+        SourceInfo target = sources.get(next);
+        final String targetName = target == null ? ("源" + next) : target.name;
+        Log.w(TAG, "询问换源: " + currentSourceIndex + " -> " + next + "（" + targetName + "）");
+        failoverDialog = com.jerocine.player.ui.JcDialog.message(this)
+                .title("当前直播源无法播放")
+                .message(reason + "。\n\n是否切换到「" + targetName + "」？")
+                .cancelButton("留在本台", null)
+                .confirmButton("切换源", () -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    // 换源后频道下标按新源钳制，从该源第一个频道起播
+                    // （不猜"同名频道"——两源频道体系不同，猜了会播错台）
+                    currentSourceIndex = targetIndex;
+                    currentChannelIndex = 0;
+                    refreshOverlaySourceNames();
+                    loadChannel(currentSourceIndex, currentChannelIndex);
+                })
+                .show();
+        return true;
     }
 
     /** 收掉中央缓冲圈（错误路径专用：出错后不该再转圈）。 */
