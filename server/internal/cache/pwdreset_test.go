@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// 找回密码重置 token 协调态助手(见 pwdreset.go; 设计 docs/design/账号注册功能设计.md §5/§10.2)。
+// 找回密码重置 token 协调态助手(见 pwdreset.go)。
 
 func TestPwdResetSavePeekConsume(t *testing.T) {
 	newTestCache(t)

@@ -18,7 +18,7 @@ import (
 	"server/internal/platform/mask"
 )
 
-// RegisterService 账号自注册 + 出站邮件通道(设计 docs/design/账号注册功能设计.md)。
+// RegisterService 账号自注册 + 出站邮件通道（配置与注册三态见 docs/部署指南.md §2「邮件与注册」）。
 //   - 全局三态 register_mode: off(仅后台建号) / open(自由注册) / apply(申请审核, P2);
 //   - 邮箱验证码只进 Redis(coord DB1), 频率: 同邮箱 1 分钟 1 封 + 日 5 封 + 全局日配额(默认 50);
 //   - open 注册成功直接复用 UserService.IssueToken 签发登录态, 不另造轮子;

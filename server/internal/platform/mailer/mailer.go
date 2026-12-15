@@ -1,6 +1,6 @@
 // Package mailer 出站邮件通道(SMTP) + 服务商预设。零第三方依赖: net/smtp + crypto/tls。
 //
-// 设计(docs/design/账号注册功能设计.md §3): 兼容性来自参数可配而非名单硬编码 ——
+// 兼容性来自参数可配而非名单硬编码（配置入口见 docs/部署指南.md §2「邮件与注册」）——
 // 预设只是给管理后台一键填充默认值, host/port/加密/账号全部可手改。465 隐式 TLS 走
 // tls.Dial + smtp.NewClient; 587 STARTTLS; 25 明文。
 //

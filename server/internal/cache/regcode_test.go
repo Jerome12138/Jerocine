@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// 注册验证码协调态助手(见 regcode.go; 设计 docs/design/账号注册功能设计.md §2.2/§5)。
+// 注册验证码协调态助手(见 regcode.go)。
 
 func TestRegCodeHashNotPlaintext(t *testing.T) {
 	h := HashRegCode("123456")
