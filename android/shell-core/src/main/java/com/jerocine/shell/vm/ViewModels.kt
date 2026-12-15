@@ -3,6 +3,7 @@ package com.jerocine.shell.vm
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jerocine.shell.data.ActorFacetsResp
+import com.jerocine.shell.data.Card
 import com.jerocine.shell.data.CardPage
 import com.jerocine.shell.data.FilmDetailResp
 import com.jerocine.shell.data.HotBoardFiltersResp
@@ -12,6 +13,7 @@ import com.jerocine.shell.data.ServiceLocator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
@@ -335,12 +337,46 @@ class HotBoardViewModel : ViewModel() {
     }
 }
 
+/**
+ * 详情页 VM —— **两步加载**（2026-12-15 用户反馈「详情页请求有点慢」）。
+ *
+ * 原来只有一个 `filmDetail(mid)`：服务端把「详情 + 相关推荐」串起来算完才返回，
+ * 冷缓存下详情页要等推荐（候选池查询 + 相关性抽样，比详情本身重）才出画面。
+ *
+ * 现在拆开：
+ * 1. [state] 只等**主信息**（`films/{mid}?related=0`）→ 页面立即渲染标题/海报/源/集；
+ * 2. [related] 单独拉 `/films/{mid}/related` → 到了再填推荐行。
+ *
+ * 推荐失败**不影响**主信息（与原来"忽略推荐错误"口径一致）；主信息失败才进 Error。
+ */
 class DetailViewModel : ViewModel() {
     private val _state = MutableStateFlow<UiState<FilmDetailResp>>(UiState.Loading)
     val state: StateFlow<UiState<FilmDetailResp>> = _state.asStateFlow()
 
+    private val _related = MutableStateFlow<List<Card>>(emptyList())
+    val related: StateFlow<List<Card>> = _related.asStateFlow()
+
+    private var relatedJob: Job? = null
+
     fun load(mid: Long) {
         _state.value = UiState.Loading
-        viewModelScope.launch { _state.value = load { repo.filmDetail(mid) } }
+        _related.value = emptyList()
+        relatedJob?.cancel()
+        viewModelScope.launch {
+            val main = load { repo.filmDetailMain(mid) }
+            _state.value = main
+            if (main is UiState.Success) {
+                // 主信息已经可显示了，推荐**不阻塞**它：另起协程补
+                fetchRelated(mid)
+            }
+        }
+    }
+
+    /** 补推荐；失败静默（推荐是锦上添花，不该让整页进错误态）。 */
+    private fun fetchRelated(mid: Long) {
+        relatedJob = viewModelScope.launch {
+            val cards = runCatching { repo.filmRelated(mid) }.getOrDefault(emptyList())
+            if (cards.isNotEmpty()) _related.value = cards
+        }
     }
 }

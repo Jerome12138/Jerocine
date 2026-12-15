@@ -77,8 +77,18 @@ interface JerocineApi {
     @GET("auth/register-config")
     suspend fun registerConfig(): RegisterConfigResp
 
+    /**
+     * 影片详情。`related=false` 时**不返回推荐**（服务端跳过推荐计算，快得多）——
+     * 详情页用它先拿主信息渲染，再单独调 [filmRelated] 补推荐。
+     */
     @GET("films/{mid}")
-    suspend fun filmDetail(@Path("mid") mid: Long): FilmDetailResp
+    suspend fun filmDetail(
+        @Path("mid") mid: Long,
+        @Query("related") withRelated: Boolean = true,
+    ): FilmDetailResp
+
+    @GET("films/{mid}/related")
+    suspend fun filmRelated(@Path("mid") mid: Long): List<Card>
 
     @GET("films/{mid}/play")
     suspend fun playInfo(

@@ -1,5 +1,6 @@
 package com.jerocine.shell.data.cache
 
+import com.jerocine.shell.data.Card
 import com.jerocine.shell.data.ClassifyResp
 import com.jerocine.shell.data.FilmDetailResp
 import com.jerocine.shell.data.FilmFilters
@@ -20,6 +21,18 @@ class ResponseCaches {
     val filters = ResponseCache<FilmFilters>(CachePolicy.HOME_TTL_MS)
     val classify = ResponseCache<ClassifyResp>(CachePolicy.HOME_TTL_MS)
     val detail = ResponseCache<FilmDetailResp>(CachePolicy.DETAIL_TTL_MS)
+
+    /**
+     * 详情页的「主信息」（不含推荐）。
+     *
+     * 与 [detail] 分开存：详情页现在两步取 —— 先 `films/{mid}?related=0` 立即渲染主信息，
+     * 再单独拉推荐。若共用一个缓存条目，先到的「无推荐」版本会把带推荐的版本覆盖掉，
+     * 别的调用方（web 契约路径）拿到的推荐就凭空消失了。
+     */
+    val detailMain = ResponseCache<FilmDetailResp>(CachePolicy.DETAIL_TTL_MS)
+
+    /** 相关推荐（独立缓存，与主信息解耦） */
+    val related = ResponseCache<List<Card>>(CachePolicy.DETAIL_TTL_MS)
     val filmsList = ResponseCache<com.jerocine.shell.data.CardPage>(CachePolicy.LIST_TTL_MS)
     val userHistory = ResponseCache<List<com.jerocine.shell.data.HistoryItem>>(CachePolicy.USER_TTL_MS)
     val userFavorites = ResponseCache<List<com.jerocine.shell.data.FavoriteItem>>(CachePolicy.USER_TTL_MS)

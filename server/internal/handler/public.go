@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"server/internal/domain/entity"
 	"server/internal/domain/repository"
 	"server/internal/dto"
 	"server/internal/middleware"
@@ -271,6 +272,14 @@ func (h *Handlers) Classify(c *gin.Context) {
 }
 
 // Detail GET /films/:mid
+//
+// 返回「影片详情 + 相关推荐」。两者**并行**取（2026-12-15）：Recommendations 要查候选池并做
+// 相关性抽样，比详情本身重得多；串行时接口耗时等于「详情 + 推荐」两者相加，冷缓存下
+// 详情页会一直等推荐算完才出画面（用户反馈「详情页请求有点慢」）。
+//
+// `?related=0` 可**跳过推荐**：端侧详情页要的是「主信息先出、推荐后补」，
+// 一次拿主信息、再单独请求 `/films/:mid/related` 填充，避免主信息被推荐拖住。
+// 不传参数时行为不变（web 端仍是一次拿全）。
 func (h *Handlers) Detail(c *gin.Context) {
 	ctx := c.Request.Context()
 	mid, ok := pathInt64(c, "mid")
@@ -278,6 +287,19 @@ func (h *Handlers) Detail(c *gin.Context) {
 		dto.Error(c, http.StatusBadRequest, "invalid mid")
 		return
 	}
+	wantRelated := wantsRelated(c.Query("related"))
+
+	// related 跑在独立 goroutine 里；用 buffered channel 收结果 —— 详情失败时提前 return，
+	// 那个 goroutine 也不会因为无人接收而泄漏（缓冲长度为 1，写完即退）。
+	type relateResult struct{ cards []entity.MovieSearch }
+	relateCh := make(chan relateResult, 1)
+	if wantRelated {
+		go func() {
+			cards, _ := h.Film.Related(ctx, mid) // 推荐失败不影响主信息，与原来"忽略 err"同口径
+			relateCh <- relateResult{cards: cards}
+		}()
+	}
+
 	d, found, err := h.Film.Detail(ctx, mid)
 	if err != nil {
 		dto.Fail(c, err)
@@ -287,8 +309,21 @@ func (h *Handlers) Detail(c *gin.Context) {
 		dto.Error(c, http.StatusNotFound, "movie not found")
 		return
 	}
-	related, _ := h.Film.Related(ctx, mid)
+
+	var related []entity.MovieSearch
+	if wantRelated {
+		related = (<-relateCh).cards
+	}
 	dto.WriteCached(c, dto.FilmDetailResp{Detail: dto.ToFilmDetail(d), Related: dto.ToCards(related)}, 300)
+}
+
+// wantsRelated 判定是否计算相关推荐。
+//
+// 语义（2026-12-15）：**只有显式 `related=0` 才跳过**，缺省/其它值一律计算。
+// 这个方向不能反 —— web 端调用 `GET /films/:mid` 时不带该参数，若改成"必须 related=1
+// 才算推荐"，web 的相关推荐会静默变成空列表。
+func wantsRelated(query string) bool {
+	return query != "0"
 }
 
 // Related GET /films/:mid/related

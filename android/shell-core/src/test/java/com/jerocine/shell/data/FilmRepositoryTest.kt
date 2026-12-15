@@ -26,6 +26,21 @@ class FilmRepositoryTest {
     }
 
     @Test
+    fun detailMainSkipsRelatedSoMainInfoIsNotBlocked() = runTest {
+        // 详情页两步加载的仓储侧契约（2026-12-15）：主信息走 withRelated=false，
+        // 推荐单独走 filmRelated。把这条钉住，避免以后有人"顺手"改回一次取全 ——
+        // 那会让详情页重新等推荐算完才出画面。
+        val api = RecordingApi()
+        val repo = FilmRepository(api)
+
+        repo.filmDetailMain(7)
+        assertEquals(listOf("detail:7:related=false"), api.calls)
+
+        repo.filmRelated(7)
+        assertEquals(listOf("detail:7:related=false", "related:7"), api.calls)
+    }
+
+    @Test
     fun latestVersionReturnsVersionMetadata() = runTest {
         val repo = FilmRepository(FakeJerocineApi())
 
@@ -33,6 +48,21 @@ class FilmRepositoryTest {
 
         assertEquals(2, result.versionCode)
         assertEquals("0.2.0", result.versionName)
+    }
+}
+
+/** 只记录"调了哪个接口、带什么参数"，用于断言两步加载的调用顺序与语义。 */
+private class RecordingApi : JerocineApi by FakeJerocineApi() {
+    val calls = mutableListOf<String>()
+
+    override suspend fun filmDetail(mid: Long, withRelated: Boolean): FilmDetailResp {
+        calls += "detail:$mid:related=$withRelated"
+        return FilmDetailResp()
+    }
+
+    override suspend fun filmRelated(mid: Long): List<Card> {
+        calls += "related:$mid"
+        return emptyList()
     }
 }
 
@@ -102,7 +132,9 @@ private class FakeJerocineApi : JerocineApi {
 
     override suspend fun classify(pid: Long): ClassifyResp = ClassifyResp()
 
-    override suspend fun filmDetail(mid: Long): FilmDetailResp = FilmDetailResp()
+    override suspend fun filmDetail(mid: Long, withRelated: Boolean): FilmDetailResp = FilmDetailResp()
+
+    override suspend fun filmRelated(mid: Long): List<Card> = emptyList()
 
     override suspend fun playInfo(mid: Long, source: String?, episode: Int): PlayInfoResp = PlayInfoResp()
 

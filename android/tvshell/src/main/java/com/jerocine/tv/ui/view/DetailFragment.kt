@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.jerocine.tv.R
+import com.jerocine.shell.data.Card
 import com.jerocine.shell.data.FilmDetail
 import com.jerocine.shell.vm.DetailTvMeta
 import com.jerocine.shell.data.HistoryItem
@@ -200,20 +201,20 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
                             preview.isVisible = false
                             content.isVisible = true
                             bindDetail(view, state.data.detail)
-                            // 相关推荐：空列表整行（标题 + 行）一起隐藏，不显示空占位。
-                            // 只改 visibility，不 add/remove，避免 ScrollView 内重新布局抖动。
-                            val related = DetailRelatedPicker.pick(state.data.related, mid)
-                            relatedTitle.isVisible = related.isNotEmpty()
-                            relatedList.isVisible = related.isNotEmpty()
-                            relatedAdapter.submitList(related)
-                            // 高度只留实际用到的行数（最多 2 行）：
-                            // 固定写 2 行会在只有 1 行数据时留一大块空白；
-                            // 而 wrap_content 配 RecyclerView 在 ScrollView 里量不出高度。
-                            val rows = ((related.size + RELATED_COLUMNS - 1) / RELATED_COLUMNS)
-                                .coerceIn(1, RELATED_MAX_ROWS)
-                            relatedList.layoutParams = relatedList.layoutParams.apply {
-                                height = rows * relatedRowHeightPx(view)
-                            }
+                            // 主信息先出（2026-12-15）：服务端这一步**跳过了推荐计算**
+                            // （`films/{mid}?related=0`），所以标题/海报/源/集不用再等推荐。
+                            // 推荐行先收起，等 viewModel.related 到了再填（见下方 collect）。
+                            // 用 viewModel.related 的**当前值**而不是 state.data.related：
+                            // 推荐是独立请求，可能比主信息先返回。StateFlow 只在值变化时发射，
+                            // 若那一刻被下面 collect 跳过，之后永远不会再来一次 → 推荐行永不显示。
+                            applyRelated(
+                                view,
+                                if (viewModel.related.value.isNotEmpty()) {
+                                    viewModel.related.value
+                                } else {
+                                    state.data.related
+                                },
+                            )
                             if (!contentRevealed) {
                                 contentRevealed = true
                                 content.revealTvContent()
@@ -223,6 +224,41 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
                 }
             }
         }
+
+        // 推荐独立成流：它比主信息慢，到了再填（主信息不等它）
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.related.collect { cards ->
+                    if (cards.isEmpty()) return@collect
+                    val v = view ?: return@collect
+                    // 判据是「主信息已经绑过」（detail != null），不是 contentRevealed ——
+                    // 后者要等 Success 分支跑完，会挡住比主信息先到的推荐
+                    if (detail == null) return@collect
+                    applyRelated(v, cards)
+                }
+            }
+        }
+    }
+
+    /**
+     * 填相关推荐。**空列表把标题与行一起隐藏**，不显示空占位。
+     *
+     * 只改 visibility 与高度、不 add/remove：这是 ScrollView 里的一个子块，增删会整页重排
+     * （滚动位置与焦点都会跳）。行高按实际行数算 —— 固定 2 行在只有 1 行数据时留一大块空白，
+     * 而 wrap_content 配 RecyclerView 在 ScrollView 里量不出高度。
+     */
+    private fun applyRelated(view: View, cards: List<Card>) {
+        val related = DetailRelatedPicker.pick(cards, mid)
+        val title = view.findViewById<View>(R.id.detail_related_title)
+        val list = view.findViewById<RecyclerView>(R.id.detail_related)
+        title.isVisible = related.isNotEmpty()
+        list.isVisible = related.isNotEmpty()
+        relatedAdapter.submitList(related)
+        // 推荐是后补的：主信息已经渲染过、visibility 没变时不必重算高度（避免二次布局抖动）
+        if (related.isEmpty()) return
+        val rows = ((related.size + RELATED_COLUMNS - 1) / RELATED_COLUMNS)
+            .coerceIn(1, RELATED_MAX_ROWS)
+        list.layoutParams = list.layoutParams.apply { height = rows * relatedRowHeightPx(view) }
     }
 
     private fun bindDetail(view: View, value: FilmDetail) {

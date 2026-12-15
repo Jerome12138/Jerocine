@@ -109,6 +109,22 @@ class FilmRepository(
         cachedValue(caches.detail, "detail:$mid") { call { api.filmDetail(mid) } }
 
     /**
+     * 详情页的**主信息**（服务端跳过推荐计算）。
+     *
+     * 为什么单独一个方法：详情页要「主信息先出、推荐后补」（2026-12-15 用户反馈详情页慢）。
+     * 服务端一次算详情 + 推荐时，冷缓存下接口耗时是两者之和；跳过推荐后主信息基本就是
+     * 一次详情查询的时间。推荐由 [filmRelated] 补，两条缓存条目也分开（见 ResponseCaches）。
+     */
+    suspend fun filmDetailMain(mid: Long): FilmDetailResp =
+        cachedValue(caches.detailMain, "detail-main:$mid") {
+            call { api.filmDetail(mid, withRelated = false) }
+        }
+
+    /** 相关推荐（详情页第二步；独立缓存，失败不影响主信息）。 */
+    suspend fun filmRelated(mid: Long): List<Card> =
+        cachedValue(caches.related, "related:$mid") { call { api.filmRelated(mid) } }
+
+    /**
      * 陈旧则先返回旧值并在后台刷新；新鲜直接返回；未命中才走 loader。
      * `playInfo` 故意**不走**这里（签名地址有时效，缓存即失效）。
      */
