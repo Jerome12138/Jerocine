@@ -123,8 +123,10 @@ const SKIP_JUMP_MAX = 48
 /** 跳窗水位硬上限（片）。 */
 const SKIP_LIMIT = 200
 
-/** 每路预取覆盖秒数：单路 60 s ⇒ 2 路 120 s / 4 路 240 s（2026-12-15 用户定）。 */
-const DEFAULT_SECONDS_PER_LANE = 60
+/** 拿不到分片时长时，每路按多少片兜底（≈ 60 s @ 5 s/片）。
+ * 不能为 0：调用方传 `ahead: 0`，那是「不用秒数换算时才看它」的占位值。 */
+const FALLBACK_FRAGS_PER_LANE = 12
+
 export function createSegmentPrefetcher(opts: Opts): SegmentPrefetcher {
   /** 保底预取深度（片）：无分片时长信息时用它；有时长时由 computeAhead 覆盖 */
   const aheadBase = Math.max(0, opts.ahead)
@@ -176,12 +178,17 @@ export function createSegmentPrefetcher(opts: Opts): SegmentPrefetcher {
    * 2026-12-15 用户定：单路 60 s ⇒ 2 路 120 s / 4 路 240 s。
    * 并发越多覆盖越远 —— 因为并发快才来得及把远端也备好；
    * 单路只有 1 条流水线，铺太开反而每片都下不完。
-   * 没有时长信息时退回 `aheadBase`（与旧版行为一致，不猜）。 */
+   *
+   * 拿不到分片时长时**不能**退回 aheadBase —— 调用方（usePlayer）传的 ahead 是 0，
+   * 那样会静默关闭预取且无关卡可发现。改为按「每路 12 片」的保守值兜底（≈ 60 s @ 5 s/片）。 */
   function computeAhead(): number {
     if (maxInflight <= 0) return 0
     if (secondsPerLane <= 0) return aheadBase
     const d = avgDuration()
-    if (d <= 0) return aheadBase
+    if (d <= 0) {
+      // 无时长信息：按片数兜底，保证预取不会因为「拿不到 duration」而默默死掉
+      return Math.max(maxInflight, maxInflight * FALLBACK_FRAGS_PER_LANE)
+    }
     return Math.max(maxInflight, Math.ceil((maxInflight * secondsPerLane) / d))
   }
 
@@ -225,7 +232,12 @@ export function createSegmentPrefetcher(opts: Opts): SegmentPrefetcher {
     controllers.set(url, ctrl)
     inflight += 1
     stats.issued += 1
-    const timer = window.setTimeout(() => ctrl.abort(), PREFETCH_TIMEOUT_MS)
+    // 区分「超时中止」与「主动取消」：前者要计 failed，后者不能计
+    let timedOut = false
+    const timer = window.setTimeout(() => {
+      timedOut = true
+      ctrl.abort()
+    }, PREFETCH_TIMEOUT_MS)
     const p = fetch(url, { credentials: 'omit', signal: ctrl.signal })
       .then((res) => {
         // 自检（2026-12-11 加严）：判「预取是否真能被 hls 复用」。
@@ -271,8 +283,10 @@ export function createSegmentPrefetcher(opts: Opts): SegmentPrefetcher {
         return res.arrayBuffer().then(() => undefined)
       })
       .catch(() => {
-        // 含 AbortError：取消是预期行为；但超时/网络错计一次 failed
-        stats.failed += 1
+        // 只有**真错误**才计 failed：超时（定时器主动 abort）与网络错。
+        // 2026-12-15 修：原实现无条件 +1，把 seek / trim / destroy 的主动 abort
+        // 也当成了失败 ⇒ `failed` 虚高，指标不能用于判断“预取是不是总在错”。
+        if (timedOut || !ctrl.signal.aborted) stats.failed += 1
       })
       .finally(() => {
         window.clearTimeout(timer)
@@ -305,7 +319,7 @@ export function createSegmentPrefetcher(opts: Opts): SegmentPrefetcher {
     const last = Math.min(from + ahead, fragments.length)
     for (let idx = from; idx < last; idx += 1) {
       if (inflight >= maxInflight) break // 并发位满了，剩下的等腾位再取
-      if (idx < skipUntil) continue
+      // 注：不再判断 `idx < skipUntil` —— 起点已取 max(…, skipUntil)，那条件是死代码。
       if (startedIdx.has(idx)) continue // 已经发起过 ⇒ 不重复取
       const f = fragments[idx]
       if (!f?.url) continue
@@ -360,6 +374,9 @@ export function createSegmentPrefetcher(opts: Opts): SegmentPrefetcher {
       pump()
     },
     setAhead(n: number): void {
+      // ⚠️ 2026-12-15 起这是**强制覆盖**：直接设片数，绕过 secondsPerLane 换算。
+      // 正常档位切换请用 `setMaxInflight`（它会按「路数 × 秒数 ÷ 分片时长」重算）。
+      // 保留本方法只为兼容测试与特殊场景（如手动锁定片数）。
       const next = Math.max(0, n)
       if (next === ahead) return
       ahead = next

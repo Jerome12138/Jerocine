@@ -691,8 +691,8 @@ describe('usePlayer — hls.js 自愈链路', () => {
     }
     expect(expectOf(0)).toBe(30)
     expect(expectOf(1)).toBe(150)
-    expect(expectOf(2)).toBe(240)
-    expect(expectOf(3)).toBe(360)
+    expect(expectOf(2)).toBe(180)
+    expect(expectOf(3)).toBe(240) // 已到字节容量的实际上限（见 hlsBufferParams 注释）
 
     // 弱网：maxMax 封 150（原 50 —— 那恰好卡死最需要存深的用户）
     setBufferTier(3)

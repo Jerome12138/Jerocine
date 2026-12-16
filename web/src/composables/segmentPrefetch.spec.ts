@@ -519,13 +519,33 @@ describe('segmentPrefetch', () => {
     p.destroy()
   })
 
-  it('无 duration 信息时退回 ahead 保底值（不猜）', async () => {
+  it('无 duration 信息时按「每路 12 片」兜底（不静默关闭）', async () => {
+    // 2026-12-15 审查修正：原实现退回 `aheadBase`，而 usePlayer 传的是 ahead:0 ⇒
+    // 拿不到 duration 时预取会**静默死掉**，且无任何信号可发现。
     vi.stubGlobal('fetch', vi.fn(async () => resp('no-cache')))
     const p = createSegmentPrefetcher({ ahead: 4, maxInflight: 2, secondsPerLane: 60 })
     p.onLevel(frags(40)) // 无 duration
     p.onLoading(0)
     await tick()
-    expect(p.getStats().ahead).toBe(4)
+    expect(p.getStats().ahead).toBe(24) // 2 路 × 12 片
+    p.destroy()
+  })
+
+  it('无 duration 且调用方传 ahead:0 ⇒ 仍会预取（不会静默关闭）', async () => {
+    const calls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (u: string) => {
+        calls.push(u)
+        return resp('no-cache')
+      })
+    )
+    const p = createSegmentPrefetcher({ ahead: 0, maxInflight: 1, secondsPerLane: 60 })
+    p.onLevel(frags(40))
+    p.onLoading(0)
+    await tick()
+    expect(p.active).toBe(true)
+    expect(calls.length).toBeGreaterThan(0)
     p.destroy()
   })
 
@@ -729,6 +749,51 @@ describe('segmentPrefetch', () => {
     // 之前被 abort 的 **s6 本身**必须能重新发起 —— 只断言 calls.length>0 太松：
     // 窗口里 s7/s8/s9 也会被取，漏掉 s6 也照样通过。所以精确断言 s6。
     expect(calls).toContain(url(6))
+    p.destroy()
+  })
+
+  // ==================== 2026-12-15 审查修正 ====================
+
+  it('seek 取消在途请求不计入 failed（否则指标永远偏高）', async () => {
+    // 原实现 catch 里无条件 failed += 1：每次 seek / trim / destroy 的主动 abort
+    // 都被算成“失败” ⇒ failed 虚高，指标失去诊断价值。
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_u: string, init?: { signal?: AbortSignal }) =>
+          new Promise<Response>((_res, rej) => {
+            init?.signal?.addEventListener('abort', () => {
+              const e = new Error('aborted')
+              e.name = 'AbortError'
+              rej(e)
+            })
+          })
+      )
+    )
+    const p = createSegmentPrefetcher({ ahead: 4, maxInflight: 1 })
+    p.onLevel(frags(80))
+    p.onLoading(0)
+    await Promise.resolve()
+    expect(p.getStats().issued).toBe(1)
+
+    p.onLoading(40) // 大幅跳转 ⇒ abort 在途
+    await tick()
+    expect(p.getStats().failed).toBe(0) // 关键：主动取消不算失败
+    p.destroy()
+  })
+
+  it('真网络错计入 failed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('network down')
+      })
+    )
+    const p = createSegmentPrefetcher({ ahead: 4, maxInflight: 1 })
+    p.onLevel(frags(40))
+    p.onLoading(0)
+    await tick()
+    expect(p.getStats().failed).toBeGreaterThan(0)
     p.destroy()
   })
 })

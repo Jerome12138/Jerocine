@@ -371,9 +371,6 @@ export function prefetchLanesFor(tier: number): number {
   return PREFETCH_LANES_BY_TIER[tier] ?? 0
 }
 
-/** 兼容旧名（内部 test 与调用点曾用 prefetchInflightFor） */
-export const prefetchInflightFor = prefetchLanesFor
-
 export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
   tuneGlobals()
 
@@ -594,33 +591,41 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
       // 档位越高缓冲越深；默认档 1 = 40/80，与既有行为完全一致（usePlayer.spec 断言不变）。
       const hlsBufferParams = (low: boolean): { max: number; maxMax: number } => {
         const tier = bufferTier.value
-        // 前方缓冲（秒）。2026-12-15 把 maxMax 大幅提高：
+        // 前方缓冲（秒）。2026-12-15 提高。
         //
         //  前提：线上多数源（如 lz）主清单**只有一个 STREAM-INF**（单码率），
-        //  无法手动选清晰度、ABR 也无处可降。带宽不足时，「把缓冲存深一点」
+        //  无法手动选清晰度、ABR 也无处可降。带宽不足时，「把缓冲存深」
         //  就成了唯一能改善体验的杆杆。
         //
-        //  效果：带宽 94 kB/s、码率 250 kB/s（净耗 62%）时，满缓冲 B 秒能连续播 ≈1.6B 秒。
-        //  80 s → 128 s；150 s → 240 s；240 s → 384 s。代价是单次等待也成比例变长。
-        //  用户 2026-12-15 明确选择这个取舍：「至少连续播久一点」。
+        //  ⚠️ 实际生效值不是 maxMax，而是：
+        //  hls.js `getMaxBufferLength` = min( **max**(8×maxBufferSize÷bitrate, maxBufferLength),
+        //                                    maxMaxBufferLength )
+        //  默认 maxBufferSize=60MB 且源声明码率 800k ⇒ 8×60MB/800k = 600 s；
+        //  但若按**实测码率** 2 Mbps 算，字节容量只有 240 s ⇒ **maxMax 超过 240 也达不到**。
+        //  所以档位表只给到 240（所有档都是真实可达值，不写空头支票）。
         //
-        //  内存（按 250 kB/s）：150 s ≈ 37 MB、240 s ≈ 60 MB、360 s ≈ 90 MB，
-        //  均在 Chrome 单 SourceBuffer ~150 MB 限额内。省流档保持小（它的目的是省流量）。
+        //  效果（带宽 94 kB/s、码率 250 kB/s）：满缓冲 B 秒能连续播 ≈1.6B 秒，
+        //  150 s → 240 s、180 s → 288 s、240 s → 384 s。代价是单次等待也成比例变长。
+        //
+        //  内存（按 250 kB/s）：150 s ≈ 37 MB、180 s ≈ 45 MB、240 s ≈ 60 MB；
+        //  加上回看 180 s（≈45 MB），总 ≈82/90/105 MB，均在 MSE 配额内留有余量。
         const table = [
           { max: 15, maxMax: 30 },
           { max: 40, maxMax: 150 },
-          { max: 60, maxMax: 240 },
-          { max: 120, maxMax: 360 }
+          { max: 60, maxMax: 180 },
+          { max: 120, maxMax: 240 }
         ]
         const pick = table[tier] ?? table[1]!
         // 弱网仍封顶，但不能再卡到 50 s：那恰好是「最需要存深」的用户被卡死。
         // 2026-12-15 由 50 放到 150。
+        // 注：max 在 hls 的公式里是 max() 的一侧（相当于**下限**），不是上限；
+        // 本表缩小 max 并不能“降低目标”，真正起作用的是 maxMax。保留它只为高码率场景兜底。
         return low ? { max: Math.min(pick.max, 25), maxMax: Math.min(pick.maxMax, 150) } : pick
       }
       const hls = new Hls({
         enableWorker: true,
-        // 抗卡顿缓冲(对齐旧 VHS GOAL_BUFFER_LENGTH 40s/上限 80s; 弱网 25s/50s):
-        // 实测源站 TTFB 0.4-0.9s/分片, 更深缓冲显著减少 rebuffer
+        // 抗卡顿缓冲：实测源站 TTFB 0.4-0.9s/分片，更深缓冲显著减少 rebuffer。
+        // 两个值的真实关系见 hlsBufferParams 的注释（max 是下限、maxMax 才是天花板）。
         maxBufferLength: hlsBufferParams(lowBw).max,
         maxMaxBufferLength: hlsBufferParams(lowBw).maxMax,
         // 回看缓冲：已播过的部分保留多久（2026-12-15 由 60s 提到 180s）。
@@ -703,7 +708,7 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
         hls.config.maxMaxBufferLength = bp.maxMax
         // 只调 setMaxInflight：深度由路数推导（内部会 computeAhead + pump）。
         // 不能调 setAhead(0)，那会把 ahead 直接置 0 ⇒ 预取被关掉。
-        prefetcher.setMaxInflight(prefetchInflightFor(bufferTier.value))
+        prefetcher.setMaxInflight(prefetchLanesFor(bufferTier.value))
       })
       let prefetchFragments: { url: string; duration?: number }[] = []
       hls.on(Hls.Events.LEVEL_LOADED, (_e, data) => {
