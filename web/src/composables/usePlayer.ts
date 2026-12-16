@@ -594,15 +594,28 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
       // 档位越高缓冲越深；默认档 1 = 40/80，与既有行为完全一致（usePlayer.spec 断言不变）。
       const hlsBufferParams = (low: boolean): { max: number; maxMax: number } => {
         const tier = bufferTier.value
+        // 前方缓冲（秒）。2026-12-15 把 maxMax 大幅提高：
+        //
+        //  前提：线上多数源（如 lz）主清单**只有一个 STREAM-INF**（单码率），
+        //  无法手动选清晰度、ABR 也无处可降。带宽不足时，「把缓冲存深一点」
+        //  就成了唯一能改善体验的杆杆。
+        //
+        //  效果：带宽 94 kB/s、码率 250 kB/s（净耗 62%）时，满缓冲 B 秒能连续播 ≈1.6B 秒。
+        //  80 s → 128 s；150 s → 240 s；240 s → 384 s。代价是单次等待也成比例变长。
+        //  用户 2026-12-15 明确选择这个取舍：「至少连续播久一点」。
+        //
+        //  内存（按 250 kB/s）：150 s ≈ 37 MB、240 s ≈ 60 MB、360 s ≈ 90 MB，
+        //  均在 Chrome 单 SourceBuffer ~150 MB 限额内。省流档保持小（它的目的是省流量）。
         const table = [
           { max: 15, maxMax: 30 },
-          { max: 40, maxMax: 80 },
-          { max: 60, maxMax: 120 },
-          { max: 120, maxMax: 240 }
+          { max: 40, maxMax: 150 },
+          { max: 60, maxMax: 240 },
+          { max: 120, maxMax: 360 }
         ]
         const pick = table[tier] ?? table[1]!
-        // lowBandwidth 仍作为**上限**兜底，避免弱网档被拉高
-        return low ? { max: Math.min(pick.max, 25), maxMax: Math.min(pick.maxMax, 50) } : pick
+        // 弱网仍封顶，但不能再卡到 50 s：那恰好是「最需要存深」的用户被卡死。
+        // 2026-12-15 由 50 放到 150。
+        return low ? { max: Math.min(pick.max, 25), maxMax: Math.min(pick.maxMax, 150) } : pick
       }
       const hls = new Hls({
         enableWorker: true,

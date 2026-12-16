@@ -674,9 +674,38 @@ describe('usePlayer — hls.js 自愈链路', () => {
     // 缓冲档位是模块级共享 ref，可能被同文件其它用例改动 ⇒ 断言前固定为默认档
     setBufferTier(1)
     expect(cfg.maxBufferLength).toBe(40)
-    expect(cfg.maxMaxBufferLength).toBe(80)
+    // maxMax 2026-12-15 由 80 提到 150：单码率源 + 带宽不足时，
+    // 存深前方缓冲是唯一能延长「连续播放时长」的杠杆（见 usePlayer.ts 注释）
+    expect(cfg.maxMaxBufferLength).toBe(150)
     expect(cfg.abrEwmaDefaultEstimate).toBe(2_000_000)
     expect(cfg.startLevel).toBe(-1)
+  })
+
+  it('前方缓冲目标按档位递增；弱网封顶不再卡到 50s', () => {
+    // 2026-12-15：单码率源无法降码率 ⇒ 带宽不足时只能靠「存深前方缓冲」
+    // 拉长连续播放时长。这里锁住四档实际生效值（maxMax 才是真天花板）。
+    const expectOf = (tier: number): number => {
+      setBufferTier(tier)
+      initHls()
+      return lastHlsConfig().maxMaxBufferLength as number
+    }
+    expect(expectOf(0)).toBe(30)
+    expect(expectOf(1)).toBe(150)
+    expect(expectOf(2)).toBe(240)
+    expect(expectOf(3)).toBe(360)
+
+    // 弱网：maxMax 封 150（原 50 —— 那恰好卡死最需要存深的用户）
+    setBufferTier(3)
+    const { api } = mountHost({
+      src: 'http://live/x.m3u8',
+      type: 'application/x-mpegURL',
+      lowBandwidth: true
+    })
+    api.init(document.createElement('div'))
+    const cfg = lastHlsConfig()
+    expect(cfg.maxMaxBufferLength).toBe(150)
+    expect(cfg.maxBufferLength).toBe(25) // max 仍封 25（起播快）
+    setBufferTier(1) // 复位，避免影响同文件其它用例
   })
 
   it('回看缓冲 180s（已看过的片段不被剔掉）', () => {
