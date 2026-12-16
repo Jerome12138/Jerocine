@@ -679,6 +679,15 @@ describe('usePlayer — hls.js 自愈链路', () => {
     expect(cfg.startLevel).toBe(-1)
   })
 
+  it('回看缓冲 180s（已看过的片段不被剔掉）', () => {
+    // hls.js 的 trimBuffers 按 `currentTime - backBufferLength` 剔旧数据 ⇒
+    // 这个值太小会让「往回拖本集已看片段」重新下载（该源缓存 stale，重下 = 一次 304 往返）。
+    // 锁成 180s：2000k 码率下约 45 MB，低于 MSE 配额；比 60s 多覆盖 3 分钟回看。
+    setBufferTier(1)
+    initHls()
+    expect(lastHlsConfig().backBufferLength).toBe(180)
+  })
+
   it('网络致命错误: 重试 3 次(FRAG_BUFFERED 复位) → 超限销毁并冒泡 error', () => {
     const { api } = initHls()
     const hls = hlsList()[hlsList().length - 1]!

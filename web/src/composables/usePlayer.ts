@@ -610,7 +610,19 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
         // 实测源站 TTFB 0.4-0.9s/分片, 更深缓冲显著减少 rebuffer
         maxBufferLength: hlsBufferParams(lowBw).max,
         maxMaxBufferLength: hlsBufferParams(lowBw).maxMax,
-        backBufferLength: 60,
+        // 回看缓冲：已播过的部分保留多久（2026-12-15 由 60s 提到 180s）。
+        //
+        // 为什么必须留着：hls.js 会按 `currentTime - backBufferLength` **把旧数据从
+        // SourceBuffer 里剔掉**（dist 的 trimBuffers 以 media.currentTime 为基准）。
+        // 剔掉后用户往回拖，哪怕本集已经看过，也得**重新下载** —— 而该源 CDN 的
+        // `date` 写死导致缓存永久 stale，重下就是一次 304 往返（实测晚高峰 ~1.9s），
+        // 体感就是「拉回去也在转圈」。60s 只能覆盖刚看过的一分钟，不够用。
+        //
+        // 为什么不能取 Infinity（hls.js 默认）：那等于把整集都留在内存里。
+        // 2000k 码率下 45 分钟 ≈ 675 MB，远超 MSE 配额（Chrome 约 150MB/源），
+        // 反而会 QuotaExceededError + 反复 evict。
+        // 180s 在 2000k 下 ≈ 45 MB、在 4000k 下 ≈ 90 MB，都在安全区内。
+        backBufferLength: 180,
         // 初始带宽估算: 弱网 800k 起播选低码率; 正常网 2M — 实测源站 1080p 变体约
         // 800k~2M, 估算偏高会"起播即选高码率→带宽不足→立刻降级", 起播反糊
         abrEwmaDefaultEstimate: readSavedBandwidth() ?? (lowBw ? 800_000 : 2_000_000),
