@@ -42,8 +42,9 @@ func Register(r *gin.Engine, h *handler.Handlers, us *service.UserService, cfg *
 	v1.GET("/live/sources/:id/channels", middleware.RateLimit("live", 30, 30), h.LiveChannels)
 	v1.GET("/live/sources/:id/epg", middleware.RateLimit("live", 30, 30), h.LiveEPG)
 	v1.GET("/live/sources/:id/epg/now", middleware.RateLimit("live", 30, 30), h.LiveEPGNow)
-	// 咪咕 playurl 签名（方案 B：服务器算签名、客户端取流）。纯计算无 DB，但取流前会调，限流放宽。
+	// 咪咕签名：config 下发给安卓本地签名（方案 C）；sign 为服务端参考实现（校验/自测用）。
 	v1.GET("/live/migu/sign", middleware.RateLimit("live", 120, 30), h.MiguSign)
+	v1.GET("/live/migu/sign-config", middleware.RateLimit("live", 120, 30), h.MiguSignConfig)
 	v1.GET("/config/site", h.SiteConfig)
 	v1.GET("/banners", h.HomeBanners)
 	// APK 版本协商：可选鉴权 —— 带了有效 token 才可能命中灰度白名单，没带照常返回稳定版。

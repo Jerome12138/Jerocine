@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -58,5 +59,37 @@ func TestMiguSign(t *testing.T) {
 	// 端到端黄金样本：与安卓侧逐字一致（上游改算法这里就红）
 	if want != "466609984e2b104384caeead5a7bbeb9" {
 		t.Errorf("黄金样本不符，got %q", want)
+	}
+}
+
+// 方案 C：配置下发接口返回签名常量，安卓本地签名用。
+func TestMiguSignConfig(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	h := &Handlers{}
+	r.GET("/sign-config", h.MiguSignConfig)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/sign-config", nil)
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("配置应 200, got %d", w.Code)
+	}
+	var cfg live.SignConfig
+	if err := json.Unmarshal(w.Body.Bytes(), &cfg); err != nil {
+		t.Fatalf("配置应为合法 JSON: %v, body=%s", err, w.Body.String())
+	}
+	if cfg.AppVersion == "" || cfg.KeyPrefix == "" || cfg.SaltTail == "" {
+		t.Errorf("配置字段不应为空: %+v", cfg)
+	}
+	// 下发的常量必须与服务端签名算法使用的一致（否则安卓本地签出来对不上）
+	if cfg.AppVersion != live.MiguAppVersion || cfg.KeyPrefix != live.MiguKeyPrefix || cfg.SaltTail != live.MiguSaltTail {
+		t.Errorf("配置与算法常量不一致: cfg=%+v", cfg)
+	}
+	// 用下发的常量算出的签名，必须与服务端 SignMigu 一致（端到端对齐）
+	sig := live.SignMigu(1797504451686, "651632648", "00853425")
+	if sig != "466609984e2b104384caeead5a7bbeb9" {
+		t.Errorf("用下发常量算签名不符黄金样本，got %q", sig)
 	}
 }

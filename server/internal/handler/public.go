@@ -125,6 +125,14 @@ func (h *Handlers) MiguSign(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"sign": sign})
 }
 
+// MiguSignConfig GET /live/migu/sign-config —— 下发咪咕签名配置（方案 C）。
+//
+// 安卓拿到后写本地签名器做本地签名：上游改常量时只改服务端，安卓下次拉配置即生效，
+// 不必更 APK；同时消除「每频道请求一次签名」的跨境 RTT。配置很小，可被 nginx 缓存。
+func (h *Handlers) MiguSignConfig(c *gin.Context) {
+	c.JSON(http.StatusOK, live.SignConfigData())
+}
+
 // DanmuAggregate GET /danmu/aggregate?title=&episode=&year=&from=&to= —— 按标题匹配的聚合弹幕。
 // from/to（秒, 可选）: 分片过滤 time∈[from,to) —— 前端懒加载起播段+按进度预取；
 // 缺省返回整集。响应 total = 整集总条数（与 comments 数对比判断是否拉完）。

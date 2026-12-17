@@ -26,10 +26,9 @@ func md5Hex(s string) string {
 
 // SignMigu 复刻安卓端 MiguSigner.sign 的算法。
 //
-// 为什么放服务端（方案 B，2026-12-17 用户定）：上游按**请求方 IP** 判断地域
-// （服务器在新加坡调 playurl 恒 403 COPYRIGHT_AREA_INVALID，客户端在国内 200），
-// 而签名本身不绑定计算方 IP —— 所以「服务器只算签名、客户端取流」可行。
-// 上游改签名算法/常量时只改服务端，不必更安卓 APK。
+// 该函数是算法的**服务端参考实现**：安卓端做本地签名（方案 C，2026-12-17 用户定），
+// 但签名常量由本服务通过 /live/migu/sign-config 下发，上游改常量时只改服务端、不必更 APK。
+// 本函数保留用于校验下发的常量与算法一致，以及服务端自测。
 //
 // 算法（与安卓逐字一致）：
 //
@@ -44,4 +43,25 @@ func SignMigu(tsMs int64, pid, salt string) string {
 	inner := md5Hex(fmt.Sprintf("%d%s%s", tsMs, pid, MiguAppVersion[:8]))
 	suffix := MiguKeyPrefix + salt[:4]
 	return md5Hex(inner + suffix)
+}
+
+// SignConfig 签名配置（方案 C：下发给安卓做本地签名）。
+//
+// 安卓拿到后写入 MiguSigner，本地算签名；上游改常量时只改服务端配置，
+// 安卓下次拉配置即生效，不必更 APK。
+type SignConfig struct {
+	Version    string `json:"version"`    // 配置版本（便于排查/缓存判定）
+	AppVersion string `json:"appVersion"` // 旧版客户端版本号（8 位参与内层哈希，10 位整体作 AppVersion 头）
+	KeyPrefix  string `json:"keyPrefix"`  // 外层哈希固定前缀
+	SaltTail   string `json:"saltTail"`   // salt 固定后两位
+}
+
+// SignConfigData 返回当前生效的签名配置。
+func SignConfigData() SignConfig {
+	return SignConfig{
+		Version:    "1",
+		AppVersion: MiguAppVersion,
+		KeyPrefix:  MiguKeyPrefix,
+		SaltTail:   MiguSaltTail,
+	}
 }

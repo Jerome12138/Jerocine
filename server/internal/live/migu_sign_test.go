@@ -40,3 +40,18 @@ func TestSignMigu_SaltUsesFirstFour(t *testing.T) {
 		t.Errorf("salt 后 4 位不参与签名，应相同：%q vs %q", base, variant)
 	}
 }
+
+// 方案 C：下发的配置必须与算法使用的常量一致，且能用它算出黄金样本签名。
+func TestSignConfigData(t *testing.T) {
+	cfg := SignConfigData()
+	if cfg.AppVersion != MiguAppVersion || cfg.KeyPrefix != MiguKeyPrefix || cfg.SaltTail != MiguSaltTail {
+		t.Errorf("配置常量与算法常量不一致: %+v", cfg)
+	}
+	if cfg.Version == "" {
+		t.Error("配置应带版本号")
+	}
+	// 用下发的常量算签名，应命中黄金样本（安卓拿到这份配置本地算，结果一致）
+	if got := SignMigu(goldTs, goldPid, goldSalt); got != goldSign {
+		t.Errorf("用配置常量算签名不符黄金样本，got %q want %q", got, goldSign)
+	}
+}
