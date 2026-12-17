@@ -30,7 +30,7 @@ import okhttp3.Response;
 /**
  * 缓存缓冲(网络差时提前把当前集前 N 分钟分片写进**播放缓存区**).
  *
- * <p>路径 B(见 harness 详细设计 §3.4): 写入与播放器共用的 {@code sCache}(video_cache 1GB LRU),
+ * <p>路径 B: 写入与播放器共用的 {@code sCache}(video_cache 1GB LRU),
  * 写完后 CacheDataSource 直接命中 — 不新增容量逻辑, 自动 LRU 淘汰。
  *
  * <p>流程:

@@ -25,7 +25,7 @@ import java.util.concurrent.Executors;
 /**
  * 导出 .ts — 把已完成下载的集从下载缓存区拼成单个 .ts 文件, 放到系统下载目录.
  *
- * <p>流程(见 harness 详细设计 §3.3):
+ * <p>流程:
  * <pre>
  *   1. 解析 filteredPlaylist 分片 URL 顺序列表({@link PlaylistSegments})
  *   2. 对每片: CacheDataSource(下载缓存区) 按分片 URL 读字节

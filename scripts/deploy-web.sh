@@ -113,7 +113,7 @@ PKG_NAME="$(basename "$PKG_ABS")"
 # ---------------------------------------------------------------- 2. 上传
 #
 # **不用 scp**：本仓库运维约定里 scp 是禁用的，单向传文件的既有姿态就是
-# "走 ssh stdin"（见 Harness `.agents/skills/jerocine-ops` §3 通道 B）。
+# "走 ssh stdin"（见 `scripts/lib/upload-over-ssh.sh` 的通道 B 实现）。
 # 通用实现见 `scripts/lib/upload-over-ssh.sh`：内置 direct / chunk 两条，**自动选路**——
 # 有外部通道（`JEROCINE_UPLOAD_EXTRA` 注册）时由它先挑，否则沙箱内 chunk / 其余整包直传。
 # 外部通道的典型用法：把大包路由到自己的中转（对象存储 / 私有仓库 / 内网跳板），小包直连；

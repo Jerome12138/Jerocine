@@ -38,8 +38,7 @@
     <color name="jc_film_info_title">#0B0B0F</color>
     <color name="jc_film_info_meta">#5A6070</color>
 
-    <!-- ===== 以下四项逐字对齐 web `[data-mode="tv"]` 档（取证见
-         Harness `核对-WebTV-UI基线-2026-12-12.md`）。
+    <!-- ===== 以下四项逐字对齐 web `[data-mode="tv"]` 档。
          为什么不直接改 player-core 的同名令牌：那套色板同时服务播放器内部，
          播放器的视觉规格与外壳不同，改了会连带改播放器。外壳用自己的 jc_tv_* 别名。 -->
 

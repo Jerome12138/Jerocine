@@ -10,10 +10,10 @@ import viteConfig from './vite.config'
 export default mergeConfig(
   viteConfig,
   defineConfig({
-    // 本仓在 Windows 上经 symlink(D:\Git\JerocineHarness\Jerocine → D:\Git\Jerocine)访问。
-    // node 默认 realpath 会把模块解析到物理路径 D:/Git/Jerocine/... —— WorkBuddy 的
-    // brokered-fs 垫片只放行工作区路径, 于是"文件存在却加载失败"。preserveSymlinks
-    // 让解析路径保持工作区形态(D:/Git/JerocineHarness/...), 垫片放行。
+    // 本仓在 Windows 上可能经符号链接访问（工作区 → 代码仓）。
+    // node 默认 realpath 会把模块解析到**物理路径**，有些开发环境的文件访问层
+    // 只放行工作区路径，于是"文件存在却加载失败"。preserveSymlinks 让解析路径
+    // 保持经由软链的那一层，避过这个限制。
     resolve: {
       preserveSymlinks: true
     },

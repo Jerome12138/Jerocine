@@ -2,8 +2,7 @@
 <!--
   设计令牌（2026-12-12 标准化）
 
-  命名与取值**逐个对齐 web 的 `[data-mode='tv']` 档**，取证见
-  Harness `docs/09-架构-单包合并/核对-WebTV-UI基线-2026-12-12.md`：
+  命名与取值**逐个对齐 web 的 `[data-mode='tv']` 档**：
     web 令牌 `·jc-fs-*` / `·jc-space-*` / `·jc-radius-*`
     → 本文件 `jc_fs_*` / `jc_space_*` / `jc_radius_*`
   1 web TV px = 1 Android dp（960×540dp 基准视口）。

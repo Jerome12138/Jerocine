@@ -12,8 +12,8 @@ import java.util.List;
 /**
  * 下载任务 SQLite 存储 — {@link DownloadTaskStore} 的落地实现.
  *
- * <p>选型(见 harness docs/下载器详细设计-2026-10-02.md §2.0): 批量几百集 + 过滤后清单大字段 +
- * 崩溃恢复 + 下载线程/UI 双线程并发 → 框架自带 SQLiteOpenHelper 零新依赖, 单表够用, 不引 Room。
+ * <p>选型依据: 批量几百集 + 过滤后清单大字段 + 崩溃恢复 + 下载线程/UI 双线程并发
+ * → 框架自带 SQLiteOpenHelper 零新依赖, 单表够用, 不引 Room。
  *
  * <p>与 Media3 {@code DefaultDownloadIndex} 的分工: 本表只存**业务元数据**(片名/集名/过滤后清单/
  * 导出路径/错误), 下载引擎自身的 uri/字节进度由 Media3 持久化; 两者通过

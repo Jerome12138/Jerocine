@@ -10,7 +10,7 @@ import "testing"
 //   反查 (Series, Variant, Num, Part) → Date：给 n-only 行借 d（新增，D10a / poolIndex.dualAnchorDate）。
 // 四守卫：①同复合键 ≥2 个不同值 ⇒ 该键跳过不借；②part 进复合键——**v2 dual-tight（2026-11-23）**：
 // 反查借 d 用 `partStrictEqual` **严格相等**（双侧空算相等；取消 v1「空=通配/前缀相容」——p 空
-// borrower 错配 p=上/下 donor 的污染面见 Harness 方案-D10双锚互鉴v2收紧-2026-11-23.md §4.7），
+// borrower 错配 p=上/下 donor 的污染面即下面的 dual-tight 收紧原因），
 // **正查借 n 仍用 partCompatible（空=通配）不收紧**；同日双期（同 d 两个 n=上下期）不互借错；
 // ③borrower 与映射行必须同 Series 同 Variant（类隔离，加更/特别篇不互借）；
 // ④片内无双锚行 ⇒ 两张映射为空 ⇒ 不借（宁缺勿错）。

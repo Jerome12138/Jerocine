@@ -198,7 +198,7 @@ assert_eq "显式指定外部通道失败则不回退" \
 
 # ---------- 1d-bis. JEROCINE_UPLOAD_NO_FALLBACK=1: 失败即报错, 不许静默降级 ----------
 # 背景(2026-11-25): 中转失败后静默回退 chunk = 20KB/s, 15MB 要 ~19 分钟, 而且看起来"还在跑",
-# 比直接报错难发现得多 —— 所以给"硬失败"留一个开关, 由 Harness 侧默认打开。
+# 比直接报错难发现得多 —— 所以给"硬失败"留一个开关，生产环境默认打开。
 : > "$STUB_LOG"
 out="$(TEST_EXTRA_FAIL=1 JEROCINE_UPLOAD_NO_FALLBACK=1 \
   upload_over_ssh fakehost "$SRC" "$REMOTE/pkg-hardfail.tgz" 2>&1)"; rc=$?

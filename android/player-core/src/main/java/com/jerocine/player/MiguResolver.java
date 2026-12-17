@@ -44,7 +44,6 @@ public final class MiguResolver {
      * <p>依据（2026-12-05 有界探测定论）：两条独立签发的地址各自持续轮询，**均在 +170min
      * 仍返回 200、+180min 首次返回 660**（660 = 已过期，与 661 鉴权失败不同码）。两个样本
      * 落在同一个 10 分钟窗口、且跨越午夜，故真实寿命约 {@code (170min, 180min]}，即约 3 小时。
-     * 探测脚本与日志见 Harness `.tmp/ttl3.log`、`ttl4.log`。
      *
      * <p>取值 2 小时仍**稳稳短于实测下界 170 分钟**，这是本常量最重要的约束：TTL 一旦超过
      * 真实寿命，预刷新链就会在地址已失效后才触发，用户必然先看到一次失败。所以宁可留大
@@ -364,7 +363,7 @@ public final class MiguResolver {
                 // 上游绝大多数频道会忽略这个参数照回 m3u8，但 CCTV5 / CCTV5+ 这两个
                 // （cctv5hdnew / cctv5plusnew 路径）会**真的回 FLV 流本体**（实测 5~6MB 二进制），
                 // 交给 HLS 解析器必然失败 —— 表现为这两个频道一直报错，其余频道正常
-                // （2026-12-04 真机 + 实测定论，见 Harness 进度文档）。
+                // （2026-12-04 真机 + 实测定论）。
                 + "&flvEnable=false"
                 + "&super4k=true"
                 + "&4kvivid=true&2Kvivid=true&vivid=2";

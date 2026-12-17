@@ -78,7 +78,7 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
   脚本内已做 `cygpath -m` 转换 —— 手工装包时同理。
 - **产物复制到哪 —— 系统真实「下载」目录**：优先 `JEROCINE_DOWNLOAD_DIR` 显式指定，
   否则按平台解析（Windows 读注册表"下载"位置，macOS/Linux 走 xdg / `~/Downloads`）。
-  本机（WorkBuddy 沙箱）的注册表拦截/静默回退等环境坑见 Harness 私有仓备忘 —— 显式传
+  本机（WorkBuddy 沙箱）的注册表拦截/静默回退等环境坑见私有仓备忘 —— 显式传
   `JEROCINE_DOWNLOAD_DIR=/d/Downloads` 即可（`build-android.sh` 已按本机注入）。
 - **版本号唯一来源：`scripts/android-versions.properties`**（构建号统一千位编号 = 1000 + 迭代号）。
   合并后只有**一个包**（宿主 `android/app`），`android/app/build.gradle` 与 `android/tvshell/build.gradle.kts`
@@ -119,7 +119,7 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
 **2026-11-27 补强（我违反过一次，故加硬约束）**
 - 每次部署前必须先在对话里列出「将部署的提交 + 涉及迁移」，**等用户当轮回复**；
   同一轮里已发布的后续改动、或"顺手再发一次"，都算未授权。
-- 部署入口已加技术护栏（Harness 的 `deploy-server.sh` / `deploy-web.sh`）：
+- 部署入口已加技术护栏（`scripts/deploy-server.sh` / `scripts/deploy-web.sh`）：
   不带 `JEROCINE_DEPLOY_CONFIRM=yes` 直接 `exit 2`，并把本次部署的提交写进
   `.deploy-audit.log`。也就是说"发版"必须是一次显式的、留痕的动作。
 
@@ -163,7 +163,7 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
     cd deploy && ./deploy.sh server-deploy deploy/pkg/jerocine-server-*.tar.gz
     ```
   - **`./deploy.sh nginx` 语义**：只重建 nginx 容器（树上手工改 `nginx.conf` 后的运维工具），**不产出前端文件** —— 前端更新一律走 `web-deploy`。`web-deploy`/`nginx` 在 `data/html` 未初始化时会**拒绝执行**（防把站点打成 404）。
-  - **与本站无关的站点禁止写进 `nginx.conf`**（2026-11-05）：`nginx.conf` 是构建进镜像的，任何一次发布重建都会覆盖。别的自建服务（远程浏览器、dsh 等）一律放宿主机 `data/nginx/private/*.conf`（**不入库**，由私有仓 `JerocineHarness/deploy-config/nginx/` 同步，`scripts/sync-private-nginx.sh`），由 `nginx.conf` 末尾的 `include /etc/nginx/conf.d/private/*.conf;` 加载；compose 以 `:ro` 挂载该目录，通配 include 对空目录不报错。
+  - **与本站无关的站点禁止写进 `nginx.conf`**（2026-11-05）：`nginx.conf` 是构建进镜像的，任何一次发布重建都会覆盖。别的自建服务（远程浏览器、dsh 等）一律放宿主机 `data/nginx/private/*.conf`（**不入库**，由私有运维配置目录同步，`scripts/sync-private-nginx.sh`），由 `nginx.conf` 末尾的 `include /etc/nginx/conf.d/private/*.conf;` 加载；compose 以 `:ro` 挂载该目录，通配 include 对空目录不报错。
   - **80 端口语义**：已映射宿主机，但容器内不做业务 —— `default_server` 只提供 `301 → https://$host$request_uri` 与 `GET /healthz`；其余 server 块**只 listen 443**。healthcheck 必须探 `/healthz`（探 `/` 会被 wget 跟随 301 到 `https://127.0.0.1/`，证书 CN 不匹配 → 永远 unhealthy）。
   - 脚本对 docker 无权限时自动回退 `sudo -n docker`；采集**无需手动暂停**（优雅停机自愈）。
   - **全新服务器**：`git clone` → 按部署指南配 `.env` → 用应急/本机方式产出前端包走 `web-deploy` 初始化挂载目录；否则 nginx 探活失败、站点 404。
@@ -206,7 +206,7 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
   - 自定义 Media3 控件布局 `android/player-core/src/main/res/layout/exo_player_control_view.xml`（进度条下方一排[图标+2字]按钮），按钮绑定在 `PlayerDialogHelper.bindControlButtons()`，**不在** `PlayerActivity`。
   - 该模块**没有 AndroidManifest.xml**：`com.jerocine.player.PlayerActivity` 必须由壳清单（`:app` / `:tvshell`）声明，传参统一走 `PlayerActivity.EXTRA_*` 常量，别写字面量字符串。
   - **播放器资源只在 player-core 定义一份**：壳里出现同名 drawable/color/style 会**覆盖库资源**（改了 core 不生效），要改样式改 core，别在壳里复制副本。
-  - **`android/player-core` 事实上的角色 = 「共享层」**（不只有播放器）：原生 UI 件在 `com.jerocine.player.ui`（`JcDialog` / `JcDeviceDiagnostics` / `JcSettingsDrawer` / `GlassToast` / `BrandSplashView`），共用的契约与工具在 `com.jerocine.player.data`（注：2026-12-05 起视觉档位为 **FULL/LITE 两档**，判定在 `:shell-core` 的 `VisualTierResolver`，阈值 `MIN_SDK=24` / `MIN_MEMORY_GB=2`；旧文档中的档位分级已作废）（`ShellPrefs` = prefs 名与键名的唯一声明处、`ServerUrl` = 服务器地址归一与站内判定）。**能被多处复用的东西往这两个包放，别在壳里各写一份**；只有壳内要的才留壳。依赖方向永远是 `:app → :tvshell → :player-core → :shell-core`，**库不得引用壳的类或资源**。`:shell-core`（2026-12-05 新增）是**非 UI 层**：数据/仓储（`com.jerocine.shell.data`）、视觉档位与动效策略（`motion`）、集身份（`epid`）、播放态（`playback`）、设置（`settings`）、自升级判定（`update`）、埋点与崩溃（`telemetry`）、平台适配（`platform`）、纯逻辑 VM（`vm`）。壳路由/壳策略包（`router`）已移除。两条硬边界：**R3** 反向依赖禁止（`:shell-core` 不得引用 `:player-core`/`:tvshell`/`:app`）；**R4** UI 与 Android 平台 API 只能在 `platform` 包（`ModuleBoundaryTest` 已拦下两次真实错误：包名 `ui/`、包位置 `settings/`）。模块名的 `player` 是历史包袱，按"共享层"理解即可（详见私仓 `JerocineHarness/docs/单包合并架构复盘与共性件组织方案-2026-10-12.md`）。
+  - **`android/player-core` 事实上的角色 = 「共享层」**（不只有播放器）：原生 UI 件在 `com.jerocine.player.ui`（`JcDialog` / `JcDeviceDiagnostics` / `JcSettingsDrawer` / `GlassToast` / `BrandSplashView`），共用的契约与工具在 `com.jerocine.player.data`（注：2026-12-05 起视觉档位为 **FULL/LITE 两档**，判定在 `:shell-core` 的 `VisualTierResolver`，阈值 `MIN_SDK=24` / `MIN_MEMORY_GB=2`；旧文档中的档位分级已作废）（`ShellPrefs` = prefs 名与键名的唯一声明处、`ServerUrl` = 服务器地址归一与站内判定）。**能被多处复用的东西往这两个包放，别在壳里各写一份**；只有壳内要的才留壳。依赖方向永远是 `:app → :tvshell → :player-core → :shell-core`，**库不得引用壳的类或资源**。`:shell-core`（2026-12-05 新增）是**非 UI 层**：数据/仓储（`com.jerocine.shell.data`）、视觉档位与动效策略（`motion`）、集身份（`epid`）、播放态（`playback`）、设置（`settings`）、自升级判定（`update`）、埋点与崩溃（`telemetry`）、平台适配（`platform`）、纯逻辑 VM（`vm`）。壳路由/壳策略包（`router`）已移除。两条硬边界：**R3** 反向依赖禁止（`:shell-core` 不得引用 `:player-core`/`:tvshell`/`:app`）；**R4** UI 与 Android 平台 API 只能在 `platform` 包（`ModuleBoundaryTest` 已拦下两次真实错误：包名 `ui/`、包位置 `settings/`）。模块名的 `player` 是历史包袱，按"共享层"理解即可。
   - **进程级的东西放宿主 `:app`**（`com.jerocine.app`）：`JerocineApp`（唯一 Application）与 `EntryRouterActivity`（唯一 launcher，只做无 UI 转发）都在这里。`:app` 因此也 apply 了 Kotlin 插件（这两个类是 Kotlin），并自己声明 `io.coil-kt:coil`（`:tvshell` 里是 `implementation` 作用域、不会传递上来）。
   - **同一份文案/令牌不得各写一份**：账号行文案在 `JcSettingsDrawer.AccountInfo.loggedIn/loggedOut()` 定义一次；视觉档位阈值在 `:shell-core` 的 `VisualTierResolver` 定义一次（`JcDeviceDiagnostics.MIN_*` 是其诊断侧同源引用）；**颜色/尺寸设计令牌的唯一真源是 core 的 `res/values/colors.xml` + `res/values/dimens.xml`** —— 编程式构建 View 一律经 `col(resId)` / `dimenPx(resId)` 从资源解析（core 的 `JcSettingsDrawer` 已收编，壳里不再存第二份十六进制）。⚠️ 工程开了 `android.nonTransitiveRClass=true`：**`:app` 的 Java/Kotlin 里引用库资源必须写全限定 `com.jerocine.player.R.color.*`**（`R.color.*` 只含本模块资源）；XML 里的 `@color/jc_*` 不受影响（走合并后的资源命名空间）。
   - **别把"刻意分叉"当冗余清掉**：`jc_tv_dialog_bg` / `jc_tv_toast_bg`（不透明实面，外壳外层用）与 core 的 `jc_dialog_bg` / `jc_toast_bg`（半透明玻璃，播放器内部用）**故意不同名不同值** —— 若同名，壳会覆盖库、把播放器一起改坏。
@@ -253,12 +253,12 @@ scripts/build-android.sh all -- -PwebVersionCode=1104          # `--` 之后原�
 
 - 构建/单测统一 `GRADLE_USER_HOME=C:/Users/kilim/.gradle` + `--offline`；`:app:assembleDebug` 必跑。
 - 依赖上限与三模块一致版本由 `android/gradle/depcaps.gradle` 的 `checkDepCaps` 守；desugar 在 `:app`/`:tvshell`/`:player-core` 三处为 `2.1.5`。
-- 门禁脚本在私仓 `JerocineHarness/scripts/`（出包 `build-android.sh` 的 9 片段），坐标仍以 `scripts/android-versions.properties` 为准；**水位线回写不单独提交**。
+- 门禁脚本由构建层提供（出包 `build-android.sh` 的 9 片段），坐标以 `scripts/android-versions.properties` 为准；**水位线回写不单独提交**。
 - API 24+ 误用由 `Api24MethodGuardTest` 守；模块边界由 `:shell-core` 的 `ModuleBoundaryTest` 守（R3/R4/R8）。
 
 ## 播放器弹窗 / 控制面板铁律（player-core，2026-10-09）
 
-设计文档：`docs/播放器通用弹窗组件设计-JcDialog-2026-10-09.md`（在 Harness 私有仓 docs/）。
+设计要点见本节下述铁律（完整设计文档在私有仓）。
 
 - **新增弹窗一律走 `com.jerocine.player.ui.JcDialog`**（`list` / `message` / `custom` 三入口同一个 builder），**禁止再手写 `AlertDialog.Builder`**。`checkable(bool)` 控制左侧圆圈有无；条目 `JcDialogItem.tag` 有无控制右侧灰标显隐（合并了单选/带tag单选/普通列表三种形态）；按钮可选、文案可传参（默认「确定/取消」）；80% 屏高上限组件自管。
 - **版式 token 唯一定义处** = `jc_dialog_frame.xml` / `jc_dialog_row.xml` / `JcDialogBtn`（标题 17sp bold + padTop/padBottom 16dp、主文字与按钮 15sp、tag 13sp、行高 36dp、圆圈 16dp、无按钮时内容区补 16dp 底距）。改观感只动这三处，**业务代码禁止散写字号/间距**。

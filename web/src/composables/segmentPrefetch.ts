@@ -42,8 +42,7 @@ export interface PrefetchFragment {
  *
  * 为什么必须在代码里埋点：这个模块此前只有一个 `active` 布尔（自检未禁用），
  * 无法回答「预取的分片有几成被 hls 真用上了」。用户报「预取没效果」时只能靠
- * devtools 截图肉眼推，无法验收 —— 详见 Harness
- * docs/05-播放器/4-web缓冲与预取/方案-web分片预取编排-2026-12-15.md §4。 */
+ * devtools 截图肉眼推，无法验收。 */
 export interface PrefetchStats {
   /** 累计发起的预取请求数 */
   issued: number
