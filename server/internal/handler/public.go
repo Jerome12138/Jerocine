@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -9,6 +10,7 @@ import (
 	"server/internal/domain/entity"
 	"server/internal/domain/repository"
 	"server/internal/dto"
+	"server/internal/live"
 	"server/internal/middleware"
 	"server/internal/service"
 )
@@ -81,6 +83,46 @@ func (h *Handlers) LiveEPGNow(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, resp)
+}
+
+// MiguSign GET /live/migu/sign?pid=&timestamp=&salt= —— 咪咕 playurl 签名（方案 B）。
+//
+// 服务器只算签名、客户端取流：上游按**请求方 IP** 判断地域（服务器在新加坡调 playurl
+// 恒 403 COPYRIGHT_AREA_INVALID），而签名本身不绑定计算方 IP —— 所以客户端用国内 IP
+// 带着服务端算出的 sign 取流即可，地域不受影响。上游改签名算法/常量时只改服务端。
+//
+// 参数：pid（频道号）、timestamp（毫秒，客户端现算，与取流用同值）、salt（客户端生成，
+// 6 位随机数字 + "25"）。服务端只取 salt 前 4 位参与签名，其余原样透传。
+func (h *Handlers) MiguSign(c *gin.Context) {
+	pid := strings.TrimSpace(c.Query("pid"))
+	if pid == "" {
+		dto.Error(c, http.StatusBadRequest, "missing pid")
+		return
+	}
+	if len([]rune(pid)) > 64 {
+		dto.Error(c, http.StatusBadRequest, "pid too long")
+		return
+	}
+	salt := strings.TrimSpace(c.Query("salt"))
+	if len(salt) < 4 {
+		dto.Error(c, http.StatusBadRequest, "salt too short")
+		return
+	}
+	if len([]rune(salt)) > 16 {
+		dto.Error(c, http.StatusBadRequest, "salt too long")
+		return
+	}
+	ts, err := strconv.ParseInt(strings.TrimSpace(c.Query("timestamp")), 10, 64)
+	if err != nil || ts <= 0 {
+		dto.Error(c, http.StatusBadRequest, "invalid timestamp")
+		return
+	}
+	sign := live.SignMigu(ts, pid, salt)
+	if sign == "" {
+		dto.Error(c, http.StatusBadRequest, "invalid salt")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"sign": sign})
 }
 
 // DanmuAggregate GET /danmu/aggregate?title=&episode=&year=&from=&to= —— 按标题匹配的聚合弹幕。
