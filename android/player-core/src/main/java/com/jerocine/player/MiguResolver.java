@@ -112,6 +112,11 @@ public final class MiguResolver {
         SIGN_INVALID,
         /** 网络错误：可退避重试 */
         NETWORK,
+        /**
+         * 服务端算法结构版本超出客户端可解析范围（方案 C 形态 1 版本门控）：
+         * 必须升级 App 才能用，重签/换画质都无效。
+         */
+        APP_UPGRADE_REQUIRED,
         /** 其它（上游结构变化等） */
         UNKNOWN
     }
@@ -305,7 +310,8 @@ public final class MiguResolver {
                 if (raw != null && !raw.isEmpty()) break;
             } catch (ResolveException e) {
                 // 版权限制 / 版本过旧：换画质同样不成立，立即上抛，别把三档画质都试一遍
-                if (e.kind == FailureKind.RESTRICTED || e.kind == FailureKind.UPGRADE_REQUIRED) throw e;
+                if (e.kind == FailureKind.RESTRICTED || e.kind == FailureKind.UPGRADE_REQUIRED
+                        || e.kind == FailureKind.APP_UPGRADE_REQUIRED) throw e;
                 last = e;
             }
         }
@@ -381,7 +387,14 @@ public final class MiguResolver {
     private String fetchStreamUrl(String pid, int rateType, long timestampMs) throws IOException {
         // 方案 C：本地签名（常量由服务器下发到 MiguSigner）。纯计算、零网络，无每频道签名请求。
         String salt = MiguSigner.newSalt();
-        String playUrl = buildPlayurl(pid, salt, rateType, timestampMs);
+        String sign;
+        try {
+            sign = MiguSigner.sign(timestampMs, pid, salt);
+        } catch (MiguSigner.NeedUpgradeException e) {
+            // 算法结构版本超限：明确报错提示升级 App，不拿旧模板硬算
+            throw new ResolveException(FailureKind.APP_UPGRADE_REQUIRED, "咪咕签名需升级 App 才可用", e);
+        }
+        String playUrl = buildPlayurl(pid, salt, rateType, timestampMs, sign);
         String json;
         try {
             json = fetcher.get(playUrl);

@@ -43,7 +43,8 @@ public final class LiveLoadErrorPolicy implements LoadErrorHandlingPolicy {
             if (t instanceof MiguResolver.ResolveException) {
                 MiguResolver.FailureKind kind = ((MiguResolver.ResolveException) t).kind;
                 return kind == MiguResolver.FailureKind.RESTRICTED
-                        || kind == MiguResolver.FailureKind.UPGRADE_REQUIRED;
+                        || kind == MiguResolver.FailureKind.UPGRADE_REQUIRED
+                        || kind == MiguResolver.FailureKind.APP_UPGRADE_REQUIRED;
             }
         }
         return false;

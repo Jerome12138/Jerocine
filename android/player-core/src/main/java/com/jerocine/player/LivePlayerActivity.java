@@ -1625,18 +1625,24 @@ public class LivePlayerActivity extends AppCompatActivity {
                     return true;
                 }
                 if (kind == MiguResolver.FailureKind.UPGRADE_REQUIRED
+                        || kind == MiguResolver.FailureKind.APP_UPGRADE_REQUIRED
                         || kind == MiguResolver.FailureKind.RESTRICTED) {
                     // 不自动切台：用户可能就想看这个台，贸然跳走更像"乱跳"。
                     // 但必须把人话给到，并且**立刻收掉缓冲圈**，避免一直转。
                     hideBufferSpinner();
-                    // 但这两种是**源级**事实（版权受限 / 客户端被拉黑）：同源其它频道一样会失败，
-                    // 所以按用户要求直接换到另一个直播源（门槛见 LiveSourceFailover）。
-                    if (!offerFailoverToNextSource(kind == MiguResolver.FailureKind.UPGRADE_REQUIRED
-                            ? "咪咕频道暂不可用（上游已停用本客户端的旧版本）"
-                            : "该频道暂不可用（版权限制）", true)) {
-                        showCenterToast(kind == MiguResolver.FailureKind.UPGRADE_REQUIRED
-                                ? "咪咕频道暂不可用（上游已停用本客户端的旧版本）；可换个频道或换直播源"
-                                : "该频道暂不可用（版权限制）；可换个频道或换直播源", 6000);
+                    final boolean needAppUpgrade = kind == MiguResolver.FailureKind.APP_UPGRADE_REQUIRED;
+                    // 但这两种是**源级**事实（版权受限 / 客户端被拉黑 / 签名算法版本超限）：
+                    // 同源其它频道一样会失败，所以按用户要求直接换到另一个直播源（门槛见 LiveSourceFailover）。
+                    if (!offerFailoverToNextSource(needAppUpgrade
+                            ? "咪咕签名需升级 App 才可用"
+                            : (kind == MiguResolver.FailureKind.UPGRADE_REQUIRED
+                                ? "咪咕频道暂不可用（上游已停用本客户端的旧版本）"
+                                : "该频道暂不可用（版权限制）"), true)) {
+                        showCenterToast(needAppUpgrade
+                                ? "咪咕签名需升级 App 才可用（算法结构版本已超出当前客户端支持范围）"
+                                : (kind == MiguResolver.FailureKind.UPGRADE_REQUIRED
+                                    ? "咪咕频道暂不可用（上游已停用本客户端的旧版本）；可换个频道或换直播源"
+                                    : "该频道暂不可用（版权限制）；可换个频道或换直播源"), 6000);
                     }
                     Log.w(TAG, "咪咕拒绝本客户端（源级终态）: " + t.getMessage());
                     return true;

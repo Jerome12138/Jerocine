@@ -85,7 +85,7 @@ func (h *Handlers) LiveEPGNow(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// MiguSign GET /live/migu/sign?pid=&timestamp=&salt= —— 咪咕 playurl 签名（方案 B）。
+// MiguSign GET /live/migu/sign?pid=&timestamp=&salt= —— 咪咕 playurl 签名（服务端参考实现）。
 //
 // 服务器只算签名、客户端取流：上游按**请求方 IP** 判断地域（服务器在新加坡调 playurl
 // 恒 403 COPYRIGHT_AREA_INVALID），而签名本身不绑定计算方 IP —— 所以客户端用国内 IP

@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-// 咪咕 playurl 签名常量（与安卓端 MiguSigner 同源，方案 B：服务器算签名、客户端取流）。
+// 咪咕 playurl 签名常量（与安卓端 MiguSigner 同源，方案 C 形态 1：本地签名 + 模板下发）。
 //
 // 这些常量随 App 公开（反编译即得），写在服务端不产生泄密增量。
 const (
