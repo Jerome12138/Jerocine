@@ -45,23 +45,56 @@ func SignMigu(tsMs int64, pid, salt string) string {
 	return md5Hex(inner + suffix)
 }
 
-// SignConfig 签名配置（方案 C：下发给安卓做本地签名）。
+// SignConfig 签名配置（方案 C 形态 1：算法模板 + 常量下发）。
 //
-// 安卓拿到后写入 MiguSigner，本地算签名；上游改常量时只改服务端配置，
-// 安卓下次拉配置即生效，不必更 APK。
+// 安卓拿到后用通用签名器按 algorithm 模板本地算签名；上游改常量或**取值结构**
+// （如改哈希拼接顺序、改切片下标）时只改服务端，安卓下次拉配置即生效，不必更 APK。
+//
+// Version 是**算法结构版本号**（不是配置版本）：当服务端算法结构超出客户端可解析范围
+// 时 bump 该值。客户端持有的支持上限低于此值时，明确提示「需升级 App」才可用。
 type SignConfig struct {
-	Version    string `json:"version"`    // 配置版本（便于排查/缓存判定）
-	AppVersion string `json:"appVersion"` // 旧版客户端版本号（8 位参与内层哈希，10 位整体作 AppVersion 头）
+	Version   string         `json:"version"`   // 算法结构版本号（门控用）
+	Algorithm SignAlgorithm  `json:"algorithm"`  // 算法模板
+	Constants SignConstants  `json:"constants"`  // 常量
+}
+
+// SignAlgorithm 算法模板（表达式形式，客户端解析执行）。
+//
+// 当前结构（两次 md5 + 切片拼接）：
+//   inner = md5(ts + pid + appVer[0:8])
+//   sign  = md5(inner + prefix + salt[0:4])
+//
+// 表达式语法：md5(<项> + <项> ...)，项为 var 名或 var[start:end] 切片。
+// 支持的 var：ts / pid / inner / salt；常量通过 constants 名经前缀名映射。
+type SignAlgorithm struct {
+	Version string `json:"version"` // 算法模板版本（与 SignConfig.Version 对齐）
+	Inner   string `json:"inner"`   // 内层哈希表达式
+	Outer   string `json:"outer"`   // 外层哈希表达式（结果即 sign）
+}
+
+// SignConstants 签名常量。
+type SignConstants struct {
+	AppVersion string `json:"appVersion"` // 旧版客户端版本号
 	KeyPrefix  string `json:"keyPrefix"`  // 外层哈希固定前缀
 	SaltTail   string `json:"saltTail"`   // salt 固定后两位
 }
 
 // SignConfigData 返回当前生效的签名配置。
+//
+// 算法模板描述当前结构（两次 md5 + 切片）。Version 即算法结构版本号：
+// 服务端算法结构改动超出客户端可解析范围时，改这里并 bump Version。
 func SignConfigData() SignConfig {
 	return SignConfig{
-		Version:    "1",
-		AppVersion: MiguAppVersion,
-		KeyPrefix:  MiguKeyPrefix,
-		SaltTail:   MiguSaltTail,
+		Version: "2",
+		Algorithm: SignAlgorithm{
+			Version: "2",
+			Inner:   "md5(ts + pid + appVer[0:8])",
+			Outer:   "md5(inner + prefix + salt[0:4])",
+		},
+		Constants: SignConstants{
+			AppVersion: MiguAppVersion,
+			KeyPrefix:  MiguKeyPrefix,
+			SaltTail:   MiguSaltTail,
+		},
 	}
 }

@@ -80,11 +80,18 @@ func TestMiguSignConfig(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &cfg); err != nil {
 		t.Fatalf("配置应为合法 JSON: %v, body=%s", err, w.Body.String())
 	}
-	if cfg.AppVersion == "" || cfg.KeyPrefix == "" || cfg.SaltTail == "" {
-		t.Errorf("配置字段不应为空: %+v", cfg)
+	if cfg.Version == "" {
+		t.Error("配置应带算法结构版本号")
+	}
+	if cfg.Constants.AppVersion == "" || cfg.Constants.KeyPrefix == "" || cfg.Constants.SaltTail == "" {
+		t.Errorf("常量字段不应为空: %+v", cfg)
+	}
+	// 算法模板必须完整（inner/outer 表达式非空）
+	if cfg.Algorithm.Inner == "" || cfg.Algorithm.Outer == "" {
+		t.Errorf("算法模板不完整: %+v", cfg.Algorithm)
 	}
 	// 下发的常量必须与服务端签名算法使用的一致（否则安卓本地签出来对不上）
-	if cfg.AppVersion != live.MiguAppVersion || cfg.KeyPrefix != live.MiguKeyPrefix || cfg.SaltTail != live.MiguSaltTail {
+	if cfg.Constants.AppVersion != live.MiguAppVersion || cfg.Constants.KeyPrefix != live.MiguKeyPrefix || cfg.Constants.SaltTail != live.MiguSaltTail {
 		t.Errorf("配置与算法常量不一致: cfg=%+v", cfg)
 	}
 	// 用下发的常量算出的签名，必须与服务端 SignMigu 一致（端到端对齐）
