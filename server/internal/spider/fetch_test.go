@@ -1,6 +1,8 @@
 package spider
 
 import (
+	"context"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -140,5 +142,23 @@ func TestParseDetailJSON_PlainText(t *testing.T) {
 	_, _, _, _, err := parseDetailJSON([]byte("暂不支持搜索"))
 	if err == nil || !strings.Contains(err.Error(), "可解析") {
 		t.Fatalf("expected readable error, got %v", err)
+	}
+}
+
+// 采集请求必须带浏览器 UA：Go 默认 Go-http-client/1.1 会被部分源站(非凡/电影天堂)WAF 403。
+func TestNewGetRequest_BrowserUA(t *testing.T) {
+	req, err := newGetRequest(context.Background(), "https://example.com/api.php/provide/vod/?ac=detail&pg=1")
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if req.Method != http.MethodGet {
+		t.Fatalf("method=%q want GET", req.Method)
+	}
+	ua := req.Header.Get("User-Agent")
+	if ua != browserUA {
+		t.Fatalf("UA=%q want %q", ua, browserUA)
+	}
+	if strings.Contains(ua, "Go-http-client") {
+		t.Fatalf("UA 不应是 Go 默认值: %q", ua)
 	}
 }

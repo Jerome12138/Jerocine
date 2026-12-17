@@ -20,6 +20,22 @@ import (
 
 const fetchMaxBytes = 16 << 20 // 单页响应上限 16MB
 
+// browserUA 采集请求统一使用的桌面浏览器 UA。
+// 2026-12-17 实测：部分采集站（api.ffzyapi.com / ffzy5.tv 系列、caiji.dyttzyapi.com /
+// api.dyttcj.com）对 Go 默认的 Go-http-client/1.1 直接回 403 Forbidden（WAF 按 UA 拦），
+// 换浏览器 UA 即 200。采集站都是 PHP/WAF 站点，统一带浏览器 UA 避免这类误伤。
+const browserUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+// newGetRequest 构造带浏览器 UA 的 GET 请求（采集与测速共用，保证请求头口径一致）。
+func newGetRequest(ctx context.Context, rawURL string) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", browserUA)
+	return req, nil
+}
+
 // 源返回体守卫: 部分采集源不支持按名搜索(直接回纯文本, 如 okzyw 的「暂不支持搜索」),
 // 或返回空体/HTML 错误页。若直接 json/xml.Unmarshal, 会把这些情况变成
 // `invalid character '暂' looking for beginning of value` / `unexpected end of JSON input`
@@ -138,7 +154,7 @@ func (f *Fetcher) MeasureURL(ctx context.Context, rawURL string) (int64, error) 
 		return 0, err
 	}
 	start := time.Now()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	req, err := newGetRequest(ctx, rawURL)
 	if err != nil {
 		return 0, err
 	}
@@ -161,7 +177,7 @@ func (f *Fetcher) fetch(ctx context.Context, uri string, params url.Values) ([]b
 	if _, err := safehttp.ValidateURL(full); err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, full, nil)
+	req, err := newGetRequest(ctx, full)
 	if err != nil {
 		return nil, err
 	}
