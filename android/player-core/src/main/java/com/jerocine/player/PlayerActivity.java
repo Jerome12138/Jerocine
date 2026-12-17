@@ -487,9 +487,12 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
         hlsFactory.setAllowChunklessPreparation(true);
         // FLV 阶段 0：容器直连（.flv/.ts/mp4/mkv/m4a）走 Progressive，数据源用**不带 cache** 的
         // manifestFactory（纯 OkHttp + DefaultDataSource，兼容 file:// 本地集）；m3u8/无后缀仍走 HLS。
-        // 咪咕：migu:// 现签成真实地址（服务端所在区域调 playurl 会 403，只能端上签）。
+        // 咪咕：migu:// 现签成真实地址。签名本地算（方案 C：常量由服务器下发，上游改常量只改
+        // 服务端、不必更 APK；本地签名零网络、无每频道请求）。
         miguResolver = new MiguResolver(this::fetchMiguPlayurl,
                 new MiguResolver.OrgJsonParser(), this::followMiguPlaylist);
+        MiguSignConfigLoader.fetchAsync(getIntent().getStringExtra(PlayerActivity.EXTRA_API_BASE),
+                this::fetchMiguPlayurl);
         DataSource.Factory resolvedManifest = JcMediaSourceFactory.wrapMigu(manifestFactory, miguResolver);
         // 咪咕 HLS 回落用**无广告过滤**的 HLS 工厂：migu 清单形态与常规 IPTV 不同，
         // 走过滤链路有误删分片风险（方案 §4.3）。它同样不入 SimpleCache。
@@ -860,9 +863,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
         okhttp3.Request req = new okhttp3.Request.Builder()
                 .url(url)
                 .header("User-Agent", MEDIA_UA)
-                .header("AppVersion", MiguSigner.APP_VERSION)
+                .header("AppVersion", MiguSigner.appVersion())
                 .header("TerminalId", "android")
-                .header("X-UP-CLIENT-CHANNEL-ID", MiguSigner.CHANNEL_ID)
+                .header("X-UP-CLIENT-CHANNEL-ID", MiguSigner.channelId())
                 // 少 ClientId 上游只给 540P；AppVersion 必须与签名同源，否则 401
                 // 不要带 appCode：旧版 AppVersion + appCode 会被判 BLACK_APP_OR_TERMINAL（2026-12-17 实测）
                 .header("ClientId", MiguSigner.clientId())

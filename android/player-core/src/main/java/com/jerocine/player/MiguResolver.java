@@ -356,6 +356,11 @@ public final class MiguResolver {
      */
     static String buildPlayurl(String pid, String salt, int rateType, long timestampMs) {
         String sign = MiguSigner.sign(timestampMs, pid, salt);
+        return buildPlayurl(pid, salt, rateType, timestampMs, sign);
+    }
+
+    /** 带外部签名的 playurl 拼装（供测试/参考；生产走 4 参版本地签名）。 */
+    static String buildPlayurl(String pid, String salt, int rateType, long timestampMs, String sign) {
         return "https://play.miguvideo.com/playurl/v1/play/playurl"
                 + "?sign=" + sign
                 + "&rateType=" + rateType
@@ -374,6 +379,7 @@ public final class MiguResolver {
 
     /** 取一次 playurl，返回（已签名的）播放地址；空串表示该画质没有可用地址。 */
     private String fetchStreamUrl(String pid, int rateType, long timestampMs) throws IOException {
+        // 方案 C：本地签名（常量由服务器下发到 MiguSigner）。纯计算、零网络，无每频道签名请求。
         String salt = MiguSigner.newSalt();
         String playUrl = buildPlayurl(pid, salt, rateType, timestampMs);
         String json;

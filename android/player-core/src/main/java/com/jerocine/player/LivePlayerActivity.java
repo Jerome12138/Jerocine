@@ -713,10 +713,12 @@ public class LivePlayerActivity extends AppCompatActivity {
         DataSource.Factory okHttp = new OkHttpDataSource.Factory(http)
                 .setUserAgent(PlayerActivity.MEDIA_UA);
         DataSource.Factory dataSourceFactory = new DefaultDataSource.Factory(this, okHttp);
-        // 咪咕：migu:// 虚拟地址在 loader 线程现签（端侧签名，服务端所在区域调 playurl 会 403）。
-        // 非 migu 地址原样放行，对现有源零影响。
+        // 咪咕：migu:// 虚拟地址在 loader 线程现签。签名本地算（方案 C：常量由服务器下发，
+        // 上游改常量只改服务端、不必更 APK；本地签名零网络、无每频道请求）。非 migu 地址原样放行。
         miguResolver = new MiguResolver(this::fetchMiguPlayurl, new MiguResolver.OrgJsonParser(),
                 this::followMiguPlaylist);
+        MiguSignConfigLoader.fetchAsync(getIntent().getStringExtra(PlayerActivity.EXTRA_API_BASE),
+                this::fetchMiguPlayurl);
         // token 预刷新（2026-12-04）：后台重签成功后，若正好是当前频道就静默换址 ——
         // 用户看不到失败提示，也不用等重签（token 失效后再签会有一次可见卡顿）。
         miguResolver.setTokenListener(pid -> runOnUiThreadSafe(() -> {
@@ -1500,9 +1502,9 @@ public class LivePlayerActivity extends AppCompatActivity {
         okhttp3.Request req = new okhttp3.Request.Builder()
                 .url(url)
                 .header("User-Agent", PlayerActivity.MEDIA_UA)
-                .header("AppVersion", MiguSigner.APP_VERSION)
+                .header("AppVersion", MiguSigner.appVersion())
                 .header("TerminalId", "android")
-                .header("X-UP-CLIENT-CHANNEL-ID", MiguSigner.CHANNEL_ID)
+                .header("X-UP-CLIENT-CHANNEL-ID", MiguSigner.channelId())
                 // 少 ClientId 上游只给 540P；AppVersion 必须与签名同源，否则 401
                 // 不要带 appCode：旧版 AppVersion + appCode 会被判 BLACK_APP_OR_TERMINAL（2026-12-17 实测）
                 .header("ClientId", MiguSigner.clientId())

@@ -8,64 +8,73 @@ import java.security.SecureRandom;
 /**
  * 咪咕 playurl 签名（纯函数，无 Android 依赖，JVM 可测）。
  *
- * <p>为什么签名只能在设备侧做（方案 §5.1）：服务器在新加坡，调 playurl 实测
+ * <p>方案 C（2026-12-17 用户定）：**本地签名 + 常量由服务器下发**。
+ * 签名在端侧本地算（无每频道请求，消除跨境 RTT）；签名常量通过
+ * {@code GET /live/migu/sign-config} 下发，上游改常量时只改服务端，
+ * 安卓下次拉配置即生效，不必更 APK。
+ *
+ * <p>为什么签名必须在设备侧算（而非服务器算签名）：服务器在新加坡，调 playurl 实测
  * {@code 403 COPYRIGHT_AREA_INVALID} —— 这是**地域**限制，不是签名问题；
- * 服务端转发直播属明确不做项。所以签名 + 取流只能在原生端完成。
+ * 而签名是纯计算、不绑定计算方 IP，客户端在国内取流即可。本地算签名零网络开销。
  *
  * <p>算法（2026-12-04 实测，来源 wjjxqx/migu-live-source 的「旧版 720P」链路）：
  * <pre>
  *   appVersion = "2600034600"          // 旧版客户端；新版只给 540P
- *   salt       = 6 位随机数字 + "25"    // 8 位，参与 suffix
+ *   salt       = 6 位随机数字 + saltTail // 8 位，参与 suffix
  *   inner      = md5(timestamp + pid + appVersion[0..8])
- *   sign       = md5(inner + "2cac4f2c6c3346a5b34e085725ef7e33migu" + salt[0..4])
+ *   sign       = md5(inner + keyPrefix + salt[0..4])
  * </pre>
  *
- * <p><b>为什么不用新版客户端（2600037000）</b>：新版即使 `rateType=3` 也只回
- * 「标清 540P」（实测 codeRate 75），旧版同样参数回「高清 720P」（codeRate 150）。
- * 1080P（`rateType=4`）要会员，一律 409，所以**免费能拿到的最高就是 720P**。
+ * <p><b>为什么不缓存签名</b>：签名绑定 timestamp，上游对 timestamp 有时效校验
+ * （实测约 5~30min）。缓存签名需同步缓存其绑定的 timestamp 并在 playurl 里复用，
+ * 引入正确性风险；本地算签名本身是纯计算、微秒级，无需缓存。
  *
- * <p>这些常量本就随 App 公开（反编译即可得），写死在端上不产生泄密增量；
- * 若上游改算法需要发版，再考虑改成接口下发（方案 §5.5）。
+ * <p>这些常量本就随 App 公开（反编译即得），写死在端上不产生泄密增量；
+ * 做成可下发是为了上游变更时不必发版。
  */
 public final class MiguSigner {
 
-    /** 旧版客户端版本号（8 位参与内层哈希，10 位整体作为 AppVersion 头）。 */
-    static final String APP_VERSION = "2600034600";
+    /** 渠道 id 后缀（固定，仅 appVersion 参与拼接）。 */
+    static final String CHANNEL_SUFFIX = "-99000-201600010010028";
 
-    /**
-     * 与 {@link #APP_VERSION} 配套的客户端渠道 id（请求头 {@code X-UP-CLIENT-CHANNEL-ID}）。
-     *
-     * <p>**必须与 APP_VERSION 同源**：上游会用请求头里的 AppVersion 去重算签名，
-     * 两者不一致就回 {@code 401 CHECK_ENCRY_NOT_MATCH}（"节目异常"）。
-     * 2026-12-04 真机故障就是这么来的：签名写 4600、请求头写 7000，所有咪咕频道全挂。
-     */
-    static final String CHANNEL_ID = APP_VERSION + "-99000-201600010010028";
-    /** 旧版外层哈希的固定前缀（后面拼 salt 前 4 位）。 */
-    static final String KEY_PREFIX = "2cac4f2c6c3346a5b34e085725ef7e33migu";
-    /** salt 固定后两位。 */
-    private static final String SALT_TAIL = "25";
+    /** 签名常量（默认值 = 当前已知可用常量；可被服务器下发覆盖）。 */
+    private static volatile String appVersion = "2600034600";
+    private static volatile String keyPrefix = "2cac4f2c6c3346a5b34e085725ef7e33migu";
+    private static volatile String saltTail = "25";
+
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private MiguSigner() {}
 
-    /** 生成一个 salt（6 位随机数字 + "25"，共 8 位）。 */
+    /**
+     * 用服务器下发的配置更新签名常量。
+     *
+     * <p>任一字段为空/非法则忽略该字段，保留原值（宁缺勿错：下发残缺配置不致签名全错）。
+     * 线程安全：调用后所有 {@link #sign} 立即使用新值。
+     */
+    public static synchronized void updateConfig(String appVersion, String keyPrefix, String saltTail) {
+        if (appVersion != null && !appVersion.isEmpty()
+                && appVersion.length() >= 8) {
+            MiguSigner.appVersion = appVersion;
+        }
+        if (keyPrefix != null && !keyPrefix.isEmpty()) {
+            MiguSigner.keyPrefix = keyPrefix;
+        }
+        if (saltTail != null && !saltTail.isEmpty()) {
+            MiguSigner.saltTail = saltTail;
+        }
+    }
+
+    /** 生成一个 salt（6 位随机数字 + saltTail，共 8 位）。 */
     static String newSalt() {
         int n = RANDOM.nextInt(1_000_000);
         StringBuilder sb = new StringBuilder(8);
         String digits = Integer.toString(n);
         for (int i = digits.length(); i < 6; i++) sb.append('0');
-        sb.append(digits).append(SALT_TAIL);
+        sb.append(digits).append(saltTail);
         return sb.toString();
     }
 
-    /**
-     * 计算签名。
-     *
-     * @param timestampMs 毫秒时间戳（与请求里的 timestamp **必须是同一个值**，
-     *                    否则上游算出来对不上，表现为 401/661/空地址）
-     * @param pid         频道 pID
-     * @param salt        本次请求的 salt（见 {@link #newSalt()}），必须与 URL 里的一致
-     */
     /**
      * 请求头 {@code ClientId} 的取值：{@code md5(unix 秒)}。
      *
@@ -78,10 +87,28 @@ public final class MiguSigner {
         return md5(String.valueOf(System.currentTimeMillis() / 1000L));
     }
 
+    /**
+     * 计算签名（使用当前配置的常量）。
+     *
+     * @param timestampMs 毫秒时间戳（与请求里的 timestamp **必须是同一个值**，
+     *                    否则上游算出来对不上，表现为 401/661/空地址）
+     * @param pid         频道 pID
+     * @param salt        本次请求的 salt（见 {@link #newSalt()}），必须与 URL 里的一致
+     */
     public static String sign(long timestampMs, String pid, String salt) {
-        String inner = md5(timestampMs + (pid == null ? "" : pid) + APP_VERSION.substring(0, 8));
-        String suffix = KEY_PREFIX + (salt == null || salt.length() < 4 ? "" : salt.substring(0, 4));
+        String inner = md5(timestampMs + (pid == null ? "" : pid) + appVersion.substring(0, 8));
+        String suffix = keyPrefix + (salt == null || salt.length() < 4 ? "" : salt.substring(0, 4));
         return md5(inner + suffix);
+    }
+
+    /** 当前生效的 appVersion（测试/日志用）。 */
+    public static String appVersion() {
+        return appVersion;
+    }
+
+    /** 与 appVersion 配套的渠道 id（请求头 {@code X-UP-CLIENT-CHANNEL-ID}，必须与 appVersion 同源）。 */
+    public static String channelId() {
+        return appVersion + CHANNEL_SUFFIX;
     }
 
     /** 小写十六进制 MD5。 */

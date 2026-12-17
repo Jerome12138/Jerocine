@@ -109,8 +109,8 @@ public class MiguResolverTest {
      */
     @Test
     public void channelId_matchesAppVersion() {
-        assertEquals(MiguSigner.APP_VERSION, MiguSigner.CHANNEL_ID.substring(0, 10));
-        assertTrue(MiguSigner.CHANNEL_ID.startsWith(MiguSigner.APP_VERSION + "-"));
+        assertEquals(MiguSigner.appVersion(), MiguSigner.channelId().substring(0, 10));
+        assertTrue(MiguSigner.channelId().startsWith(MiguSigner.appVersion() + "-"));
     }
 
     /** ClientId 必须是 md5(秒) 的 32 位十六进制，且每次取值随时间走（不可当常量缓存）。 */
