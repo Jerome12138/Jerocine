@@ -1490,9 +1490,11 @@ public class LivePlayerActivity extends AppCompatActivity {
 
     /**
      * 咪咕 playurl 请求（v1 签名接口，在 loader 线程同步执行）。
-     * <p>四个 android 头是**必需**的（2026-12-04 实测）：少任何一个、或值不对，
-     * v1 接口一律回 {@code 401 节目异常}。头的取值固定照上游 android 客户端，
-     * 不要拿别的值凑。
+     * <p>android 头是**必需**的：{@code AppVersion / TerminalId / X-UP-CLIENT-CHANNEL-ID /
+     * ClientId}，缺一个、或值不对，v1 接口回 {@code 401 节目异常} 或只给 540P。
+     * <p><b>不要带 {@code appCode}</b>（2026-12-17 实测）：带上
+     * {@code appCode=miguvideo_default_android} 会被上游判黑名单，回
+     * {@code 401 BLACK_APP_OR_TERMINAL}；去掉该头即恢复（720P 仍可拿）。
      */
     private String fetchMiguPlayurl(String url) throws java.io.IOException {
         okhttp3.Request req = new okhttp3.Request.Builder()
@@ -1502,7 +1504,7 @@ public class LivePlayerActivity extends AppCompatActivity {
                 .header("TerminalId", "android")
                 .header("X-UP-CLIENT-CHANNEL-ID", MiguSigner.CHANNEL_ID)
                 // 少 ClientId 上游只给 540P；AppVersion 必须与签名同源，否则 401
-                .header("appCode", "miguvideo_default_android")
+                // 不要带 appCode：旧版 AppVersion + appCode 会被判 BLACK_APP_OR_TERMINAL（2026-12-17 实测）
                 .header("ClientId", MiguSigner.clientId())
                 .build();
         OkHttpClient client = mediaHttp != null ? mediaHttp : buildMediaHttp();

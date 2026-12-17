@@ -851,7 +851,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
 
     /**
      * 咪咕 playurl 请求（v1 签名接口，loader 线程同步执行）。
-     * <p>四个 android 头是必需项（2026-12-04 实测）：值不对就是 401「节目异常」。
+     * <p>android 头是必需项：{@code AppVersion / TerminalId / X-UP-CLIENT-CHANNEL-ID /
+     * ClientId}，值不对就是 401「节目异常」或只给 540P。
+     * <p><b>不要带 {@code appCode}</b>（2026-12-17 实测）：带上即被判黑名单，
+     * 回 {@code 401 BLACK_APP_OR_TERMINAL}；去掉即恢复。
      */
     private String fetchMiguPlayurl(String url) throws java.io.IOException {
         okhttp3.Request req = new okhttp3.Request.Builder()
@@ -861,7 +864,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                 .header("TerminalId", "android")
                 .header("X-UP-CLIENT-CHANNEL-ID", MiguSigner.CHANNEL_ID)
                 // 少 ClientId 上游只给 540P；AppVersion 必须与签名同源，否则 401
-                .header("appCode", "miguvideo_default_android")
+                // 不要带 appCode：旧版 AppVersion + appCode 会被判 BLACK_APP_OR_TERMINAL（2026-12-17 实测）
                 .header("ClientId", MiguSigner.clientId())
                 .build();
         OkHttpClient client = mediaHttp != null ? mediaHttp : buildMediaHttp();

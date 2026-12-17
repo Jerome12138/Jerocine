@@ -30,8 +30,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * </ul>
  *
  * <p>2026-12-04 起上游现状：playurl 只回 m3u8（不再有 FLV），且取流必须带
- * {@code AppVersion/TerminalId/X-UP-CLIENT-CHANNEL-ID/appCode} 四个 android 头，
- * 否则 v1 接口一律 {@code 401 节目异常}。
+ * {@code AppVersion/TerminalId/X-UP-CLIENT-CHANNEL-ID} 三个 android 头（720P 还要
+ * {@code ClientId}），否则 v1 接口回 {@code 401 节目异常} 或只给 540P。
+ * <p><b>不要带 {@code appCode}</b>（2026-12-17 定位）：2026-12-15 的
+ * {@code 401 BLACK_APP_OR_TERMINAL} 根因是请求头带了 {@code appCode=miguvideo_default_android}；
+ * 去掉该头后旧的 2600034600 签名/720P 链路原样恢复，不需要换签名算法或版本号。
  */
 public final class MiguResolver {
 
@@ -432,10 +435,14 @@ public final class MiguResolver {
         // 普通 IOException → ExoPlayer 归为 ERROR_CODE_IO_UNSPECIFIED(2000)。
         // 用户看到的就是「一直 loading，然后一个裸错误码 2000」，完全不知道发生了什么。
         //
-        // 实测边界（本机用与端侧完全相同的 sign/请求头验证）：
+        // 【2026-12-17 备注 · 根因已定位】触发条件是请求头带了
+        // `appCode: miguvideo_default_android`（旧版 AppVersion 2600034600 带上即中）。
+        // 去掉该头后 2600034600 + 旧签名 + 720P 链路恢复 200（实测 m3u8/分片全通），
+        // 已从请求构造里移除 appCode；本分类保留，兜底将来上游再变。以下旧观察是带
+        // appCode 时的结果：
         // - 版本 2600034600 恒返回 BLACK_APP_OR_TERMINAL，与渠道 ID、额外参数无关；
         // - 版本 2600034000~2600034900 / 2600037000 返回 401 CHECK_ENCRY_NOT_MATCH。
-        // ⇒ 上游对**已知版本先查黑名单**，命中即拒；换画质/重试/换参数都不会成功。
+        // ⇒ 命中即拒；换画质/重试/换参数都不会成功。
         if (rid != null && rid.contains("BLACK_APP_OR_TERMINAL")) {
             return FailureKind.UPGRADE_REQUIRED;
         }
