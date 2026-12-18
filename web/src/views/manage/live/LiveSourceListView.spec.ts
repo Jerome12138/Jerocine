@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   listLiveChannels: vi.fn(),
   upsertLiveChannel: vi.fn(),
   hideLiveChannelsBatch: vi.fn(() => Promise.resolve({ affected: 1 })),
+  reportLiveChannelHealth: vi.fn(() => Promise.resolve({ updated: 0 })),
   refreshLiveChannels: vi.fn(() => Promise.resolve({ total: 2, restored: 0 })),
   deleteLiveChannel: vi.fn(),
   toast: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock('@/api', () => ({
       listLiveChannels: h.listLiveChannels,
       upsertLiveChannel: h.upsertLiveChannel,
       hideLiveChannelsBatch: h.hideLiveChannelsBatch,
+      reportLiveChannelHealth: h.reportLiveChannelHealth,
       refreshLiveChannels: h.refreshLiveChannels,
       deleteLiveChannel: h.deleteLiveChannel
     }
@@ -603,6 +605,50 @@ describe('LiveSourceListView 直播源管理', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2) // 两个频道各探一次(cors 模式即成功)
     expect(w.text()).toContain('可用')
     vi.unstubAllGlobals()
+  })
+
+  it('探测结果上报到服务端（Redis 持久化，刷新后仍显示最新结果）', async () => {
+    h.listLiveChannels.mockResolvedValue({
+      id: 1,
+      name: '主源',
+      channels: [
+        channel({ name: 'A', url: 'http://s/a.m3u8' }),
+        channel({ name: 'B', url: 'http://s/b.m3u8' })
+      ]
+    })
+    const fetchMock = vi.fn(() => Promise.resolve({ ok: true } as Response))
+    vi.stubGlobal('fetch', fetchMock)
+    const w = await mountView()
+    await enterChannels(w)
+    await w.findAll('button').find((b) => b.text().includes('探测可访问性'))!.trigger('click')
+    await new Promise((r) => setTimeout(r, 280))
+    await flushPromises()
+    expect(h.reportLiveChannelHealth).toHaveBeenCalledTimes(1)
+    const [sid, results, cfg] = h.reportLiveChannelHealth.mock.calls[0] as [
+      number,
+      { url: string; alive: boolean; cors: boolean }[],
+      { silent?: boolean }
+    ]
+    expect(sid).toBe(1)
+    expect(results).toHaveLength(2)
+    expect(results.every((r) => r.alive === true && r.cors === true)).toBe(true)
+    expect(cfg).toEqual({ silent: true })
+    vi.unstubAllGlobals()
+  })
+
+  it('状态胶囊带「最近探测」title（healthAt 由服务端持久化下发）', async () => {
+    h.listLiveChannels.mockResolvedValue({
+      id: 1,
+      name: '主源',
+      channels: [
+        channel({ name: 'A', url: 'http://s/a.m3u8', alive: true, cors: true, healthAt: 1700000000000 })
+      ]
+    })
+    const w = await mountView()
+    await enterChannels(w)
+    const pill = w.find('.jc-chmgr__pill')
+    expect(pill.attributes('title')).toContain('最近探测')
+    expect(w.text()).toContain('可用')
   })
 
   it('一键隐藏不可用: 探测出的离线频道 → 确认后逐个 upsert(hidden) 隐藏', async () => {

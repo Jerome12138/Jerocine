@@ -5,8 +5,7 @@ import type {
   LiveSourceInput,
   LiveChannelsResp,
   LiveChannelsManageResp,
-  LiveChannelInput,
-  LiveProbeResult
+  LiveChannelInput
 } from '@/types/live'
 
 /** GET /manage/live-sources 全量直播源（含停用） */
@@ -94,3 +93,20 @@ export const resetLiveSourceHealth = (id: number, config?: { silent?: boolean })
   http.post(`/manage/live-sources/${id}/health/reset`, {}, config).then(() => {
     invalidateCache('live:')
   })
+
+/**
+ * POST /manage/live-sources/:id/health 上报端侧探测结果（写服务端 Redis 健康缓存）。
+ *
+ * 探源已端侧化（服务端跨境探测不准），但结果只在浏览器内存里、刷新即丢；
+ * 上报后频道列表重新加载会带回最新结果（后端 attachHealthManage 读缓存）。
+ */
+export const reportLiveChannelHealth = (
+  id: number,
+  results: ReadonlyArray<{ url: string; alive: boolean; cors: boolean }>,
+  config?: { silent?: boolean }
+): Promise<{ updated: number }> =>
+  http.post<unknown, { updated: number }>(
+    `/manage/live-sources/${id}/health`,
+    { results: results.map((r) => ({ url: r.url, alive: r.alive, cors: r.cors })) },
+    config
+  )

@@ -452,6 +452,11 @@ function chStatus(c: LiveChannelManage): { text: string; tone: string } {
   return { text: '未探测', tone: 'unk' }
 }
 
+/** 状态胶囊 title：服务端持久化的「最近一次探测时间」（让最新结果可追溯，无则不显示） */
+function chStatusTitle(c: LiveChannelManage): string | undefined {
+  return c.healthAt ? `最近探测：${formatDateTime(c.healthAt)}` : undefined
+}
+
 /** 列 key 与 #cell 分支比对（派生列 key 不在数据字段里, 直接比较会丢类型） */
 function colIs(col: { key: string }, key: string): boolean {
   return col.key === key
@@ -559,9 +564,24 @@ async function probeChannels(): Promise<void> {
       PROBE_DELAY_MS
     )
     const ok = results.filter((r) => r.alive && r.cors).length
+    // 上报到服务端（Redis 持久化）：刷新/重进页面仍能看到最新探测结果（只留最新一次）
+    await reportHealth(results)
     toast('success', `探测完成：${results.length} 个频道，可用 ${ok} 个`)
   } finally {
     chProbing.value = false
+  }
+}
+
+/** 上报端侧探测结果到服务端（失败不打断展示：本地行对象已写回） */
+async function reportHealth(
+  results: ReadonlyArray<{ url: string; alive: boolean; cors: boolean }>
+): Promise<void> {
+  const id = selectedSourceId.value
+  if (id == null || !results.length) return
+  try {
+    await manageApi.live.reportLiveChannelHealth(id, results, { silent: true })
+  } catch {
+    /* 上报失败不阻断：本地内存结果已展示 */
   }
 }
 
@@ -609,6 +629,7 @@ async function probeOne(c: LiveChannelManage): Promise<void> {
   if (!r) return
   c.alive = r.alive
   c.cors = r.cors
+  await reportHealth([r])
 }
 
 /** 按源重新拉取频道：服务端清缓存重抓；内容有更新的隐藏频道自动恢复显示（咪咕源无此按钮） */
@@ -1109,7 +1130,12 @@ onMounted(async () => {
           >
             <template #cell="{ row, col }">
               <span v-if="colIs(col, 'no')" class="jc-chmgr__no">{{ chNo.get(row.url) ?? '' }}</span>
-              <span v-else-if="colIs(col, 'status')" class="jc-chmgr__pill" :class="`is-${chStatus(row).tone}`">
+              <span
+                v-else-if="colIs(col, 'status')"
+                class="jc-chmgr__pill"
+                :class="`is-${chStatus(row).tone}`"
+                :title="chStatusTitle(row)"
+              >
                 {{ chStatus(row).text }}
               </span>
               <div v-else-if="colIs(col, 'name')" class="min-w-0">
@@ -1157,7 +1183,9 @@ onMounted(async () => {
             <template #mobile-card="{ row }">
               <div class="flex flex-col gap-[var(--jc-space-2)]">
                 <div class="flex items-center gap-[var(--jc-space-2)] flex-wrap">
-                  <span class="jc-chmgr__pill" :class="`is-${chStatus(row).tone}`">{{ chStatus(row).text }}</span>
+                  <span class="jc-chmgr__pill" :class="`is-${chStatus(row).tone}`" :title="chStatusTitle(row)">
+                    {{ chStatus(row).text }}
+                  </span>
                   <span class="jc-chmgr__nm" :class="{ 'is-hidden': row.hidden }">{{ row.displayName || row.name }}</span>
                   <span class="jc-chmgr__pill" :class="row.isCustom ? 'is-purple' : 'is-unk'">
                     {{ row.isCustom ? '自定义' : '解析' }}

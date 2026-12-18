@@ -123,6 +123,8 @@ export interface LiveChannelManage {
   tvgId?: string
   alive?: boolean | null
   cors?: boolean | null
+  /** 最近一次探测时间（ms，服务端下发；无记录不发） */
+  healthAt?: number | null
 }
 
 export interface LiveChannelsManageResp {
