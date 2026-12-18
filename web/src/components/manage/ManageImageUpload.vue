@@ -100,7 +100,7 @@ function clear(): void {
         <span v-else class="text-muted text-xs">无图</span>
         <div
           v-if="uploading"
-          class="absolute inset-0 bg-black/60 text-white text-xs flex items-center justify-center"
+          class="absolute inset-0 bg-[var(--jc-scrim)] text-[var(--jc-on-accent)] text-xs flex items-center justify-center"
         >
           {{ Math.round(progress * 100) }}%
         </div>

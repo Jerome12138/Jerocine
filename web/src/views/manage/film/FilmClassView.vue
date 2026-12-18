@@ -312,7 +312,7 @@ onMounted(() => {
   transition: background-color var(--jc-dur-fast) var(--jc-ease-standard);
 }
 .jc-cat__parent:hover {
-  background-color: rgba(255, 255, 255, 0.04);
+  background-color: var(--jc-bg-inset);
 }
 .jc-cat__bar {
   position: absolute;
@@ -362,7 +362,7 @@ onMounted(() => {
   transition: background-color var(--jc-dur-fast) var(--jc-ease-standard);
 }
 .jc-cat__child:hover {
-  background-color: rgba(255, 255, 255, 0.04);
+  background-color: var(--jc-bg-inset);
 }
 .jc-cat__dot {
   flex-shrink: 0;

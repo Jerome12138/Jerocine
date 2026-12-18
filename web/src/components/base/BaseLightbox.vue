@@ -102,7 +102,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .jc-lightbox {
-  background-color: rgba(0, 0, 0, 0.82);
+  background-color: var(--jc-scrim-strong);
   backdrop-filter: blur(4px);
   padding: var(--jc-space-6);
 }
@@ -111,7 +111,7 @@ onBeforeUnmount(() => {
   max-height: 92vh;
   object-fit: contain;
   border-radius: var(--jc-radius-sm);
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 16px 48px var(--jc-shadow-tint);
   cursor: default;
 }
 .jc-lightbox__close {
@@ -125,13 +125,13 @@ onBeforeUnmount(() => {
   justify-content: center;
   border-radius: 9999px;
   border: none;
-  background-color: rgba(255, 255, 255, 0.12);
-  color: #fff;
+  background-color: var(--jc-bg-active);
+  color: var(--jc-on-accent);
   cursor: pointer;
   transition: background-color var(--jc-dur-fast) var(--jc-ease-standard);
 }
 .jc-lightbox__close:hover {
-  background-color: rgba(255, 255, 255, 0.24);
+  background-color: var(--jc-on-media-active);
 }
 .jc-lightbox-enter-active,
 .jc-lightbox-leave-active {

@@ -76,13 +76,13 @@ function onChange(e: Event): void {
       "
     >
       <svg v-if="indeterminate" viewBox="0 0 12 12" class="jc-checkbox__bar h-2 w-2" aria-hidden="true">
-        <line x1="2.5" y1="6" x2="9.5" y2="6" stroke="#fff" stroke-width="2" stroke-linecap="round" />
+        <line x1="2.5" y1="6" x2="9.5" y2="6" stroke="var(--jc-on-accent)" stroke-width="2" stroke-linecap="round" />
       </svg>
       <svg v-else-if="modelValue" viewBox="0 0 12 12" class="h-2.5 w-2.5" aria-hidden="true">
         <polyline
           points="2.5,6.5 5,9 9.5,3.5"
           fill="none"
-          stroke="#fff"
+          stroke="var(--jc-on-accent)"
           stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"

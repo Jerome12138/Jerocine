@@ -289,11 +289,11 @@ const sections = computed(() => {
 }
 .jc-classify__cat:hover {
   color: var(--jc-text-primary);
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--jc-bg-hover);
 }
 .jc-classify__cat--active {
   background-image: var(--jc-brand-gradient);
-  color: #fff;
+  color: var(--jc-on-accent);
   font-weight: var(--jc-fw-semibold);
 }
 .jc-classify__cat:focus,

@@ -90,9 +90,9 @@ function onClick(): void {
   height: 32px;
   padding: 0;
   border-radius: 999px;
-  background-color: rgba(245, 158, 11, 0.12);
-  border: 1px solid rgba(245, 158, 11, 0.45);
-  color: #f59e0b;
+  background-color: var(--jc-warning-soft);
+  border: 1px solid var(--jc-warning);
+  color: var(--jc-warning);
   font-size: 16px;
   cursor: pointer;
   transition:
@@ -105,8 +105,8 @@ function onClick(): void {
    外观不能暗示可点(用户点了个刷不出新版的按钮, 比没入口更糟) */
 .jc-pwa-badge:not([aria-disabled='true']):hover,
 .jc-pwa-badge:focus-visible {
-  background-color: rgba(245, 158, 11, 0.24);
-  border-color: rgba(245, 158, 11, 0.8);
+  background-color: var(--jc-warning-soft);
+  border-color: var(--jc-warning);
   outline: none;
 }
 
@@ -145,15 +145,15 @@ function onClick(): void {
 
 /* 就绪: 转青色, 箭头填满, 外圈呼吸提示可点 */
 .jc-pwa-badge.is-ready {
-  color: #4ad1e5;
-  background-color: rgba(74, 209, 229, 0.14);
-  border-color: rgba(74, 209, 229, 0.5);
+  color: var(--jc-brand-cyan);
+  background-color: var(--jc-brand-cyan-soft);
+  border-color: var(--jc-brand-cyan-strong);
   animation: jc-pwa-glow 2s ease-in-out infinite;
 }
 .jc-pwa-badge.is-ready:hover,
 .jc-pwa-badge.is-ready:focus-visible {
-  background-color: rgba(74, 209, 229, 0.24);
-  border-color: rgba(74, 209, 229, 0.8);
+  background-color: var(--jc-brand-cyan-soft);
+  border-color: var(--jc-brand-cyan);
 }
 
 @keyframes jc-pwa-breathe {
@@ -171,10 +171,10 @@ function onClick(): void {
 @keyframes jc-pwa-glow {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(74, 209, 229, 0.35);
+    box-shadow: 0 0 0 0 var(--jc-brand-cyan-strong);
   }
   50% {
-    box-shadow: 0 0 0 4px rgba(74, 209, 229, 0);
+    box-shadow: 0 0 0 4px transparent;
   }
 }
 

@@ -289,7 +289,7 @@ const hasJobs = computed(() => jobs.value.length > 0)
 .jc-job__bar {
   position: relative;
   height: 22px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--jc-bg-hover);
   border-radius: var(--jc-radius-sm);
   overflow: hidden;
   min-width: 220px;
@@ -301,7 +301,7 @@ const hasJobs = computed(() => jobs.value.length > 0)
   transition: width var(--jc-dur-base) var(--jc-ease-standard);
 }
 .jc-job__bar-fill--paused {
-  background: linear-gradient(90deg, #d97706, #f59e0b);
+  background: linear-gradient(90deg, var(--jc-warning), var(--jc-warning));
   opacity: 0.7;
 }
 .jc-job__bar-text {
@@ -312,7 +312,7 @@ const hasJobs = computed(() => jobs.value.length > 0)
   justify-content: center;
   font-size: var(--jc-fs-xs);
   color: var(--jc-text-primary);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+  text-shadow: 0 1px 2px var(--jc-shadow-tint-strong);
   white-space: nowrap;
 }
 /* 失败原因红色错误框(样式同 TaskManageView 的 jc-job__error) */
@@ -321,9 +321,9 @@ const hasJobs = computed(() => jobs.value.length > 0)
   align-items: flex-start;
   gap: var(--jc-space-2);
   font-size: var(--jc-fs-xs);
-  color: var(--jc-color-danger, #ef4444);
-  background: rgba(239, 68, 68, 0.08);
-  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: var(--jc-color-danger, var(--jc-danger));
+  background: var(--jc-danger-soft);
+  border: 1px solid var(--jc-danger);
   border-radius: var(--jc-radius-sm);
   padding: var(--jc-space-2) var(--jc-space-3);
 }

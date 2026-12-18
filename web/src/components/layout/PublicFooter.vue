@@ -58,7 +58,7 @@ const year = new Date().getFullYear()
 <style scoped>
 .jc-footer {
   margin-top: auto;
-  background-color: #07070a;
+  background-color: var(--jc-bg-base);
   color: var(--jc-text-muted);
   border-top: 1px solid var(--jc-border-subtle);
 }

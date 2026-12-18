@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-mode="">
+<html lang="zh-CN" data-mode="" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -13,6 +13,20 @@
     <meta name="referrer" content="no-referrer-when-downgrade" />
     <meta name="theme-color" content="#0b0b0f" />
     <title>Jerocine影视</title>
+    <script>
+      /* 首屏预涂：在样式表之前把 data-theme 写好，避免亮色用户看到一帧暗色。
+         只支持 亮/暗 两套（无 hc）；键名与 composables/useTheme.ts 一致。 */
+      (function () {
+        try {
+          var t = localStorage.getItem('jc-theme')
+          if (t !== 'light') t = 'dark'
+          document.documentElement.setAttribute('data-theme', t)
+          document.documentElement.style.colorScheme = t
+          var m = document.querySelector('meta[name="theme-color"]')
+          if (m) m.setAttribute('content', t === 'light' ? '#f5f6f8' : '#0b0b0f')
+        } catch (e) {}
+      })()
+    </script>
     <style>
       html,
       body {
@@ -22,6 +36,11 @@
         color: #fff;
         font-family: "Inter", "PingFang SC", "Microsoft YaHei", system-ui,
           sans-serif;
+      }
+      html[data-theme="light"],
+      html[data-theme="light"] body {
+        background-color: #f5f6f8;
+        color: #0f1216;
       }
       #app {
         min-height: 100vh;

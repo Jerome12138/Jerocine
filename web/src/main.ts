@@ -10,6 +10,7 @@ import '@/assets/styles/compat.css'
 import App from './App.vue'
 import router from './router'
 import { installViewMode } from '@/composables/useViewMode'
+import { initTheme } from '@/composables/useTheme'
 import { telemetry } from '@/utils/telemetry'
 
 // Mock 适配器已移除: 重构后对接真实 /api/v1 后端, 不再需要前端 mock。
@@ -38,6 +39,8 @@ app.config.errorHandler = (err, instance, info) => {
 
 // 全局安装一次 viewMode（resize / storage 监听绑定到 window 生命周期）
 installViewMode()
+// 主题(亮/暗)：与 index.html 预涂对齐；首屏无错色帧
+initTheme()
 
 // 等路由初始导航完成(懒加载 chunk + 异步守卫)后再挂载。
 // 否则首帧 useRoute() 返回 START_LOCATION('/') → layout 误判为 public,

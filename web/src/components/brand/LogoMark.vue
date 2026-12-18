@@ -52,7 +52,7 @@ const siteName = computed(() => site.basic?.siteName || '影视')
   /* 斜体字形右倾, background-clip:text 的绘制区域以文字盒为界,
      最右字符的右缘会被裁掉一角 —— 加右内边距把渐变背景铺到斜体溢出处 */
   padding-inline-end: 6px;
-  background-image: linear-gradient(135deg, #9b49e7 0%, #ff5cc4 100%);
+  background-image: linear-gradient(135deg, var(--jc-brand-purple) 0%, var(--jc-brand-purple) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;

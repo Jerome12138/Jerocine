@@ -433,16 +433,16 @@ const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.sp
 /* 横滚渐隐(2026-11-06): 由 JS 按实际可滚方向加类 —— 滑到头就不再显示该侧阴影。
    chrome61 双声明回退照旧(先老语法后标准语法, 老内核不识别标准值时落到上一条)。 */
 .jc-source-tabs.is-fade-left {
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px);
-  mask-image: linear-gradient(90deg, transparent, #000 16px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, var(--jc-mask-solid) 16px);
+  mask-image: linear-gradient(90deg, transparent, var(--jc-mask-solid) 16px);
 }
 .jc-source-tabs.is-fade-right {
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
-  mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
+  -webkit-mask-image: linear-gradient(90deg, var(--jc-mask-solid) calc(100% - 16px), transparent);
+  mask-image: linear-gradient(90deg, var(--jc-mask-solid) calc(100% - 16px), transparent);
 }
 .jc-source-tabs.is-fade-left.is-fade-right {
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, var(--jc-mask-solid) 16px, var(--jc-mask-solid) calc(100% - 16px), transparent);
+  mask-image: linear-gradient(90deg, transparent, var(--jc-mask-solid) 16px, var(--jc-mask-solid) calc(100% - 16px), transparent);
 }
 
 /* 源条翻页箭头(2026-11-06): 与源 tab 同语言的次级按钮; 到头禁用(降透明度 + not-allowed)。
@@ -467,7 +467,7 @@ const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.sp
 }
 .jc-source-arrow:hover:not(:disabled) {
   color: var(--jc-text-primary);
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--jc-bg-hover);
 }
 .jc-source-arrow:disabled {
   opacity: 0.32;
@@ -518,14 +518,14 @@ const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.sp
 
 .jc-source-tab:hover {
   color: var(--jc-text-primary);
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--jc-bg-hover);
 }
 
 /* 选中态: 仅渐变背景(胶囊), 不再加被祖先 overflow 裁切的下划线/描边。
  * 光圈语义(方案 §C6 #7, 维持现状并写明): 源 tab=导航层 → 激活只上渐变胶囊,
  * 不加紫色光圈(内容层独占, 见 .jc-episode-chip--active 注释)。 */
 .jc-source-tab--active {
-  color: #fff;
+  color: var(--jc-on-accent);
   font-weight: var(--jc-fw-semibold);
   background-image: var(--jc-brand-gradient);
 }
@@ -607,13 +607,13 @@ const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.sp
   font-size: 10px;
   font-weight: var(--jc-fw-bold);
   line-height: 1;
-  box-shadow: 0 0 0 1.5px var(--jc-bg-base, #0b0b0f);
+  box-shadow: 0 0 0 1.5px var(--jc-bg-base, var(--jc-bg-base));
   pointer-events: none;
 }
 /* 选中态徽标: 在渐变胶囊上用反白底, 对比更清晰 */
 .jc-source-tab--active .jc-source-tab__count-badge {
-  background-color: rgba(255, 255, 255, 0.92);
-  color: var(--jc-brand-primary, #6d28d9);
+  background-color: var(--jc-on-media-active);
+  color: var(--jc-brand-primary, var(--jc-brand-purple));
 }
 
 /* 分段 chip (1-30 / 31-60 ...) — 基态 ghost(透明底 + hover 白色洗地, 对齐 BaseButton ghost 语言)。
@@ -639,7 +639,7 @@ const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.sp
     color var(--jc-dur-fast) var(--jc-ease-standard);
 }
 .jc-episode-seg:hover {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--jc-bg-hover);
   color: var(--jc-text-primary);
 }
 /* 激活态(2026-11-06 用户要求): 还原为紫蓝渐变底 + 白字 —— §C6 #6 的「白底 + 主色字」作废。
@@ -647,11 +647,11 @@ const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.sp
 .jc-episode-seg--active {
   background-color: transparent;
   background-image: var(--jc-brand-gradient);
-  color: #fff;
+  color: var(--jc-on-accent);
 }
 .jc-episode-seg--active:hover {
   background-color: transparent;
-  color: #fff;
+  color: var(--jc-on-accent);
 }
 
 /* 每行集数: 减少列数, 给每集文字更多宽度(集名可能较长, 如"第01集 高清").
@@ -710,7 +710,7 @@ const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.sp
    选集 chip 全端统一走 --jc-ctrl-h(基础规则见文件上方) */
 
 .jc-episode-chip:hover {
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--jc-bg-hover);
   color: var(--jc-text-primary);
 }
 
@@ -724,7 +724,7 @@ const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.sp
  * 集 chip=内容层 → 激活上渐变+紫光圈; 源 tab/分段=导航层 → 无光圈(见各自规则注释)。 */
 .jc-episode-chip--active {
   background-image: var(--jc-brand-gradient);
-  color: #fff;
+  color: var(--jc-on-accent);
   box-shadow: var(--jc-shadow-purple-glow);
 }
 

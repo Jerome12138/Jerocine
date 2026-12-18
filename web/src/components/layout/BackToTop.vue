@@ -64,14 +64,14 @@ onBeforeUnmount(() => {
   height: 44px;
   border: 1px solid var(--jc-border-subtle);
   border-radius: 9999px;
-  background-color: rgba(20, 20, 24, 0.85);
+  background-color: var(--jc-bg-header-scrolled);
   backdrop-filter: blur(8px);
   color: var(--jc-text-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 8px 24px var(--jc-shadow-tint);
   transition:
     transform var(--jc-dur-fast) var(--jc-ease-spring),
     box-shadow var(--jc-dur-fast) var(--jc-ease-standard),
@@ -89,14 +89,14 @@ onBeforeUnmount(() => {
 }
 
 .jc-back-top:hover {
-  background-color: rgba(155, 73, 231, 0.92);
+  background-color: var(--jc-brand-purple);
   transform: translateY(-2px);
-  box-shadow: 0 12px 28px rgba(155, 73, 231, 0.35), 0 0 0 1px rgba(155, 73, 231, 0.5);
+  box-shadow: 0 12px 28px var(--jc-brand-purple-strong), 0 0 0 1px var(--jc-brand-purple-strong);
 }
 
 .jc-back-top:focus-visible {
   outline: none;
-  box-shadow: var(--jc-shadow-focus-ring), 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--jc-shadow-focus-ring), 0 8px 24px var(--jc-shadow-tint);
 }
 
 .jc-back-top:active {

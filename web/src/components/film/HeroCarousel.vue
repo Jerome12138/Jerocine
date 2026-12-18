@@ -438,7 +438,7 @@ function onHeroImgLoad(e: Event, src: string): void {
     background-color: var(--jc-bg-elevated);
     background-size: cover;
     background-position: center;
-    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 16px 48px var(--jc-shadow-tint);
     z-index: 1;
   }
 }
@@ -548,7 +548,7 @@ function onHeroImgLoad(e: Event, src: string): void {
   justify-content: center;
   border: none;
   border-radius: 9999px;
-  background-color: rgba(0, 0, 0, 0.45);
+  background-color: var(--jc-scrim);
   color: var(--jc-text-primary);
   cursor: pointer;
   z-index: 3;
@@ -557,7 +557,7 @@ function onHeroImgLoad(e: Event, src: string): void {
     opacity var(--jc-dur-fast) var(--jc-ease-standard);
 }
 .jc-hero__arrow:hover {
-  background-color: rgba(0, 0, 0, 0.8);
+  background-color: var(--jc-scrim-strong);
 }
 .jc-hero__arrow--left {
   left: 0;
@@ -582,7 +582,7 @@ function onHeroImgLoad(e: Event, src: string): void {
   width: 36px;
   height: 3px;
   border-radius: 2px;
-  background-color: rgba(255, 255, 255, 0.3);
+  background-color: var(--jc-on-media-active);
   border: none;
   padding: 0;
   cursor: pointer;
@@ -595,12 +595,12 @@ function onHeroImgLoad(e: Event, src: string): void {
 }
 
 .jc-hero__bar:hover {
-  background-color: rgba(255, 255, 255, 0.45);
+  background-color: var(--jc-on-media-active);
 }
 
 .jc-hero__bar:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px rgba(74, 209, 229, 0.8);
+  box-shadow: 0 0 0 2px var(--jc-brand-cyan);
 }
 
 .jc-hero__bar-progress {
@@ -648,7 +648,7 @@ function onHeroImgLoad(e: Event, src: string): void {
  *     元素不受影响(右侧竖海报仍锚定 slide, ≥1024 才显示, 位置与原版一致);
  *   · breakout 图必须 pointer-events:none —— 图层覆盖到页头区域后会截胡
  *     nav 的悬停/点击(点击会落到 section 的 gotoDetail);
- *   · 页头可读性: PublicHeader 的 jc-header--top 自带 rgba(0,0,0,.55)→透明
+ *   · 页头可读性: PublicHeader 的 jc-header--top 自带 var(--jc-scrim)→透明
  *     渐变阴影背景(z-index 高于本层), 图垫在其下正好透出渐变, 无需另加;
  *   · 四层蒙版(顶/右/底/左)同步拉伸到同一矩形做四边渐隐, 顶部条带最小, 底部
  *     渐隐尾融入页面底色;
@@ -750,7 +750,7 @@ function onHeroImgLoad(e: Event, src: string): void {
 }
 /* 顶部渐隐(用户: 顶部阴影区比其他方向小): 120px 条带压暗垫页头下 */
 .jc-hero.jc-hero--immersive .jc-hero__mask-top {
-  background-image: linear-gradient(180deg, rgba(11, 11, 15, 0.6), rgba(11, 11, 15, 0));
+  background-image: linear-gradient(180deg, var(--jc-scrim), transparent);
   background-size: 100% 120px;
   background-position: top;
   background-repeat: no-repeat;
@@ -758,7 +758,7 @@ function onHeroImgLoad(e: Event, src: string): void {
 /* 右侧渐隐: 图右缘淡入页面底色(2026-10-11 用户: 阴影带加宽一倍, 渐变同步拉宽 ——
  * 条带宽度 80/14vw/320 → 160/28vw/640) */
 .jc-hero.jc-hero--immersive .jc-hero__mask-right {
-  background-image: linear-gradient(270deg, var(--jc-bg-base), rgba(11, 11, 15, 0));
+  background-image: linear-gradient(270deg, var(--jc-bg-base), transparent);
   background-size: clamp(160px, 28vw, 640px) 100%;
   background-position: right;
   background-repeat: no-repeat;
@@ -769,9 +769,9 @@ function onHeroImgLoad(e: Event, src: string): void {
   background-image: linear-gradient(
     90deg,
     var(--jc-bg-base) 0%,
-    rgba(11, 11, 15, 0) 18%,
-    rgba(11, 11, 15, 0.55) 48%,
-    rgba(11, 11, 15, 0) 92%
+    transparent 18%,
+    var(--jc-scrim) 48%,
+    transparent 92%
   );
 }
 /* 沉浸式渐变: 顶部轻压暗(垫在页头渐变下再补一层) → 中段透明 → 文字区加深 →
@@ -782,10 +782,10 @@ function onHeroImgLoad(e: Event, src: string): void {
    * (图底边与页面底色无缝融合), 故只能缩带长、不能降透明度, 降了会露硬缝 */
   background-image: linear-gradient(
     180deg,
-    rgba(11, 11, 15, 0.25) 0%,
-    rgba(11, 11, 15, 0) 14%,
-    rgba(11, 11, 15, 0) 69%,
-    rgba(11, 11, 15, 0.4) 78%,
+    var(--jc-scrim-soft) 0%,
+    transparent 14%,
+    transparent 69%,
+    var(--jc-scrim) 78%,
     var(--jc-bg-base) 100%
   );
 }
@@ -801,9 +801,9 @@ function onHeroImgLoad(e: Event, src: string): void {
     background-image: linear-gradient(
       90deg,
       var(--jc-bg-base) 0%,
-      rgba(11, 11, 15, 0) 9%,
-      rgba(11, 11, 15, 0.275) 24%,
-      rgba(11, 11, 15, 0) 46%
+      transparent 9%,
+      var(--jc-scrim-soft) 24%,
+      transparent 46%
     );
   }
 }

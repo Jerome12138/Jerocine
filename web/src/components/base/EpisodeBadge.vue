@@ -24,7 +24,7 @@ withDefaults(defineProps<{ variant?: 'rail' | 'page' }>(), { variant: 'rail' })
   padding: 2px 8px;
   border-radius: var(--jc-radius-sm);
   background-image: var(--jc-brand-gradient);
-  color: #fff;
+  color: var(--jc-on-accent);
   font-size: var(--jc-fs-xs);
   font-weight: var(--jc-fw-semibold);
   line-height: 1.4;

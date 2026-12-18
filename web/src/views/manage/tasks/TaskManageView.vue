@@ -1000,24 +1000,24 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         :value="ov.running"
         label="运行中任务"
         icon="play"
-        tint="from-[#6366f1] to-[#22d3ee]"
+        tone="purple"
       />
       <ManageCard
         :value="ov.todaySuccess"
         label="今日成功"
         icon="star"
-        tint="from-[#22c55e] to-[#4ad1e5]"
+        tone="success"
       />
       <ManageCard
         icon="info"
-        tint="from-[#f97316] to-[#ef4444]"
+        tone="danger"
         :danger="ov.todayFailed > 0"
       >
         <span class="text-secondary text-xs truncate">今日失败</span>
         <span class="flex items-baseline gap-[var(--jc-space-2)]">
           <span
             class="text-[length:var(--jc-fs-lg)] md:text-[length:var(--jc-fs-xl)] font-[var(--jc-fw-black)] tabular-nums"
-            :class="ov.todayFailed > 0 ? 'text-[var(--jc-color-danger,#ef4444)]' : ''"
+            :class="ov.todayFailed > 0 ? 'text-[var(--jc-color-danger,var(--jc-danger))]' : ''"
           >{{ ov.todayFailed }}</span>
           <!-- 待处理 = 今日失败 − 之后已跑成功的 -->
           <span v-if="ov.todayFailed > 0" class="ml-auto text-xs text-muted">
@@ -1029,7 +1029,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         :value="ov.pendingFailures"
         label="待补采失败页"
         icon="refresh"
-        tint="from-[#eab308] to-[#f97316]"
+        tone="warning"
         :danger="ov.pendingFailures > 0"
       />
     </div>

@@ -83,7 +83,7 @@ function handleRemove(id: string, e: Event): void {
             @click="handleRemove(record.id, $event)"
           />
 
-          <div class="absolute inset-0 bg-[linear-gradient(180deg,transparent_50%,rgba(0,0,0,0.85)_100%)] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity" />
+          <div class="absolute inset-0 bg-[linear-gradient(180deg,transparent_50%,var(--jc-scrim-strong)_100%)] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity" />
         </div>
 
         <div class="mt-[var(--jc-space-2)]">

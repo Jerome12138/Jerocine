@@ -217,10 +217,10 @@ useDismiss(
           role="option"
           :aria-selected="isSelected(opt)"
           :data-focusable="true"
-              class="w-full text-left px-[var(--jc-ctrl-px)] py-[var(--jc-ctrl-py)] text-[length:var(--jc-ctrl-fs)] hover:bg-[rgba(255,255,255,0.06)]"
+              class="w-full text-left px-[var(--jc-ctrl-px)] py-[var(--jc-ctrl-py)] text-[length:var(--jc-ctrl-fs)] hover:bg-[var(--jc-bg-hover)]"
           :class="{
             'text-[var(--jc-brand-purple)]': isSelected(opt),
-            'bg-[rgba(255,255,255,0.06)]': i === activeIndex
+            'bg-[var(--jc-bg-hover)]': i === activeIndex
           }"
           @click="confirmIndex(i)"
         >

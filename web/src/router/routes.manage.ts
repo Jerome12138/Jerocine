@@ -16,6 +16,12 @@ export const manageRoutes: RouteRecordRaw[] = [
     meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: '后台首页' }
   },
   {
+    path: '/manage/ui',
+    name: 'manage-ui',
+    component: () => import('@/views/manage/ui/ComponentGalleryView.vue'),
+    meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: '组件样式' }
+  },
+  {
     path: '/manage/live',
     name: 'manage-live',
     component: () => import('@/views/manage/live/LiveSourceListView.vue'),

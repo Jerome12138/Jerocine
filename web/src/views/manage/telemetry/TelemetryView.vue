@@ -231,20 +231,20 @@ watch(statusFilter, () => void loadAll())
     <template v-else>
     <!-- 顶部数字卡（唯一口径：ManageCard = 仪表盘统计卡形态） -->
     <section class="grid grid-cols-2 md:grid-cols-4 gap-[var(--jc-space-4)] mb-[var(--jc-space-6)]">
-      <ManageCard :value="overview?.pv ?? '-'" label="PV" icon="eye" tint="from-[#6366f1] to-[#22d3ee]" />
-      <ManageCard :value="overview?.uv ?? '-'" label="UV (sessions)" icon="user" tint="from-[#22c55e] to-[#4ad1e5]" />
+      <ManageCard :value="overview?.pv ?? '-'" label="PV" icon="eye" tone="purple" />
+      <ManageCard :value="overview?.uv ?? '-'" label="UV (sessions)" icon="user" tone="success" />
       <ManageCard
         :value="overview?.errorCount ?? '-'"
         label="错误数"
         icon="info"
-        tint="from-[#f97316] to-[#ef4444]"
+        tone="danger"
         :danger="(overview?.errorCount ?? 0) > 0"
       />
       <ManageCard
         :value="overview ? fmtMs(overview.avgApiMs) : '-'"
         label="平均 API 响应"
         icon="history"
-        tint="from-[#eab308] to-[#f97316]"
+        tone="warning"
       />
     </section>
 
@@ -432,7 +432,7 @@ watch(statusFilter, () => void loadAll())
   display: flex;
   gap: var(--jc-space-3);
   padding: var(--jc-space-3) var(--jc-space-4);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--jc-bg-inset);
   font-size: var(--jc-fs-xs);
   color: var(--jc-text-secondary);
   font-weight: var(--jc-fw-semibold);
@@ -450,7 +450,7 @@ watch(statusFilter, () => void loadAll())
   border-bottom: none;
 }
 .jc-tm-row:hover {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--jc-bg-inset);
 }
 .jc-tm-empty {
   padding: var(--jc-space-6);
@@ -486,7 +486,7 @@ watch(statusFilter, () => void loadAll())
   margin-top: 0;
 }
 .jc-tm-stack {
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--jc-scrim);
   padding: var(--jc-space-2);
   border-radius: var(--jc-radius-sm);
   max-height: 360px;

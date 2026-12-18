@@ -55,7 +55,7 @@ function toggle(): void {
       {{ modelValue ? (activeText ?? '') : (inactiveText ?? '') }}
     </span>
     <span
-      class="jc-switch__knob inline-block rounded-full bg-white transition-transform"
+      class="jc-switch__knob inline-block rounded-full bg-[var(--jc-on-accent)] transition-transform"
       :class="modelValue ? 'jc-switch__knob--on' : 'jc-switch__knob--off'"
     >
       <span v-if="loading" class="jc-switch__spinner" aria-hidden="true" />
@@ -95,7 +95,7 @@ function toggle(): void {
   position: relative;
   width: calc(var(--jc-switch-knob) * var(--jc-switch-scale));
   height: calc(var(--jc-switch-knob) * var(--jc-switch-scale));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 1px 2px var(--jc-shadow-tint);
 }
 .jc-switch__knob--off {
   transform: translateX(calc(2px * var(--jc-switch-scale)));
@@ -113,7 +113,7 @@ function toggle(): void {
 .jc-switch__text {
   font-size: var(--jc-fs-xs);
   line-height: 1;
-  color: #fff;
+  color: var(--jc-on-accent);
   user-select: none;
   white-space: nowrap;
 }
@@ -140,7 +140,7 @@ function toggle(): void {
   margin: auto;
   width: 10px;
   height: 10px;
-  border: 2px solid rgba(0, 0, 0, 0.2);
+  border: 2px solid var(--jc-border-on-media);
   border-top-color: var(--jc-brand-purple);
   border-radius: 9999px;
   animation: jc-switch-spin 0.8s linear infinite;

@@ -71,9 +71,9 @@ const items = computed(() => Array.from({ length: Math.max(1, props.count) }))
   display: block;
   background: linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0.04) 0%,
-    rgba(255, 255, 255, 0.08) 50%,
-    rgba(255, 255, 255, 0.04) 100%
+    var(--jc-on-media-hover) 0%,
+    var(--jc-on-media-hover) 50%,
+    var(--jc-on-media-hover) 100%
   );
   background-size: 200% 100%;
   animation: jc-skeleton-shimmer var(--jc-dur-page) linear infinite;

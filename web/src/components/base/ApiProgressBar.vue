@@ -84,8 +84,8 @@ onBeforeUnmount(clearTimers)
   left: 0;
   height: 2px;
   z-index: 200;
-  background: linear-gradient(90deg, #9b49e7, #4ad1e5);
-  box-shadow: 0 0 4px rgba(155, 73, 231, 0.5);
+  background: linear-gradient(90deg, var(--jc-brand-purple), var(--jc-brand-cyan));
+  box-shadow: 0 0 4px var(--jc-brand-purple-strong);
   transition: width 300ms ease-out, opacity 280ms ease-out;
   pointer-events: none;
 }

@@ -92,7 +92,7 @@ onBeforeUnmount(() => {
     <Transition name="jc-sheet-fade">
       <div
         v-if="modelValue"
-        class="jc-sheet__overlay fixed inset-0 z-[var(--jc-z-overlay,90)] bg-black/60"
+        class="jc-sheet__overlay fixed inset-0 z-[var(--jc-z-overlay,90)] bg-[var(--jc-scrim)]"
         @click.self="onOverlayClick"
       >
         <!-- modal (desktop/tablet)。注意(R1 评审): max-w-[94vw] 类在 modal 形态是惰性类 ——
@@ -133,7 +133,7 @@ onBeforeUnmount(() => {
           class="jc-sheet--sheet absolute left-0 right-0 bottom-0 bg-surface rounded-t-[var(--jc-radius-lg)] max-h-[75vh] flex flex-col"
           @click.stop
         >
-          <div class="w-[40px] h-[4px] bg-white/30 rounded-full mx-auto mt-[var(--jc-space-2)]"></div>
+          <div class="w-[40px] h-[4px] bg-[var(--jc-border-on-media-strong)] rounded-full mx-auto mt-[var(--jc-space-2)]"></div>
           <header v-if="title" class="px-[var(--jc-space-5)] py-[var(--jc-space-3)] text-center font-[var(--jc-fw-semibold)] text-primary">
             {{ title }}
           </header>

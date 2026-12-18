@@ -93,7 +93,7 @@ onBeforeUnmount(() => {
   height: 100%;
   width: 0%;
   background-image: var(--jc-brand-gradient);
-  box-shadow: 0 0 8px rgba(155, 73, 231, 0.5);
+  box-shadow: 0 0 8px var(--jc-brand-purple-strong);
   transform-origin: left center;
   transition: width 0.6s var(--jc-ease-out);
 }

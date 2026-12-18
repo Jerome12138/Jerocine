@@ -4,6 +4,8 @@ import { manageApi } from '@/api'
 import { toast } from '@/api/http'
 import type { EpidFunnelReport, EpidOverrideImportItem, EpidOverrideListResp, EpidReport } from '@/api/manage/epid'
 import ManageButton from '@/components/manage/ManageButton.vue'
+import ManageInput from '@/components/manage/ManageInput.vue'
+import ManageTextarea from '@/components/manage/ManageTextarea.vue'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 import ManageTable from '@/components/manage/ManageTable.vue'
@@ -299,24 +301,24 @@ onMounted(() => {
     <div class="flex flex-wrap items-end gap-[var(--jc-space-4)] text-sm">
       <label class="flex flex-col gap-1">
         <span class="text-muted">每批源行数（100~5000）</span>
-        <input
-          v-model.number="batch"
+        <ManageInput
+          v-model="batch"
           type="number"
           min="100"
           max="5000"
           step="100"
-          class="w-[9rem] rounded-[var(--jc-radius-sm)] border border-[var(--jc-border)] bg-transparent px-[var(--jc-space-2)] py-1"
+          class="w-[9rem]"
         />
       </label>
       <label class="flex flex-col gap-1">
         <span class="text-muted">单次时长上限（分钟，1~240）</span>
-        <input
-          v-model.number="timeoutMin"
+        <ManageInput
+          v-model="timeoutMin"
           type="number"
           min="1"
           max="240"
           step="10"
-          class="w-[9rem] rounded-[var(--jc-radius-sm)] border border-[var(--jc-border)] bg-transparent px-[var(--jc-space-2)] py-1"
+          class="w-[9rem]"
         />
       </label>
     </div>
@@ -569,13 +571,13 @@ onMounted(() => {
           导入候选（JSON 数组，逐项：srcRowId, epIndex, keyRawName, keyEpid, verdict, newEpid(corrected 必填),
           provenance, confidence, reason?; status/id 等由后端强制）
         </span>
-        <textarea
+        <ManageTextarea
           v-model="ovImportText"
-          rows="4"
+          :rows="4"
           spellcheck="false"
+          class="font-mono text-xs"
           placeholder='[{"srcRowId":9,"epIndex":2,"keyRawName":"第3期上","keyEpid":"s=-|v=-|p=上|n=3|d=20260101","verdict":"corrected","newEpid":"s=-|v=-|p=上|n=10|d=20260101","provenance":"agent","confidence":"verified"}]'
-          class="w-full rounded-[var(--jc-radius-sm)] border border-[var(--jc-border)] bg-transparent px-[var(--jc-space-2)] py-1 font-mono text-xs"
-        ></textarea>
+        />
         <div class="flex flex-wrap items-center gap-[var(--jc-space-3)]">
           <ManageButton size="small" variant="primary" :loading="ovBusy" @click="importCandidates">
             导入候选

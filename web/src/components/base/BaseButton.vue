@@ -45,16 +45,16 @@ const sizeClass = computed(() => {
 const variantClass = computed(() => {
   switch (props.variant) {
     case 'gradient':
-      return 'jc-btn-gradient text-white'
+      return 'jc-btn-gradient text-[var(--jc-on-accent)]'
     case 'ghost':
-      return 'bg-transparent text-secondary hover:bg-[rgba(255,255,255,0.06)] hover:text-primary active:bg-[rgba(255,255,255,0.1)]'
+      return 'bg-transparent text-secondary hover:bg-[var(--jc-on-media-hover)] hover:text-primary active:bg-[var(--jc-on-media-hover)]'
     case 'outline':
-      return 'bg-transparent border border-strong text-primary hover:bg-[rgba(255,255,255,0.08)] active:bg-[rgba(255,255,255,0.12)]'
+      return 'bg-transparent border border-strong text-primary hover:bg-[var(--jc-on-media-hover)] active:bg-[var(--jc-on-media-hover)]'
     case 'danger':
-      return 'bg-[var(--jc-danger)] text-white hover:brightness-110 active:brightness-90'
+      return 'bg-[var(--jc-danger)] text-[var(--jc-on-accent)] hover:brightness-110 active:brightness-90'
     case 'primary':
     default:
-      return 'bg-[var(--jc-brand-primary)] text-white hover:bg-[var(--jc-brand-primary-hover)] active:bg-[var(--jc-brand-primary-active)] hover:shadow-brand-glow'
+      return 'bg-[var(--jc-brand-primary)] text-[var(--jc-on-accent)] hover:bg-[var(--jc-brand-primary-hover)] active:bg-[var(--jc-brand-primary-active)] hover:shadow-brand-glow'
   }
 })
 
@@ -124,8 +124,8 @@ function handleClick(e: MouseEvent): void {
 .jc-btn-spinner {
   width: 1em;
   height: 1em;
-  border: 2px solid rgba(255, 255, 255, 0.45);
-  border-top-color: #fff;
+  border: 2px solid var(--jc-border-on-media-strong);
+  border-top-color: var(--jc-on-accent);
   border-radius: 9999px;
   animation: jc-btn-spin 0.8s linear infinite;
 }

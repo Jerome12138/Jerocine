@@ -2782,7 +2782,7 @@ watch(
 .jc-player-wrap {
   position: relative;
   width: 100%;
-  background-color: #000;
+  background-color: var(--jc-bg-media);
   border-radius: var(--jc-radius-lg);
   overflow: hidden;
   aspect-ratio: 16 / 9;
@@ -2845,7 +2845,7 @@ watch(
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid var(--jc-border-on-media);
   border-radius: 6px;
   background: transparent;
   color: inherit;
@@ -2854,13 +2854,13 @@ watch(
   cursor: pointer;
 }
 .jc-player-wrap :deep(.jc-skip-num__btn:hover) {
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--jc-on-media-hover);
 }
 .jc-player-wrap :deep(.jc-skip-num__input) {
   width: 54px;
   height: 22px;
   padding: 0 2px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid var(--jc-border-on-media);
   border-radius: 6px;
   background: transparent;
   color: inherit;
@@ -2871,7 +2871,7 @@ watch(
   -moz-appearance: textfield;
 }
 .jc-player-wrap :deep(.jc-skip-num__input:focus) {
-  border-color: #6d5cf6;
+  border-color: var(--jc-brand-purple);
 }
 /* 纯数字输入，不要 spinner */
 .jc-player-wrap :deep(.jc-skip-num__input::-webkit-outer-spin-button),
@@ -2912,8 +2912,8 @@ watch(
   z-index: 65;
   padding: 8px 16px;
   border-radius: 999px;
-  background-color: rgba(0, 0, 0, 0.65);
-  color: #fff;
+  background-color: var(--jc-scrim-strong);
+  color: var(--jc-on-accent);
   font-size: 14px;
   letter-spacing: 0.5px;
   white-space: nowrap;
@@ -2941,7 +2941,7 @@ watch(
   position: relative;
   height: 4px;
   border-radius: 999px;
-  background-color: rgba(255, 255, 255, 0.25);
+  background-color: var(--jc-on-media-active);
 }
 /* 目标位置 = 白色填充; 当前位置 = 灰点(对照) */
 .jc-player-gesture__fill {
@@ -2950,7 +2950,7 @@ watch(
   bottom: 0;
   left: 0;
   border-radius: 999px;
-  background-color: #fff;
+  background-color: var(--jc-on-accent);
 }
 .jc-player-gesture__cur {
   position: absolute;
@@ -2958,7 +2958,7 @@ watch(
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background-color: rgba(255, 255, 255, 0.55);
+  background-color: var(--jc-on-media-active);
   transform: translate(-50%, -50%);
 }
 .jc-player-gesture__text {
@@ -2971,7 +2971,7 @@ watch(
    需要匹配被 artplayer 搬进 <body> 的播放器元素，作用域（祖先）选择器够不到，见那里的注释。 */
 
 /* 全屏选集面板（2026-11-06 重做）：对齐**播放器自带设置浮窗**(.art-settings)的样式与定位 ——
- * 右下角贴控制条上沿、max-height 60vh、rgba(0,0,0,.75) + 背景模糊、圆角 6px、内容自身滚动。
+ * 右下角贴控制条上沿、max-height 60vh、var(--jc-scrim-strong) + 背景模糊、圆角 6px、内容自身滚动。
  * 不再是"右侧全高玻璃抽屉"，也不再自带标题栏（设置浮窗同样没有；关闭靠再点一次控制条按钮 / Esc）。
  * 定位口径照抄 artplayer：right = 浮层间距，bottom ≈ 控制条高度。
  * 注：此处的 backdrop-filter 与 artplayer 自带浮窗同款，仅播放器浮层使用；站点主样式仍守 chrome61 铁律。 */
@@ -2985,10 +2985,10 @@ watch(
   display: flex;
   flex-direction: column;
   border-radius: 6px; /* = artplayer --art-border-radius */
-  background-color: rgba(0, 0, 0, 0.75); /* = artplayer 浮窗底 */
+  background-color: var(--jc-scrim-strong); /* = artplayer 浮窗底 */
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 8px 24px var(--jc-shadow-tint);
   overflow: hidden;
 }
 /* 移动端：同款锚定（仍在控制条上沿），仅收窄留白与限高 */
@@ -3050,7 +3050,7 @@ watch(
   justify-content: center;
   /* 遮罩: 压暗旧画面, 保证 loading 在任何视频底色上都可辨识
      z-index 75: ArtPlayer loading=70/bottom=60, 阻塞态需盖过控制条 */
-  background-color: rgba(0, 0, 0, 0.55);
+  background-color: var(--jc-scrim);
   backdrop-filter: blur(2px);
   z-index: 75;
   pointer-events: none;
@@ -3061,18 +3061,18 @@ watch(
   cursor: progress;
 }
 .jc-player-loading__text {
-  color: rgba(255, 255, 255, 0.92);
+  color: var(--jc-text-on-media);
   font-size: 13px;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  text-shadow: 0 1px 4px var(--jc-shadow-tint);
 }
 /* 圆形 spinner: 用显式 px 而非 em —— 本层在播放器根节点之外, em 按根字号算不准。 */
 .jc-player-loading__spinner {
   width: 44px;
   height: 44px;
   border-radius: 9999px;
-  border: 4px solid rgba(255, 255, 255, 0.25);
-  border-top-color: #fff;
-  box-shadow: 0 0 12px rgba(255, 255, 255, 0.45);
+  border: 4px solid var(--jc-border-on-media);
+  border-top-color: var(--jc-on-accent);
+  box-shadow: 0 0 12px var(--jc-glow-tint);
   animation: jc-play-spin 0.8s linear infinite;
 }
 @keyframes jc-play-spin {
@@ -3088,8 +3088,8 @@ watch(
   /* 盖过 jc-player-loading(z-75): 阻塞期错误提示(重试倒计时等)必须可见 */
   z-index: 78;
   padding: var(--jc-space-2) var(--jc-space-3);
-  background-color: rgba(0, 0, 0, 0.65);
-  color: #fff;
+  background-color: var(--jc-scrim-strong);
+  color: var(--jc-on-accent);
   font-size: var(--jc-fs-sm);
   border-radius: var(--jc-radius-md);
   pointer-events: none;
@@ -3178,7 +3178,7 @@ watch(
 .jc-play-info__detail-link:hover,
 .jc-play-info__detail-link:focus-visible {
   color: var(--jc-text-link-hover);
-  background-color: rgba(74, 209, 229, 0.08);
+  background-color: var(--jc-brand-cyan-soft);
   outline: none;
 }
 
@@ -3255,7 +3255,7 @@ watch(
 }
 .jc-pt-more__item:hover,
 .jc-pt-more__item:focus-visible {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--jc-bg-hover);
   color: var(--jc-text-primary);
   outline: none;
 }
@@ -3355,15 +3355,15 @@ watch(
 /* ArtPlayer 皮肤: 官方 CSS 变量接入主题色/进度条配色, 其余沿用 ArtPlayer 默认外观 */
 :deep(.art-video-player) {
   --art-theme: var(--jc-brand-primary);
-  --art-loaded-color: rgba(255, 255, 255, 0.45);
+  --art-loaded-color: var(--jc-on-media-hover);
 }
 :deep(video) {
   outline: none !important;
 }
 /* 居中播放按钮(art-state, 暂停时显示/点击播放): 加投影保证亮画面可辨识 */
 :deep(.art-state) {
-  color: rgba(255, 255, 255, 0.92);
-  filter: drop-shadow(0 1px 6px rgb(0 0 0 / 0.5));
+  color: var(--jc-text-on-media);
+  filter: drop-shadow(0 1px 6px var(--jc-shadow-tint));
 }
 /* loading 期隐藏居中播放按钮: 与 loading 遮罩的 spinner 双圆圈叠显不美观
    (loading 结束后自动恢复) */
@@ -3383,9 +3383,9 @@ watch(
   gap: 6px;
   padding: 4px 10px;
   border-radius: 999px;
-  background-color: rgba(0, 0, 0, 0.6);
+  background-color: var(--jc-scrim);
   backdrop-filter: blur(4px);
-  color: rgba(255, 255, 255, 0.92);
+  color: var(--jc-text-on-media);
   font-size: var(--jc-fs-xs);
   line-height: 1;
   pointer-events: none;
@@ -3396,21 +3396,21 @@ watch(
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background-color: #34d399;
-  box-shadow: 0 0 6px rgba(52, 211, 153, 0.8);
+  background-color: var(--jc-success);
+  box-shadow: 0 0 6px var(--jc-success);
 }
 /* I-017 角标配色: filtered/clean=绿(默认), off/unsupported/failed/nosupport=灰, proxy/filtering=蓝(处理中) */
 .jc-player-adtag[data-kind='off']::before,
 .jc-player-adtag[data-kind='unsupported']::before,
 .jc-player-adtag[data-kind='failed']::before,
 .jc-player-adtag[data-kind='nosupport']::before {
-  background-color: #9ca3af;
+  background-color: var(--jc-text-muted);
   box-shadow: none;
 }
 .jc-player-adtag[data-kind='proxy']::before,
 .jc-player-adtag[data-kind='filtering']::before {
-  background-color: #60a5fa;
-  box-shadow: 0 0 6px rgba(96, 165, 250, 0.8);
+  background-color: var(--jc-info);
+  box-shadow: 0 0 6px var(--jc-info);
 }
 
 /* 右上角角标组(广告过滤 + 分辨率): absolute 定位于播放器右上角, 内部 flex 同行, 间距 8px
@@ -3432,9 +3432,9 @@ watch(
   align-items: center;
   padding: 4px 10px;
   border-radius: 999px;
-  background-color: rgba(0, 0, 0, 0.6);
+  background-color: var(--jc-scrim);
   backdrop-filter: blur(4px);
-  color: rgba(255, 255, 255, 0.92);
+  color: var(--jc-text-on-media);
   font-size: var(--jc-fs-xs);
   line-height: 1;
   pointer-events: none;
@@ -3459,8 +3459,8 @@ watch(
   white-space: nowrap;
   font-size: var(--jc-fs-sm);
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.95);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.7);
+  color: var(--jc-text-on-media);
+  text-shadow: 0 1px 4px var(--jc-shadow-tint-strong), 0 0 2px var(--jc-shadow-tint-strong);
   pointer-events: none;
   animation: jc-player-title-in 0.25s ease;
 }
@@ -3550,8 +3550,8 @@ watch(
   transform: translateX(-50%);
   padding: 2px 8px;
   border-radius: var(--jc-radius-sm);
-  background: rgba(0, 0, 0, 0.75);
-  color: #fff;
+  background: var(--jc-scrim-strong);
+  color: var(--jc-on-accent);
   font-size: 12px;
   line-height: 18px;
   white-space: nowrap;

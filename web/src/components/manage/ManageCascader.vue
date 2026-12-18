@@ -158,7 +158,7 @@ const activeId = computed(() => activePath.value[activePath.value.length - 1] ??
 }
 
 .jc-cas__row:hover {
-  background-color: rgba(255, 255, 255, 0.04);
+  background-color: var(--jc-bg-inset);
 }
 
 .jc-cas__row:focus-visible {
@@ -167,7 +167,7 @@ const activeId = computed(() => activePath.value[activePath.value.length - 1] ??
 }
 
 .jc-cas__row--active {
-  background-color: rgba(124, 77, 255, 0.16);
+  background-color: var(--jc-brand-purple-soft);
 }
 
 .jc-cas__name {

@@ -61,7 +61,7 @@ function onClick(e: MouseEvent): void {
   color: var(--jc-danger);
 }
 .jc-icon-btn--icon:hover:not(:disabled) {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--jc-bg-hover);
 }
 /* 键盘焦点环画在按钮上，与全局 --jc-shadow-focus-ring 令牌同源 */
 .jc-icon-btn:focus-visible {

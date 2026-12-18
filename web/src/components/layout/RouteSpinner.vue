@@ -99,14 +99,14 @@ onBeforeUnmount(() => {
   position: relative;
   width: 60px;
   height: 60px;
-  background-color: rgba(20, 20, 24, 0.78);
+  background-color: var(--jc-bg-header-scrolled);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   border-radius: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 6px 18px var(--jc-shadow-tint);
 }
 
 /* 12 根辐条围一圈, 每根 opacity 按 delay 错峰渐变. iOS 标准 spinner 样式 */
@@ -116,7 +116,7 @@ onBeforeUnmount(() => {
   top: calc(50% - 9px);
   width: 2px;
   height: 6px;
-  background-color: rgba(255, 255, 255, 0.95);
+  background-color: var(--jc-on-media-active);
   border-radius: 1px;
   transform-origin: 1px 10px;
   opacity: 0.12;

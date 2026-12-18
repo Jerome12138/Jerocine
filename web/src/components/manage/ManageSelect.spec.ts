@@ -23,7 +23,7 @@ const STR_OPTIONS: SelectOption[] = [
 ]
 
 /** 键盘导航 active 项高亮类(规格 §3.5: active 项加 bg-[rgba(255,255,255,0.06)]) */
-const ACTIVE_CLS = 'bg-[rgba(255,255,255,0.06)]'
+const ACTIVE_CLS = 'bg-[var(--jc-bg-hover)]'
 
 function firePointerDown(el: Element): void {
   el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))

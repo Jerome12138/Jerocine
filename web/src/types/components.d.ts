@@ -22,6 +22,7 @@ declare module 'vue' {
     BaseSwitch: typeof import('./../components/base/BaseSwitch.vue')['default']
     BaseSwitchRow: typeof import('./../components/base/BaseSwitchRow.vue')['default']
     BaseTag: typeof import('./../components/base/BaseTag.vue')['default']
+    BaseThemeToggle: typeof import('./../components/base/BaseThemeToggle.vue')['default']
     BaseToastContainer: typeof import('./../components/base/BaseToastContainer.vue')['default']
     CardCornerRemove: typeof import('./../components/base/CardCornerRemove.vue')['default']
     EpisodeBadge: typeof import('./../components/base/EpisodeBadge.vue')['default']

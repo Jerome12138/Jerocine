@@ -24,10 +24,10 @@ describe('CardCornerRemove', () => {
       'w-[24px]',
       'h-[24px]',
       'rounded-full',
-      'bg-[rgba(0,0,0,0.6)]',
-      'hover:bg-[rgba(0,0,0,0.85)]',
+      'bg-[var(--jc-scrim)]',
+      'hover:bg-[var(--jc-scrim-strong)]',
       'flex-center',
-      'text-white',
+      'text-[var(--jc-on-accent)]',
       'transition-colors',
       'z-2'
     ])

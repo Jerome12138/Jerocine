@@ -19,7 +19,7 @@ describe('AuthLayout', () => {
   it('背景渐变 inline style (CSS gradient, 无外部 URL)', () => {
     const w = mount(AuthLayout)
     const style = w.find('div').attributes('style') ?? ''
-    expect(style).toContain('linear-gradient')
+    expect(style).toContain('var(--jc-auth-bg)')
     expect(style).not.toContain('http')
   })
 

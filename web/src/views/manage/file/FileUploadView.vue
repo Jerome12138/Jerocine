@@ -160,14 +160,7 @@ async function clearEntries(): Promise<void> {
           class="text-xs text-[var(--jc-danger)] flex items-center gap-[var(--jc-space-2)] shrink-0"
         >
           {{ entry.error }}
-          <button
-            type="button"
-            class="text-link hover:underline"
-            data-focusable="true"
-            @click="retry(entry)"
-          >
-            重试
-          </button>
+          <ManageButton link type="primary" size="small" @click="retry(entry)">重试</ManageButton>
         </span>
         <span v-else-if="entry.progress >= 1" class="text-xs text-[var(--jc-success)]">完成</span>
       </li>

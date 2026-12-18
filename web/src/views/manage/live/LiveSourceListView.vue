@@ -419,8 +419,8 @@ const chGroupChips = computed<Array<{ value: string; label: string; count: numbe
 function chipStyle(value: string): Record<string, string> {
   const on = chGroup.value === value
   return {
-    background: on ? 'rgba(155, 73, 231, 0.16)' : 'transparent',
-    borderColor: on ? 'rgba(155, 73, 231, 0.5)' : 'var(--jc-border-default)',
+    background: on ? 'var(--jc-brand-purple-soft)' : 'transparent',
+    borderColor: on ? 'var(--jc-brand-purple-strong)' : 'var(--jc-border-default)',
     color: on ? 'var(--jc-text-primary)' : 'var(--jc-text-secondary)',
     fontWeight: on ? 'var(--jc-fw-semibold)' : 'var(--jc-fw-normal)'
   }
@@ -1268,7 +1268,7 @@ onMounted(async () => {
 }
 /* 加载失败错误块样式已收口 ManageErrorState plain 形态(§6 组合组件) */
 .jc-livemgr__danger {
-  color: var(--jc-danger, #ef4444);
+  color: var(--jc-danger, var(--jc-danger));
 }
 
 /* ---------- 两栏骨架: 左源栏 260px 固定 + 右频道区吃满 ---------- */
@@ -1366,8 +1366,8 @@ onMounted(async () => {
 }
 /* 选中态: 左 2.5px 渐变竖条 + 浅紫底 */
 .jc-srccard.is-sel {
-  background-color: rgba(155, 73, 231, 0.13);
-  border-color: rgba(155, 73, 231, 0.42);
+  background-color: var(--jc-brand-purple-soft);
+  border-color: var(--jc-brand-purple-strong);
 }
 .jc-srccard.is-sel::before {
   content: '';
@@ -1412,7 +1412,7 @@ onMounted(async () => {
   white-space: nowrap;
 }
 .jc-srccard__fail {
-  color: var(--jc-danger, #ef4444);
+  color: var(--jc-danger, var(--jc-danger));
 }
 .jc-dot {
   flex: 0 0 auto;
@@ -1422,14 +1422,14 @@ onMounted(async () => {
 }
 .jc-dot.is-ok {
   background-color: var(--jc-success);
-  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.18);
+  box-shadow: 0 0 0 2px var(--jc-success-soft);
 }
 .jc-dot.is-warn {
   background-color: var(--jc-warning);
-  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.18);
+  box-shadow: 0 0 0 2px var(--jc-warning-soft);
 }
 .jc-dot.is-off {
-  background-color: var(--jc-text-disabled, #6b7280);
+  background-color: var(--jc-text-disabled, var(--jc-text-disabled));
 }
 .jc-livemgr__badge {
   padding: 2px 8px;
@@ -1438,20 +1438,20 @@ onMounted(async () => {
   white-space: nowrap;
 }
 .jc-livemgr__badge.is-on {
-  color: #10b981;
-  background-color: rgba(16, 185, 129, 0.12);
+  color: var(--jc-success);
+  background-color: var(--jc-success-soft);
 }
 .jc-livemgr__badge.is-off {
   color: var(--jc-text-secondary);
-  background-color: rgba(148, 163, 184, 0.15);
+  background-color: var(--jc-bg-active);
 }
 .jc-livemgr__badge.is-migu {
-  color: var(--jc-brand-cyan, #4ad1e5);
-  background-color: rgba(74, 209, 229, 0.14);
+  color: var(--jc-brand-cyan, var(--jc-brand-cyan));
+  background-color: var(--jc-brand-cyan-soft);
 }
 .jc-livemgr__badge.is-m3u {
   color: var(--jc-text-muted);
-  background-color: rgba(255, 255, 255, 0.07);
+  background-color: var(--jc-bg-hover);
 }
 
 /* ---------- 移动端一级: 源卡片 ---------- */
@@ -1687,24 +1687,24 @@ onMounted(async () => {
   white-space: nowrap;
 }
 .jc-chmgr__pill.is-ok {
-  color: #4ade80;
-  background-color: rgba(34, 197, 94, 0.16);
+  color: var(--jc-success);
+  background-color: var(--jc-success-soft);
 }
 .jc-chmgr__pill.is-bad {
-  color: #f87171;
-  background-color: rgba(239, 68, 68, 0.16);
+  color: var(--jc-danger);
+  background-color: var(--jc-danger-soft);
 }
 .jc-chmgr__pill.is-unk {
   color: var(--jc-text-muted);
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--jc-bg-hover);
 }
 .jc-chmgr__pill.is-hide {
-  color: var(--jc-text-disabled, #6b7280);
-  background-color: rgba(255, 255, 255, 0.06);
+  color: var(--jc-text-disabled, var(--jc-text-disabled));
+  background-color: var(--jc-bg-hover);
 }
 .jc-chmgr__pill.is-purple {
-  color: #c084fc;
-  background-color: rgba(155, 73, 231, 0.16);
+  color: var(--jc-brand-purple);
+  background-color: var(--jc-brand-purple-soft);
 }
 
 /* 「未译名」标记：名字旁的 EN 小徽标 */
@@ -1712,12 +1712,12 @@ onMounted(async () => {
   display: inline-block;
   margin-left: 6px;
   padding: 1px 5px;
-  border: 1px solid rgba(251, 191, 36, 0.42);
+  border: 1px solid var(--jc-warning);
   border-radius: 4px;
   font-size: 10px;
   line-height: 1.4;
   letter-spacing: 0.04em;
-  color: #fbbf24;
+  color: var(--jc-warning);
   vertical-align: 1px;
   cursor: help;
 }
@@ -1732,20 +1732,20 @@ onMounted(async () => {
 .jc-chmgr__unmapped {
   flex: 0 0 auto;
   padding: 4px 10px;
-  border: 1px solid rgba(251, 191, 36, 0.35);
+  border: 1px solid var(--jc-warning);
   border-radius: 999px;
-  background-color: rgba(251, 191, 36, 0.1);
+  background-color: var(--jc-warning-soft);
   font-size: 12px;
-  color: #fbbf24;
+  color: var(--jc-warning);
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--jc-dur-fast, 0.14s);
 }
 .jc-chmgr__unmapped:hover {
-  background-color: rgba(251, 191, 36, 0.18);
+  background-color: var(--jc-warning-soft);
 }
 .jc-chmgr__unmapped.is-active {
-  border-color: rgba(251, 191, 36, 0.7);
-  background-color: rgba(251, 191, 36, 0.24);
+  border-color: var(--jc-warning);
+  background-color: var(--jc-warning-soft);
 }
 </style>

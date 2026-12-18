@@ -209,7 +209,7 @@ async function handleLogin(): Promise<void> {
       <button
         type="button"
         class="flex-1 py-[var(--jc-space-2)] rounded-[var(--jc-radius-full)] text-sm font-[var(--jc-fw-medium)] transition"
-        :class="mode === 'pwd' ? 'text-white' : 'text-secondary'"
+        :class="mode === 'pwd' ? 'text-primary' : 'text-secondary'"
         :style="mode === 'pwd' ? { backgroundImage: 'var(--jc-brand-gradient)' } : {}"
         data-focusable="true"
         @click="switchMode('pwd')"
@@ -219,7 +219,7 @@ async function handleLogin(): Promise<void> {
       <button
         type="button"
         class="flex-1 py-[var(--jc-space-2)] rounded-[var(--jc-radius-full)] text-sm font-[var(--jc-fw-medium)] transition"
-        :class="mode === 'qr' ? 'text-white' : 'text-secondary'"
+        :class="mode === 'qr' ? 'text-primary' : 'text-secondary'"
         :style="mode === 'qr' ? { backgroundImage: 'var(--jc-brand-gradient)' } : {}"
         data-focusable="true"
         @click="switchMode('qr')"
@@ -237,13 +237,13 @@ async function handleLogin(): Promise<void> {
         用已登录的手机扫码，确认后此设备自动登录
       </p>
       <div
-        class="relative w-[220px] h-[220px] flex items-center justify-center bg-white rounded-[var(--jc-radius-md)] overflow-hidden"
+        class="relative w-[220px] h-[220px] flex items-center justify-center bg-[var(--jc-on-accent)] rounded-[var(--jc-radius-md)] overflow-hidden"
       >
         <img v-if="qr.dataUrl" :src="qr.dataUrl" alt="登录二维码" width="220" height="220" />
-        <span v-else class="text-[#666] text-sm">{{ qr.loading ? '生成中…' : '加载二维码…' }}</span>
+        <span v-else class="text-[var(--jc-text-muted)] text-sm">{{ qr.loading ? '生成中…' : '加载二维码…' }}</span>
         <div
           v-if="qr.status === 'ok'"
-          class="absolute inset-0 bg-black/70 flex items-center justify-center text-[var(--jc-success)] text-base"
+          class="absolute inset-0 bg-[var(--jc-scrim-strong)] flex items-center justify-center text-[var(--jc-success)] text-base"
         >
           已确认，登录中…
         </div>

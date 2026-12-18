@@ -58,9 +58,9 @@ const variantClass = computed(() => {
   }
   switch (props.variant) {
     case 'brand':
-      return 'bg-[var(--jc-brand-primary)] text-white'
+      return 'bg-[var(--jc-brand-primary)] text-[var(--jc-on-accent)]'
     case 'purple':
-      return 'jc-tag--purple text-white'
+      return 'jc-tag--purple text-[var(--jc-on-accent)]'
     case 'success':
       return 'bg-[var(--jc-success-soft)] text-[var(--jc-success)]'
     case 'warning':
@@ -87,9 +87,9 @@ const variantClass = computed(() => {
 
 <style scoped>
 .jc-tag--purple {
-  background-color: rgba(155, 73, 231, 0.2);
+  background-color: var(--jc-brand-purple-soft);
 }
 .jc-tag--default {
-  background-color: rgba(0, 0, 0, 0.6);
+  background-color: var(--jc-scrim);
 }
 </style>

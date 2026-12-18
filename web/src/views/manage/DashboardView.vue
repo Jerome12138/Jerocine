@@ -11,6 +11,9 @@ import BaseImage from '@/components/base/BaseImage.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
 import BasePagination from '@/components/base/BasePagination.vue'
 import ManageTabs from '@/components/manage/ManageTabs.vue'
+import ManageButton from '@/components/manage/ManageButton.vue'
+import ManageCard from '@/components/manage/ManageCard.vue'
+import type { ManageCardTone } from '@/components/manage/ManageCard.vue'
 import type { TabItem } from '@/components/manage/ManageTabs.vue'
 import { formatShortDateTime } from '@/utils/format'
 import { useClientPagedList } from '@/composables/useClientPagedList'
@@ -171,34 +174,35 @@ function sessionState(s: OnlineSession, historical: boolean): 'watching' | 'onli
   return 'online'
 }
 
-const cards = computed(() => {
+interface DashCard { label: string; value: string | number; icon: string; tone: ManageCardTone; to?: string }
+const cards = computed<DashCard[]>(() => {
   if (!data.value) return []
   const d = data.value
   return [
-    { label: '影片总数', value: d.filmCount ?? 0, icon: 'film', tint: 'from-[#9b49e7] to-[#4ad1e5]' },
-    { label: '今日新增', value: d.todayNew ?? 0, icon: 'plus', tint: 'from-[#f59e0b] to-[#fbbf24]' },
-    { label: '近 7 天新增', value: d.weekNew ?? 0, icon: 'film', tint: 'from-[#3b82f6] to-[#22c55e]' },
-    { label: '启用采集源', value: d.collectCount ?? 0, icon: 'magic', tint: 'from-[#E50914] to-[#ff6b6b]' },
-    { label: '定时任务', value: d.cronCount ?? 0, icon: 'clock', tint: 'from-[#22c55e] to-[#4ad1e5]' },
+    { label: '影片总数', value: d.filmCount ?? 0, icon: 'film', tone: 'purple' },
+    { label: '今日新增', value: d.todayNew ?? 0, icon: 'plus', tone: 'warning' },
+    { label: '近 7 天新增', value: d.weekNew ?? 0, icon: 'film', tone: 'info' },
+    { label: '启用采集源', value: d.collectCount ?? 0, icon: 'magic', tone: 'brand' },
+    { label: '定时任务', value: d.cronCount ?? 0, icon: 'clock', tone: 'success' },
     {
       label: '待补采页',
       value: d.pendingFails ?? 0,
       icon: 'refresh',
-      tint: 'from-[#ef4444] to-[#f59e0b]',
+      tone: 'danger',
       to: '/manage/collect/failures'
     },
     {
       label: '7 天异常事件',
       value: teleOv.value?.errorCount ?? '—',
       icon: 'info',
-      tint: 'from-[#f97316] to-[#ef4444]',
+      tone: 'danger',
       to: '/manage/telemetry'
     },
     {
       label: 'API 平均耗时(7天)',
       value: teleOv.value ? `${Math.round(teleOv.value.avgApiMs)}ms` : '—',
       icon: 'chart',
-      tint: 'from-[#06b6d4] to-[#3b82f6]',
+      tone: 'cyan',
       to: '/manage/telemetry'
     }
   ]
@@ -209,13 +213,7 @@ const cards = computed(() => {
   <div class="flex min-h-0 flex-col gap-[var(--jc-space-6)]">
     <header class="flex items-center justify-between">
       <h1 class="text-2xl font-[var(--jc-fw-semibold)]">仪表盘</h1>
-      <button
-        type="button"
-        class="jc-hotarea text-[length:var(--jc-ctrl-fs)] text-link hover:underline min-h-[var(--jc-ctrl-h)] px-[var(--jc-ctrl-px)]"
-        @click="load"
-      >
-        刷新
-      </button>
+      <ManageButton link type="primary" @click="load">刷新</ManageButton>
     </header>
 
     <!-- loading 骨架 -->
@@ -228,80 +226,27 @@ const cards = computed(() => {
 
     <!-- 统计卡 (真实数据): 紧凑布局, 提升信息密度 -->
     <div v-else class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-[var(--jc-space-3)]">
-      <component
-        :is="c.to ? RouterLink : 'article'"
+      <ManageCard
         v-for="c in cards"
         :key="c.label"
+        :as="c.to ? RouterLink : 'article'"
         :to="c.to"
-        class="bg-surface rounded-card shadow-card px-[var(--jc-space-3)] py-[var(--jc-space-2)] flex items-center gap-[var(--jc-space-2)] min-h-[76px]"
+        :label="c.label"
+        :value="c.value"
+        :icon="c.icon"
+        :tone="c.tone"
+        :link="!!c.to"
         :class="c.to ? 'hover:bg-elevated transition-colors' : ''"
-      >
-        <div
-          class="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0"
-          :class="['bg-gradient-to-br', c.tint]"
-        >
-          <BaseIcon :name="c.icon" size="18px" />
-        </div>
-        <div class="flex flex-col min-w-0 leading-tight">
-          <span class="text-secondary text-xs truncate">{{ c.label }}</span>
-          <!-- 可点击卡片: 数字用链接色提示可跳转 -->
-          <span
-            class="text-[length:var(--jc-fs-lg)] md:text-[length:var(--jc-fs-xl)] font-[var(--jc-fw-black)] tabular-nums truncate"
-            :class="c.to ? 'text-link' : ''"
-          >
-            {{ c.value }}
-          </span>
-        </div>
-      </component>
+      />
     </div>
 
     <!-- 在线统计: 客户端 30s 心跳, 30 分钟内有过活动算在线; UV 登录按 uid / 游客按 IP 去重 -->
     <section v-if="!loading && !error" class="flex flex-col gap-[var(--jc-space-3)]">
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[var(--jc-space-3)]">
-        <article class="bg-surface rounded-card shadow-card px-[var(--jc-space-3)] py-[var(--jc-space-2)] flex items-center gap-[var(--jc-space-2)] min-h-[76px]">
-          <div class="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0 bg-gradient-to-br from-[#22c55e] to-[#4ad1e5]">
-            <BaseIcon name="eye" size="18px" />
-          </div>
-          <div class="flex flex-col min-w-0 leading-tight">
-            <span class="text-secondary text-xs">活跃人数（UV · 30分钟）</span>
-            <span class="text-[length:var(--jc-fs-lg)] md:text-[length:var(--jc-fs-xl)] font-[var(--jc-fw-black)] tabular-nums truncate">
-              {{ online?.uv ?? '—' }}
-            </span>
-          </div>
-        </article>
-        <article class="bg-surface rounded-card shadow-card px-[var(--jc-space-3)] py-[var(--jc-space-2)] flex items-center gap-[var(--jc-space-2)] min-h-[76px]">
-          <div class="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0 bg-gradient-to-br from-[#3b82f6] to-[#22c55e]">
-            <BaseIcon name="menu" size="18px" />
-          </div>
-          <div class="flex flex-col min-w-0 leading-tight">
-            <span class="text-secondary text-xs">页面访问（PV · 30分钟）</span>
-            <span class="text-[length:var(--jc-fs-lg)] md:text-[length:var(--jc-fs-xl)] font-[var(--jc-fw-black)] tabular-nums truncate">
-              {{ online?.pv ?? '—' }}
-            </span>
-          </div>
-        </article>
-        <article class="bg-surface rounded-card shadow-card px-[var(--jc-space-3)] py-[var(--jc-space-2)] flex items-center gap-[var(--jc-space-2)] min-h-[76px]">
-          <div class="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0 bg-gradient-to-br from-[#E50914] to-[#f59e0b]">
-            <BaseIcon name="play" size="18px" />
-          </div>
-          <div class="flex flex-col min-w-0 leading-tight">
-            <span class="text-secondary text-xs">正在观看</span>
-            <span class="text-[length:var(--jc-fs-lg)] md:text-[length:var(--jc-fs-xl)] font-[var(--jc-fw-black)] tabular-nums truncate">
-              {{ online?.watching ?? '—' }}
-            </span>
-          </div>
-        </article>
-        <article class="bg-surface rounded-card shadow-card px-[var(--jc-space-3)] py-[var(--jc-space-2)] flex items-center gap-[var(--jc-space-2)] min-h-[76px]">
-          <div class="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0 bg-gradient-to-br from-[#8b5cf6] to-[#ec4899]">
-            <BaseIcon name="eye" size="18px" />
-          </div>
-          <div class="flex flex-col min-w-0 leading-tight">
-            <span class="text-secondary text-xs">机器人来源（30分钟）</span>
-            <span class="text-[length:var(--jc-fs-lg)] md:text-[length:var(--jc-fs-xl)] font-[var(--jc-fw-black)] tabular-nums truncate">
-              {{ online?.bots ?? '—' }}
-            </span>
-          </div>
-        </article>
+        <ManageCard :value="online?.uv ?? '—'" label="活跃人数（UV · 30分钟）" icon="eye" tone="success" />
+        <ManageCard :value="online?.pv ?? '—'" label="页面访问（PV · 30分钟）" icon="menu" tone="info" />
+        <ManageCard :value="online?.watching ?? '—'" label="正在观看" icon="play" tone="brand" />
+        <ManageCard :value="online?.bots ?? '—'" label="机器人来源（30分钟）" icon="eye" tone="purple" />
       </div>
 
       <!-- 今日累计: 自然日滚动, 与实时并列为运营日报维度 -->
@@ -310,52 +255,15 @@ const cards = computed(() => {
         <div class="h-px flex-1 bg-[var(--jc-border)]" />
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[var(--jc-space-3)]">
-        <article class="bg-surface rounded-card shadow-card px-[var(--jc-space-3)] py-[var(--jc-space-2)] flex items-center gap-[var(--jc-space-2)] min-h-[76px]">
-          <div class="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0 bg-gradient-to-br from-[#8b5cf6] to-[#ec4899]">
-            <BaseIcon name="user" size="18px" />
-          </div>
-          <div class="flex flex-col min-w-0 leading-tight">
-            <span class="text-secondary text-xs">今日人数（UV）</span>
-            <span class="text-[length:var(--jc-fs-lg)] md:text-[length:var(--jc-fs-xl)] font-[var(--jc-fw-black)] tabular-nums truncate">
-              {{ online?.today?.uv ?? '—' }}
-            </span>
-          </div>
-        </article>
-        <article class="bg-surface rounded-card shadow-card px-[var(--jc-space-3)] py-[var(--jc-space-2)] flex items-center gap-[var(--jc-space-2)] min-h-[76px]">
-          <div class="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0 bg-gradient-to-br from-[#06b6d4] to-[#3b82f6]">
-            <BaseIcon name="refresh" size="18px" />
-          </div>
-          <div class="flex flex-col min-w-0 leading-tight">
-            <span class="text-secondary text-xs">今日访问（PV）</span>
-            <span class="text-[length:var(--jc-fs-lg)] md:text-[length:var(--jc-fs-xl)] font-[var(--jc-fw-black)] tabular-nums truncate">
-              {{ online?.today?.pv ?? '—' }}
-            </span>
-          </div>
-        </article>
-        <article class="bg-surface rounded-card shadow-card px-[var(--jc-space-3)] py-[var(--jc-space-2)] flex items-center gap-[var(--jc-space-2)] min-h-[76px]">
-          <div class="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0 bg-gradient-to-br from-[#f59e0b] to-[#ef4444]">
-            <BaseIcon name="chart" size="18px" />
-          </div>
-          <div class="flex flex-col min-w-0 leading-tight">
-            <span class="text-secondary text-xs">今日峰值活跃</span>
-            <span class="text-[length:var(--jc-fs-lg)] md:text-[length:var(--jc-fs-xl)] font-[var(--jc-fw-black)] tabular-nums truncate">
-              {{ online?.today?.peak ?? '—' }}
-            </span>
-          </div>
-        </article>
-        <article class="bg-surface rounded-card shadow-card px-[var(--jc-space-3)] py-[var(--jc-space-2)] flex items-center gap-[var(--jc-space-2)] min-h-[76px]">
-          <div class="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0 bg-gradient-to-br from-[#475569] to-[#64748b]">
-            <BaseIcon name="clock" size="18px" />
-          </div>
-          <div class="flex flex-col min-w-0 leading-tight">
-            <span class="text-secondary text-xs" :title="botBreakdown || '今日暂无机器人请求'">
-              机器人请求 PV{{ online?.today?.botReasons ? ' ⓘ' : '' }}
-            </span>
-            <span class="text-[length:var(--jc-fs-lg)] md:text-[length:var(--jc-fs-xl)] font-[var(--jc-fw-black)] tabular-nums truncate">
-              {{ online?.today?.botPV ?? '—' }}
-            </span>
-          </div>
-        </article>
+        <ManageCard :value="online?.today?.uv ?? '—'" label="今日人数（UV）" icon="user" tone="purple" />
+        <ManageCard :value="online?.today?.pv ?? '—'" label="今日访问（PV）" icon="refresh" tone="cyan" />
+        <ManageCard :value="online?.today?.peak ?? '—'" label="今日峰值活跃" icon="chart" tone="warning" />
+        <ManageCard :value="online?.today?.botPV ?? '—'" icon="clock" tone="neutral">
+          <template #default>
+            <span class="text-secondary text-xs" :title="botBreakdown || '今日暂无机器人请求'">机器人请求 PV{{ online?.today?.botReasons ? ' ⓘ' : '' }}</span>
+            <span class="text-[length:var(--jc-fs-lg)] md:text-[length:var(--jc-fs-xl)] font-[var(--jc-fw-black)] tabular-nums truncate">{{ online?.today?.botPV ?? '—' }}</span>
+          </template>
+        </ManageCard>
       </div>
 
       <!-- 在线明细表单: 最近活跃倒序, 30min 无心跳自动消失; 可筛选"在播放/在线"分开查看 -->
@@ -411,11 +319,11 @@ const cards = computed(() => {
                 <td class="py-2 pr-4">
                   <span
                     class="inline-flex items-center gap-1 text-xs"
-                    :class="sessionState(s, timeFilter !== 'live') === 'watching' ? 'text-[#34d399]' : (sessionState(s, timeFilter !== 'live') === 'offline' ? 'text-[#94a3b8]' : 'text-[#3b82f6]')"
+                    :class="sessionState(s, timeFilter !== 'live') === 'watching' ? 'text-[var(--jc-success)]' : (sessionState(s, timeFilter !== 'live') === 'offline' ? 'text-[var(--jc-text-muted)]' : 'text-[var(--jc-info)]')"
                   >
                     <span
                       class="w-1.5 h-1.5 rounded-full"
-                      :class="sessionState(s, timeFilter !== 'live') === 'watching' ? 'bg-[#34d399]' : (sessionState(s, timeFilter !== 'live') === 'offline' ? 'bg-[#94a3b8]' : 'bg-[#3b82f6]')"
+                      :class="sessionState(s, timeFilter !== 'live') === 'watching' ? 'bg-[var(--jc-success)]' : (sessionState(s, timeFilter !== 'live') === 'offline' ? 'bg-[var(--jc-text-muted)]' : 'bg-[var(--jc-info)]')"
                     />
                     {{ sessionState(s, timeFilter !== 'live') === 'watching' ? '在播放' : (sessionState(s, timeFilter !== 'live') === 'offline' ? '已离线' : '在线') }}
                   </span>

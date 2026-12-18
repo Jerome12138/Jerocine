@@ -88,13 +88,13 @@ function pick(key: string, value: string | number): void {
 }
 
 .jc-filter-chip:hover {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--jc-bg-hover);
   color: var(--jc-text-primary);
 }
 
 .jc-filter-chip--active {
   background-image: var(--jc-brand-gradient);
-  color: #fff;
+  color: var(--jc-on-accent);
   font-weight: var(--jc-fw-semibold);
 }
 .jc-filter-chip--active:hover {

@@ -197,8 +197,8 @@ onMounted(() => {
   aspect-ratio: 1;
   background: radial-gradient(
     circle at 30% 30%,
-    rgba(155, 73, 231, 0.55),
-    rgba(155, 73, 231, 0) 70%
+    var(--jc-brand-purple-strong),
+    transparent 70%
   );
   top: -10%;
   left: -10%;
@@ -209,8 +209,8 @@ onMounted(() => {
   aspect-ratio: 1;
   background: radial-gradient(
     circle at 70% 70%,
-    rgba(74, 209, 229, 0.5),
-    rgba(74, 209, 229, 0) 70%
+    var(--jc-brand-cyan-strong),
+    transparent 70%
   );
   bottom: -15%;
   right: -10%;
@@ -258,7 +258,7 @@ onMounted(() => {
   background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 12px 40px rgba(155, 73, 231, 0.35));
+  filter: drop-shadow(0 12px 40px var(--jc-brand-purple-strong));
   user-select: none;
 }
 

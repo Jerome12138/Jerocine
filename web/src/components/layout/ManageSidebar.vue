@@ -34,7 +34,7 @@ const siteStore = useSiteStore()
 const collapsed = computed(() => props.variant === 'mini')
 
 /**
- * 样式对齐公开端首页抽屉(jc-mnav): 近黑底 rgba(11,11,15,0.98)、分组纯文字标题、
+ * 样式对齐公开端首页抽屉(jc-mnav): 近黑底 var(--jc-bg-surface)、分组纯文字标题、
  * 菜单项带图标、hover 白色 6% 淡底、选中淡紫渐变 —— 视觉语言与首页一致。
  */
 interface MenuItem { path: string; label: string; icon: string }
@@ -74,6 +74,7 @@ const groups: MenuGroup[] = [
   {
     title: '系统',
     items: [
+      { path: '/manage/ui', label: '组件样式', icon: 'sparkles' },
       { path: '/manage/system/site', label: '系统设置', icon: 'settings' },
       { path: '/manage/register/applies', label: '注册审核', icon: 'shield' },
       { path: '/manage/system/sessions', label: '在线会话', icon: 'history' },
@@ -101,7 +102,7 @@ function onItemClick(): void {
       >
         <!-- 左侧 260 sidebar 主体 -->
         <aside
-          class="jc-drawer-panel w-[260px] h-full bg-[rgba(11,11,15,0.98)] border-r border-subtle flex flex-col shadow-2xl"
+          class="jc-drawer-panel w-[260px] h-full bg-[var(--jc-bg-surface)] border-r border-subtle flex flex-col shadow-2xl"
           @click.stop
         >
           <!-- 顶部 Brand + 关闭 X -->
@@ -169,7 +170,7 @@ function onItemClick(): void {
 
         <!-- 右侧遮罩 (占满剩余, 点击关闭) -->
         <div
-          class="jc-drawer-mask flex-1 bg-black/60"
+          class="jc-drawer-mask flex-1 bg-[var(--jc-scrim)]"
           @click="emit('close')"
         />
       </div>
@@ -178,7 +179,7 @@ function onItemClick(): void {
     <!-- ============== 非 Drawer (桌面 full / 平板 mini): 顶部直达页顶 ============== -->
     <aside
       v-if="props.variant !== 'drawer'"
-      class="fixed top-0 bottom-0 left-0 z-[80] bg-[rgba(11,11,15,0.98)] border-r border-subtle flex flex-col"
+      class="fixed top-0 bottom-0 left-0 z-[80] bg-[var(--jc-bg-surface)] border-r border-subtle flex flex-col"
       :style="{ width: collapsed ? '72px' : '220px' }"
     >
       <!-- Brand: 首页同款品牌字(渐变色); mini 档宽度所限显示站点名首字 -->
@@ -291,17 +292,18 @@ function onItemClick(): void {
 }
 .jc-ms__link:hover,
 .jc-ms__link:focus-visible {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--jc-bg-hover);
   color: var(--jc-text-primary);
   outline: none;
 }
-/* 选中: 淡紫渐变底 + 提亮文字(与首页抽屉 is-active 同款), 不再用实心渐变白字 */
+/* 选中: 淡紫渐变底 + 左侧 3px 高光条 + 提亮文字（2026-12-18 后台视觉：层级用左侧光条标出） */
 .jc-ms__link--active {
-  background-image: linear-gradient(90deg, rgba(155, 73, 231, 0.18), rgba(74, 209, 229, 0.08));
+  background-image: linear-gradient(90deg, var(--jc-brand-purple-soft), var(--jc-brand-cyan-soft));
+  box-shadow: inset 3px 0 0 var(--jc-brand-purple);
   color: var(--jc-text-primary);
 }
 .jc-ms__link--active:hover {
-  background-image: linear-gradient(90deg, rgba(155, 73, 231, 0.18), rgba(74, 209, 229, 0.08));
+  background-image: linear-gradient(90deg, var(--jc-brand-purple-soft), var(--jc-brand-cyan-soft));
 }
 .jc-ms__link-icon {
   color: var(--jc-text-muted);

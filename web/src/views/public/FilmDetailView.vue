@@ -171,14 +171,14 @@ const actors = computed(() =>
 
 /** 演职人员卡: 名字 → 渐变首字头像 (基于 hash 选 8 种渐变之一) */
 const PERSON_GRADIENTS = [
-  'linear-gradient(135deg, #9b49e7 0%, #4ad1e5 100%)',
-  'linear-gradient(135deg, #f59e0b 0%, #e50914 100%)',
-  'linear-gradient(135deg, #22c55e 0%, #4ad1e5 100%)',
-  'linear-gradient(135deg, #3b82f6 0%, #9b49e7 100%)',
-  'linear-gradient(135deg, #ef4444 0%, #f59e0b 100%)',
-  'linear-gradient(135deg, #06b6d4 0%, #6366f1 100%)',
-  'linear-gradient(135deg, #ec4899 0%, #f59e0b 100%)',
-  'linear-gradient(135deg, #14b8a6 0%, #4ad1e5 100%)'
+  'linear-gradient(135deg, var(--jc-brand-purple) 0%, var(--jc-brand-cyan) 100%)',
+  'linear-gradient(135deg, var(--jc-warning) 0%, var(--jc-brand-primary) 100%)',
+  'linear-gradient(135deg, var(--jc-success) 0%, var(--jc-brand-cyan) 100%)',
+  'linear-gradient(135deg, var(--jc-info) 0%, var(--jc-brand-purple) 100%)',
+  'linear-gradient(135deg, var(--jc-danger) 0%, var(--jc-warning) 100%)',
+  'linear-gradient(135deg, var(--jc-brand-cyan) 0%, var(--jc-brand-purple) 100%)',
+  'linear-gradient(135deg, var(--jc-brand-purple) 0%, var(--jc-warning) 100%)',
+  'linear-gradient(135deg, var(--jc-brand-cyan) 0%, var(--jc-brand-cyan) 100%)'
 ]
 function personGradient(name: string): string {
   let h = 0
@@ -663,9 +663,9 @@ function handleToggleFavorite(): void {
   inset: 0;
   background-image: linear-gradient(
     180deg,
-    rgba(11, 11, 15, 0.5) 0%,
-    rgba(11, 11, 15, 0.78) 75%,
-    rgba(11, 11, 15, 1) 100%
+    var(--jc-scrim) 0%,
+    var(--jc-bg-header-scrolled) 75%,
+    var(--jc-bg-surface) 100%
   );
   z-index: 0;
 }
@@ -775,7 +775,7 @@ function handleToggleFavorite(): void {
   height: 28px;
   padding: 0 10px;
   border-radius: var(--jc-radius-sm);
-  background-color: rgba(245, 158, 11, 0.16);
+  background-color: var(--jc-warning-soft);
   color: var(--jc-warning);
   font-weight: var(--jc-fw-bold);
   font-size: var(--jc-fs-sm);
@@ -936,10 +936,10 @@ function handleToggleFavorite(): void {
 }
 .jc-detail__cast-scroll:hover {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+  scrollbar-color: var(--jc-on-media-hover) transparent;
 }
 .jc-detail__cast-scroll:hover::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.25);
+  background-color: var(--jc-on-media-active);
 }
 @media (min-width: 768px) {
   .jc-detail__cast-scroll {
@@ -998,10 +998,10 @@ function handleToggleFavorite(): void {
   word-break: break-all;
   overflow: hidden;
   font-weight: var(--jc-fw-bold);
-  color: #fff;
+  color: var(--jc-on-accent);
   background-size: cover;
   background-position: center;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 12px var(--jc-shadow-tint);
 }
 /* 内容盒约束成 2 字宽 → 4 字自动 2 行 2 列 */
 .jc-detail__person-avatar-text {

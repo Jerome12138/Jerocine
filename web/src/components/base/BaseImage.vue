@@ -273,16 +273,16 @@ watch(
   /* 透明度 ≤ 0.12，让确定性背景色"穿透"可见 */
   background: linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0.03) 0%,
-    rgba(255, 255, 255, 0.1) 50%,
-    rgba(255, 255, 255, 0.03) 100%
+    var(--jc-on-media-hover) 0%,
+    var(--jc-on-media-hover) 50%,
+    var(--jc-on-media-hover) 100%
   );
   background-size: 200% 100%;
   animation: jc-shimmer 1.4s linear infinite;
 }
 
 .jc-base-image__fallback {
-  background: linear-gradient(135deg, #1c1d22 0%, #2a2b32 50%, #1c1d22 100%);
+  background: linear-gradient(135deg, var(--jc-bg-elevated) 0%, var(--jc-bg-elevated) 50%, var(--jc-bg-elevated) 100%);
 }
 
 @keyframes jc-shimmer {

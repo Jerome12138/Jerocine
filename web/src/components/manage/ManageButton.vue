@@ -117,15 +117,15 @@ const roundClass = computed(() =>
 const legacyClass = computed(() => {
   switch (props.variant) {
     case 'gradient':
-      return 'jc-btn-gradient text-white'
+      return 'jc-btn-gradient text-[var(--jc-on-accent)]'
     case 'ghost':
-      return 'bg-transparent text-secondary hover:bg-[rgba(255,255,255,0.06)] hover:text-primary active:bg-[rgba(255,255,255,0.1)]'
+      return 'bg-transparent text-secondary hover:bg-[var(--jc-on-media-hover)] hover:text-primary active:bg-[var(--jc-on-media-hover)]'
     case 'outline':
-      return 'bg-transparent border border-strong text-primary hover:bg-[rgba(255,255,255,0.08)] active:bg-[rgba(255,255,255,0.12)]'
+      return 'bg-transparent border border-strong text-primary hover:bg-[var(--jc-on-media-hover)] active:bg-[var(--jc-on-media-hover)]'
     case 'danger':
-      return 'bg-[var(--jc-danger)] text-white hover:brightness-110 active:brightness-90'
+      return 'bg-[var(--jc-danger)] text-[var(--jc-on-accent)] hover:brightness-110 active:brightness-90'
     case 'primary':
-      return 'bg-[var(--jc-brand-primary)] text-white hover:bg-[var(--jc-brand-primary-hover)] active:bg-[var(--jc-brand-primary-active)] hover:shadow-brand-glow'
+      return 'bg-[var(--jc-brand-primary)] text-[var(--jc-on-accent)] hover:bg-[var(--jc-brand-primary-hover)] active:bg-[var(--jc-brand-primary-active)] hover:shadow-brand-glow'
     default:
       return ''
   }
@@ -135,26 +135,26 @@ const legacyClass = computed(() => {
 const epClass = computed(() => {
   if (props.variant) return ''
   if (props.link) return 'bg-transparent text-link hover:underline'
-  if (props.text) return 'bg-transparent text-primary hover:bg-[rgba(255,255,255,0.06)]'
+  if (props.text) return 'bg-transparent text-primary hover:bg-[var(--jc-on-media-hover)]'
   const t = styleType.value
   if (props.plain) {
     const map = {
-      primary: 'text-[var(--jc-brand-primary)] border border-[var(--jc-brand-primary)] hover:bg-[rgba(229,9,20,0.12)]',
-      success: 'text-[var(--jc-success)] border border-[var(--jc-success)] hover:bg-[rgba(34,197,94,0.12)]',
-      warning: 'text-[var(--jc-warning)] border border-[var(--jc-warning)] hover:bg-[rgba(245,158,11,0.12)]',
-      danger: 'text-[var(--jc-danger)] border border-[var(--jc-danger)] hover:bg-[rgba(239,68,68,0.12)]',
-      info: 'text-[var(--jc-info)] border border-[var(--jc-info)] hover:bg-[rgba(59,130,246,0.12)]',
-      default: 'text-primary border border-strong hover:bg-[rgba(255,255,255,0.08)]'
+      primary: 'text-[var(--jc-brand-primary)] border border-[var(--jc-brand-primary)] hover:bg-[var(--jc-brand-primary)]',
+      success: 'text-[var(--jc-success)] border border-[var(--jc-success)] hover:bg-[var(--jc-success-soft)]',
+      warning: 'text-[var(--jc-warning)] border border-[var(--jc-warning)] hover:bg-[var(--jc-warning-soft)]',
+      danger: 'text-[var(--jc-danger)] border border-[var(--jc-danger)] hover:bg-[var(--jc-danger-soft)]',
+      info: 'text-[var(--jc-info)] border border-[var(--jc-info)] hover:bg-[var(--jc-info-soft)]',
+      default: 'text-primary border border-strong hover:bg-[var(--jc-on-media-hover)]'
     } as const
     return map[t]
   }
   const solid = {
-    primary: 'bg-[var(--jc-brand-primary)] text-white hover:bg-[var(--jc-brand-primary-hover)]',
-    success: 'bg-[var(--jc-success)] text-white hover:brightness-110',
-    warning: 'bg-[var(--jc-warning)] text-black hover:brightness-110',
-    danger: 'bg-[var(--jc-danger)] text-white hover:brightness-110',
-    info: 'bg-[var(--jc-info)] text-white hover:brightness-110',
-    default: 'bg-elevated border border-default text-primary hover:bg-[rgba(255,255,255,0.08)]'
+    primary: 'bg-[var(--jc-brand-primary)] text-[var(--jc-on-accent)] hover:bg-[var(--jc-brand-primary-hover)]',
+    success: 'bg-[var(--jc-success)] text-[var(--jc-on-accent)] hover:brightness-110',
+    warning: 'bg-[var(--jc-warning)] text-[var(--jc-on-warning)] hover:brightness-110',
+    danger: 'bg-[var(--jc-danger)] text-[var(--jc-on-accent)] hover:brightness-110',
+    info: 'bg-[var(--jc-info)] text-[var(--jc-on-accent)] hover:brightness-110',
+    default: 'bg-elevated border border-default text-primary hover:bg-[var(--jc-on-media-hover)]'
   } as const
   return solid[t]
 })
@@ -229,8 +229,8 @@ function handleClick(e: MouseEvent): void {
 .jc-btn-spinner {
   width: 1em;
   height: 1em;
-  border: 2px solid rgba(255, 255, 255, 0.45);
-  border-top-color: #fff;
+  border: 2px solid var(--jc-border-on-media-strong);
+  border-top-color: var(--jc-on-accent);
   border-radius: 9999px;
   animation: jc-btn-spin 0.8s linear infinite;
 }

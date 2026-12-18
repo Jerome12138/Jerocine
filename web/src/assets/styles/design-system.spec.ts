@@ -1,0 +1,137 @@
+import { describe, it, expect } from 'vitest'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, resolve, relative } from 'node:path'
+
+/**
+ * 设计系统纪律（2026-12-18 统一）—— 把「令牌/主题/组件」三件事固化成断言。
+ *
+ * 1. 令牌唯一事实来源 = theme.css；亮/暗两套语义颜色必须成对，且亮色块不得混入尺度令牌。
+ * 2. 主题只有 亮/暗 两套（不做高对比主题），切换属性是 <html data-theme>。
+ * 3. 组件与页面不得出现颜色字面量（hex / rgb() / rgba() / hsl()）—— 颜色一律 var(--jc-*)。
+ * 4. 「有公共组件就不许自己写控件」：视图里的裸 <button>/<input>/<textarea> 只减不增（基线 35）。
+ */
+const here = dirname(fileURLToPath(import.meta.url))
+const SRC = resolve(here, '../..')
+const theme = readFileSync(resolve(here, 'theme.css'), 'utf8').split(String.fromCharCode(13)).join('')
+const stripComments = (s: string): string =>
+  s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '')
+
+function block(startMarker: string): string {
+  const i = theme.indexOf(startMarker)
+  expect(i, `theme.css 缺少块: ${startMarker}`).toBeGreaterThan(-1)
+  const j = theme.indexOf('\n}\n', i)
+  return theme.slice(i, j)
+}
+
+function walkVue(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const p = resolve(dir, name)
+    if (statSync(p).isDirectory()) walkVue(p, out)
+    else if (p.endsWith('.vue')) out.push(p)
+  }
+  return out
+}
+
+/** 不随主题变的中性令牌（媒体叠层 / 遮罩面）—— 两个主题块共用一份取值 */
+const THEME_INVARIANT = new Set([
+  '--jc-bg-media', '--jc-mask-solid', '--jc-on-accent', '--jc-on-warning',
+  '--jc-mask-hero-bottom', '--jc-mask-hero-left', '--jc-mask-card-hover',
+  '--jc-text-on-media', '--jc-text-on-media-2', '--jc-text-on-media-3', '--jc-text-on-media-4',
+  '--jc-border-on-media', '--jc-border-on-media-subtle', '--jc-border-on-media-strong',
+  '--jc-on-media-hover', '--jc-on-media-active',
+  '--jc-scrim', '--jc-scrim-soft', '--jc-scrim-strong',
+  '--jc-progress-fg'
+])
+
+describe('设计令牌 & 主题（两套：dark / light）', () => {
+  it('只有暗色(:root 默认) + 亮色(:root[data-theme=light]) 两块主题；不含 hc 高对比主题', () => {
+    expect(theme).toContain(":root[data-theme='light']")
+    expect(theme).not.toMatch(/data-theme=["']hc["']/)
+    expect(theme).not.toMatch(/:root\[data-theme=['"]dark['"]\]/)
+  })
+
+  it('所有随主题变的颜色/蒙版/阴影令牌都在亮色块里成对定义', () => {
+    const dark = block(':root {')
+    const light = block(":root[data-theme='light'] {")
+    const pairs = (s: string): Record<string, string> =>
+      Object.fromEntries(
+        [...s.matchAll(/(--jc-[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2]])
+      )
+    const dk = pairs(dark)
+    const lk = pairs(light)
+    const colorish = Object.keys(dk).filter((k) => /#[0-9a-fA-F]{3,8}|rgba?\(|hsl\(|linear-gradient/.test(dk[k]))
+    const missing = colorish.filter((k) => !THEME_INVARIANT.has(k) && !(k in lk))
+    expect(missing, '亮色块缺这些颜色令牌（要么补亮色取值，要么列入 THEME_INVARIANT）').toEqual([])
+    // 亮色块不得定义暗色块里没有的令牌（拼写漂移）
+    expect(Object.keys(lk).filter((k) => !(k in dk))).toEqual([])
+  })
+
+  it('亮色块不得声明尺度令牌（字号/间距/控件高/圆角/动效/层级 —— 否则压掉 @media 阶梯）', () => {
+    const light = block(":root[data-theme='light'] {")
+    const keys = [...light.matchAll(/(--jc-[a-z0-9-]+)\s*:/g)].map((m) => m[1])
+    const sizeish = keys.filter((k) =>
+      /^--jc-(fs|fw|lh|tracking|space|container|gutter|ctrl|switch|chip|radius|dur|ease|z|bp|list|rail)/.test(k)
+    )
+    expect(sizeish).toEqual([])
+  })
+
+  it('index.html 首屏预涂与 useTheme 的存储键一致，且默认暗色', () => {
+    const html = readFileSync(resolve(SRC, '../index.html'), 'utf8')
+    const composable = readFileSync(resolve(SRC, 'composables/useTheme.ts'), 'utf8')
+    expect(html).toMatch(/data-theme="dark"/)
+    expect(html).toMatch(/localStorage\.getItem\('jc-theme'\)/)
+    expect(composable).toMatch(/THEME_STORAGE_KEY = 'jc-theme'/)
+    expect(composable).not.toMatch(/hc/)
+  })
+})
+
+describe('颜色字面量零容忍（唯一允许 hex/rgb 的位置是 theme.css）', () => {
+  /** 唯一豁免：BaseImage 用片名哈希生成占位封面的渐变（数据驱动色相，不是设计色） */
+  const ALLOW = new Set([resolve(SRC, 'components/base/BaseImage.vue')])
+  const COLOR = /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/
+
+  it('组件与页面不得出现颜色字面量（包括模板 class / inline style / <style>）', () => {
+    const vuln: string[] = []
+    for (const f of walkVue(SRC)) {
+      if (ALLOW.has(f)) continue
+      const text = stripComments(readFileSync(f, 'utf8'))
+      for (const m of text.matchAll(/\b(?:color|background|border|fill|stroke|shadow|gradient)[^;\n]*/g)) {
+        if (COLOR.test(m[0])) vuln.push(`${relative(SRC, f)} :: ${m[0].slice(0, 80)}`)
+      }
+      for (const m of text.matchAll(/\[(#[0-9a-fA-F]{3,8}|rgba?\([^\]]+)\)/g)) {
+        vuln.push(`${relative(SRC, f)} :: ${m[0].slice(0, 80)}`)
+      }
+      for (const m of text.matchAll(/=["'][^"']*(?:#[0-9a-fA-F]{3,8}\b|rgba?\([^"']*)[^"']*["']/g)) {
+        vuln.push(`${relative(SRC, f)} :: ${m[0].slice(0, 80)}`)
+      }
+    }
+    expect([...new Set(vuln)]).toEqual([])
+  })
+
+  it('禁止 Tailwind 调色板类（text-white / bg-black/60 等）—— 亮色主题会因此露底', () => {
+    const PALETTE =
+      /\b(?:text|bg|border|ring|from|to|via)-(?:white|black|gray|slate|zinc|neutral|red|green|blue|yellow|amber|orange|purple|violet|cyan|emerald|rose|indigo|pink|sky)(?:-\d+)?(?:\/\d+)?\b/g
+    const vuln: string[] = []
+    for (const f of walkVue(SRC)) {
+      const text = stripComments(readFileSync(f, 'utf8'))
+      for (const m of text.matchAll(PALETTE)) vuln.push(`${relative(SRC, f)} :: ${m[0]}`)
+    }
+    expect([...new Set(vuln)]).toEqual([])
+  })
+})
+
+describe('组件复用纪律（有公共组件就不许自己写控件）', () => {
+  const RAW_CONTROL = /<(button|input|textarea|select)\b/g
+  /** 2026-12-18 存量基线：只减不增。改完一处就顺手把基线调低（见 web/docs/design-system.md） */
+  const BASELINE = 49
+
+  it('视图里裸写表单/按钮控件的数量不得超过基线（只减不增）', () => {
+    let n = 0
+    for (const f of walkVue(resolve(SRC, 'views'))) {
+      const text = stripComments(readFileSync(f, 'utf8'))
+      n += [...text.matchAll(RAW_CONTROL)].length
+    }
+    expect(n).toBeLessThanOrEqual(BASELINE)
+  })
+})

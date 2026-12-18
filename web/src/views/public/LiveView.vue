@@ -499,7 +499,7 @@ const pageTitle = '直播'
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  background-color: #000;
+  background-color: var(--jc-bg-media);
   border-radius: var(--jc-radius-lg);
   overflow: hidden;
   box-shadow: var(--jc-shadow-xl);
@@ -527,7 +527,7 @@ const pageTitle = '直播'
   align-items: center;
   justify-content: center;
   gap: 12px;
-  background-color: rgba(0, 0, 0, 0.55);
+  background-color: var(--jc-scrim);
   z-index: 70;
   pointer-events: none;
 }
@@ -536,7 +536,7 @@ const pageTitle = '直播'
   height: 12px;
 }
 .jc-live-loading__text {
-  color: rgba(255, 255, 255, 0.92);
+  color: var(--jc-text-on-media);
   font-size: 13px;
 }
 
@@ -559,10 +559,10 @@ const pageTitle = '直播'
 }
 .jc-live-source-chip.is-active {
   background-image: var(--jc-brand-gradient);
-  color: #fff;
+  color: var(--jc-on-accent);
 }
 .jc-live-error {
-  color: var(--jc-danger, #ef4444);
+  color: var(--jc-danger, var(--jc-danger));
   font-size: var(--jc-fs-sm);
 }
 /* 直播缓冲中 overlay (播放中 rebuffer 时显示 spinner + 文案) */
@@ -574,15 +574,15 @@ const pageTitle = '直播'
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background-color: rgba(0, 0, 0, 0.45);
+  background-color: var(--jc-scrim);
   z-index: 70;
   pointer-events: none;
 }
 .jc-live-buffering__spinner {
   width: 36px;
   height: 36px;
-  border: 3px solid rgba(255, 255, 255, 0.2);
-  border-top-color: rgba(255, 255, 255, 0.85);
+  border: 3px solid var(--jc-border-on-media);
+  border-top-color: var(--jc-border-on-media-strong);
   border-radius: 50%;
   animation: jc-live-spin 0.8s linear infinite;
 }
@@ -590,7 +590,7 @@ const pageTitle = '直播'
   to { transform: rotate(360deg); }
 }
 .jc-live-buffering__text {
-  color: rgba(255, 255, 255, 0.85);
+  color: var(--jc-text-on-media-2);
   font-size: 13px;
 }
 
@@ -667,8 +667,8 @@ const pageTitle = '直播'
   line-height: 1;
   padding: 3px 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--jc-text-tertiary, rgba(255, 255, 255, 0.5));
+  background: var(--jc-bg-hover);
+  color: var(--jc-text-tertiary, var(--jc-text-on-media-3));
   white-space: nowrap;
 }
 .jc-live-channel.is-active {
@@ -688,7 +688,7 @@ const pageTitle = '直播'
   align-items: center;
   justify-content: center;
   color: var(--jc-text-muted);
-  background: rgba(148, 163, 184, 0.15);
+  background: var(--jc-bg-active);
 }
 .jc-live-channel__name {
   overflow: hidden;
@@ -723,7 +723,7 @@ const pageTitle = '直播'
   width: 32px;
   height: 3px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--jc-on-media-hover);
   overflow: hidden;
 }
 .jc-live-channel__bar-fill {

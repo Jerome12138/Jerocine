@@ -6,6 +6,7 @@ import { useUserStore } from '@/stores/user'
 import ManageButton from '@/components/manage/ManageButton.vue'
 import ManageSheet from '@/components/manage/ManageSheet.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
+import BaseThemeToggle from '@/components/base/BaseThemeToggle.vue'
 import PwaUpdateBadge from '@/components/base/PwaUpdateBadge.vue'
 import ManageFormField from '@/components/manage/ManageFormField.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
@@ -77,14 +78,14 @@ const avatar = computed(() => {
 
 <template>
   <header
-    class="flex items-center justify-between bg-base px-[var(--jc-space-6)] h-[56px] shrink-0 sticky top-0 z-[var(--jc-z-header)] shadow-md"
+    class="flex items-center justify-between bg-surface px-[var(--jc-space-6)] h-[56px] shrink-0 sticky top-0 z-[var(--jc-z-header)] border-b border-subtle"
   >
-    <div class="flex items-center gap-[var(--jc-space-4)] text-white">
+    <div class="flex items-center gap-[var(--jc-space-4)] text-primary">
       <!-- 汉堡按钮仅移动端渲染: 侧栏折叠已移除, 桌面/平板侧栏常驻无开关 -->
       <button
         v-if="props.showHamburger"
         type="button"
-        class="jc-hotarea text-white/90 hover:text-white text-xl !min-h-[var(--jc-ctrl-h)] !min-w-[var(--jc-ctrl-h)] flex items-center justify-center"
+        class="jc-hotarea text-secondary hover:text-primary text-xl !min-h-[var(--jc-ctrl-h)] !min-w-[var(--jc-ctrl-h)] flex items-center justify-center"
         data-focusable="true"
         @click="emit('toggle-drawer')"
       >
@@ -96,17 +97,19 @@ const avatar = computed(() => {
     </div>
 
 
+    <div class="flex items-center gap-[var(--jc-space-3)]">
+      <BaseThemeToggle class="jc-mheader__theme w-[var(--jc-ctrl-h)] h-[var(--jc-ctrl-h)] rounded-[var(--jc-radius-md)] text-[length:var(--jc-fs-md)]" />
     <div class="relative">
       <button
         type="button"
-        class="flex items-center gap-[var(--jc-space-2)] text-white/95 hover:text-white"
+        class="flex items-center gap-[var(--jc-space-2)] text-secondary hover:text-primary"
         data-focusable="true"
         @click="dropdownOpen = !dropdownOpen"
       >
         <img
           :src="avatar"
           alt="avatar"
-          class="w-[32px] h-[32px] rounded-full border border-white/40 object-cover"
+          class="w-[32px] h-[32px] rounded-full border border-[var(--jc-border-on-media)] object-cover"
         />
         <span class="text-sm hidden md:inline">
           {{ displayName }}
@@ -137,6 +140,7 @@ const avatar = computed(() => {
           </button>
         </div>
       </Transition>
+    </div>
     </div>
 
     <ManageSheet v-model="dialogOpen" title="修改密码" mobile-mode="sheet">

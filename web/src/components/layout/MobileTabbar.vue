@@ -95,7 +95,7 @@ function isActive(t: TabItem): boolean {
   bottom: 0;
   display: flex;
   height: var(--jc-tabbar-height, 56px);
-  background-color: rgba(11, 11, 15, 0.96);
+  background-color: var(--jc-bg-surface);
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--jc-border-subtle);
   z-index: 80;
@@ -123,14 +123,14 @@ function isActive(t: TabItem): boolean {
   transition: color var(--jc-dur-fast) var(--jc-ease-standard);
 }
 .jc-tabbar__item:focus-visible {
-  background-color: rgba(255, 255, 255, 0.05);
+  background-color: var(--jc-bg-hover);
 }
 
 .jc-tabbar__item--active {
   color: var(--jc-brand-cyan);
 }
 .jc-tabbar__item--active .jc-tabbar__icon {
-  filter: drop-shadow(0 0 4px rgba(74, 209, 229, 0.5));
+  filter: drop-shadow(0 0 4px var(--jc-brand-cyan-strong));
 }
 
 .jc-tabbar__icon {

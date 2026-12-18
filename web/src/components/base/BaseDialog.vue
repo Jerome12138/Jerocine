@@ -180,7 +180,7 @@ const wrapStyle = computed(() => ({
     background-color var(--jc-dur-fast) var(--jc-ease-standard);
 }
 .jc-dialog-close:hover {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--jc-bg-hover);
 }
 
 .jc-dialog-enter-active,

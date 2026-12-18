@@ -259,7 +259,7 @@ function getItemKey(item: Card, idx: number): string | number {
   justify-content: center;
   border: none;
   border-radius: 9999px;
-  background-color: rgba(0, 0, 0, 0.45);
+  background-color: var(--jc-scrim);
   color: var(--jc-text-primary);
   cursor: pointer;
   z-index: calc(var(--jc-z-row) + 1);
@@ -269,7 +269,7 @@ function getItemKey(item: Card, idx: number): string | number {
     background-color var(--jc-dur-fast) var(--jc-ease-standard);
 }
 .jc-film-row__arrow:hover {
-  background-color: rgba(0, 0, 0, 0.7);
+  background-color: var(--jc-scrim-strong);
 }
 .jc-film-row__arrow--left {
   left: 8px;

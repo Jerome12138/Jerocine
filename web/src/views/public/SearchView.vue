@@ -435,7 +435,7 @@ void load()
 }
 
 .jc-search__row-mobile:hover {
-  background-color: rgba(255, 255, 255, 0.05);
+  background-color: var(--jc-bg-hover);
 }
 
 .jc-search__poster-link {
@@ -506,11 +506,11 @@ void load()
   padding: var(--jc-space-5);
   background-image: linear-gradient(
     135deg,
-    rgba(155, 73, 231, 0.12) 0%,
-    rgba(74, 209, 229, 0.06) 100%
+    var(--jc-brand-purple-soft) 0%,
+    var(--jc-brand-cyan-soft) 100%
   );
   border-radius: var(--jc-radius-xl);
-  border: 1px solid rgba(155, 73, 231, 0.2);
+  border: 1px solid var(--jc-brand-purple-soft);
 }
 .jc-search__best-poster {
   flex-shrink: 0;
@@ -604,8 +604,8 @@ void load()
   height: var(--jc-chip-height, 32px);
   padding: 0 var(--jc-chip-padding-x, 14px);
   border-radius: var(--jc-chip-radius, 9999px);
-  background-color: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background-color: var(--jc-bg-hover);
+  border: 1px solid var(--jc-border-on-media-subtle);
   color: var(--jc-text-secondary);
   font-size: var(--jc-fs-sm);
   font-weight: var(--jc-fw-medium);
@@ -615,12 +615,12 @@ void load()
     color var(--jc-dur-fast) var(--jc-ease-standard);
 }
 .jc-search__chip:hover {
-  background-color: rgba(255, 255, 255, 0.12);
+  background-color: var(--jc-bg-active);
   color: var(--jc-text-primary);
 }
 .jc-search__chip--hot {
-  background-image: linear-gradient(135deg, rgba(229, 9, 20, 0.16), rgba(245, 158, 11, 0.08));
-  border-color: rgba(229, 9, 20, 0.3);
+  background-image: linear-gradient(135deg, var(--jc-brand-primary-soft), var(--jc-warning-soft));
+  border-color: var(--jc-brand-primary);
   color: var(--jc-text-primary);
 }
 .jc-search__chip-rank {
@@ -631,7 +631,7 @@ void load()
   height: 18px;
   border-radius: 9999px;
   background-color: var(--jc-brand-primary);
-  color: #fff;
+  color: var(--jc-on-accent);
   font-size: var(--jc-fs-xs);
   font-weight: var(--jc-fw-bold);
   margin-right: 4px;
@@ -649,7 +649,7 @@ void load()
   height: 22px;
   margin-left: -8px;
   border-radius: 9999px;
-  background-color: rgba(0, 0, 0, 0.4);
+  background-color: var(--jc-scrim);
   border: none;
   color: var(--jc-text-muted);
   cursor: pointer;
@@ -662,6 +662,6 @@ void load()
 }
 .jc-search__chip-remove:hover {
   color: var(--jc-text-primary);
-  background-color: rgba(0, 0, 0, 0.6);
+  background-color: var(--jc-scrim);
 }
 </style>

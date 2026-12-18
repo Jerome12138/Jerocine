@@ -25,6 +25,7 @@ import ManageButton from '@/components/manage/ManageButton.vue'
 import ManageCard from '@/components/manage/ManageCard.vue'
 import ManageFormField from '@/components/manage/ManageFormField.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
+import ManageTextarea from '@/components/manage/ManageTextarea.vue'
 import ManageSelect from '@/components/manage/ManageSelect.vue'
 import ManageSwitch from '@/components/manage/ManageSwitch.vue'
 import ManageFormActions from '@/components/manage/ManageFormActions.vue'
@@ -357,12 +358,7 @@ onMounted(() => void load(1))
         </ManageFormField>
 
         <ManageFormField label="更新说明" hint="弹窗正文；留空则显示默认提示语">
-          <textarea
-            v-model="form.changelog"
-            rows="3"
-            class="jc-field w-full bg-elevated text-primary border border-default rounded-[var(--jc-radius-md)] px-[var(--jc-space-3)] py-[var(--jc-space-2)] text-sm outline-none focus:border-ctrl-focus transition"
-            placeholder="- 修复若干问题"
-          />
+          <ManageTextarea v-model="form.changelog" :rows="3" placeholder="- 修复若干问题" />
         </ManageFormField>
 
         <ManageFormField label="强制更新" hint="开启后客户端弹窗不可跳过（返回键也不行）">
@@ -392,15 +388,15 @@ onMounted(() => void load(1))
             </ManageButton>
           </div>
           <div v-if="userHits.length" class="flex flex-wrap gap-2 mt-2">
-            <button
+            <ManageButton
               v-for="u in userHits"
               :key="u.id"
-              type="button"
-              class="text-xs px-2 py-1 rounded border border-default hover:border-[var(--jc-accent)]"
+              size="small"
+              variant="outline"
               @click="pickUser(u.id)"
             >
               {{ u.userName }} #{{ u.id }}
-            </button>
+            </ManageButton>
           </div>
         </ManageFormField>
 

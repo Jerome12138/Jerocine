@@ -8,6 +8,7 @@ import { useUIStore } from '@/stores'
 import { useViewMode } from '@/composables/useViewMode'
 import { useSearchHistory } from '@/composables/useSearchHistory'
 import BaseIcon from '@/components/base/BaseIcon.vue'
+import BaseThemeToggle from '@/components/base/BaseThemeToggle.vue'
 import BaseDialog from '@/components/base/BaseDialog.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import PwaUpdateBadge from '@/components/base/PwaUpdateBadge.vue'
@@ -696,6 +697,9 @@ async function submitChangePwd(): Promise<void> {
         <BaseIcon :name="mobileSearchOpen ? 'close' : 'search'" size="1em" />
       </button>
 
+      <!-- 主题切换(亮/暗两套) -->
+      <BaseThemeToggle class="jc-header__icon-btn" />
+
       <!-- 历史按钮 + 浮层(下拉浮层: 弹窗内按钮无法 D-pad 聚焦, 用户明确要求复用普通下拉) -->
       <div
         class="jc-header__history relative hidden md:block"
@@ -957,7 +961,7 @@ async function submitChangePwd(): Promise<void> {
                 v-for="sub in sidebarChildren(nav)"
                 :key="sub.id"
                 :to="{ path: '/filmClassifySearch', query: { Pid: nav.id, Category: sub.id } }"
-                class="inline-flex items-center h-[var(--jc-ctrl-h-sm)] text-[length:var(--jc-ctrl-fs-sm)] text-secondary bg-[rgba(255,255,255,0.08)] px-[var(--jc-ctrl-px-sm)] rounded-[var(--jc-radius-full)] hover:text-primary no-underline"
+                class="inline-flex items-center h-[var(--jc-ctrl-h-sm)] text-[length:var(--jc-ctrl-fs-sm)] text-secondary bg-[var(--jc-on-media-hover)] px-[var(--jc-ctrl-px-sm)] rounded-[var(--jc-radius-full)] hover:text-primary no-underline"
                 data-focusable="true"
               >
                 {{ sub.name }}
@@ -1109,7 +1113,7 @@ async function submitChangePwd(): Promise<void> {
                   v-for="sub in sidebarChildren(nav)"
                   :key="sub.id"
                   :to="{ path: '/filmClassifySearch', query: { Pid: nav.id, Category: sub.id } }"
-                  class="inline-flex items-center h-[var(--jc-ctrl-h-sm)] text-[length:var(--jc-ctrl-fs-sm)] text-secondary bg-[rgba(255,255,255,0.08)] px-[var(--jc-ctrl-px-sm)] rounded-[var(--jc-radius-full)] hover:text-primary no-underline"
+                  class="inline-flex items-center h-[var(--jc-ctrl-h-sm)] text-[length:var(--jc-ctrl-fs-sm)] text-secondary bg-[var(--jc-on-media-hover)] px-[var(--jc-ctrl-px-sm)] rounded-[var(--jc-radius-full)] hover:text-primary no-underline"
                   data-focusable="true"
                   @click="closeMobile"
                 >
@@ -1279,15 +1283,15 @@ async function submitChangePwd(): Promise<void> {
   /* 玻璃恒全强度(2026-10-11 改交叉溶解): 不再给玻璃挂 opacity ——
    * backdrop-filter 元素改 opacity 在 Chromium 上模糊层不跟随淡出,
    * "玻璃渐隐"过程肉眼几乎不可见; 改由 ::after 实底层按计算值淡入 */
-  background-color: rgba(11, 11, 15, 0.45);
-  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 100%);
+  background-color: var(--jc-bg-overlay);
+  background-image: linear-gradient(180deg, var(--jc-scrim) 0%, transparent 100%);
   background-repeat: no-repeat;
   backdrop-filter: blur(24px) saturate(140%);
   -webkit-backdrop-filter: blur(24px) saturate(140%);
   /* 渐隐从高度顶端就开始(2026-10-11 用户反馈: 62% 平台期导致过渡生硬) ——
    * 玻璃在 y=0 最实、随高度线性淡出, 到下缘完全消失, 无边框感 */
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 0%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, var(--jc-mask-solid) 0%, transparent 100%);
+  mask-image: linear-gradient(180deg, var(--jc-mask-solid) 0%, transparent 100%);
 }
 
 /* 实底层(与 --scrolled 同款同参数): 随下滚在淡出区间内按 1-fade 线性淡入,
@@ -1393,7 +1397,7 @@ async function submitChangePwd(): Promise<void> {
 }
 .jc-header__subnav-link:hover,
 .jc-header__subnav-link:focus-visible {
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--jc-bg-hover);
   color: var(--jc-text-primary);
   outline: none;
 }
@@ -1443,8 +1447,8 @@ async function submitChangePwd(): Promise<void> {
   max-width: 100%;
   /* 解除 flex 子项 min-content 下限, 允许被压缩到比 clamp 更窄(顶栏空间的"缓冲垫") */
   min-width: 0;
-  background-color: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background-color: var(--jc-bg-hover);
+  border: 1px solid var(--jc-border-on-media-subtle);
   border-radius: var(--jc-radius-full);
   padding: 0 14px 0 38px;
   transition:
@@ -1454,8 +1458,8 @@ async function submitChangePwd(): Promise<void> {
 }
 
 .jc-header__search:focus-within {
-  background-color: rgba(255, 255, 255, 0.12);
-  border-color: rgba(155, 73, 231, 0.55);
+  background-color: var(--jc-bg-active);
+  border-color: var(--jc-brand-purple-strong);
   box-shadow: none;
 }
 
@@ -1517,11 +1521,11 @@ async function submitChangePwd(): Promise<void> {
   left: 0;
   right: 0;
   z-index: 30;
-  background-color: rgba(20, 20, 24, 0.96);
+  background-color: var(--jc-bg-surface);
   backdrop-filter: blur(12px);
   border: 1px solid var(--jc-border-subtle);
   border-radius: var(--jc-radius-lg);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 16px 40px var(--jc-shadow-tint);
   padding: var(--jc-space-3);
   max-height: 480px;
   overflow-y: auto;
@@ -1559,7 +1563,7 @@ async function submitChangePwd(): Promise<void> {
 .jc-header__suggest-clear:hover,
 .jc-header__suggest-clear:focus-visible {
   color: var(--jc-text-primary);
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--jc-bg-hover);
   outline: none;
 }
 
@@ -1581,7 +1585,7 @@ async function submitChangePwd(): Promise<void> {
   border-radius: var(--jc-radius-full);
   font-size: var(--jc-fs-sm);
   color: var(--jc-text-secondary);
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--jc-bg-hover);
   border: 1px solid transparent;
   cursor: pointer;
   transition:
@@ -1591,9 +1595,9 @@ async function submitChangePwd(): Promise<void> {
 }
 .jc-header__suggest-chip:hover,
 .jc-header__suggest-chip--active {
-  background-color: rgba(155, 73, 231, 0.18);
+  background-color: var(--jc-brand-purple-soft);
   color: var(--jc-text-primary);
-  border-color: rgba(155, 73, 231, 0.45);
+  border-color: var(--jc-brand-purple-strong);
 }
 
 .jc-header__suggest-chip--hot .jc-header__suggest-rank {
@@ -1605,7 +1609,7 @@ async function submitChangePwd(): Promise<void> {
   padding: 0 4px;
   border-radius: var(--jc-radius-sm);
   background-image: var(--jc-brand-gradient);
-  color: #fff;
+  color: var(--jc-on-accent);
   font-size: 10px;
   font-weight: var(--jc-fw-bold);
 }
@@ -1631,7 +1635,7 @@ async function submitChangePwd(): Promise<void> {
 }
 .jc-header__suggest-row:hover,
 .jc-header__suggest-row--active {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--jc-bg-hover);
   color: var(--jc-text-primary);
 }
 
@@ -1670,7 +1674,7 @@ async function submitChangePwd(): Promise<void> {
 }
 .jc-header__suggest-row-x:hover,
 .jc-header__suggest-row-x:focus-visible {
-  background-color: rgba(255, 255, 255, 0.12);
+  background-color: var(--jc-bg-active);
   color: var(--jc-text-primary);
   outline: none;
 }
@@ -1713,7 +1717,7 @@ async function submitChangePwd(): Promise<void> {
 
 .jc-header__icon-btn:hover,
 .jc-header__icon-btn:focus-visible {
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--jc-bg-hover);
   color: var(--jc-text-primary);
 }
 
@@ -1770,7 +1774,7 @@ async function submitChangePwd(): Promise<void> {
 
 .jc-header__history-item:hover,
 .jc-header__history-item:focus-visible {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--jc-bg-hover);
   outline: none;
 }
 
@@ -1820,8 +1824,8 @@ async function submitChangePwd(): Promise<void> {
   height: var(--jc-ctrl-h); /* 2026-11-05 B4 清尾: 原 36 定值作废 */
   padding: 0 var(--jc-space-3);
   border-radius: var(--jc-radius-full);
-  background-color: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background-color: var(--jc-bg-hover);
+  border: 1px solid var(--jc-border-on-media-subtle);
   color: var(--jc-text-primary);
   font-size: var(--jc-fs-sm);
   font-weight: var(--jc-fw-medium);
@@ -1832,8 +1836,8 @@ async function submitChangePwd(): Promise<void> {
 }
 .jc-header__login-btn:hover,
 .jc-header__login-btn:focus-visible {
-  background-color: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.24);
+  background-color: var(--jc-on-media-hover);
+  border-color: var(--jc-border-on-media);
   outline: none;
 }
 
@@ -1857,8 +1861,8 @@ async function submitChangePwd(): Promise<void> {
 }
 .jc-header__user-btn:hover,
 .jc-header__user-btn:focus-visible {
-  background-color: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.14);
+  background-color: var(--jc-bg-hover);
+  border-color: var(--jc-border-on-media-subtle);
   color: var(--jc-text-primary);
   outline: none;
 }
@@ -1948,7 +1952,7 @@ async function submitChangePwd(): Promise<void> {
 }
 .jc-header__user-item:hover,
 .jc-header__user-item:focus-visible {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--jc-bg-hover);
   color: var(--jc-text-primary);
   outline: none;
 }
@@ -1956,7 +1960,7 @@ async function submitChangePwd(): Promise<void> {
   color: var(--jc-danger);
 }
 .jc-header__user-item--danger:hover {
-  background-color: rgba(255, 71, 87, 0.12);
+  background-color: var(--jc-danger-soft);
 }
 
 /* 移动端搜索条 */
@@ -1966,8 +1970,8 @@ async function submitChangePwd(): Promise<void> {
   align-items: center;
   margin: 0 var(--jc-gutter-mobile) var(--jc-space-3);
   height: var(--jc-ctrl-h); /* 2026-11-05 B4 清尾: 原 40 定值作废 */
-  background-color: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background-color: var(--jc-bg-hover);
+  border: 1px solid var(--jc-border-on-media-subtle);
   border-radius: var(--jc-radius-full);
   padding: 0 14px 0 38px;
 }
@@ -1976,7 +1980,7 @@ async function submitChangePwd(): Promise<void> {
 .jc-header__mobile-overlay {
   position: fixed;
   inset: 0;
-  background-color: rgba(0, 0, 0, 0.5);
+  background-color: var(--jc-scrim);
   /* 高于 --jc-z-header (100), 低于 mnav 自身 */
   z-index: 899;
 }
@@ -1989,9 +1993,9 @@ async function submitChangePwd(): Promise<void> {
   width: min(72vw, 260px);
   display: flex;
   flex-direction: column;
-  background-color: rgba(11, 11, 15, 0.98);
+  background-color: var(--jc-bg-surface);
   border-right: 1px solid var(--jc-border-subtle);
-  box-shadow: 12px 0 32px rgba(0, 0, 0, 0.5);
+  box-shadow: 12px 0 32px var(--jc-shadow-tint);
   /* 必须 > --jc-z-header (100), 用 overlay 层级 (900) 直接盖住 header 含汉堡按钮 */
   z-index: 900;
 }
@@ -2026,12 +2030,12 @@ async function submitChangePwd(): Promise<void> {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background-color: rgba(11, 11, 15, 0.45);
+  background-color: var(--jc-bg-overlay);
   backdrop-filter: blur(24px) saturate(140%);
   -webkit-backdrop-filter: blur(24px) saturate(140%);
   /* 渐隐从左侧 40% 处开始向右淡出(2026-10-11 用户定稿), 右缘自然融入大图 */
-  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 40%, transparent 100%);
-  mask-image: linear-gradient(90deg, #000 0%, #000 40%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, var(--jc-mask-solid) 0%, var(--jc-mask-solid) 40%, transparent 100%);
+  mask-image: linear-gradient(90deg, var(--jc-mask-solid) 0%, var(--jc-mask-solid) 40%, transparent 100%);
 }
 /* 顶部压暗带: 与顶栏 --top 同款的顶端渐变, 承担左半段玻璃顶带。右缘延伸 200px
  * 进顶栏下方(顶栏基座透明、玻璃半透明, 延伸段可透出)并横向渐隐 —— 全强度保持
@@ -2046,12 +2050,12 @@ async function submitChangePwd(): Promise<void> {
   right: -200px;
   z-index: -1;
   pointer-events: none;
-  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 100%);
+  background-image: linear-gradient(180deg, var(--jc-scrim) 0%, transparent 100%);
   background-size: 100% 96px;
   background-position: top;
   background-repeat: no-repeat;
-  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 58%, transparent 100%);
-  mask-image: linear-gradient(90deg, #000 0%, #000 58%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, var(--jc-mask-solid) 0%, var(--jc-mask-solid) 58%, transparent 100%);
+  mask-image: linear-gradient(90deg, var(--jc-mask-solid) 0%, var(--jc-mask-solid) 58%, transparent 100%);
 }
 
 /* 桌面宽屏(≥1600) 放开侧栏: 该断点下顶栏主导航隐藏(见 PublicLayout 联动块), 导航职责移交此侧栏.
@@ -2102,7 +2106,7 @@ async function submitChangePwd(): Promise<void> {
 .jc-mnav__close:hover,
 .jc-mnav__close:focus-visible {
   color: var(--jc-text-primary);
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--jc-bg-hover);
   outline: none;
 }
 
@@ -2131,7 +2135,7 @@ async function submitChangePwd(): Promise<void> {
 }
 .jc-mnav--side .jc-mnav__body.is-scrolling {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+  scrollbar-color: var(--jc-on-media-hover) transparent;
 }
 .jc-mnav--side .jc-mnav__body::-webkit-scrollbar {
   width: 0;
@@ -2140,7 +2144,7 @@ async function submitChangePwd(): Promise<void> {
   width: 6px;
 }
 .jc-mnav--side .jc-mnav__body::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.28);
+  background-color: var(--jc-on-media-active);
   border-radius: var(--jc-radius-full);
 }
 .jc-mnav--side .jc-mnav__body::-webkit-scrollbar-track {
@@ -2172,15 +2176,15 @@ async function submitChangePwd(): Promise<void> {
 .jc-mnav__link:hover,
 .jc-mnav__link:focus-visible,
 .jc-mnav__link.is-active {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--jc-bg-hover);
   color: var(--jc-text-primary);
   outline: none;
 }
 .jc-mnav__link.is-active {
   background-image: linear-gradient(
     90deg,
-    rgba(155, 73, 231, 0.18),
-    rgba(74, 209, 229, 0.08)
+    var(--jc-brand-purple-soft),
+    var(--jc-brand-cyan-soft)
   );
 }
 /* 侧栏选中态(2026-10-10 用户定稿): 文字加粗 + 品牌紫标记, 不再用背景色高亮
@@ -2215,15 +2219,15 @@ async function submitChangePwd(): Promise<void> {
 }
 /* 退出登录 hover(2026-10-11 用户反馈文字颜色没变): 通用 --danger:hover 把 color
  * 钉回 danger 且声明在后压过通用 hover 提亮, 侧栏又去了背景 ⇒ 毫无反馈;
- * 侧栏给提亮红(#f87171) + 图标同步 */
+ * 侧栏给提亮红(var(--jc-danger)) + 图标同步 */
 .jc-mnav--side .jc-mnav__link--danger:hover,
 .jc-mnav--side .jc-mnav__link--danger:focus-visible {
   background-color: transparent;
-  color: #f87171;
+  color: var(--jc-danger);
 }
 .jc-mnav--side .jc-mnav__link--danger:hover .jc-mnav__link-icon,
 .jc-mnav--side .jc-mnav__link--danger:focus-visible .jc-mnav__link-icon {
-  color: #f87171;
+  color: var(--jc-danger);
 }
 /* 分组分隔线(2026-10-11 用户定稿): 取代"浏览/个人/管理/账户"文字标题,
  * 侧栏与移动抽屉共用; role/aria-label 保留分组语义给读屏 */
@@ -2244,7 +2248,7 @@ async function submitChangePwd(): Promise<void> {
   color: var(--jc-danger);
 }
 .jc-mnav__link--danger:hover {
-  background-color: rgba(255, 71, 87, 0.12);
+  background-color: var(--jc-danger-soft);
   color: var(--jc-danger);
 }
 .jc-mnav__link--danger .jc-mnav__link-icon {

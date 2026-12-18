@@ -114,7 +114,7 @@ function go(page: number): void {
         :class="
           p === current
             ? 'jc-page-chip--active'
-            : 'text-secondary hover:bg-[rgba(255,255,255,0.1)] hover:text-primary'
+            : 'text-secondary hover:bg-[var(--jc-on-media-hover)] hover:text-primary'
         "
         :data-focusable="p === current ? undefined : 'true'"
         :tabindex="p === current ? -1 : 0"
@@ -169,7 +169,7 @@ function go(page: number): void {
 
 .jc-page-chip--active {
   background-image: var(--jc-brand-gradient);
-  color: #fff;
+  color: var(--jc-on-accent);
   box-shadow: var(--jc-shadow-purple-glow);
 }
 

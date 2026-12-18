@@ -1,6 +1,16 @@
 /* ============================================================
- * Jerocine 设计 Token（暗色主题）
- * 来源：doc/design/design-tokens.md 第 9 节
+ * Jerocine 设计令牌（唯一事实来源）
+ * ------------------------------------------------------------
+ * 三层（2026-12-18 统一）：
+ *   L1 尺度层 —— 字号/间距/圆角/控件高/动效/层级/断点（不含颜色，不随主题变）
+ *   L2 语义层 —— 颜色 / 蒙版 / 阴影：:root 为暗色（默认），:root[data-theme='light'] 为亮色
+ *   L3 组件层 —— .jc-* 通用类与组件令牌（--jc-ctrl-* 等）
+ * 规则：
+ *   1. 只有本文件允许出现颜色字面量（hex / rgb() / rgba() / hsl()）；
+ *      组件与页面一律 var(--jc-*)，由 style-guards.spec.ts 强制（零容忍）。
+ *   2. 主题只有 亮 / 暗 两套（无 hc）；切换 <html data-theme>，由 composables/useTheme 维护。
+ *   3. 颜色/阴影/蒙版令牌在两个主题块里必须成对出现（guard 断言两边键集一致）。
+ *   4. 尺寸令牌不进主题块（避免 (0,2,0) 特异性压掉 @media 的响应式阶梯）。
  * ============================================================ */
 
 :root {
@@ -248,6 +258,161 @@
   --jc-z-modal: 1000;
   --jc-z-toast: 1100;
   --jc-z-tooltip: 1200;
+
+  /* ---------- 语义角色：交互填充 / 媒体叠层（2026-12-18 令牌统一新增） ---------- */
+  --jc-bg-hover: rgba(255, 255, 255, 0.06);
+  --jc-bg-active: rgba(255, 255, 255, 0.1);
+  --jc-bg-selected: rgba(155, 73, 231, 0.16);
+  --jc-bg-inset: rgba(255, 255, 255, 0.03);
+  --jc-glass-border: rgba(255, 255, 255, 0.1);
+  --jc-brand-purple-soft: rgba(155, 73, 231, 0.18);
+  --jc-brand-cyan-soft: rgba(74, 209, 229, 0.14);
+  --jc-text-on-media: #ffffff;
+  --jc-text-on-media-2: rgba(255, 255, 255, 0.82);
+  --jc-text-on-media-3: rgba(255, 255, 255, 0.62);
+  --jc-text-on-media-4: rgba(255, 255, 255, 0.45);
+  --jc-border-on-media: rgba(255, 255, 255, 0.2);
+  --jc-border-on-media-subtle: rgba(255, 255, 255, 0.1);
+  --jc-scrim-soft: rgba(0, 0, 0, 0.35);
+  --jc-scrim: rgba(0, 0, 0, 0.55);
+  --jc-scrim-strong: rgba(0, 0, 0, 0.78);
+  --jc-skeleton-base: rgba(255, 255, 255, 0.06);
+  --jc-skeleton-highlight: rgba(255, 255, 255, 0.12);
+
+  /* ---------- 不随主题变的中性令牌（媒体/遮罩面） ---------- */
+  --jc-on-accent: #ffffff;
+  --jc-on-warning: #1a1200;             /* 警告琥珀底上的文字 */               /* 品牌/强调底色上的文字（亮暗都不变） */
+  --jc-mask-solid: #000000;              /* CSS mask-image 用（按 alpha 取形，颜色本身不参与渲染） */
+  --jc-bg-media: #000000;                /* 媒体黑底（播放器/视频占位） */
+  --jc-border-on-media-strong: rgba(255, 255, 255, 0.32);
+  --jc-on-media-hover: rgba(255, 255, 255, 0.14);
+  --jc-on-media-active: rgba(255, 255, 255, 0.24);
+  --jc-glow-tint: rgba(255, 255, 255, 0.45);   /* 媒体上的白色光晕/描边阴影 */
+  --jc-shadow-tint: rgba(0, 0, 0, 0.45);       /* 暗色投影基色（亮色主题会改浅） */
+  --jc-shadow-tint-strong: rgba(0, 0, 0, 0.75);
+  --jc-brand-purple-strong: rgba(155, 73, 231, 0.5);
+  --jc-brand-cyan-strong: rgba(74, 209, 229, 0.5);
+  --jc-brand-primary-soft: rgba(229, 9, 20, 0.16);
+
+  /* ---------- 认证页背景（登录/注册壳层） ---------- */
+  --jc-auth-bg: linear-gradient(135deg, #0b0b0f 0%, #1a1a2e 35%, #2d1b3d 70%, #1a1a2e 100%);
+  --jc-auth-overlay: linear-gradient(
+    135deg,
+    var(--jc-bg-overlay),
+    var(--jc-brand-purple-strong) 60%,
+    var(--jc-bg-base)
+  );
+}
+
+/* ============================================================
+ * 亮色主题（2026-12-18）
+ * 只覆盖「颜色 / 蒙版 / 阴影」三类语义令牌；尺度令牌（字号/间距/控件高/断点…）
+ * 不进主题块（否则 :root[data-theme] 的更高特异性会压掉 @media 的响应式覆盖）。
+ * 切换方式：<html data-theme="dark|light">，由 composables/useTheme 维护，
+ * 首屏由 index.html 内联脚本预涂（防错色帧）；只支持 亮/暗 两套。
+ * ============================================================ */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  /* ---------- 背景 ---------- */
+  --jc-bg-base: #f5f6f8;
+  --jc-bg-surface: #ffffff;
+  --jc-bg-elevated: #ffffff;
+  --jc-bg-overlay: rgba(15, 18, 22, 0.45);
+  --jc-bg-glass: rgba(255, 255, 255, 0.72);
+  --jc-bg-header: rgba(255, 255, 255, 0);
+  --jc-bg-header-scrolled: rgba(255, 255, 255, 0.92);
+
+  /* ---------- 文本 ---------- */
+  --jc-text-primary: #0f1216;
+  --jc-text-secondary: #39414f;
+  --jc-text-muted: #5c6675;
+  --jc-text-disabled: #959dab;
+  --jc-text-inverse: #ffffff;
+  --jc-text-link: #0369a1;
+  --jc-text-link-hover: #6d28d9;
+
+  /* ---------- 边框 ---------- */
+  --jc-border-subtle: rgba(15, 18, 22, 0.06);
+  --jc-border-default: rgba(15, 18, 22, 0.12);
+  --jc-border-strong: rgba(15, 18, 22, 0.24);
+  --jc-border-ctrl: rgba(15, 18, 22, 0.36);
+  --jc-border-ctrl-focus: rgba(124, 58, 237, 0.6);
+  --jc-border-brand: #e50914;
+
+  /* ---------- 状态 ---------- */
+  --jc-success: #15803d;
+  --jc-success-soft: rgba(22, 163, 74, 0.12);
+  --jc-warning: #b45309;
+  --jc-warning-soft: rgba(245, 158, 11, 0.14);
+  --jc-danger: #dc2626;
+  --jc-danger-soft: rgba(220, 38, 38, 0.1);
+  --jc-info: #0369a1;
+  --jc-info-soft: rgba(3, 105, 161, 0.1);
+
+  /* ---------- 品牌 ---------- */
+  --jc-brand-primary: #e50914;
+  --jc-brand-primary-hover: #c40812;
+  --jc-brand-primary-active: #a30610;
+  --jc-brand-purple: #7c3aed;
+  --jc-brand-cyan: #0e7490;
+  --jc-brand-gradient: linear-gradient(135deg, #7c3aed 0%, #0ea5e9 100%);
+  --jc-brand-gradient-hover: linear-gradient(135deg, #6d28d9 0%, #0284c7 100%);
+
+  /* ---------- 蒙版 ----------
+   * hero / 海报上的蒙版（mask-hero-* / mask-card-hover）覆在深色画面上 → 不随主题变；
+   * 行边缘淡出蒙版覆在页面底色上 → 亮色版。 */
+  --jc-mask-row-left: linear-gradient(
+    90deg,
+    rgba(245, 246, 248, 0.9) 0%,
+    rgba(245, 246, 248, 0) 100%
+  );
+  --jc-mask-row-right: linear-gradient(
+    270deg,
+    rgba(245, 246, 248, 0.9) 0%,
+    rgba(245, 246, 248, 0) 100%
+  );
+  --jc-progress-bg: rgba(15, 18, 22, 0.12);
+  --jc-hover-overlay: rgba(0, 0, 0, 0.35);
+
+  /* ---------- 语义角色：交互填充 / 媒体叠层 ---------- */
+  --jc-bg-hover: rgba(15, 18, 22, 0.05);
+  --jc-bg-active: rgba(15, 18, 22, 0.08);
+  --jc-bg-selected: rgba(124, 58, 237, 0.1);
+  --jc-bg-inset: rgba(15, 18, 22, 0.03);
+  --jc-glass-border: rgba(15, 18, 22, 0.08);
+  --jc-brand-purple-soft: rgba(124, 58, 237, 0.12);
+  --jc-brand-cyan-soft: rgba(14, 165, 233, 0.1);
+  --jc-skeleton-base: rgba(15, 18, 22, 0.06);
+  --jc-skeleton-highlight: rgba(15, 18, 22, 0.1);
+
+  /* ---------- 阴影 ---------- */
+  --jc-shadow-sm: 0 1px 2px rgba(15, 18, 22, 0.06);
+  --jc-shadow-md: 0 4px 12px rgba(15, 18, 22, 0.1);
+  --jc-shadow-lg: 0 12px 32px rgba(15, 18, 22, 0.14);
+  --jc-shadow-xl: 0 24px 60px rgba(15, 18, 22, 0.18);
+  --jc-shadow-hover: 0 18px 40px rgba(15, 18, 22, 0.16),
+    0 0 0 1px rgba(15, 18, 22, 0.06);
+  --jc-shadow-brand-glow: 0 0 0 4px rgba(229, 9, 20, 0.18);
+  --jc-shadow-purple-glow: 0 6px 20px rgba(124, 58, 237, 0.25);
+  --jc-shadow-focus-ring: 0 0 0 3px rgba(124, 58, 237, 0.4);
+
+  /* ---------- 随主题变的投影/强调（亮色改浅） ---------- */
+  --jc-glow-tint: rgba(255, 255, 255, 0.75);
+  --jc-shadow-tint: rgba(15, 18, 22, 0.14);
+  --jc-shadow-tint-strong: rgba(15, 18, 22, 0.3);
+  --jc-brand-purple-strong: rgba(124, 58, 237, 0.4);
+  --jc-brand-cyan-strong: rgba(14, 116, 144, 0.4);
+  --jc-brand-primary-soft: rgba(229, 9, 20, 0.1);
+
+  /* ---------- 认证页背景（亮色版） ---------- */
+  --jc-auth-bg: linear-gradient(135deg, #f5f6f8 0%, #e9eefb 40%, #efe7fb 70%, #f5f6f8 100%);
+  --jc-auth-overlay: linear-gradient(
+    135deg,
+    transparent,
+    var(--jc-brand-purple-soft) 60%,
+    transparent
+  );
 }
 
 /* ============================================================

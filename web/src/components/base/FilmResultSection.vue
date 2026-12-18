@@ -103,7 +103,7 @@ const emit = defineEmits<{
    .jc-hot-board 前缀抄写副本随 DOM 收编一并删除 */
 /* 筛选栏: mobile 不 sticky (避免占满半屏), md+ 才吸顶 */
 .jc-classify-search__filter-wrap {
-  background-color: rgba(11, 11, 15, 0.92);
+  background-color: var(--jc-bg-header-scrolled);
   margin-inline: calc(-1 * var(--jc-gutter-mobile));
   padding: var(--jc-space-2) var(--jc-gutter-mobile);
   border-bottom: 1px solid var(--jc-border-subtle);

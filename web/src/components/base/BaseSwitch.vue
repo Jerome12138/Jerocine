@@ -62,7 +62,7 @@ withDefaults(
   width: calc(var(--jc-switch-knob) * var(--jc-sw-scale));
   height: calc(var(--jc-switch-knob) * var(--jc-sw-scale));
   border-radius: 50%;
-  background: #fff;
+  background: var(--jc-on-accent);
   transition: transform 0.15s ease;
 }
 .jc-settings-page__switch.is-on .jc-settings-page__knob {
@@ -91,7 +91,7 @@ withDefaults(
   width: calc(var(--jc-switch-knob) * var(--jc-sw-scale));
   height: calc(var(--jc-switch-knob) * var(--jc-sw-scale));
   border-radius: 50%;
-  background-color: #fff;
+  background-color: var(--jc-on-accent);
   transition: transform var(--jc-dur-fast) var(--jc-ease-standard);
 }
 .jc-skip-switch__track.is-on .jc-skip-switch__thumb {

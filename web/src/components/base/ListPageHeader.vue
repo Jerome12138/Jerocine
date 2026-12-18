@@ -69,7 +69,7 @@ defineProps<{
   height: var(--jc-ctrl-h); /* 2026-11-05 三档统一: 原 6px/12px 内距撑出的 ≈34 作废 */
   padding: 0 var(--jc-ctrl-px);
   border-radius: var(--jc-radius-sm);
-  background-color: rgba(155, 73, 231, 0.16);
+  background-color: var(--jc-brand-purple-soft);
   color: var(--jc-text-link);
   font-size: var(--jc-ctrl-fs);
   text-decoration: none;
@@ -77,7 +77,7 @@ defineProps<{
 }
 .jc-link-btn:hover,
 .jc-link-btn:focus-visible {
-  background-color: rgba(155, 73, 231, 0.28);
+  background-color: var(--jc-brand-purple-soft);
   outline: none;
 }
 </style>

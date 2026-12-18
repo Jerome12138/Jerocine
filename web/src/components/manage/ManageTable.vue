@@ -387,7 +387,7 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
                       <ManageCheckbox
                         v-for="opt in col.filter.options"
                         :key="String(opt.value)"
-                        class="w-full rounded-[var(--jc-radius-sm)] px-[var(--jc-space-2)] py-[var(--jc-space-1)] hover:bg-[rgba(255,255,255,0.06)]"
+                        class="w-full rounded-[var(--jc-radius-sm)] px-[var(--jc-space-2)] py-[var(--jc-space-1)] hover:bg-[var(--jc-on-media-hover)]"
                         :model-value="isOptionHit(col.filter, opt)"
                         @update:model-value="onFilterOptionClick(col, opt)"
                       >
@@ -402,8 +402,8 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
                         class="block w-full text-left rounded-[var(--jc-radius-sm)] px-[var(--jc-space-2)] py-[var(--jc-space-1)] text-sm transition-colors"
                         :class="
                           isOptionHit(col.filter, opt)
-                            ? 'jc-th-filter__option-btn--active bg-[rgba(255,255,255,0.08)] text-primary'
-                            : 'text-secondary hover:bg-[rgba(255,255,255,0.06)]'
+                            ? 'jc-th-filter__option-btn--active bg-[var(--jc-on-media-hover)] text-primary'
+                            : 'text-secondary hover:bg-[var(--jc-on-media-hover)]'
                         "
                         data-focusable="true"
                         @click="onFilterOptionClick(col, opt)"
@@ -419,7 +419,7 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
               v-if="$slots.actions"
               :style="{ width: props.actionsWidth }"
               class="jc-table__th text-right font-[var(--jc-fw-semibold)] px-[var(--jc-space-4)]"
-              :class="props.stickyActions ? 'sticky right-0 z-[2] bg-surface shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.18)]' : ''"
+              :class="props.stickyActions ? 'sticky right-0 z-[2] bg-surface shadow-[-6px_0_8px_-6px_var(--jc-shadow-tint)]' : ''"
             >
               操作
             </th>

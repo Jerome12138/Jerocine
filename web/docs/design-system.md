@@ -1,0 +1,79 @@
+# 设计系统规则（令牌 · 主题 · 组件）
+
+> 2026-12-18 建立。守护测试：`web/src/assets/styles/design-system.spec.ts`（跟 `style-guards.spec.ts` 一起跑）。
+> 唯一事实来源：`web/src/assets/styles/theme.css`。
+
+## 1. 令牌（三层）
+
+| 层 | 内容 | 位置 |
+|---|---|---|
+| L1 尺度层 | 字号 / 行高 / 字距 / 间距 / 容器 / 圆角 / 控件高 / 动效 / 层级 / 断点 | `theme.css` 的 `:root`（不含颜色，不随主题变） |
+| L2 语义层 | 颜色 / 蒙版 / 阴影 | `:root`（暗色默认）+ `:root[data-theme='light']`（亮色） |
+| L3 组件层 | `--jc-ctrl-*` / `--jc-switch-*` / `--jc-chip-*` + `.jc-*` 通用类 | `theme.css` |
+
+命名：`--jc-<角色>[-<状态|档位>]`。
+
+### 硬规则（guard 强制）
+
+1. **只有 `theme.css` 允许出现颜色字面量**（`#hex` / `rgb()` / `rgba()` / `hsla()`）。
+   组件与页面（`src/**/*.vue`）一律 `var(--jc-*)`；模板 class 里也只是 `bg-[var(--jc-xxx)]`。
+   唯一豁免：`components/base/BaseImage.vue`（按片名哈希生成占位封面的动态 `hsl()`）。
+2. **禁止 Tailwind 调色板类**：`text-white` / `bg-black/60` / `border-white/40` 等一律禁止（亮色主题会露底）。
+   需要固定白色文字用 `text-[var(--jc-on-accent)]`；媒体上的半透明叠层用 `--jc-on-media-*` / `--jc-scrim*`。
+3. 亮色块只允许覆盖**颜色 / 蒙版 / 阴影**令牌；**不得**声明尺度令牌（`--jc-fs-*` / `--jc-space-*` / `--jc-ctrl-*` …），
+   否则 `:root[data-theme]` 的更高特异性会压掉 `@media` 的响应式阶梯。
+4. 暗色块里的「颜色类」令牌必须在亮色块里有覆盖；不随主题变的中性令牌（媒体叠层、遮罩面，如
+   `--jc-text-on-media*`、`--jc-scrim*`、`--jc-mask-hero-*`、`--jc-on-accent`、`--jc-on-warning`）登记在
+   `design-system.spec.ts` 的 `THEME_INVARIANT` 里，两边共用一份取值。
+
+### 常用语义令牌速查
+
+- 表面：`--jc-bg-base` / `--jc-bg-surface` / `--jc-bg-elevated` / `--jc-bg-inset`
+- 交互填充：`--jc-bg-hover` / `--jc-bg-active` / `--jc-bg-selected`
+- 文字：`--jc-text-primary` / `-secondary` / `-muted` / `-disabled` / `-link` / `-inverse`
+- 边框：`--jc-border-subtle` / `-default` / `-strong` / `-ctrl` / `-ctrl-focus`
+- 状态：`--jc-success(--soft)` / `--jc-warning(--soft)` / `--jc-danger(--soft)` / `--jc-info(--soft)`
+- 强调：`--jc-brand-primary(-hover/-active/-soft)` / `--jc-brand-purple(-soft/-strong)` / `--jc-brand-cyan(-soft/-strong)`
+- 媒体叠层（两主题同值）：`--jc-text-on-media(-2/-3/-4)` / `--jc-border-on-media(-subtle/-strong)` /
+  `--jc-on-media-hover` / `--jc-on-media-active` / `--jc-scrim(-soft/-strong)`
+- 投影基色：`--jc-shadow-tint`（暗色主题改浅）/ `--jc-glow-tint`；整条阴影用 `--jc-shadow-sm/md/lg/xl/hover`
+- 固定色：`--jc-on-accent`（强调底上的白字）、`--jc-on-warning`（琥珀底上的深字）、`--jc-mask-solid`（CSS mask 用）
+
+## 2. 主题（只做 亮 / 暗 两套，不做高对比）
+
+- 状态落在 `<html data-theme="dark|light">`；默认 dark。**没有 hc 主题**。
+- 切换：`composables/useTheme.ts`（`initTheme` / `setTheme` / `toggleTheme`），入口组件 `BaseThemeToggle`
+  （已挂在 `PublicHeader` 与 `ManageHeader` 右侧）。
+- 持久化：`localStorage['jc-theme']`（不云同步）；`index.html` 内联脚本在首屏样式前预涂 `data-theme`、
+  `color-scheme` 与 `meta[name=theme-color]`，避免亮色用户看到一帧暗色。
+- 启动时 `main.ts` 调 `initTheme()` 与预涂对齐。
+
+## 3. 组件（唯一公共组件清单）
+
+- **通用原语（跨前台/后台）**：`components/base/*`
+  `BaseButton` `BaseIcon` `BaseTag` `BaseSwitch` `BaseSwitchRow` `BaseEmpty` `BaseSkeleton`
+  `BasePagination` `BaseDialog` `BaseConfirmDialog` `BaseImage` `BaseLightbox` `BaseThemeToggle`
+- **管理端控件（EP 风格 API）**：`components/manage/*`
+  `ManageButton` `ManageIconButton` `ManageInput` `ManageTextarea` `ManageSelect` `ManageCheckbox`
+  `ManageSwitch` `ManageTabs` `ManageCard` `ManageFormField` `ManageFormActions` `ManageErrorState`
+  `ManageSheet` `ManageTable` `StatusTag` `ManageCascader` `ManageImageUpload` `SchedulePicker`
+
+### 硬规则
+
+1. **有公共组件就不许自己写**：视图不得裸写 `<button>` / `<input>` / `<textarea>` / `<select>`；
+   统计卡用 `ManageCard`（图标底色走语义 `tone`，禁止传 `tint="from-[#xxx]"` 这类色值类）；
+   对话框/抽屉用 `BaseDialog` / `ManageSheet`；空态/错误/骨架用 `BaseEmpty` / `ManageErrorState` / `BaseSkeleton`。
+2. 现有存量裸控件守住**只减不增**基线（`design-system.spec.ts` 的 `BASELINE = 53`）：
+   每把一处接到公共组件上，就把基线同步减掉对应数量。
+3. 公共组件展示页：**管理后台 `/manage/ui`（「组件样式」菜单）**，即设计系统的可视化验收页；
+   新增公共组件必须同时补到这一页。
+4. 后台页面适配：三端（mobile <768 / tablet 768~1279 / desktop ≥1280）由令牌与布局壳负责，
+   组件内不写 `@media` 改尺寸；`ManageSheet` 移动端自动降级为底部抽屉。
+
+## 4. 校验
+
+```bash
+cd web
+npx vitest run src/assets/styles/design-system.spec.ts src/assets/styles/style-guards.spec.ts
+npm run type-check
+```

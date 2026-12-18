@@ -18,6 +18,8 @@ interface Props {
   to?: string | { path: string; query?: Record<string, string | number> }
   /** 观看进度 0-100, >0 时海报底部显示 3px 进度条(继续观看/历史卡) */
   progress?: number
+  /** 进度条位置：默认在海报底部内沿；true 时改到海报正下方（继续观看行专用，2026-12-18 用户要求「图下方的进度条」） */
+  progressBelow?: boolean
   /** 覆盖标题下方副信息(默认 年份·地区·分类) — 历史卡显示相对时间 */
   subText?: string
 }
@@ -28,6 +30,7 @@ const props = withDefaults(defineProps<Props>(), {
   lazy: true,
   ratio: '3/4',
   progress: 0,
+  progressBelow: false,
   subText: ''
 })
 
@@ -146,7 +149,7 @@ const scoreText = computed(() => {
 
       <!-- 观看进度条 (继续观看/历史卡): 底部 3px, 盖在 remarks 渐变条之上 -->
       <div
-        v-if="props.progress > 0"
+        v-if="props.progress > 0 && !props.progressBelow"
         class="jc-film-card__progress"
         :aria-label="`已观看 ${props.progress}%`"
       >
@@ -162,6 +165,19 @@ const scoreText = computed(() => {
           <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M8 5v14l11-7z"/></svg>
         </span>
       </div>
+    </div>
+
+    <!-- 进度条（图下方版）：继续观看行专用，位于海报正下方 -->
+    <div
+      v-if="props.progressBelow && props.progress > 0"
+      class="jc-film-card__progress-below"
+      role="progressbar"
+      :aria-valuenow="props.progress"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      :aria-label="`已观看 ${props.progress}%`"
+    >
+      <span :style="{ width: props.progress + '%' }" />
     </div>
 
     <!-- 卡片下方信息区: 标题 + 副信息 (年份·分类·⭐评分), 常驻可见 (bilibili/腾讯视频风格) -->
@@ -199,8 +215,8 @@ const scoreText = computed(() => {
   background-image: linear-gradient(
     to top,
     var(--jc-hover-overlay) 0%,
-    rgba(0, 0, 0, 0.35) 45%,
-    rgba(0, 0, 0, 0) 70%
+    var(--jc-scrim) 45%,
+    transparent 70%
   );
   opacity: 0;
   transition: opacity var(--jc-dur-base) var(--jc-ease-standard);
@@ -215,7 +231,7 @@ const scoreText = computed(() => {
 }
 
 .jc-film-card__meta {
-  color: rgba(255, 255, 255, 0.78);
+  color: var(--jc-text-on-media-2);
 }
 
 /* 中央播放图标 (hover 才显示) */
@@ -234,8 +250,8 @@ const scoreText = computed(() => {
   height: 48px;
   border-radius: 9999px;
   background-image: var(--jc-brand-gradient);
-  color: #fff;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  color: var(--jc-on-accent);
+  box-shadow: 0 8px 24px var(--jc-shadow-tint);
 }
 
 /* 桌面 hover: 卡片轻微缩放 + 蒙版/简介浮层上滑 + 中央播放按钮浮出 */
@@ -339,12 +355,12 @@ const scoreText = computed(() => {
   height: auto; /* 由内容 + padding 撑起, 不再固定高度 */
   padding: 1px 5px;
   border-radius: var(--jc-radius-sm);
-  background-color: rgba(0, 0, 0, 0.72);
-  color: #ffc107; /* 黄色星 + 数字 */
+  background-color: var(--jc-scrim-strong);
+  color: var(--jc-warning); /* 黄色星 + 数字 */
   font-size: var(--jc-fs-badge);
   font-weight: var(--jc-fw-semibold);
   line-height: 1.35;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 2px 6px var(--jc-shadow-tint);
   pointer-events: none;
   white-space: nowrap;
 }
@@ -362,11 +378,11 @@ const scoreText = computed(() => {
   padding: 1px 5px;
   border-radius: var(--jc-radius-sm);
   background-image: var(--jc-brand-gradient);
-  color: #fff;
+  color: var(--jc-on-accent);
   font-size: var(--jc-fs-badge);
   font-weight: var(--jc-fw-semibold);
   line-height: 1.35;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 2px 6px var(--jc-shadow-tint);
   pointer-events: none;
   white-space: nowrap;
 }
@@ -398,6 +414,22 @@ const scoreText = computed(() => {
   transition: width var(--jc-dur-base) var(--jc-ease-standard);
 }
 
+/* 图下方进度条（继续观看行）：4px 圆角条，贴在海报与标题之间 */
+.jc-film-card__progress-below {
+  height: 4px;
+  margin-top: var(--jc-space-2);
+  border-radius: var(--jc-radius-full);
+  background-color: var(--jc-progress-bg);
+  overflow: hidden;
+}
+.jc-film-card__progress-below > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--jc-radius-full);
+  background-image: var(--jc-progress-fg);
+  transition: width var(--jc-dur-base) var(--jc-ease-standard);
+}
+
 /* 卡片下部剧集信息条 (remarks: 更新至 N 集 等) */
 .jc-film-card__epinfo {
   position: absolute;
@@ -407,11 +439,11 @@ const scoreText = computed(() => {
   padding: 12px var(--jc-space-2) 6px;
   background-image: linear-gradient(
     to top,
-    rgba(0, 0, 0, 0.85) 0%,
-    rgba(0, 0, 0, 0.45) 60%,
-    rgba(0, 0, 0, 0) 100%
+    var(--jc-scrim-strong) 0%,
+    var(--jc-scrim) 60%,
+    transparent 100%
   );
-  color: #fff;
+  color: var(--jc-on-accent);
   /* 字号 = 卡片副信息档(--jc-fs-xs), 与"看到第 N 集"角标同规格; 不再按屏宽额外放大一档 */
   font-size: var(--jc-fs-xs);
   font-weight: var(--jc-fw-medium);
