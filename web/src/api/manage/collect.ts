@@ -17,6 +17,8 @@ interface SourceDTO {
   collectType: number
   intervalMs: number
   state: number // 0 启用 / 1 停用
+  /** 更新时间（后端 updated_at，毫秒时间戳） */
+  updatedAt: number
 }
 
 const toView = (d: SourceDTO): CollectSource => ({
@@ -29,7 +31,8 @@ const toView = (d: SourceDTO): CollectSource => ({
   syncPictures: d.syncPictures,
   collectType: d.collectType as CollectSource['collectType'],
   state: d.state === 0,
-  interval: d.intervalMs
+  interval: d.intervalMs,
+  updatedAt: d.updatedAt
 })
 
 const toDTO = (v: CollectSource): SourceDTO => ({
@@ -42,7 +45,8 @@ const toDTO = (v: CollectSource): SourceDTO => ({
   syncPictures: v.syncPictures,
   collectType: v.collectType,
   intervalMs: Number(v.interval) || 0,
-  state: v.state ? 0 : 1
+  state: v.state ? 0 : 1,
+  updatedAt: v.updatedAt
 })
 
 /** GET /manage/collect-sources 采集源列表 */

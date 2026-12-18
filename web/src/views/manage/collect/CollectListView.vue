@@ -20,6 +20,7 @@ import { confirm } from '@/composables/useConfirm'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 import { measureLine } from '@/composables/usePlaySpeedTest'
 import { toast } from '@/api/http'
+import { formatDateTime } from '@/utils/format'
 
 // 启停状态列: 布尔状态 → StatusTag 词汇表
 const SOURCE_STATE_MAP: StatusMap = {
@@ -277,7 +278,8 @@ const form = reactive<CollectSource & { siteUrl: string }>({
   syncPictures: false,
   collectType: 0,
   state: true,
-  interval: 0
+  interval: 0,
+  updatedAt: 0
 })
 
 // 新增源默认值: 附属站 + 采集间隔 3000ms
@@ -332,6 +334,12 @@ const columns: Column<CollectSource>[] = [
     width: '80px',
     align: 'center',
     render: (row) => h(StatusTag, { value: row.state, map: SOURCE_STATE_MAP })
+  },
+  {
+    key: 'updatedAt',
+    label: '更新时间',
+    width: '160px',
+    render: (row) => h('span', { class: 'text-sm text-[var(--jc-text-secondary)]' }, formatDateTime(row.updatedAt))
   }
 ]
 

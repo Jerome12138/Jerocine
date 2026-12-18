@@ -37,6 +37,7 @@ import { useClientPagedList } from '@/composables/useClientPagedList'
 import { openManageDialog } from '@/composables/useManageDialog'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 import { useViewMode } from '@/composables/useViewMode'
+import { formatDateTime } from '@/utils/format'
 import LiveSourceFormDialog from './LiveSourceFormDialog.vue'
 import type { LiveSourceFormPayload } from './LiveSourceFormDialog.vue'
 
@@ -134,6 +135,7 @@ interface LiveSourceRow extends LiveSourceManage {
   epgSourceText: string
   kindText: string
   urlText: string
+  updatedText: string
 }
 const rows = computed<LiveSourceRow[]>(() =>
   sources.value.map((s) => ({
@@ -142,7 +144,8 @@ const rows = computed<LiveSourceRow[]>(() =>
     healthText: healthText(s),
     epgSourceText: epgSourceText(s),
     kindText: kindText(s),
-    urlText: urlText(s)
+    urlText: urlText(s),
+    updatedText: formatDateTime(s.updatedAt)
   }))
 )
 
@@ -851,6 +854,7 @@ onMounted(async () => {
               <div class="jc-srccard__line2">
                 <span>{{ s.channelCountText }}</span>
                 <span v-if="s.failStreak > 0" class="jc-srccard__fail">· 拉取失败</span>
+                <span class="jc-srccard__updated">· 更新 {{ s.updatedText }}</span>
               </div>
             </div>
             <p v-if="!filteredSources.length" class="jc-livemgr__srcempty">无匹配直播源</p>
@@ -894,6 +898,7 @@ onMounted(async () => {
               <div class="jc-srccard__line2">
                 <span>{{ s.channelCountText }}</span>
                 <span v-if="s.failStreak > 0" class="jc-srccard__fail">· 拉取失败</span>
+                <span class="jc-srccard__updated">· 更新 {{ s.updatedText }}</span>
               </div>
               <div class="jc-mobsrc__ops" @click.stop>
                 <ManageButton variant="ghost" size="sm" :disabled="rowBusy || isFirstRow(s)" @click="moveSource(s, -1)">上移</ManageButton>
@@ -1372,6 +1377,11 @@ onMounted(async () => {
   flex-wrap: wrap;
   font-size: 11px;
   color: var(--jc-text-muted);
+}
+.jc-srccard__updated {
+  color: var(--jc-text-muted);
+  opacity: 0.85;
+  white-space: nowrap;
 }
 .jc-srccard__fail {
   color: var(--jc-danger, #ef4444);

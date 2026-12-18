@@ -696,7 +696,7 @@ describe('LiveSourceListView 直播源管理', () => {
     expect(w.text()).not.toContain('SRC1-CH')
   })
 
-  it('AC4: 源卡片不出现任何节目单/EPG 字样, 第二行只有频道数(拍板 #1)', async () => {
+  it('AC4: 源卡片不出现任何节目单/EPG 字样, 第二行含频道数与更新时间', async () => {
     h.listLiveSources.mockResolvedValue({
       sources: [
         source({ epgUrl: 'https://epg.example.com/a.xml' }),
@@ -720,7 +720,8 @@ describe('LiveSourceListView 直播源管理', () => {
     for (const c of cards) {
       expect(c.text()).not.toMatch(/节目单|EPG|epg/)
     }
-    expect(cards[0]!.find('.jc-srccard__line2').text()).toBe('2 个频道')
+    expect(cards[0]!.find('.jc-srccard__line2').text()).toContain('2 个频道')
+    expect(cards[0]!.find('.jc-srccard__line2').text()).toContain('更新')
   })
 
   it('AC5: 分组 chips 单选; 计数取全集, 不随状态筛选变化', async () => {

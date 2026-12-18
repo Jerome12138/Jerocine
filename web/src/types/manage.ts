@@ -204,6 +204,8 @@ export interface CollectSource {
   state: boolean
   /** 采集时间间隔 单位 ms */
   interval: number
+  /** 更新时间（后端 updated_at，毫秒时间戳） */
+  updatedAt: number
 }
 
 /** 采集源 options（用于下拉） */

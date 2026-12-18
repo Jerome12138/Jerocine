@@ -60,6 +60,7 @@ function row(over: Partial<CollectSource> = {}): CollectSource {
     collectType: 0,
     state: true,
     interval: 3000,
+    updatedAt: 1700000000000,
     ...over
   }
 }
