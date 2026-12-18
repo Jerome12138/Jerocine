@@ -68,7 +68,7 @@ import okhttp3.OkHttpClient;
  *   C) 多源(v3): EXTRA_SOURCES_JSON + EXTRA_CURRENT_SOURCE_ID + EXTRA_START_INDEX
  *
  * 缓存: SimpleCache 1GB LRU(壳缓存目录下 video_cache)
- * 倍速: 0.5 / 1 / 1.25 / 1.5 / 2 / 3
+ * 倍速: 0.5 / 1 / 1.3 / 1.5 / 2 / 3
  * 遥控: ←→ ±10s(长按渐进步进, 自动浮现面板) / ↑↓ 唤出面板 / Enter 播暂(自动浮现面板)
  *       / Menu·Info 控制面板 / Back 双击退出
  *

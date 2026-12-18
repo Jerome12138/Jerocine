@@ -22,8 +22,8 @@ import org.json.JSONObject;
  */
 public class PlayerDialogHelper {
 
-    private static final float[] SPEEDS = {0.5f, 1.0f, 1.25f, 1.5f, 2.0f, 3.0f};
-    private static final String[] SPEED_LABELS = {"0.5×", "1.0×", "1.25×", "1.5×", "2.0×", "3.0×"};
+    static final float[] SPEEDS = {0.5f, 1.0f, 1.3f, 1.5f, 2.0f, 3.0f};
+    static final String[] SPEED_LABELS = {"0.5×", "1.0×", "1.3×", "1.5×", "2.0×", "3.0×"};
 
     private final PlayerSession session;
 
