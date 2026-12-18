@@ -5,6 +5,7 @@ import { toast } from '@/api/http'
 import { openManageDialog } from '@/composables/useManageDialog'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 import ManageTable from '@/components/manage/ManageTable.vue'
+import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import ManageTabs from '@/components/manage/ManageTabs.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
@@ -258,83 +259,85 @@ onMounted(() => {
 </script>
 
 <template>
-  <ManageTable
-    :columns="columns"
-    :rows="rows"
-    row-key="id"
-    :loading="loading"
-    :total="total"
-    v-model:current="page"
-    :page-size="pageSize"
-    empty="暂无规则，点右上角「立即拉取公告」或「手工添加」"
-    actions-width="150px"
-    sticky-actions
-  >
-    <template #toolbar>
-      <div class="flex flex-wrap items-center gap-[var(--jc-space-3)]">
-        <h2 class="text-lg font-[var(--jc-fw-semibold)]">域名替换</h2>
-        <ManageTabs :model-value="filter" :tabs="tabs" @update:model-value="onTab" />
-        <BaseTag v-if="stale > 0" variant="danger" size="xs">{{ stale }} 条公告超 7 天未处理</BaseTag>
-      </div>
-      <div class="flex flex-wrap items-center gap-[var(--jc-space-2)]">
-        <div class="w-[200px]">
-          <ManageInput v-model="keyword" size="sm" placeholder="搜域名 / 备注" />
+  <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
+    <ManagePageHeader title="域名替换" />
+    <ManageTable
+      :columns="columns"
+      :rows="rows"
+      row-key="id"
+      :loading="loading"
+      :total="total"
+      v-model:current="page"
+      :page-size="pageSize"
+      empty="暂无规则，点右上角「立即拉取公告」或「手工添加」"
+      actions-width="150px"
+      sticky-actions
+    >
+      <template #toolbar>
+        <div class="flex flex-wrap items-center gap-[var(--jc-space-3)]">
+          <ManageTabs :model-value="filter" :tabs="tabs" @update:model-value="onTab" />
+          <BaseTag v-if="stale > 0" variant="danger" size="xs">{{ stale }} 条公告超 7 天未处理</BaseTag>
         </div>
-        <ManageButton variant="ghost" @click="addRule">手工添加</ManageButton>
-        <ManageButton variant="gradient" @click="openFetch">立即拉取公告</ManageButton>
-      </div>
-    </template>
-
-    <template #cell="{ row: r, col }">
-      <template v-if="colKey(col) === 'type'">
-        <div class="flex flex-col items-start gap-1">
-          <BaseTag :variant="fieldVariant(r.field)" size="sm">{{ r.fieldLabel || r.field }}</BaseTag>
-          <span class="text-xs text-muted">{{ r.targetColumn || '本库不存储' }}</span>
+        <div class="flex flex-wrap items-center gap-[var(--jc-space-2)]">
+          <div class="w-[200px]">
+            <ManageInput v-model="keyword" size="sm" placeholder="搜域名 / 备注" />
+          </div>
+          <ManageButton variant="ghost" @click="addRule">手工添加</ManageButton>
+          <ManageButton variant="gradient" @click="openFetch">立即拉取公告</ManageButton>
         </div>
       </template>
 
-      <span v-else-if="colKey(col) === 'site'" class="text-xs text-muted">{{ scopeText(r) }}</span>
+      <template #cell="{ row: r, col }">
+        <template v-if="colKey(col) === 'type'">
+          <div class="flex flex-col items-start gap-1">
+            <BaseTag :variant="fieldVariant(r.field)" size="sm">{{ r.fieldLabel || r.field }}</BaseTag>
+            <span class="text-xs text-muted">{{ r.targetColumn || '本库不存储' }}</span>
+          </div>
+        </template>
 
-      <div v-else-if="colKey(col) === 'domain'">
-        <p class="break-all font-[var(--jc-fw-medium)]">
-          {{ r.fromHost }} <span class="text-muted">→</span> {{ r.toHost }}
-        </p>
-        <p v-if="r.sourceNote" class="mt-1 line-clamp-1 text-xs text-muted" :title="r.sourceNote">
-          {{ r.sourceNote }}
-        </p>
-        <p v-if="r.note" class="mt-1 line-clamp-1 text-xs text-muted" :title="r.note">{{ r.note }}</p>
-      </div>
+        <span v-else-if="colKey(col) === 'site'" class="text-xs text-muted">{{ scopeText(r) }}</span>
 
-      <span v-else-if="colKey(col) === 'announcedAt'" class="text-xs text-muted">
-        {{ r.announcedAt ? formatDateTime(r.announcedAt) : '—' }}
-      </span>
+        <div v-else-if="colKey(col) === 'domain'">
+          <p class="break-all font-[var(--jc-fw-medium)]">
+            {{ r.fromHost }} <span class="text-muted">→</span> {{ r.toHost }}
+          </p>
+          <p v-if="r.sourceNote" class="mt-1 line-clamp-1 text-xs text-muted" :title="r.sourceNote">
+            {{ r.sourceNote }}
+          </p>
+          <p v-if="r.note" class="mt-1 line-clamp-1 text-xs text-muted" :title="r.note">{{ r.note }}</p>
+        </div>
 
-      <template v-else-if="colKey(col) === 'source'">
-        <a
-          v-if="sourceLink(r)"
-          :href="sourceLink(r)"
-          target="_blank"
-          rel="noopener"
-          class="jc-hotarea text-[var(--jc-brand-purple)] underline"
-          title="打开公告原文"
-        >{{ sourceLabel(r) }}</a>
-        <span v-else class="text-muted">{{ sourceLabel(r) }}</span>
+        <span v-else-if="colKey(col) === 'announcedAt'" class="text-xs text-muted">
+          {{ r.announcedAt ? formatDateTime(r.announcedAt) : '—' }}
+        </span>
+
+        <template v-else-if="colKey(col) === 'source'">
+          <a
+            v-if="sourceLink(r)"
+            :href="sourceLink(r)"
+            target="_blank"
+            rel="noopener"
+            class="jc-hotarea text-[var(--jc-brand-purple)] underline"
+            title="打开公告原文"
+          >{{ sourceLabel(r) }}</a>
+          <span v-else class="text-muted">{{ sourceLabel(r) }}</span>
+        </template>
+
+        <StatusTag v-else-if="colKey(col) === 'state'" :value="r.state" :map="DOMAIN_RULE_STATE_MAP" />
       </template>
 
-      <StatusTag v-else-if="colKey(col) === 'state'" :value="r.state" :map="DOMAIN_RULE_STATE_MAP" />
-    </template>
-
-    <template #actions="{ row }">
-      <div class="flex flex-wrap justify-end gap-[var(--jc-space-1)]">
-        <!-- 操作列只留「预览」；具体动作（执行/无需替换/拒绝/重置）都在预览弹窗里 -->
-        <ManageButton variant="ghost" size="sm" @click="previewRule(row)">预览</ManageButton>
-        <ManageButton
-          v-if="row.state === 'pending'"
-          variant="ghost"
-          size="sm"
-          @click="editRule(row)"
-        >编辑</ManageButton>
-      </div>
-    </template>
-  </ManageTable>
+      <template #actions="{ row }">
+        <div class="flex flex-wrap justify-end gap-[var(--jc-space-1)]">
+          <!-- 操作列只留「预览」；具体动作（执行/无需替换/拒绝/重置）都在预览弹窗里 -->
+          <ManageButton variant="ghost" size="sm" @click="previewRule(row)">预览</ManageButton>
+          <ManageButton
+            v-if="row.state === 'pending'"
+            variant="ghost"
+            size="sm"
+            @click="editRule(row)"
+          >编辑</ManageButton>
+        </div>
+      </template>
+    </ManageTable>
+  </div>
 </template>

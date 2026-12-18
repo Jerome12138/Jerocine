@@ -5,6 +5,7 @@ import { toast } from '@/api/http'
 import ManageInput from '@/components/manage/ManageInput.vue'
 import ManageSwitch from '@/components/manage/ManageSwitch.vue'
 import ManageFormField from '@/components/manage/ManageFormField.vue'
+import ManageFormGrid from '@/components/manage/ManageFormGrid.vue'
 import ManageImageUpload from '@/components/manage/ManageImageUpload.vue'
 import ManageFormActions from '@/components/manage/ManageFormActions.vue'
 import { useAsyncAction } from '@/composables/useAsyncAction'
@@ -138,7 +139,7 @@ function submit(): void {
       />
     </ManageFormField>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-[var(--jc-space-4)]">
+    <ManageFormGrid>
       <ManageFormField label="生效开始" hint="留空 = 立即">
         <ManageInput
           :model-value="form.startStr"
@@ -153,7 +154,7 @@ function submit(): void {
           @update:model-value="(v) => (form.endStr = String(v))"
         />
       </ManageFormField>
-    </div>
+    </ManageFormGrid>
 
     <ManageFormField label="启用">
       <ManageSwitch

@@ -23,6 +23,9 @@ import ManageFormActions from '@/components/manage/ManageFormActions.vue'
 import ManageErrorState from '@/components/manage/ManageErrorState.vue'
 import ManageSheet from '@/components/manage/ManageSheet.vue'
 import ManageTable from '@/components/manage/ManageTable.vue'
+import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
+import ManagePanel from '@/components/manage/ManagePanel.vue'
+import ManageFormGrid from '@/components/manage/ManageFormGrid.vue'
 import StatusTag from '@/components/manage/StatusTag.vue'
 import type { TabItem } from '@/components/manage/ManageTabs.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
@@ -137,14 +140,11 @@ const rows = reactive<DemoRow[]>([
 
 <template>
   <div class="jc-gallery flex min-h-0 flex-col gap-[var(--jc-space-6)]">
-    <header class="flex flex-wrap items-end justify-between gap-[var(--jc-space-3)]">
-      <div>
-        <h1 class="text-2xl font-[var(--jc-fw-semibold)]">组件样式</h1>
-        <p class="text-secondary text-xs mt-1">
-          公共组件 + 设计令牌的唯一可视化验收页 · 主题令牌实时跟随（右上角切换 亮/暗）
-        </p>
-      </div>
-    </header>
+    <ManagePageHeader title="组件样式">
+      <template #sub>
+        公共组件 + 设计令牌的唯一可视化验收页 · 当前仅暗色主题（亮色主题已禁用，调好后再启用）
+      </template>
+    </ManagePageHeader>
 
     <!-- 1. 色板 -->
     <section class="jc-gallery__panel">
@@ -319,6 +319,34 @@ const rows = reactive<DemoRow[]>([
         <StatusTag value="err" :map="STATUS_MAP" />
         <StatusTag value="unknown" :map="STATUS_MAP" />
       </div>
+    </section>
+
+    <!-- 4.5 页面骨架（2026-12-18 后台列表/表单页按设计稿统一） -->
+    <section class="jc-gallery__panel">
+      <h2 class="jc-gallery__title">页面骨架 · ManagePageHeader / ManagePanel / ManageFormGrid</h2>
+      <ManagePageHeader title="页面标题示例" sub="副信息：共 12,486 条 · 最近同步 3 分钟前">
+        <template #actions>
+          <ManageButton variant="ghost">导出</ManageButton>
+          <ManageButton variant="gradient">＋ 新增</ManageButton>
+        </template>
+      </ManagePageHeader>
+      <ManagePanel
+        title="分区卡示例"
+        desc="后台设置/表单页唯一卡壳：卡片面 + 圆角 + 卡片阴影 + 标题行，标题不再手写 h2"
+        class="mt-[var(--jc-space-4)]"
+      >
+        <template #actions>
+          <ManageButton variant="ghost" size="sm">重新加载</ManageButton>
+        </template>
+        <ManageFormGrid>
+          <ManageFormField label="字段 A" hint="≥768px 两列，窄屏自动一列">
+            <ManageInput model-value="示例值" />
+          </ManageFormField>
+          <ManageFormField label="字段 B" required>
+            <ManageInput model-value="" placeholder="必填项示例" />
+          </ManageFormField>
+        </ManageFormGrid>
+      </ManagePanel>
     </section>
 
     <!-- 5. 数据展示 -->

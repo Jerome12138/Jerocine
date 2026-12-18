@@ -6,6 +6,7 @@ import type { TaskCenterItem } from '@/api/manage/tasks'
 import type { SpiderJob } from '@/api/manage/collect'
 import type { CollectFailure, CronTask, TaskOverview, TaskRun } from '@/types/manage'
 import ManageCard from '@/components/manage/ManageCard.vue'
+import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
 import BaseTag from '@/components/base/BaseTag.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
@@ -984,15 +985,12 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
 
 <template>
   <div class="container-page flex flex-1 min-h-0 flex-col py-[var(--jc-space-5)]">
-    <header class="flex shrink-0 items-center justify-between mb-[var(--jc-space-5)]">
-      <div>
-        <h1 class="text-2xl font-[var(--jc-fw-semibold)]">任务中心</h1>
-      </div>
-      <div class="flex items-center gap-[var(--jc-space-3)]">
+    <ManagePageHeader title="任务中心" class="shrink-0 mb-[var(--jc-space-5)]">
+      <template #actions>
         <span class="text-muted text-sm" v-if="jobsLoading || runsLoading">刷新中…</span>
         <ManageButton variant="outline" @click="loadAll">手动刷新</ManageButton>
-      </div>
-    </header>
+      </template>
+    </ManagePageHeader>
 
     <!-- 统计卡（统一 ManageCard，口径 = 仪表盘统计卡） -->
     <div class="grid shrink-0 grid-cols-2 lg:grid-cols-4 gap-[var(--jc-space-3)] mb-[var(--jc-space-5)]">

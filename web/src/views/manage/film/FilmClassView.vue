@@ -4,6 +4,7 @@ import { manageApi } from '@/api'
 import type { FilmClass } from '@/types/manage'
 import ManageSwitch from '@/components/manage/ManageSwitch.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
+import ManagePanel from '@/components/manage/ManagePanel.vue'
 import ManageErrorState from '@/components/manage/ManageErrorState.vue'
 import ManageIconButton from '@/components/manage/ManageIconButton.vue'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
@@ -158,13 +159,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="bg-surface rounded-card shadow-card p-[var(--jc-space-4)] md:p-[var(--jc-space-5)]">
-    <header class="flex items-center justify-between gap-[var(--jc-space-3)] mb-[var(--jc-space-4)]">
-      <div class="min-w-0">
-        <h2 class="text-lg font-[var(--jc-fw-semibold)]">影视分类管理</h2>
-        <p class="text-sm text-muted truncate">维护顶级与子分类的菜单显隐、影片可见性、名称与排序</p>
-      </div>
-      <div class="flex items-center gap-[var(--jc-space-2)] shrink-0">
+  <ManagePanel title="影视分类管理" desc="维护顶级与子分类的菜单显隐、影片可见性、名称与排序" class="gap-[var(--jc-space-4)]">
+      <template #actions>
         <ManageButton variant="ghost" @click="load">
           <BaseIcon name="refresh" size="16px" />
           <span class="hidden sm:inline">刷新</span>
@@ -172,8 +168,7 @@ onMounted(() => {
         <ManageButton variant="gradient" @click="openAddTop">
           <BaseIcon name="plus" size="16px" /> 新增分类
         </ManageButton>
-      </div>
-    </header>
+      </template>
 
     <div v-if="loading" class="flex flex-col gap-[var(--jc-space-3)]">
       <BaseSkeleton v-for="i in 4" :key="i" shape="rect" height="64px" />
@@ -289,7 +284,7 @@ onMounted(() => {
         </ul>
       </article>
     </div>
-  </section>
+  </ManagePanel>
 </template>
 
 <style scoped>

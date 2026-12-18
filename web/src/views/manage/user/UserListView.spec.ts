@@ -110,7 +110,7 @@ describe('UserListView 用户管理(列表骨架/分页/状态列)', () => {
 
   it('搜索: 关键字随请求提交且回到第 1 页', async () => {
     const { w } = await mountAll()
-    const toolbar = w.find('header')
+    const toolbar = w.find('section header')
     await toolbar.find('input').setValue('ali')
     await toolbar.findAll('button').find((b) => b.text().includes('搜索'))!.trigger('click')
     await flushPromises()
@@ -119,7 +119,7 @@ describe('UserListView 用户管理(列表骨架/分页/状态列)', () => {
 
   it('搜索框有独立宽度容器, 桌面端不换行', async () => {
     const { w } = await mountAll()
-    const toolbar = w.find('header')
+    const toolbar = w.find('section header')
     const keyword = toolbar.find('input')
     expect(keyword.element.parentElement?.className).toContain('sm:w-[220px]')
     const row = keyword.element.parentElement?.parentElement
@@ -175,8 +175,8 @@ describe('UserListView 用户管理(列表骨架/分页/状态列)', () => {
     }))
     const { w } = await mountAll()
     // 初始 load 仍挂起, 点搜索发起第二次 load 并先返回
-    w.find('header').find('input').setValue('x')
-    await w.find('header').findAll('button').find((b) => b.text().includes('搜索'))!.trigger('click')
+    w.find('section header').find('input').setValue('x')
+    await w.find('section header').findAll('button').find((b) => b.text().includes('搜索'))!.trigger('click')
     await flushPromises()
     expect(w.text()).toContain('fresh')
 

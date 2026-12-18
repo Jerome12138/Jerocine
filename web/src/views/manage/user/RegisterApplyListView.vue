@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue'
 import { manageApi } from '@/api'
 import type { RegisterApplyRow, RegisterApplyStatus } from '@/types/manage'
 import ManageTable from '@/components/manage/ManageTable.vue'
+import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
 import ManageSelect from '@/components/manage/ManageSelect.vue'
@@ -118,6 +119,8 @@ async function resend(row: RegisterApplyRow): Promise<void> {
 
 <template>
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
+    <ManagePageHeader title="注册审核" />
+
     <!-- 加载失败且无旧数据可显示: 明确错误态+重试, 不冒充"暂无注册申请"(§C8#1 收口 ManageErrorState card) -->
     <ManageErrorState
       v-if="paged.loadError.value && !paged.rows.value.length"
@@ -139,7 +142,6 @@ async function resend(row: RegisterApplyRow): Promise<void> {
       :page-size="paged.pageSize.value"
     >
       <template #toolbar>
-        <h2 class="text-lg font-[var(--jc-fw-semibold)]">注册审核</h2>
         <!-- 输入框单独给宽度: ManageInput 自身是 w-full, 直接放进 flex 会独占一行把按钮挤到下一行 -->
         <div class="flex flex-wrap items-center gap-[var(--jc-space-2)] sm:flex-nowrap">
           <div class="w-full sm:w-[220px]">

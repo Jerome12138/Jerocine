@@ -22,6 +22,7 @@ import { toast } from '@/api/http'
 import type { LiveChannelManage, LiveSourceManage } from '@/types/live'
 import ManageButton from '@/components/manage/ManageButton.vue'
 import ManageTable from '@/components/manage/ManageTable.vue'
+import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
 import { probeLiveChannelsLimited } from '@/utils/live'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
@@ -799,11 +800,12 @@ onMounted(async () => {
 
 <template>
   <div class="jc-livemgr flex flex-1 min-h-0 flex-col">
-    <header class="jc-livemgr__head shrink-0">
-      <div>
-        <h1 class="text-2xl font-[var(--jc-fw-semibold)]">直播源</h1>
-        <p class="jc-livemgr__desc">维护直播页的 m3u 播放列表源；保存/停用后公开频道列表立即刷新。</p>
-      </div>
+    <ManagePageHeader
+      title="直播源"
+      sub="维护直播页的 m3u 播放列表源；保存/停用后公开频道列表立即刷新。"
+      class="shrink-0 mb-[var(--jc-space-5)]"
+    >
+      <template #actions>
       <div class="flex items-center gap-[var(--jc-space-3)]">
         <label class="jc-livemgr__toggle-label" :title="`直播顶栏入口${liveNavOn ? '（已开）' : '（已关）'}: 仅控制 web 顶部导航是否显示「直播」; 侧边栏固定显示, 不受此开关控制`">
           <span class="jc-livemgr__toggle-state" :class="{ 'jc-livemgr__toggle-state--on': liveNavOn }">
@@ -820,7 +822,8 @@ onMounted(async () => {
           新增直播源
         </ManageButton>
       </div>
-    </header>
+      </template>
+    </ManagePageHeader>
 
     <!-- 加载失败错误态: 收口 ManageErrorState plain 形态(§6 组合组件), 视觉沿用原 jc-livemgr__error -->
     <ManageErrorState
@@ -1254,18 +1257,6 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.jc-livemgr__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--jc-space-4);
-  margin-bottom: var(--jc-space-5);
-}
-.jc-livemgr__desc {
-  margin-top: 4px;
-  font-size: var(--jc-fs-sm);
-  color: var(--jc-text-secondary);
-}
 /* 加载失败错误块样式已收口 ManageErrorState plain 形态(§6 组合组件) */
 .jc-livemgr__danger {
   color: var(--jc-danger, var(--jc-danger));

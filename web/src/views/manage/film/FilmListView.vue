@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { manageApi } from '@/api'
 import type { FilmClass, ManageFilmRow, ManageFilmStatus } from '@/types/manage'
 import ManageTable from '@/components/manage/ManageTable.vue'
+import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
 import ManageSelect from '@/components/manage/ManageSelect.vue'
@@ -237,6 +238,10 @@ onMounted(() => {
 <template>
   <!-- 页面根只提供纵向 flex + 间距; 表格高度链由 ManageLayout .jc-manage-main(表格线 T0)贯通 -->
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
+    <ManagePageHeader title="影片管理">
+      <template #sub>共 {{ paged.total.value }} 部</template>
+    </ManagePageHeader>
+
     <!-- 加载失败且无旧数据可显示: 明确错误态+重试, 不冒充"未找到影片"(错误卡收口 ManageErrorState §6) -->
     <ManageErrorState
       v-if="paged.loadError.value && !paged.rows.value.length"
@@ -259,7 +264,6 @@ onMounted(() => {
     >
       <template #toolbar>
         <div class="flex items-center gap-[var(--jc-space-3)] flex-wrap">
-          <h2 class="text-lg font-[var(--jc-fw-semibold)]">影片管理</h2>
           <ManageTabs variant="segment" :model-value="status" :tabs="FILM_STATUS_TABS" @update:model-value="switchStatus" />
           <!-- 分类筛选(级联选择器): 紧随页签, 放左侧 -->
           <div ref="catFilterRef" class="relative">

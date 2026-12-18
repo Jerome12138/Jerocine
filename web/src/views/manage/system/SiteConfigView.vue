@@ -10,6 +10,9 @@ import ManageInput from '@/components/manage/ManageInput.vue'
 import ManageTextarea from '@/components/manage/ManageTextarea.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
 import ManageFormActions from '@/components/manage/ManageFormActions.vue'
+import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
+import ManagePanel from '@/components/manage/ManagePanel.vue'
+import ManageFormGrid from '@/components/manage/ManageFormGrid.vue'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 import MailConfigCard from './MailConfigCard.vue'
@@ -228,14 +231,10 @@ onMounted(load)
 
 <template>
   <div class="flex flex-col gap-[var(--jc-space-4)]">
-    <header class="flex flex-wrap items-end justify-between gap-2">
-      <div>
-        <h1 class="text-lg font-[var(--jc-fw-semibold)]">系统设置</h1>
-        <p class="text-sm text-muted">
-          站点信息 / 注册与邮件 / TMDB / 账号与安全 / 采集性能 —— 每张卡独立保存，保存即生效（标注"下次生效"的除外）
-        </p>
-      </div>
-    </header>
+    <ManagePageHeader
+      title="系统设置"
+      sub="站点信息 / 注册与邮件 / TMDB / 账号与安全 / 采集性能 —— 每张卡独立保存，保存即生效（标注“下次生效”的除外）"
+    />
 
     <!-- 加载失败: 明确错误态 + 重试; 各卡保存禁用, 防止以空值/默认值覆盖库内配置 -->
     <section
@@ -250,13 +249,11 @@ onMounted(load)
 
     <div class="grid grid-cols-1 gap-[var(--jc-space-5)] xl:grid-cols-2">
       <!-- 站点信息 -->
-      <section
-        class="bg-surface rounded-card shadow-card p-[var(--jc-space-6)] flex flex-col gap-[var(--jc-space-5)]"
+      <ManagePanel
+        title="站点信息"
+        desc="站名、Logo、SEO 与维护提示；域名同时用于邮件里的激活/重置链接"
+        class="gap-[var(--jc-space-5)]"
       >
-        <header>
-          <h2 class="text-lg font-[var(--jc-fw-semibold)]">站点信息</h2>
-          <p class="mt-1 text-sm text-muted">站名、Logo、SEO 与维护提示；域名同时用于邮件里的激活/重置链接</p>
-        </header>
 
         <div v-if="loading" class="flex flex-col gap-[var(--jc-space-3)]">
           <BaseSkeleton v-for="i in 5" :key="i" shape="rect" height="44px" />
@@ -267,7 +264,7 @@ onMounted(load)
           class="flex flex-1 flex-col gap-[var(--jc-space-4)]"
           @submit.prevent="submit"
         >
-          <div class="grid grid-cols-1 gap-[var(--jc-space-4)] sm:grid-cols-2">
+          <ManageFormGrid>
             <ManageFormField label="站点名称" required>
               <ManageInput v-model="form.siteName" />
             </ManageFormField>
@@ -280,7 +277,7 @@ onMounted(load)
             <ManageFormField label="SEO 关键词">
               <ManageInput v-model="form.keyword" placeholder="逗号分隔" />
             </ManageFormField>
-          </div>
+          </ManageFormGrid>
           <ManageFormField label="SEO 描述">
             <ManageTextarea v-model="form.describe" :rows="2" />
           </ManageFormField>
@@ -307,7 +304,7 @@ onMounted(load)
             @cancel="resetBasic"
           />
         </form>
-      </section>
+      </ManagePanel>
 
       <!-- 注册与邮件通道(原独立页) -->
       <MailConfigCard />
@@ -316,11 +313,8 @@ onMounted(load)
       <DanmuConfigCard />
 
       <!-- TMDB -->
-      <section
-        class="bg-surface rounded-card shadow-card p-[var(--jc-space-6)] flex flex-col gap-[var(--jc-space-4)]"
-      >
-        <header class="flex flex-wrap items-center gap-[var(--jc-space-2)]">
-          <h2 class="text-lg font-[var(--jc-fw-semibold)]">TMDB 横图</h2>
+      <ManagePanel title="TMDB 横图">
+        <template #title>
           <span
             class="rounded-full px-2 py-0.5 text-xs"
             :class="tmdb.set ? 'bg-primary/10 text-primary' : 'bg-muted/20 text-muted'"
@@ -328,7 +322,7 @@ onMounted(load)
           >
             {{ tmdb.set ? `已配置 ${tmdb.masked}` : '未配置' }}
           </span>
-        </header>
+        </template>
         <p class="text-sm text-muted">
           用于首页轮播横图（backdrop）回填。支持 v3 API Key 或 v4 Read Access Token，保存前自动验真；
           清除后回填停用，已落地图不受影响。
@@ -352,16 +346,11 @@ onMounted(load)
           @cancel="clearKey"
           @confirm="saveKey"
         />
-      </section>
+      </ManagePanel>
 
       <!-- 账号与安全 -->
-      <section
-        class="bg-surface rounded-card shadow-card p-[var(--jc-space-6)] flex flex-col gap-[var(--jc-space-4)]"
-      >
-        <header>
-          <h2 class="text-lg font-[var(--jc-fw-semibold)]">账号与安全</h2>
-          <p class="mt-1 text-sm text-muted">登录策略：改动在<b>下次登录</b>时生效，不会立即踢掉在线设备</p>
-        </header>
+      <ManagePanel title="账号与安全">
+        <template #desc>登录策略：改动在<b>下次登录</b>时生效，不会立即踢掉在线设备</template>
         <ManageFormField label="登录有效期（小时）" hint="只影响之后新签发的 token；默认 168（7 天）">
           <ManageInput v-model="runtime.authTokenTtlHours" type="number" />
         </ManageFormField>
@@ -378,16 +367,11 @@ onMounted(load)
             保存
           </ManageButton>
         </div>
-      </section>
+      </ManagePanel>
 
       <!-- 采集性能 -->
-      <section
-        class="bg-surface rounded-card shadow-card p-[var(--jc-space-6)] flex flex-col gap-[var(--jc-space-4)]"
-      >
-        <header>
-          <h2 class="text-lg font-[var(--jc-fw-semibold)]">采集性能</h2>
-          <p class="mt-1 text-sm text-muted">改动在<b>下一轮采集</b>生效，不打断进行中的轮次</p>
-        </header>
+      <ManagePanel title="采集性能">
+        <template #desc>改动在<b>下一轮采集</b>生效，不打断进行中的轮次</template>
         <ManageFormField
           label="采集并发上限（总）"
           hint="默认 32；实际并发 = min(本值, 主站/从站硬上限, 本轮页数)"
@@ -416,7 +400,7 @@ onMounted(load)
             保存
           </ManageButton>
         </div>
-      </section>
+      </ManagePanel>
     </div>
   </div>
 </template>

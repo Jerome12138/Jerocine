@@ -24,6 +24,7 @@ import type {
   IssueStatusFilter
 } from '@/api/manage/telemetry'
 import ManageCard from '@/components/manage/ManageCard.vue'
+import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
 import BaseTag from '@/components/base/BaseTag.vue'
@@ -196,9 +197,8 @@ watch(statusFilter, () => void loadAll())
 
 <template>
   <div class="container-page py-[var(--jc-space-5)]">
-    <header class="flex items-center justify-between mb-[var(--jc-space-5)]">
-      <h1 class="text-2xl font-[var(--jc-fw-semibold)]">埋点监控</h1>
-      <div class="flex items-center gap-[var(--jc-space-3)]">
+    <ManagePageHeader title="埋点监控" class="mb-[var(--jc-space-5)]">
+      <template #actions>
         <div class="w-[120px] shrink-0">
           <!-- 工具栏行不标 size: 随标准档, 与同行归一后的「刷新」按钮同高(B5 size 归一) -->
           <ManageSelect v-model="days" :options="DAYS_OPTIONS" aria-label="时间范围" />
@@ -206,8 +206,8 @@ watch(statusFilter, () => void loadAll())
         <ManageButton variant="ghost" :loading="loading" @click="loadAll()">
           <BaseIcon name="refresh" size="16px" /> 刷新
         </ManageButton>
-      </div>
-    </header>
+      </template>
+    </ManagePageHeader>
 
     <!-- 初次加载骨架: 加载中不渲染空态文案, 与「确实没数据」区分 -->
     <template v-if="!overview && !error">

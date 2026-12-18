@@ -24,6 +24,7 @@ import type { Column } from '@/components/manage/ManageTable.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
 import ManageCard from '@/components/manage/ManageCard.vue'
 import ManageFormField from '@/components/manage/ManageFormField.vue'
+import ManageFormGrid from '@/components/manage/ManageFormGrid.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
 import ManageTextarea from '@/components/manage/ManageTextarea.vue'
 import ManageSelect from '@/components/manage/ManageSelect.vue'
@@ -321,7 +322,7 @@ onMounted(() => void load(1))
           可选更新可点「暂不更新」（同一版本不再打扰）。
         </p>
 
-        <div class="grid gap-[var(--jc-space-4)] grid-cols-1 md:grid-cols-2">
+        <ManageFormGrid>
           <ManageFormField label="渠道">
             <ManageSelect v-model="form.channel" :options="channelOptions" />
           </ManageFormField>
@@ -334,7 +335,7 @@ onMounted(() => void load(1))
               <ManageButton variant="ghost" size="sm" @click="suggestCode">填最大值+1</ManageButton>
             </div>
           </ManageFormField>
-        </div>
+        </ManageFormGrid>
 
         <ManageFormField label="版本名（versionName）" hint="弹窗标题里显示，例如 1.2.0">
           <ManageInput v-model="form.versionName" placeholder="例如 1.2.0" />

@@ -6,6 +6,7 @@ import { ApiError } from '@/types/api'
 import type { LoginSessionRow } from '@/types/manage'
 import { useUserStore } from '@/stores/user'
 import ManageTable from '@/components/manage/ManageTable.vue'
+import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
 import ManageErrorState from '@/components/manage/ManageErrorState.vue'
@@ -99,6 +100,10 @@ onMounted(load)
 
 <template>
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
+    <ManagePageHeader title="在线会话">
+      <template #sub>共 {{ rows.length }} 条 · 最近活跃倒序</template>
+    </ManagePageHeader>
+
     <!-- 加载失败且无旧数据可显示: 明确错误态+重试, 不冒充"暂无会话"空态(§C8#1 收口 ManageErrorState card) -->
     <ManageErrorState
       v-if="loadError && !rows.length"
@@ -117,10 +122,6 @@ onMounted(load)
       actions-width="120px"
     >
       <template #toolbar>
-        <div class="flex items-baseline gap-[var(--jc-space-3)]">
-          <h2 class="text-lg font-[var(--jc-fw-semibold)]">在线会话</h2>
-          <span class="text-xs text-muted">共 {{ rows.length }} 条 · 最近活跃倒序</span>
-        </div>
         <div class="flex items-center gap-[var(--jc-space-2)]">
           <div class="w-[220px]">
             <ManageInput

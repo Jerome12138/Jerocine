@@ -61,12 +61,27 @@
   `ManageButton` `ManageIconButton` `ManageInput` `ManageTextarea` `ManageSelect` `ManageCheckbox`
   `ManageSwitch` `ManageTabs` `ManageCard` `ManageFormField` `ManageFormActions` `ManageErrorState`
   `ManageSheet` `ManageTable` `StatusTag` `ManageCascader` `ManageImageUpload` `SchedulePicker`
+- **管理端页面骨架（2026-12-18 设计稿「后台页面」落位）**：`components/manage/*`
+  `ManagePageHeader`（页面级标题：title / sub / #actions；设计稿 `.page-head`）
+  `ManagePanel`（分区卡壳：title / desc / #title / #desc / #actions；设计稿 `.panel`）
+  `ManageFormGrid`（表单两列栅格：<768 一列、≥768 两列；设计稿 `.form-grid`）
+
+### 后台页面骨架约定（按设计稿）
+
+- 页面最上方是 **`ManagePageHeader`**，一页一个；表格页的标题**不再放进** `ManageTable` 的 `#toolbar`
+  （`#toolbar` 只放筛选/搜索/刷新等表格工具）。
+- 卡片/分区标题一律用 **`ManagePanel`** 的 `title` / `desc`，不再手写
+  `<section class="bg-surface rounded-card shadow-card p-..."> + <header><h2>…`。
+- 成对字段用 **`ManageFormGrid`**，不再手写 `grid grid-cols-1 md:grid-cols-2 gap-...`。
+- 表格 `ManageTable` 自带设计稿样式：表头小号大写 + 字距、行悬停左侧 3px 强调内嵌条、
+  移动端卡片列表（`mobile-card` 插槽）与内置分页条；页面不要再包一层卡片。
+
 ### 硬规则
 
 1. **有公共组件就不许自己写**：视图不得裸写 `<button>` / `<input>` / `<textarea>` / `<select>`；
    统计卡用 `ManageCard`（图标底色走语义 `tone`，禁止传 `tint="from-[#xxx]"` 这类色值类）；
    对话框/抽屉用 `BaseDialog` / `ManageSheet`；空态/错误/骨架用 `BaseEmpty` / `ManageErrorState` / `BaseSkeleton`。
-2. 现有存量裸控件守住**只减不增**基线（`design-system.spec.ts` 的 `BASELINE = 53`）：
+2. 现有存量裸控件守住**只减不增**基线（`design-system.spec.ts` 的 `BASELINE = 49`）：
    每把一处接到公共组件上，就把基线同步减掉对应数量。
 3. 公共组件展示页：**管理后台 `/manage/ui`（「组件样式」菜单）**，即设计系统的可视化验收页；
    新增公共组件必须同时补到这一页。

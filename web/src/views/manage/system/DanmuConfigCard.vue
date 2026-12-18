@@ -7,6 +7,7 @@ import ManageFormField from '@/components/manage/ManageFormField.vue'
 import ManageCheckbox from '@/components/manage/ManageCheckbox.vue'
 import ManageSwitch from '@/components/manage/ManageSwitch.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
+import ManagePanel from '@/components/manage/ManagePanel.vue'
 import ManageFormActions from '@/components/manage/ManageFormActions.vue'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import { useAsyncAction } from '@/composables/useAsyncAction'
@@ -87,17 +88,12 @@ onMounted(load)
 </script>
 
 <template>
-  <section
-    class="bg-surface rounded-card shadow-card p-[var(--jc-space-6)] flex flex-col gap-[var(--jc-space-5)]"
-  >
-    <header>
-      <h2 class="text-lg font-[var(--jc-fw-semibold)]">弹幕服务</h2>
-      <p class="mt-1 text-sm text-muted">
-        总开关默认关闭；开启后播放页按标题提供 dandanplay
-        聚合弹幕（整集匹配）。平台勾选为开放面白名单（与弹幕壳
-        ID_PREFIX 对应），当前聚合链路不按平台过滤。
-      </p>
-    </header>
+  <ManagePanel title="弹幕服务" class="gap-[var(--jc-space-5)]">
+    <template #desc>
+      总开关默认关闭；开启后播放页按标题提供 dandanplay
+      聚合弹幕（整集匹配）。平台勾选为开放面白名单（与弹幕壳
+      ID_PREFIX 对应），当前聚合链路不按平台过滤。
+    </template>
 
     <div v-if="loading" class="flex flex-col gap-[var(--jc-space-3)]">
       <BaseSkeleton v-for="i in 5" :key="i" shape="rect" height="44px" />
@@ -164,5 +160,5 @@ onMounted(load)
         @confirm="submit"
       />
     </form>
-  </section>
+  </ManagePanel>
 </template>

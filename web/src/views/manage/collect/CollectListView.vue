@@ -4,6 +4,7 @@ import { manageApi } from '@/api'
 import type { CollectSource } from '@/types/manage'
 import type { SourceHealthRow } from '@/api/manage/collect'
 import ManageTable from '@/components/manage/ManageTable.vue'
+import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
 import ManageSelect from '@/components/manage/ManageSelect.vue'
@@ -696,6 +697,18 @@ onMounted(() => {
 <template>
   <!-- 页面根: flex 高度链(.jc-manage-main 提供), 表格 fit 自适应 -->
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-3)]">
+  <ManagePageHeader title="采集源管理">
+    <template #sub>
+      <template v-if="hasAnyHealth">
+        <span class="text-[var(--jc-success)]">健康 {{ healthSummary.healthy }}</span>
+        <span v-if="healthSummary.degraded" class="text-[var(--jc-warning)]">降级 {{ healthSummary.degraded }}</span>
+        <span v-if="healthSummary.down" class="text-[var(--jc-danger)]">已停采 {{ healthSummary.down }}</span>
+        <span v-if="healthSummary.untested">未测 {{ healthSummary.untested }}</span>
+      </template>
+      <span v-else>健康面板尚未检测</span>
+    </template>
+  </ManagePageHeader>
+
   <!-- 加载失败: 明确报错 + 重试, 不落到"暂无采集源"空态(§C8#1 收口 ManageErrorState banner) -->
   <ManageErrorState
     v-if="loadError && !loading"
@@ -715,18 +728,6 @@ onMounted(() => {
     :empty="loadError ? undefined : '暂无采集源，点击右上角新增'"
   >
     <template #toolbar>
-      <div class="min-w-0">
-        <h2 class="text-lg font-[var(--jc-fw-semibold)]">采集源管理</h2>
-        <p class="text-xs text-muted mt-[var(--jc-space-1)] flex flex-wrap gap-x-[var(--jc-space-2)]">
-          <template v-if="hasAnyHealth">
-            <span class="text-[var(--jc-success)]">健康 {{ healthSummary.healthy }}</span>
-            <span v-if="healthSummary.degraded" class="text-[var(--jc-warning)]">降级 {{ healthSummary.degraded }}</span>
-            <span v-if="healthSummary.down" class="text-[var(--jc-danger)]">已停采 {{ healthSummary.down }}</span>
-            <span v-if="healthSummary.untested">未测 {{ healthSummary.untested }}</span>
-          </template>
-          <span v-else class="text-muted">健康面板尚未检测</span>
-        </p>
-      </div>
       <div class="flex gap-[var(--jc-space-2)] items-center flex-wrap">
         <label class="text-sm text-secondary shrink-0">采集时长:</label>
         <div class="w-[120px] shrink-0">

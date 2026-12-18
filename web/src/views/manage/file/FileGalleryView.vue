@@ -7,6 +7,7 @@ import BaseEmpty from '@/components/base/BaseEmpty.vue'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import BasePagination from '@/components/base/BasePagination.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
+import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import ManageErrorState from '@/components/manage/ManageErrorState.vue'
 import ManageIconButton from '@/components/manage/ManageIconButton.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
@@ -95,18 +96,14 @@ async function remove(item: FileItem): Promise<void> {
 
 <template>
   <section class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
-    <header class="flex items-center justify-between">
-      <div>
-        <h2 class="text-lg font-[var(--jc-fw-semibold)]">文件库</h2>
-        <p class="text-sm text-muted">站点已上传的图片 / 视频资源</p>
-      </div>
-      <div class="flex items-center gap-[var(--jc-space-2)]">
+    <ManagePageHeader title="文件库" sub="站点已上传的图片 / 视频资源">
+      <template #actions>
         <ManageTabs v-model="typeFilter" :tabs="filterOptions" variant="segment" />
         <ManageButton variant="ghost" @click="load">
           <BaseIcon name="refresh" size="16px" /> 刷新
         </ManageButton>
-      </div>
-    </header>
+      </template>
+    </ManagePageHeader>
 
     <div
       v-if="loading"

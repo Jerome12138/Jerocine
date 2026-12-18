@@ -4,6 +4,7 @@ import * as collectApi from '@/api/manage/collect'
 import type { SpiderJob } from '@/api/manage/collect'
 import ManageButton from '@/components/manage/ManageButton.vue'
 import ManageTable from '@/components/manage/ManageTable.vue'
+import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
 import StatusTag from '@/components/manage/StatusTag.vue'
 import type { StatusMap } from '@/components/manage/StatusTag.vue'
@@ -172,13 +173,12 @@ const hasJobs = computed(() => jobs.value.length > 0)
 
 <template>
   <div class="container-page flex flex-1 min-h-0 flex-col py-[var(--jc-space-5)]">
-    <header class="flex items-center justify-between mb-[var(--jc-space-4)] shrink-0">
-      <h1 class="text-2xl font-[var(--jc-fw-semibold)]">采集任务监控</h1>
-      <div class="flex items-center gap-[var(--jc-space-3)]">
+    <ManagePageHeader title="采集任务监控" class="mb-[var(--jc-space-4)] shrink-0">
+      <template #actions>
         <span class="text-muted text-sm" v-if="loading">刷新中…</span>
         <ManageButton variant="outline" @click="load">手动刷新</ManageButton>
-      </div>
-    </header>
+      </template>
+    </ManagePageHeader>
 
     <!-- 有旧数据但上次刷新失败: 顶部浅提示, 列表仍展示 -->
     <div v-if="loadFailed && hasJobs" class="jc-job__stale text-center mb-[var(--jc-space-3)] shrink-0">

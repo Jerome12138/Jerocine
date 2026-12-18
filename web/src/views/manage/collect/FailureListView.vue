@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import * as collectApi from '@/api/manage/collect'
 import type { CollectFailure } from '@/types/manage'
 import ManageTable from '@/components/manage/ManageTable.vue'
+import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import ManageTabs from '@/components/manage/ManageTabs.vue'
 import type { TabItem } from '@/components/manage/ManageTabs.vue'
 import StatusTag from '@/components/manage/StatusTag.vue'
@@ -150,6 +151,10 @@ onMounted(async () => {
 
 <template>
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
+    <ManagePageHeader title="采集失败台账">
+      <template #sub>共 {{ total }} 条</template>
+    </ManagePageHeader>
+
     <!-- 加载失败: 明确报错 + 重试, 不落"暂无失败记录"空态(§C8#1 收口 ManageErrorState banner) -->
     <ManageErrorState
       v-if="loadError"
@@ -172,10 +177,7 @@ onMounted(async () => {
       actions-width="120px"
     >
       <template #toolbar>
-        <div class="flex items-center gap-[var(--jc-space-3)] flex-wrap">
-          <h2 class="text-lg font-[var(--jc-fw-semibold)]">采集失败台账</h2>
-          <ManageTabs variant="segment" :model-value="status" :tabs="statusTabs" @update:model-value="switchStatus" />
-        </div>
+        <ManageTabs variant="segment" :model-value="status" :tabs="statusTabs" @update:model-value="switchStatus" />
         <div class="flex gap-[var(--jc-space-2)] flex-wrap">
           <ManageButton variant="ghost" @click="refresh">
             <BaseIcon name="refresh" size="16px" /> 刷新

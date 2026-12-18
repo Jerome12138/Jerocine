@@ -13,6 +13,7 @@ import BasePagination from '@/components/base/BasePagination.vue'
 import ManageTabs from '@/components/manage/ManageTabs.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
 import ManageCard from '@/components/manage/ManageCard.vue'
+import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import type { ManageCardTone } from '@/components/manage/ManageCard.vue'
 import type { TabItem } from '@/components/manage/ManageTabs.vue'
 import { formatShortDateTime } from '@/utils/format'
@@ -211,10 +212,11 @@ const cards = computed<DashCard[]>(() => {
 
 <template>
   <div class="flex min-h-0 flex-col gap-[var(--jc-space-6)]">
-    <header class="flex items-center justify-between">
-      <h1 class="text-2xl font-[var(--jc-fw-semibold)]">仪表盘</h1>
-      <ManageButton link type="primary" @click="load">刷新</ManageButton>
-    </header>
+    <ManagePageHeader title="仪表盘">
+      <template #actions>
+        <ManageButton link type="primary" @click="load">刷新</ManageButton>
+      </template>
+    </ManagePageHeader>
 
     <!-- loading 骨架 -->
     <div v-if="loading" class="grid grid-cols-1 md:grid-cols-3 gap-[var(--jc-space-4)]">

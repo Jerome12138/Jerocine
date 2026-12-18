@@ -4,6 +4,7 @@ import { manageApi } from '@/api'
 import type { Banner, BannerBoard, EffectiveSlide, InactiveBanner } from '@/types/manage'
 import ManageButton from '@/components/manage/ManageButton.vue'
 import ManageTable from '@/components/manage/ManageTable.vue'
+import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
 import ManageTabs from '@/components/manage/ManageTabs.vue'
 import type { TabItem } from '@/components/manage/ManageTabs.vue'
@@ -365,14 +366,9 @@ onUnmounted(() => {
 
 <template>
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-3)]">
-    <header class="flex items-center justify-between gap-[var(--jc-space-3)] flex-wrap shrink-0">
-      <div class="flex items-center gap-[var(--jc-space-2)] flex-wrap min-w-0">
-        <h2 class="text-lg font-[var(--jc-fw-semibold)]">首页轮播</h2>
-        <span class="text-muted text-xs">
-          共 {{ active.length }} 位 · 前 {{ liveCount }} 位对外生效 · 8 榜前 2 权重混排 · 中国大陆保底 · 每 30 秒刷新
-        </span>
-      </div>
-      <div class="flex gap-[var(--jc-space-2)]">
+    <ManagePageHeader title="首页轮播" class="shrink-0">
+      <template #sub>共 {{ active.length }} 位 · 前 {{ liveCount }} 位对外生效 · 8 榜前 2 权重混排 · 中国大陆保底 · 每 30 秒刷新</template>
+      <template #actions>
         <ManageButton variant="ghost" :loading="busy" :disabled="busy" @click="refreshHot">
           <BaseIcon name="refresh" size="16px" /> 立即刷新榜单
         </ManageButton>
@@ -382,8 +378,8 @@ onUnmounted(() => {
         <ManageButton variant="gradient" @click="openAdd">
           <BaseIcon name="plus" size="16px" /> 新增
         </ManageButton>
-      </div>
-    </header>
+      </template>
+    </ManagePageHeader>
 
     <ManageTabs variant="segment" :model-value="view" :tabs="tabs" @update:model-value="view = $event" />
 

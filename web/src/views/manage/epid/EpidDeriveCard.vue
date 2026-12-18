@@ -4,6 +4,7 @@ import { manageApi } from '@/api'
 import { toast } from '@/api/http'
 import type { EpidFunnelReport, EpidOverrideImportItem, EpidOverrideListResp, EpidReport } from '@/api/manage/epid'
 import ManageButton from '@/components/manage/ManageButton.vue'
+import ManagePanel from '@/components/manage/ManagePanel.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
 import ManageTextarea from '@/components/manage/ManageTextarea.vue'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
@@ -286,17 +287,12 @@ onMounted(() => {
 </script>
 
 <template>
-  <section
-    class="bg-surface rounded-card shadow-card p-[var(--jc-space-6)] flex flex-col gap-[var(--jc-space-5)]"
-  >
-    <header>
-      <h2 class="text-lg font-[var(--jc-fw-semibold)]">集身份（epid）派生</h2>
-      <p class="mt-1 text-sm text-muted">
-        把"整片所有源的集名"归一出集身份（自带期号 → 他源桥接 → 锚点），落派生表供切源/续播定位。
-        任务**异步**执行、与采集收尾的自动触发互斥；期间可随时刷新看进度。
-        到点自动停；**没跑完请再点「补缺」续跑**（不要再点「清空重建」）。
-      </p>
-    </header>
+  <ManagePanel title="集身份（epid）派生" class="gap-[var(--jc-space-5)]">
+    <template #desc>
+      把"整片所有源的集名"归一出集身份（自带期号 → 他源桥接 → 锚点），落派生表供切源/续播定位。
+      任务**异步**执行、与采集收尾的自动触发互斥；期间可随时刷新看进度。
+      到点自动停；**没跑完请再点「补缺」续跑**（不要再点「清空重建」）。
+    </template>
 
     <div class="flex flex-wrap items-end gap-[var(--jc-space-4)] text-sm">
       <label class="flex flex-col gap-1">
@@ -615,5 +611,5 @@ onMounted(() => {
         empty="台账为空 —— 先导入候选"
       />
     </div>
-  </section>
+  </ManagePanel>
 </template>

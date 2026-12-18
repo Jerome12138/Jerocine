@@ -429,7 +429,7 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
           <tr
             v-for="row in displayRows"
             :key="String(row[props.rowKey])"
-            class="group border-b border-subtle hover:bg-elevated transition-colors"
+            class="jc-table__row group border-b border-subtle hover:bg-[var(--jc-bg-hover)] transition-colors"
           >
             <td
               v-for="col in props.columns"
@@ -450,7 +450,7 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
               class="jc-table__td px-[var(--jc-space-4)] text-right"
               :class="
                 props.stickyActions
-                  ? 'sticky right-0 z-[1] bg-surface transition-colors group-hover:bg-elevated'
+                  ? 'sticky right-0 z-[1] bg-surface transition-colors group-hover:bg-[var(--jc-bg-hover)]'
                   : ''
               "
             >
@@ -498,5 +498,21 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
 .jc-table__td {
   padding-top: var(--jc-table-cell-py, 10px);
   padding-bottom: var(--jc-table-cell-py, 10px);
+}
+
+/* 表头（设计稿 .tbl th）：弱化成小号大写标签 + 字距，表头是导航不是内容 */
+.jc-table__th {
+  font-size: var(--jc-fs-badge);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: var(--jc-bg-elevated);
+}
+
+/* 行悬停：左侧 3px 强调内嵌条（设计稿 .tbl tbody tr:hover）—— 行高亮不再只是一整块底色 */
+.jc-table__row {
+  box-shadow: inset 0 0 0 transparent;
+}
+.jc-table__row:hover {
+  box-shadow: inset 3px 0 0 var(--jc-brand-purple);
 }
 </style>

@@ -16,6 +16,7 @@ import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import BaseImage from '@/components/base/BaseImage.vue'
 import BaseTag from '@/components/base/BaseTag.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
+import ManagePanel from '@/components/manage/ManagePanel.vue'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
 import SourceCandidateDialog from '@/components/manage/SourceCandidateDialog.vue'
@@ -362,10 +363,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="bg-surface rounded-card shadow-card p-[var(--jc-space-6)] max-w-[1100px]">
-    <header class="flex items-center justify-between mb-[var(--jc-space-5)] flex-wrap gap-[var(--jc-space-3)]">
-      <h2 class="text-lg font-[var(--jc-fw-semibold)]">影片详情</h2>
-      <div class="flex gap-[var(--jc-space-2)] flex-wrap">
+  <ManagePanel title="影片详情" class="max-w-[1100px]">
+      <template #actions>
         <ManageButton
           variant="outline"
           :disabled="!movie || isDeletedMovie"
@@ -392,8 +391,7 @@ onMounted(async () => {
           <BaseIcon name="heart" size="16px" /> 获取豆瓣
         </ManageButton>
         <ManageButton variant="ghost" @click="router.back()">返回</ManageButton>
-      </div>
-    </header>
+      </template>
 
     <div v-if="loading" class="flex flex-col gap-[var(--jc-space-3)]">
       <BaseSkeleton shape="rect" height="240px" />
@@ -545,5 +543,5 @@ onMounted(async () => {
       :picking="candidatePicking"
       @pick="onPickCandidate"
     />
-  </section>
+  </ManagePanel>
 </template>
