@@ -76,13 +76,24 @@ describe('设计令牌 & 主题（两套：dark / light）', () => {
     expect(sizeish).toEqual([])
   })
 
-  it('index.html 首屏预涂与 useTheme 的存储键一致，且默认暗色', () => {
+  it('index.html 首屏预涂与 useTheme 对齐：默认暗色；亮色禁用期预涂恒为暗色', () => {
     const html = readFileSync(resolve(SRC, '../index.html'), 'utf8')
     const composable = readFileSync(resolve(SRC, 'composables/useTheme.ts'), 'utf8')
     expect(html).toMatch(/data-theme="dark"/)
-    expect(html).toMatch(/localStorage\.getItem\('jc-theme'\)/)
     expect(composable).toMatch(/THEME_STORAGE_KEY = 'jc-theme'/)
     expect(composable).not.toMatch(/hc/)
+    // 预涂脚本正文：先剥掉 /* */ 注释（恢复指引里写了示例代码，不能当真实逻辑匹配）
+    const m = html.match(/<script>\s*\/\* 首屏预涂[\s\S]*?<\/script>/)
+    expect(m, 'index.html 缺少首屏预涂脚本').not.toBeNull()
+    const body = stripComments(m![0])
+    const lightEnabled = /export const LIGHT_THEME_ENABLED\s*=\s*true/.test(composable)
+    if (lightEnabled) {
+      expect(body).toContain("localStorage.getItem('jc-theme')")
+    } else {
+      // 亮色禁用期：不读存储、恒暗色（避免存量 jc-theme=light 的用户进来仍是亮色）
+      expect(body).toMatch(/var t = 'dark'/)
+      expect(body).not.toContain("localStorage.getItem('jc-theme')")
+    }
   })
 })
 

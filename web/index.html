@@ -14,12 +14,13 @@
     <meta name="theme-color" content="#0b0b0f" />
     <title>Jerocine影视</title>
     <script>
-      /* 首屏预涂：在样式表之前把 data-theme 写好，避免亮色用户看到一帧暗色。
-         只支持 亮/暗 两套（无 hc）；键名与 composables/useTheme.ts 一致。 */
+      /* 首屏预涂：在样式表之前把 data-theme 写好，避免错色帧。
+         只支持 亮/暗 两套（无 hc）；键名与 composables/useTheme.ts 一致。
+         亮色主题暂未调好 → 先禁用：恒为暗色，不读 localStorage（存量 jc-theme=light 也不生效）。
+         恢复时把 `var t = 'dark'` 改回：var t = localStorage.getItem('jc-theme'); if (t !== 'light') t = 'dark' */
       (function () {
         try {
-          var t = localStorage.getItem('jc-theme')
-          if (t !== 'light') t = 'dark'
+          var t = 'dark'
           document.documentElement.setAttribute('data-theme', t)
           document.documentElement.style.colorScheme = t
           var m = document.querySelector('meta[name="theme-color"]')

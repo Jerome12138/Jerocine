@@ -117,4 +117,5 @@ compat.css        （老内核回退，必须最后）
 - `theme.css` 分三层：L1 尺度层（`:root`，不含颜色）、L2 语义层（`:root` 暗色默认 + `:root[data-theme='light']` 亮色）、
   L3 组件层（`--jc-ctrl-*` 等）。只有 `theme.css` 允许写颜色字面量；组件/页面一律 `var(--jc-*)`。
 - 主题只有 亮 / 暗 两套（`<html data-theme>`，不变的是尺度令牌）；亮色块不得声明尺度令牌。
+  亮色主题当前禁用（`useTheme.ts` 的 `LIGHT_THEME_ENABLED=false`，`data-theme` 恒为 dark；令牌块保留待恢复）。
 - 细则 + 组件复用纪律见 `docs/design-system.md`，guard 在 `src/assets/styles/design-system.spec.ts`。

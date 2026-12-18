@@ -9,13 +9,27 @@ import { ref } from 'vue'
  */
 export type ThemeName = 'dark' | 'light'
 
+/**
+ * 亮色主题开关（2026-12-18 起暂时禁用 —— 亮色还没调好）。
+ * 令牌与组件都保留在树里；调好之后把这里改成 true，并同步 index.html 的首屏预涂注释即可恢复。
+ */
+export const LIGHT_THEME_ENABLED = false
+
 export const THEME_STORAGE_KEY = 'jc-theme'
 const THEME_COLOR: Record<ThemeName, string> = { dark: '#0b0b0f', light: '#f5f6f8' }
 
 const theme = ref<ThemeName>('dark')
 
+/** 把存量偏好值 + 开关状态映成实际生效的主题（纯函数，供单测） */
+export function resolveTheme(
+  saved: string | null | undefined,
+  lightEnabled: boolean = LIGHT_THEME_ENABLED
+): ThemeName {
+  return saved === 'light' && lightEnabled ? 'light' : 'dark'
+}
+
 function normalize(v: string | null | undefined): ThemeName {
-  return v === 'light' ? 'light' : 'dark'
+  return resolveTheme(v)
 }
 
 function apply(t: ThemeName): void {
@@ -41,6 +55,8 @@ export function initTheme(): void {
 }
 
 export function setTheme(t: ThemeName): void {
+  // 亮色禁用期：切亮色的请求直接忽略（存量 localStorage 里的 light 也不生效）
+  if (t === 'light' && !LIGHT_THEME_ENABLED) return
   const next = normalize(t)
   theme.value = next
   apply(next)
@@ -52,6 +68,7 @@ export function setTheme(t: ThemeName): void {
 }
 
 export function toggleTheme(): void {
+  if (!LIGHT_THEME_ENABLED) return
   setTheme(theme.value === 'dark' ? 'light' : 'dark')
 }
 

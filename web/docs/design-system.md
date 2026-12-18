@@ -42,10 +42,14 @@
 ## 2. 主题（只做 亮 / 暗 两套，不做高对比）
 
 - 状态落在 `<html data-theme="dark|light">`；默认 dark。**没有 hc 主题**。
+- **亮色当前禁用（2026-12-18，还没调好）**：`useTheme.ts` 的 `LIGHT_THEME_ENABLED = false` —— 令牌/组件/亮色块全部保留，
+  但 `initTheme` 恒落 dark、`toggleTheme` / `setTheme('light')` 不生效、`BaseThemeToggle` 不渲染；
+  `index.html` 预涂也不读 `localStorage`（存量 `jc-theme=light` 不生效，也不被改写）。
+  恢复亮色：把 `LIGHT_THEME_ENABLED` 改 `true` + 按 `index.html` 注释把预涂改回读存储。
 - 切换：`composables/useTheme.ts`（`initTheme` / `setTheme` / `toggleTheme`），入口组件 `BaseThemeToggle`
-  （已挂在 `PublicHeader` 与 `ManageHeader` 右侧）。
+  （挂在 `PublicHeader` 与 `ManageHeader` 右侧，禁用期不渲染）。
 - 持久化：`localStorage['jc-theme']`（不云同步）；`index.html` 内联脚本在首屏样式前预涂 `data-theme`、
-  `color-scheme` 与 `meta[name=theme-color]`，避免亮色用户看到一帧暗色。
+  `color-scheme` 与 `meta[name=theme-color]`。
 - 启动时 `main.ts` 调 `initTheme()` 与预涂对齐。
 
 ## 3. 组件（唯一公共组件清单）
@@ -57,7 +61,6 @@
   `ManageButton` `ManageIconButton` `ManageInput` `ManageTextarea` `ManageSelect` `ManageCheckbox`
   `ManageSwitch` `ManageTabs` `ManageCard` `ManageFormField` `ManageFormActions` `ManageErrorState`
   `ManageSheet` `ManageTable` `StatusTag` `ManageCascader` `ManageImageUpload` `SchedulePicker`
-
 ### 硬规则
 
 1. **有公共组件就不许自己写**：视图不得裸写 `<button>` / `<input>` / `<textarea>` / `<select>`；
