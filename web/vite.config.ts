@@ -33,9 +33,25 @@ export default defineConfig({
     // JEROCINE_DEV_PROXY 指向一个完整后端站点(如 https://jerocine.art)时,
     // /api 原样转发(线上后端就挂在 /api/v1 下, 不 rewrite); 真机联调用这条.
     // 未设置时走本地后端 127.0.0.1:3601 并 rewrite 掉 /api 前缀(原行为).
+    //
+    // /filestore 也必须一起转发(2026-12-18)：后端下发的横图/主视觉是根相对路径
+    // (如 /filestore/backdrop/170474.webp), 线上由 nginx location /filestore/ 直接静态托管;
+    // dev server 若不转发, 这个路径会命中 SPA 回退(返回 200 text/html) → hero 大图 / 横图裂图
+    // (表现为首屏主视觉空白、竖海报错位)。本地后端模式(未设 JEROCINE_DEV_PROXY)下同理转发到 3601。
     proxy: process.env.JEROCINE_DEV_PROXY
       ? {
           '/api': {
+            target: process.env.JEROCINE_DEV_PROXY,
+            changeOrigin: true,
+            secure: false
+          },
+          '/filestore': {
+            target: process.env.JEROCINE_DEV_PROXY,
+            changeOrigin: true,
+            secure: false
+          },
+          // 旧 blob 前缀(迁移前存量 URL 仍在用), 与 filestore 同源静态托管
+          '/statics': {
             target: process.env.JEROCINE_DEV_PROXY,
             changeOrigin: true,
             secure: false
@@ -46,6 +62,14 @@ export default defineConfig({
             target: 'http://127.0.0.1:3601',
             changeOrigin: true,
             rewrite: (path) => path.replace(/^\/api/, '')
+          },
+          '/filestore': {
+            target: 'http://127.0.0.1:3601',
+            changeOrigin: true
+          },
+          '/statics': {
+            target: 'http://127.0.0.1:3601',
+            changeOrigin: true
           }
         }
   },
