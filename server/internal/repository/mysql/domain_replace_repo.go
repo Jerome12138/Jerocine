@@ -349,6 +349,28 @@ func (r *searchRepo) ApplyCoverReplace(ctx context.Context, ruleID int64, fromHo
 			return total, ctx.Err()
 		}
 	}
+
+	// ---- 轮播位贴图：banner.poster / banner.image 也是**封面域名的绝对地址快照** ----
+	//
+	// 采纳自动位时把当时的 movie.cover 整串存进 banner.poster（管理端也可直接粘 URL），
+	// 封面图床换域名时若不跟着换，hero 侧栏竖图就永远指向旧域名。2026-12-18 实测：
+	// banner 11（两京十五日）的 poster 还是 p.lzp261118.com；该域名在国内 DNS 已污染
+	// （解析到 104.244.43.167 / Facebook IPv6 ⇒ 连接超时），而服务端（海外）仍能 200 ——
+	// 所以只有用户侧看得见「竖图总是不显示」。
+	//
+	// banner 表只有个位数行，两条 UPDATE 带过（不分批、不记审计、不计入「已替换 N 行」）。
+	for _, col := range []string{"poster", "image"} {
+		if err := dbFrom(ctx, r.db).Exec(
+			"UPDATE banner SET "+col+" = REPLACE("+col+", ?, ?) WHERE "+col+" LIKE ?",
+			fromPat, toPat, like).Error; err != nil {
+			log.Printf("[macrep] banner.%s 封面域名替换失败: %v", col, err)
+		}
+		if err := dbFrom(ctx, r.db).Exec(
+			"UPDATE banner SET "+col+" = CONCAT(?, SUBSTRING("+col+", ?)) WHERE "+col+" LIKE ?",
+			toPrefix, skip+1, bareLike).Error; err != nil {
+			log.Printf("[macrep] banner.%s 裸域名替换失败: %v", col, err)
+		}
+	}
 	return total, nil
 }
 
