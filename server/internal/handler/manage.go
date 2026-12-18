@@ -180,6 +180,27 @@ func (h *Handlers) ResetLiveSourceHealth(c *gin.Context) {
 	respond(c, nil, h.Live.ResetSourceHealth(c.Request.Context(), id))
 }
 
+// ReportLiveChannelHealth POST /manage/live-sources/:id/health
+// 端侧探测结果上报（落地 Redis 健康缓存；每频道只保留最新一条）。
+func (h *Handlers) ReportLiveChannelHealth(c *gin.Context) {
+	id, ok := pathInt64(c, "id")
+	if !ok {
+		dto.Error(c, http.StatusBadRequest, "invalid id")
+		return
+	}
+	var req service.LiveHealthReportInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.Error(c, http.StatusBadRequest, "invalid body")
+		return
+	}
+	n, err := h.Live.ReportChannelHealth(c.Request.Context(), id, req)
+	if err != nil {
+		dto.Fail(c, err)
+		return
+	}
+	respond(c, gin.H{"updated": n}, nil)
+}
+
 // ---- 直播频道管理（/manage/live-channels） ----
 
 // ListLiveChannelsManage GET /manage/live-channels?sourceId= — 解析频道+覆盖层合并（含隐藏项）。

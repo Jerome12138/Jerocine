@@ -137,6 +137,8 @@ func Register(r *gin.Engine, h *handler.Handlers, us *service.UserService, cfg *
 		mg.PUT("/live-sources/:id", h.UpdateLiveSource)
 		mg.DELETE("/live-sources/:id", h.DeleteLiveSource)
 		mg.POST("/live-sources/:id/health/reset", h.ResetLiveSourceHealth)
+		// 端侧探测结果上报：写 Redis 健康缓存（探源已端侧化，结果需持久化）
+		mg.POST("/live-sources/:id/health", h.ReportLiveChannelHealth)
 		// 直播顶栏入口开关(web/TV 顶栏是否显示"直播"; 侧边栏固定显示不消费此列)。
 		mg.GET("/live-nav", h.GetLiveNav)
 		mg.PUT("/live-nav", h.SaveLiveNav)

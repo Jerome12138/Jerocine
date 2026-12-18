@@ -50,6 +50,8 @@ type LiveChannelView struct {
 	TvgName string `json:"tvgName,omitempty"` // EPG 匹配兜底键（m3u tvg-name）
 	Alive   *bool  `json:"alive,omitempty"`
 	CORS    *bool  `json:"cors,omitempty"`
+	// HealthAt 最近一次探测时间（ms）；无记录不返回。
+	HealthAt *int64 `json:"healthAt,omitempty"`
 }
 
 // LiveChannelsResp 直播源频道列表（解析自 m3u，带缓存）。
@@ -923,6 +925,26 @@ func (s *LiveService) applyChannelOverrides(ctx context.Context, sourceID int64,
 }
 
 // attachHealth 批量读探源健康(MGET 一次), 有记录的频道补 alive/cors 标记。
+// liveHealthRecord 探源健康缓存的存储形态（cache.KeyLiveHealth 的 value）。
+// At = 最近一次探测时刻（ms）；旧记录无 at（0）→ 兼容读取不回填。
+type liveHealthRecord struct {
+	Alive bool  `json:"alive"`
+	CORS  bool  `json:"cors"`
+	At    int64 `json:"at,omitempty"`
+}
+
+// parseLiveHealthRecord 解析健康缓存值；空/非法返回 false（跳过该条）。
+func parseLiveHealthRecord(raw string) (liveHealthRecord, bool) {
+	if raw == "" {
+		return liveHealthRecord{}, false
+	}
+	var h liveHealthRecord
+	if json.Unmarshal([]byte(raw), &h) != nil {
+		return liveHealthRecord{}, false
+	}
+	return h, true
+}
+
 func (s *LiveService) attachHealth(ctx context.Context, sourceID int64, chs []LiveChannelView) {
 	if len(chs) == 0 {
 		return
@@ -938,19 +960,17 @@ func (s *LiveService) attachHealth(ctx context.Context, sourceID int64, chs []Li
 		return
 	}
 	for i, str := range raws {
-		if str == "" {
-			continue
-		}
-		var h struct {
-			Alive bool `json:"alive"`
-			CORS  bool `json:"cors"`
-		}
-		if json.Unmarshal([]byte(str), &h) != nil {
+		h, ok := parseLiveHealthRecord(str)
+		if !ok {
 			continue
 		}
 		a, c := h.Alive, h.CORS
 		chs[i].Alive = &a
 		chs[i].CORS = &c
+		if h.At > 0 {
+			at := h.At
+			chs[i].HealthAt = &at
+		}
 	}
 }
 
@@ -1101,9 +1121,10 @@ type LiveChannelManageView struct {
 	// 永远不归零，运维每次看后台都要重新判一遍「这是不是忘了补」。
 	// 没有这个标记，上游新增频道后只能靠人扫列表发现英文名，
 	// 而「上游新增」与「表漏了」无法区分（2026-12-04 积了 66 条就是如此）。
-	Mapped bool  `json:"mapped"`
-	Alive  *bool `json:"alive,omitempty"`
-	CORS   *bool `json:"cors,omitempty"`
+	Mapped   bool   `json:"mapped"`
+	Alive    *bool  `json:"alive,omitempty"`
+	CORS     *bool  `json:"cors,omitempty"`
+	HealthAt *int64 `json:"healthAt,omitempty"`
 }
 
 // LiveChannelsManageResp 后台频道列表。
@@ -1247,19 +1268,17 @@ func (s *LiveService) attachHealthManage(ctx context.Context, sourceID int64, ch
 		return
 	}
 	for i, str := range raws {
-		if str == "" {
-			continue
-		}
-		var h struct {
-			Alive bool `json:"alive"`
-			CORS  bool `json:"cors"`
-		}
-		if json.Unmarshal([]byte(str), &h) != nil {
+		h, ok := parseLiveHealthRecord(str)
+		if !ok {
 			continue
 		}
 		a, c := h.Alive, h.CORS
 		chs[i].Alive = &a
 		chs[i].CORS = &c
+		if h.At > 0 {
+			at := h.At
+			chs[i].HealthAt = &at
+		}
 	}
 }
 
@@ -1648,14 +1667,67 @@ func (s *LiveService) ProbeChannels(ctx context.Context, sourceID int64, origin 
 		}
 	}
 	srcKey := cache.EpKeyOf(fmt.Sprintf("%d", sourceID))
+	probedAt := time.Now().UnixMilli()
 	for _, r := range results {
-		b, _ := json.Marshal(map[string]bool{"alive": r.Alive, "cors": r.CORS})
+		b, _ := json.Marshal(liveHealthRecord{Alive: r.Alive, CORS: r.CORS, At: probedAt})
 		if err := cache.LiveHealthSet(ctx, srcKey, cache.EpKeyOf(r.URL), string(b), liveHealthTTL); err != nil {
 			log.Printf("[live] source %d 健康写入失败: %v", sourceID, err)
 			break
 		}
 	}
 	return results, nil
+}
+
+// LiveHealthReportItem 端侧探测上报的单频道结果。
+type LiveHealthReportItem struct {
+	URL   string `json:"url"`
+	Alive bool   `json:"alive"`
+	CORS  bool   `json:"cors"`
+}
+
+// LiveHealthReportInput 端侧探测结果上报请求（POST /manage/live-sources/:id/health）。
+type LiveHealthReportInput struct {
+	Results []LiveHealthReportItem `json:"results"`
+}
+
+// ReportChannelHealth 端侧探测结果上报：写 Redis 健康缓存（覆盖式，每频道只保留最新一条）。
+//
+// 为什么加它（2026-12-17）：探源已改为**端侧执行**（服务器无 IPv6 出口、跨境探测不准），
+// 但端侧结果此前只在浏览器内存里，刷新即丢。上报存 Redis 后，任何一次频道/频道列表
+// 加载都能经 attachHealth/attachHealthManage 拿到最新结果。
+//
+// **不做源级健康阶梯计数**（RecordLiveSourceFail/Success）：那是服务端探测的职责，
+// 本地网络抖动（用户侧）不该把源停用 —— 只存频道级结果，不动源级状态。
+func (s *LiveService) ReportChannelHealth(ctx context.Context, sourceID int64, in LiveHealthReportInput) (int, error) {
+	src, err := s.repo.Get(ctx, sourceID)
+	if err != nil {
+		return 0, err
+	}
+	// 咪咕源跳过：频道是 migu:// 虚拟地址，端侧探测必得 alive=false（与 ProbeChannels 同口径）。
+	if src.Kind == entity.LiveSourceKindMigu {
+		return 0, nil
+	}
+	if len(in.Results) == 0 {
+		return 0, nil
+	}
+	srcKey := cache.EpKeyOf(fmt.Sprintf("%d", sourceID))
+	at := time.Now().UnixMilli()
+	n := 0
+	for _, r := range in.Results {
+		// 只接受 http(s)：migu:// 等虚拟地址 / 空 URL 不入健康缓存。
+		if !strings.HasPrefix(r.URL, "http://") && !strings.HasPrefix(r.URL, "https://") {
+			continue
+		}
+		b, merr := json.Marshal(liveHealthRecord{Alive: r.Alive, CORS: r.CORS, At: at})
+		if merr != nil {
+			continue
+		}
+		if err := cache.LiveHealthSet(ctx, srcKey, cache.EpKeyOf(r.URL), string(b), liveHealthTTL); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
 }
 
 // validate 输入校验：名称/地址必填，地址仅允许 http(s)（拉取客户端不支持其它协议）。
