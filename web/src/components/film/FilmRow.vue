@@ -181,3 +181,111 @@ function getItemKey(item: Card, idx: number): string | number {
     </div>
   </section>
 </template>
+
+<style scoped>
+/* 列数 / 缩进 / 卡间距全部取自 theme.css 的全站统一阶梯(--jc-rail-*),
+   这里只引用不定义 —— 与 ContinueWatchingRow 及各网格页同阶梯(3.2 → 4.2 → 5.2 → 6),
+   改列数只需改 theme.css 一处。 */
+
+.jc-film-row__scroll {
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  gap: var(--jc-rail-gap);
+  /* 关键: 横向滚动容器 overflow-x:auto 会按 CSS 规范把 overflow-y 强制计算成 auto,
+     导致卡片 hover scale(1.04) 上下溢出的部分被纵向裁切(顶部被截断)。
+     加 padding-block 让放大溢出的上下部分落在 padding 区(属 padding box, 不裁)。 */
+  padding-block: 12px;
+}
+.jc-film-row__scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.jc-film-row__edge {
+  /* 首尾缩进（web 按页面 gutter; TV 用安全区, 均由变量给出） */
+  width: var(--jc-rail-edge);
+}
+
+.jc-film-row__item {
+  scroll-snap-align: start;
+  /* 列宽基准 = 滚动容器宽度(100%), 不用 100vw。
+     公式 = (100% - 1×edge - 可见卡间 gap 道数 × 卡间距) / 列数
+
+     为什么只扣 1 个 edge（而非左右各一个）:
+       初始 scrollLeft=0 时视口内只有"左侧 edge 占位", 右侧没有东西占位,
+       可用宽 = 100% - edge。要让末尾正好露出列数的小数部分 f,
+       即 (m+f)×c + m×gap = 100% - edge（m=整数部分, m 也正好是可见卡间的 gap 道数）。
+       早期误扣 2×edge, 实际露出变成 edge + f×c —— 多出一个 gutter, 且该 gutter 是固定
+       px 而卡片宽随屏宽变化, 于是"露出比例"看起来在 0.3~0.5 张之间飘。已修正。
+
+     整数档(列数=6)时 6×c + 5×gap = 100% - edge, 第 6 张右边缘正好落在视口右边界,
+       即一行恰好 6 张完整卡片。 */
+  width: calc(
+    (100% - var(--jc-rail-edge) - var(--jc-rail-gaps) * var(--jc-rail-gap)) /
+      var(--jc-rail-cols)
+  );
+}
+
+.jc-film-row__mask-left {
+  width: 40px;
+  background-image: var(--jc-mask-row-left);
+  z-index: var(--jc-z-row);
+  /* 默认隐藏；仅桌面(lg)且对应方向仍可滚动时(v-show)显示，避免遮挡边缘卡片 */
+  display: none;
+}
+.jc-film-row__mask-right {
+  width: 40px;
+  background-image: var(--jc-mask-row-right);
+  z-index: var(--jc-z-row);
+  display: none;
+}
+@media (min-width: 1024px) {
+  .jc-film-row__mask-left,
+  .jc-film-row__mask-right {
+    display: block;
+  }
+}
+
+.jc-film-row__arrow {
+  position: absolute;
+  /* top 由 JS 实测写入 --row-arrow-top(见 updateArrowTop): 滚动容器 padding-top + 列宽×2/3。
+     不用 CSS 公式 —— top 的百分比按容器"高"解析, 且断点规则曾被 base 覆盖导致位置错误。 */
+  top: var(--row-arrow-top, 50%);
+  transform: translateY(-50%);
+  height: 44px;
+  width: 44px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 9999px;
+  background-color: rgba(0, 0, 0, 0.45);
+  color: var(--jc-text-primary);
+  cursor: pointer;
+  z-index: calc(var(--jc-z-row) + 1);
+  opacity: 0;
+  transition:
+    opacity var(--jc-dur-fast) var(--jc-ease-standard),
+    background-color var(--jc-dur-fast) var(--jc-ease-standard);
+}
+.jc-film-row__arrow:hover {
+  background-color: rgba(0, 0, 0, 0.7);
+}
+.jc-film-row__arrow--left {
+  left: 8px;
+}
+.jc-film-row__arrow--right {
+  right: 8px;
+}
+
+@media (hover: hover) and (min-width: 1024px) {
+  .jc-film-row__arrow {
+    display: inline-flex;
+  }
+  .jc-film-row__viewport:hover .jc-film-row__arrow,
+  .jc-film-row__viewport:focus-within .jc-film-row__arrow {
+    opacity: 1;
+  }
+}
+
+</style>

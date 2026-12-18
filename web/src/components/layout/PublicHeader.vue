@@ -2054,6 +2054,14 @@ async function submitChangePwd(): Promise<void> {
   mask-image: linear-gradient(90deg, #000 0%, #000 58%, transparent 100%);
 }
 
+/* 桌面宽屏(≥1600) 放开侧栏: 该断点下顶栏主导航隐藏(见 PublicLayout 联动块), 导航职责移交此侧栏.
+   ⚠ 2026-12-15 删 Web TV 模式时误当成 TV 规则删掉(html:not([data-mode='tv']) 前缀), 已恢复。 */
+@media (min-width: 1600px) {
+  .jc-mnav--side {
+    display: flex;
+  }
+}
+
 .jc-mnav__head {
   display: flex;
   align-items: center;

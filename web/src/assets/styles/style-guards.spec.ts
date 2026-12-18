@@ -86,4 +86,21 @@ describe('样式防呆：CSS 层叠陷阱', () => {
     expect(tabs).not.toMatch(/\.jc-source-tabs\s*\{[^}]*scrollbar-width:\s*none/)
     expect(tabs).not.toMatch(/\.jc-source-tabs::-webkit-scrollbar\s*\{[^}]*display:\s*none/)
   })
+
+  it('桌面宽屏侧栏在 ≥1600px 必须放开显示（2026-12-15 误删事故防呆）', () => {
+    // 事故: 8def111a 清理 TV 规则时把 html:not([data-mode='tv']) .jc-mnav--side { display:flex }
+    // 当成 TV 规则删了 → ≥1600px 顶栏主导航隐藏(让位侧栏) + 侧栏又不显示 = 导航菜单整体消失.
+    const header = read('../../components/layout/PublicHeader.vue')
+    expect(header).toMatch(/@media \(min-width: 1600px\) \{\s*\.jc-mnav--side \{\s*display: flex/)
+  })
+
+  it('横滚行 FilmRow 的列宽/间距/箭头样式必须在（2026-12-17 误删事故防呆）', () => {
+    // 事故: 8def111a 删 Web TV 模式时把 FilmRow 整个 <style scoped> 块删了(不是只删 tv 规则)
+    // → 卡片宽度 calc 与 gap 全丢 → 首页各横滚行卡片大小不一 + 无间距。
+    const filmRow = read('../../components/film/FilmRow.vue')
+    expect(filmRow).toMatch(/\.jc-film-row__item\s*\{[^}]*width:\s*calc\(/)
+    expect(filmRow).toMatch(/\.jc-film-row__scroll\s*\{[^}]*gap:\s*var\(--jc-rail-gap\)/)
+    expect(filmRow).toMatch(/\.jc-film-row__edge\s*\{[^}]*width:\s*var\(--jc-rail-edge\)/)
+    expect(filmRow).toMatch(/\.jc-film-row__arrow\s*\{[^}]*position:\s*absolute/)
+  })
 })
