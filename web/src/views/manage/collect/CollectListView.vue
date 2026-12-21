@@ -4,7 +4,6 @@ import { manageApi } from '@/api'
 import type { CollectSource } from '@/types/manage'
 import type { SourceHealthRow } from '@/api/manage/collect'
 import ManageTable from '@/components/manage/ManageTable.vue'
-import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
 import ManageSelect from '@/components/manage/ManageSelect.vue'
@@ -13,6 +12,8 @@ import StatusTag from '@/components/manage/StatusTag.vue'
 import ManageSwitch from '@/components/manage/ManageSwitch.vue'
 import ManageFormField from '@/components/manage/ManageFormField.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
+import ManageTabs from '@/components/manage/ManageTabs.vue'
+import type { TabItem } from '@/components/manage/ManageTabs.vue'
 import ManageErrorState from '@/components/manage/ManageErrorState.vue'
 import ManageSheet from '@/components/manage/ManageSheet.vue'
 import BaseTag from '@/components/base/BaseTag.vue'
@@ -91,6 +92,34 @@ const healthSummary = computed(() => {
   return { healthy, degraded, down, untested: untested > 0 ? untested : 0 }
 })
 
+// ---- 健康状态筛选（2026-12-18：原页头「健康/降级/已停采/未测」汇总挪进表格工具栏，做成可点的筛选 chip）----
+type HealthFilter = 'all' | 'healthy' | 'degraded' | 'down' | 'untested'
+const healthFilter = ref<HealthFilter>('all')
+
+/** 单源健康档（与 healthSummary 同口径：suppressed/down → 已停采；无记录 → 未测） */
+function healthStateOf(id: string): Exclude<HealthFilter, 'all'> {
+  const h = health[id]
+  if (!h) return 'untested'
+  if (h.suppressed || h.status === 'down') return 'down'
+  if (h.status === 'degraded') return 'degraded'
+  if (h.status === 'healthy') return 'healthy'
+  return 'untested'
+}
+
+/** 工具栏筛选 chip 的页签（0 计数的档位不渲染；当前选中档即使归零也保留，避免筛选态凭空消失） */
+const healthTabs = computed<TabItem<HealthFilter>[]>(() => {
+  const s = healthSummary.value
+  const tabs: TabItem<HealthFilter>[] = [{ value: 'all', label: '全部', count: rows.value.length }]
+  const add = (value: HealthFilter, label: string, count: number): void => {
+    if (count > 0 || healthFilter.value === value) tabs.push({ value, label, count })
+  }
+  add('healthy', '健康', s.healthy)
+  add('degraded', '降级', s.degraded)
+  add('down', '已停采', s.down)
+  add('untested', '未测', s.untested)
+  return tabs
+})
+
 // 建议主站: 健康源里目录最全的那个(资源最全)
 const recommendedMasterId = computed(() => {
   let best = ''
@@ -108,14 +137,18 @@ const recommendedMasterId = computed(() => {
 
 // 排序: 默认 / 按采集延时(服务端 API) / 按播放延时(浏览器端), 未测的排末尾
 const displayRows = computed<CollectSource[]>(() => {
-  if (sortMode.value === 'default') return rows.value
+  const base =
+    healthFilter.value === 'all'
+      ? rows.value
+      : rows.value.filter((r) => healthStateOf(r.id) === healthFilter.value)
+  if (sortMode.value === 'default') return base
   const rank = (id: string): number => {
     const h = health[id]
     if (!h) return Number.MAX_SAFE_INTEGER
     if (sortMode.value === 'api') return h.latencyMs > 0 ? h.latencyMs : Number.MAX_SAFE_INTEGER
     return h.playLatencyWeb > 0 ? h.playLatencyWeb : Number.MAX_SAFE_INTEGER
   }
-  return [...rows.value].sort((a, b) => rank(a.id) - rank(b.id))
+  return [...base].sort((a, b) => rank(a.id) - rank(b.id))
 })
 
 const SORT_LABELS: Record<typeof sortMode.value, string> = {
@@ -697,18 +730,6 @@ onMounted(() => {
 <template>
   <!-- 页面根: flex 高度链(.jc-manage-main 提供), 表格 fit 自适应 -->
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-3)]">
-  <ManagePageHeader>
-    <template #sub>
-      <template v-if="hasAnyHealth">
-        <span class="text-[var(--jc-success)]">健康 {{ healthSummary.healthy }}</span>
-        <span v-if="healthSummary.degraded" class="text-[var(--jc-warning)]">降级 {{ healthSummary.degraded }}</span>
-        <span v-if="healthSummary.down" class="text-[var(--jc-danger)]">已停采 {{ healthSummary.down }}</span>
-        <span v-if="healthSummary.untested">未测 {{ healthSummary.untested }}</span>
-      </template>
-      <span v-else>健康面板尚未检测</span>
-    </template>
-  </ManagePageHeader>
-
   <!-- 加载失败: 明确报错 + 重试, 不落到"暂无采集源"空态(§C8#1 收口 ManageErrorState banner) -->
   <ManageErrorState
     v-if="loadError && !loading"
@@ -728,6 +749,14 @@ onMounted(() => {
     :empty="loadError ? undefined : '暂无采集源，点击右上角新增'"
   >
     <template #toolbar>
+      <!-- 健康档位筛选（原页头「健康/降级/已停采/未测」汇总挪来这里）：点 chip 过滤列表 -->
+      <ManageTabs
+        v-if="hasAnyHealth"
+        variant="segment"
+        :model-value="healthFilter"
+        :tabs="healthTabs"
+        @update:model-value="healthFilter = $event"
+      />
       <div class="flex gap-[var(--jc-space-2)] items-center flex-wrap">
         <label class="text-sm text-secondary shrink-0">采集时长:</label>
         <div class="w-[120px] shrink-0">

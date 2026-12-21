@@ -124,9 +124,30 @@ describe('CollectListView 采集源列表', () => {
     expect(h.health).toHaveBeenCalledTimes(1)
     expect(w.text()).toContain('源A')
     expect(w.text()).toContain('https://a.example.com/api')
-    // 汇总: 1 行 1 健康 → 健康 1, 无降级/停采/未测
-    expect(w.text()).toContain('健康 1')
+    // 健康汇总已挪进表格工具栏（chips）：1 行 1 健康 → 健康（1），无降级/停采/未测
+    expect(w.text()).toMatch(/健康\s*（1）/)
     expect(w.text()).not.toContain('未测')
+    w.unmount()
+  })
+
+  it('健康汇总改为工具栏筛选 chip：点「降级」只显示降级源，点「全部」还原', async () => {
+    h.list.mockResolvedValue([row({ id: 'src_a', name: '源A' }), row({ id: 'src_b', name: '源B' })])
+    h.health.mockResolvedValue([
+      healthRow(),
+      healthRow({ id: 'src_b', name: '源B', status: 'degraded', consecutiveFails: 2 })
+    ])
+    const w = await mountView()
+    expect(w.text()).toMatch(/健康\s*（1）/)
+    expect(w.text()).toMatch(/降级\s*（1）/)
+    await btn(w, /降级/)!.trigger('click')
+    await flushPromises()
+    const trs = w.findAll('tbody tr').map((tr) => tr.text())
+    expect(trs.length).toBe(1)
+    expect(trs[0]).toContain('源B')
+    expect(trs[0]).not.toContain('源A')
+    await btn(w, /全部/)!.trigger('click')
+    await flushPromises()
+    expect(w.findAll('tbody tr').length).toBe(2)
     w.unmount()
   })
 
@@ -251,7 +272,7 @@ describe('CollectListView 采集源列表', () => {
     expect(h.confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true, okText: '删除' }))
     expect(h.remove).toHaveBeenCalledWith('src_a', { silent: true })
     // health 重建不含已删源
-    expect(w.text()).toContain('健康 1')
+    expect(w.text()).toMatch(/健康\s*（1）/)
     w.unmount()
   })
 

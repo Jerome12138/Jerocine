@@ -6,7 +6,6 @@ import { ApiError } from '@/types/api'
 import type { LoginSessionRow } from '@/types/manage'
 import { useUserStore } from '@/stores/user'
 import ManageTable from '@/components/manage/ManageTable.vue'
-import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
 import ManageErrorState from '@/components/manage/ManageErrorState.vue'
@@ -100,10 +99,6 @@ onMounted(load)
 
 <template>
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
-    <ManagePageHeader>
-      <template #sub>共 {{ rows.length }} 条 · 最近活跃倒序</template>
-    </ManagePageHeader>
-
     <!-- 加载失败且无旧数据可显示: 明确错误态+重试, 不冒充"暂无会话"空态(§C8#1 收口 ManageErrorState card) -->
     <ManageErrorState
       v-if="loadError && !rows.length"
@@ -131,7 +126,7 @@ onMounted(load)
             />
           </div>
           <ManageButton variant="outline" @click="load">查询</ManageButton>
-          <ManageButton variant="ghost" @click="load">刷新</ManageButton>
+          <span class="text-xs text-muted whitespace-nowrap">共 {{ rows.length }} 条 · 最近活跃倒序</span>
         </div>
       </template>
 
