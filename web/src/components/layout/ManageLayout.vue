@@ -60,10 +60,11 @@ onMounted(async () => {
       <main
         class="flex-1 flex flex-col min-h-0 overflow-hidden min-w-0 p-[var(--jc-space-3)] md:p-[var(--jc-space-4)] lg:p-[var(--jc-space-6)]"
       >
-        <!-- 内容包裹层: 桌面封顶 1440px 居中(页面过空治理, D5) + 高度链贯通(表格 fit 依赖, D1) -->
+        <!-- 内容包裹层: 宽度占满（2026-12-18 用户要求，原 D5「封顶 1440 居中」废止 —— 与 UI 稿
+             .mcontent 一致：工具型后台不做阅读宽度限制，宽表用满屏幕）+ 高度链贯通(表格 fit 依赖, D1) -->
         <div
           ref="mainEl"
-          class="jc-manage-main jc-scrollauto jc-scroll-y mx-auto flex w-full min-h-0 flex-1 flex-col overflow-y-auto max-w-[var(--jc-content-max-w)]"
+          class="jc-manage-main jc-scrollauto jc-scroll-y flex w-full min-h-0 flex-1 flex-col overflow-y-auto"
           @scroll="mainScroll.onScroll"
         >
           <slot />

@@ -196,7 +196,7 @@ watch(statusFilter, () => void loadAll())
 </script>
 
 <template>
-  <div class="container-page py-[var(--jc-space-5)]">
+  <div class="flex flex-1 min-h-0 flex-col">
     <ManagePageHeader class="mb-[var(--jc-space-5)]">
       <template #actions>
         <div class="w-[120px] shrink-0">

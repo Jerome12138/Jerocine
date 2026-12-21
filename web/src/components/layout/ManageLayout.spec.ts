@@ -74,13 +74,14 @@ describe('ManageLayout 响应式接入', () => {
     expect(cls).toContain('min-h-0')
   })
 
-  it('main 内存在 .jc-manage-main 内容包裹层: 居中封顶 1440px + 高度链', async () => {
+  it('main 内存在 .jc-manage-main 内容包裹层: 宽度占满(不封顶居中) + 高度链', async () => {
     const w = await mountLayout()
     const inner = w.find('main .jc-manage-main')
     expect(inner.exists()).toBe(true)
     const cls = inner.classes()
-    expect(cls).toContain('mx-auto')
-    expect(cls).toContain('max-w-[var(--jc-content-max-w)]')
+    expect(cls).toContain('w-full')
+    expect(cls).not.toContain('mx-auto')
+    expect(cls).not.toContain('max-w-[var(--jc-content-max-w)]')
     expect(cls).toContain('min-h-0')
     expect(cls).toContain('flex-1')
     expect(cls).toContain('flex-col')

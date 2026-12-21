@@ -81,6 +81,9 @@
 - **侧栏品牌**：只有渐变品牌字「站点名 + 后台」（如 `Jerocine影视后台`），**不加 logo 图标**；平板 mini 档显示站点名首字。
 - 表格页的筛选/搜索/刷新**不进** `ManagePageHeader`，仍放 `ManageTable` 的 `#toolbar`
   （`#toolbar` 只放表格工具）。
+- **内容区宽度占满**（2026-12-18 用户要求）：`ManageLayout` 的 `.jc-manage-main` 不再 `max-w` 封顶/居中
+  （原 D5「封顶 1440 居中」废止，`--jc-content-max-w` 令牌已删）；页面内也不得再套 `container-page`
+  （它把管理页封到 1280 + 二次 gutter）——内容与 UI 稿 `.mcontent` 一致、左右只留 main 的 p-3/4/6。
 - 卡片/分区标题一律用 **`ManagePanel`** 的 `title` / `desc`，不再手写
   `<section class="bg-surface rounded-card shadow-card p-..."> + <header><h2>…`。
 - 成对字段用 **`ManageFormGrid`**，不再手写 `grid grid-cols-1 md:grid-cols-2 gap-...`。

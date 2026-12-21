@@ -985,7 +985,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
 </script>
 
 <template>
-  <div class="container-page flex flex-1 min-h-0 flex-col py-[var(--jc-space-5)]">
+  <div class="flex flex-1 min-h-0 flex-col">
     <ManagePageHeader class="shrink-0 mb-[var(--jc-space-5)]" />
 
     <!-- 统计卡（统一 ManageCard，口径 = 仪表盘统计卡） -->
