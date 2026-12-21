@@ -13,6 +13,8 @@ import BaseIcon from '@/components/base/BaseIcon.vue'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import ManageTable, { type Column } from '@/components/manage/ManageTable.vue'
 import ManageTabs from '@/components/manage/ManageTabs.vue'
+import ManageCheckbox from '@/components/manage/ManageCheckbox.vue'
+import ManageBatchBar from '@/components/manage/ManageBatchBar.vue'
 import type { TabItem } from '@/components/manage/ManageTabs.vue'
 import ManageSelect from '@/components/manage/ManageSelect.vue'
 import StatusTag from '@/components/manage/StatusTag.vue'
@@ -1223,17 +1225,20 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
       </div>
 
       <div v-else class="flex flex-col gap-[var(--jc-space-4)]">
-        <!-- 批量操作：启用 / 停用（只改计划，不影响正在跑的实例） -->
-        <div class="flex flex-wrap items-center gap-[var(--jc-space-3)] rounded-card bg-surface p-[var(--jc-space-3)] shadow-card">
-          <label class="flex items-center gap-1 text-xs text-muted">
-            <input type="checkbox" :checked="allPicked" @change="togglePickAll" />
-            全选
-          </label>
-          <span class="text-xs text-muted">已选 {{ picked.length }} / {{ tcList.length }}</span>
-          <ManageButton size="sm" variant="outline" :disabled="!picked.length || busy" @click="batchState(true)">批量启用</ManageButton>
-          <ManageButton size="sm" variant="outline" :disabled="!picked.length || busy" @click="batchState(false)">批量停用</ManageButton>
+        <!-- 工具行：全选 / 新建；批量动作收进选中后出现的 ManageBatchBar（设计稿 .batchbar） -->
+        <div class="flex flex-wrap items-center gap-[var(--jc-space-3)]">
+          <ManageCheckbox
+            :model-value="allPicked"
+            :indeterminate="picked.length > 0 && !allPicked"
+            @update:model-value="togglePickAll"
+          >全选</ManageCheckbox>
+          <span class="text-xs text-muted">共 {{ tcList.length }} 项</span>
           <ManageButton size="sm" variant="primary" class="ml-auto" @click="openCronCreate">新建采集任务</ManageButton>
         </div>
+        <ManageBatchBar :count="picked.length" @clear="picked = []">
+          <ManageButton size="sm" variant="outline" :disabled="busy" @click="batchState(true)">批量启用</ManageButton>
+          <ManageButton size="sm" variant="outline" :disabled="busy" @click="batchState(false)">批量停用</ManageButton>
+        </ManageBatchBar>
 
         <section v-for="g in tcGroups" :key="g.key" class="flex flex-col gap-[var(--jc-space-2)]">
           <button
@@ -1254,11 +1259,12 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
             >
               <!-- 第一行：识别 + 状态 + 上次/下次 + 操作 -->
               <div class="flex flex-wrap items-center gap-[var(--jc-space-2)]">
-                <input
-                  type="checkbox"
-                  :checked="picked.includes(t.key)"
-                  @change="togglePick(t.key)"
-                />
+                <ManageCheckbox
+                  :model-value="picked.includes(t.key)"
+                  @update:model-value="togglePick(t.key)"
+                >
+                  <span class="sr-only">选择 {{ t.name }}</span>
+                </ManageCheckbox>
                 <StatusTag :value="t.enabled ? 'on' : 'off'" :map="CRON_STATE_MAP" size="sm" />
                 <BaseTag :variant="t.kind === 'builtin' ? 'purple' : 'info'" size="xs">
                   {{ t.kind === 'builtin' ? '内置' : '采集' }}

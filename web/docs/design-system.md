@@ -61,10 +61,12 @@
   `ManageButton` `ManageIconButton` `ManageInput` `ManageTextarea` `ManageSelect` `ManageCheckbox`
   `ManageSwitch` `ManageTabs` `ManageCard` `ManageFormField` `ManageFormActions` `ManageErrorState`
   `ManageSheet` `ManageTable` `StatusTag` `ManageCascader` `ManageImageUpload` `SchedulePicker`
+  `ManageBatchBar`（.batchbar 批量操作条：已选 N 项 + 批量动作 + 取消选择；`ManageTable` `selectable` + `v-model:selected-keys` 配合）
 - **管理端页面骨架（2026-12-18 设计稿「后台页面」落位）**：`components/manage/*`
   `ManagePageHeader`（页面头行：sub / #sub / #actions；**不含 h1** —— 页面标题由顶栏 `ManageHeader` 的 h1 唯一承载，见下）
   `ManagePanel`（分区卡壳：title / desc / #title / #desc / #actions；设计稿 `.panel`）
   `ManageFormGrid`（表单两列栅格：<768 一列、≥768 两列；设计稿 `.form-grid`）
+  `ManageTable` 新增 `selectable`（勾选列 + 表头全选/半选，`v-model:selected-keys`）与 `expandable`（展开列 + `#expand` 插槽行，`v-model:expanded-keys`）。
 
 ### 后台页面骨架约定（按设计稿）
 

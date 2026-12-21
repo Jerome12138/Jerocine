@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends Record<string, any>">
-import { computed, ref, type VNodeChild } from 'vue'
+import { computed, ref, useSlots, type VNodeChild } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
 import BasePagination from '@/components/base/BasePagination.vue'
@@ -73,6 +73,14 @@ export interface ManageTableProps<U extends Record<string, any>> {
   minHeight?: string
   /** 受控排序箭头显示 (无 sorter 的 sortable 列用) */
   sortState?: { key: string; order: 'asc' | 'desc' }
+  /** 行选择：最左加勾选列（受控 selectedKeys）；表头勾选 = 当前 rows 全选/全不选 */
+  selectable?: boolean
+  /** 已选行 rowKey 列表（配 v-model:selected-keys / @update:selectedKeys） */
+  selectedKeys?: Array<string | number>
+  /** 行展开：最左加展开箭头列，展开内容走 #expand 插槽（受控 expandedKeys） */
+  expandable?: boolean
+  /** 已展开行 rowKey 列表 */
+  expandedKeys?: Array<string | number>
 }
 
 const props = withDefaults(defineProps<ManageTableProps<T>>(), {
@@ -83,7 +91,11 @@ const props = withDefaults(defineProps<ManageTableProps<T>>(), {
   pagerCount: 7,
   totalUnit: '条',
   fit: true,
-  minHeight: '320px'
+  minHeight: '320px',
+  selectable: false,
+  expandable: false,
+  selectedKeys: () => [],
+  expandedKeys: () => []
 })
 
 const emit = defineEmits<{
@@ -92,7 +104,57 @@ const emit = defineEmits<{
   (e: 'page-change', page: number): void
   (e: 'sort-change', s: { key: string; order: 'asc' | 'desc' | null }): void
   (e: 'filter-change', f: { key: string; value: string | number | Array<string | number> | undefined }): void
+  (e: 'update:selectedKeys', keys: Array<string | number>): void
+  (e: 'update:expandedKeys', keys: Array<string | number>): void
 }>()
+
+// ---- 行选择（受控）: 表格只 emit 新的 keys 列表, 是否「全选」由父级 v-model 接走 ----
+const selectedSet = computed<Set<string | number>>(() => new Set(props.selectedKeys ?? []))
+function rowKeyOf(row: T): string | number {
+  return row[props.rowKey] as string | number
+}
+function isSelected(row: T): boolean {
+  return selectedSet.value.has(rowKeyOf(row))
+}
+function toggleSelect(row: T): void {
+  const k = rowKeyOf(row)
+  const next = new Set(selectedSet.value)
+  if (next.has(k)) next.delete(k)
+  else next.add(k)
+  emit('update:selectedKeys', [...next])
+}
+const allSelected = computed(() => props.rows.length > 0 && props.rows.every((r) => isSelected(r)))
+const someSelected = computed(() => !allSelected.value && props.rows.some((r) => isSelected(r)))
+function toggleSelectAll(): void {
+  if (allSelected.value) {
+    // 取消当前 rows 里的全部勾选（保留其他页已选的 key）
+    const drop = new Set(props.rows.map(rowKeyOf))
+    emit('update:selectedKeys', [...selectedSet.value].filter((k) => !drop.has(k)))
+  } else {
+    const next = new Set(selectedSet.value)
+    props.rows.forEach((r) => next.add(rowKeyOf(r)))
+    emit('update:selectedKeys', [...next])
+  }
+}
+
+// ---- 行展开（受控） ----
+const expandedSet = computed<Set<string | number>>(() => new Set(props.expandedKeys ?? []))
+function isExpanded(row: T): boolean {
+  return expandedSet.value.has(rowKeyOf(row))
+}
+function toggleExpand(row: T): void {
+  const k = rowKeyOf(row)
+  const next = new Set(expandedSet.value)
+  if (next.has(k)) next.delete(k)
+  else next.add(k)
+  emit('update:expandedKeys', [...next])
+}
+
+/** 桌面表格列数（含选择/展开列与操作列）—— 展开行 td 的 colspan 用 */
+const slots = useSlots()
+const colSpan = computed(
+  () => props.columns.length + (props.selectable || props.expandable ? 1 : 0) + (slots.actions ? 1 : 0)
+)
 
 /** 内置分页条渲染条件: total 显式传入且 > 0 */
 const showPagination = computed(() => props.total !== undefined && props.total > 0)
@@ -115,6 +177,7 @@ defineSlots<{
   actions(props: { row: T }): unknown
   toolbar(): unknown
   'mobile-card'(props: { row: T; index: number }): unknown
+  expand(props: { row: T }): unknown
 }>()
 
 const { isMobile } = useViewMode()
@@ -278,6 +341,25 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
         class="bg-elevated rounded-[var(--jc-radius-md)] border border-default p-[var(--jc-space-4)] min-h-[44px]"
       >
         <slot name="mobile-card" :row="row" :index="idx">
+          <div v-if="props.selectable || props.expandable" class="flex items-center gap-[var(--jc-space-2)] mb-[var(--jc-space-2)]">
+            <ManageCheckbox
+              v-if="props.selectable"
+              :model-value="isSelected(row)"
+              @update:model-value="toggleSelect(row)"
+            >
+              <span class="sr-only">选择本行</span>
+            </ManageCheckbox>
+            <button
+              v-if="props.expandable"
+              type="button"
+              class="jc-table__expander inline-flex items-center justify-center w-6 h-6 rounded-[var(--jc-radius-sm)] text-muted"
+              :aria-expanded="isExpanded(row)"
+              :aria-label="isExpanded(row) ? '收起' : '展开'"
+              @click="toggleExpand(row)"
+            >
+              <span class="jc-table__expander-icon" :class="{ 'jc-table__expander-icon--open': isExpanded(row) }">▸</span>
+            </button>
+          </div>
           <header class="font-[var(--jc-fw-semibold)] text-primary mb-[var(--jc-space-2)]">
             <CellRender v-if="props.columns[0]?.render" :row="row" :col="props.columns[0]!" />
             <slot
@@ -311,6 +393,12 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
           >
             <slot name="actions" :row="row" />
           </div>
+          <div
+            v-if="props.expandable && isExpanded(row) && $slots.expand"
+            class="mt-[var(--jc-space-3)] pt-[var(--jc-space-3)] border-t border-subtle"
+          >
+            <slot name="expand" :row="row" />
+          </div>
         </slot>
       </article>
     </div>
@@ -323,6 +411,21 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
       <table class="min-w-full text-sm">
         <thead>
           <tr class="border-b border-subtle text-secondary">
+            <!-- 选择列 / 展开列（最左）：表头勾选 = 当前页全选/全不选 -->
+            <th
+              v-if="props.selectable || props.expandable"
+              class="jc-table__th px-[var(--jc-space-3)]"
+              style="width: 1%"
+            >
+              <ManageCheckbox
+                v-if="props.selectable"
+                :model-value="allSelected"
+                :indeterminate="someSelected"
+                @update:model-value="toggleSelectAll"
+              >
+                <span class="sr-only">全选当前页</span>
+              </ManageCheckbox>
+            </th>
             <th
               v-for="col in props.columns"
               :key="col.key"
@@ -436,11 +539,37 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
           </tr>
         </thead>
         <tbody>
+          <template v-for="row in displayRows" :key="String(row[props.rowKey])">
           <tr
-            v-for="row in displayRows"
-            :key="String(row[props.rowKey])"
             class="jc-table__row group border-b border-subtle hover:bg-[var(--jc-bg-hover)] transition-colors"
+            :class="{ 'jc-table__row--selected': props.selectable && isSelected(row) }"
           >
+            <!-- 选择 / 展开列 -->
+            <td
+              v-if="props.selectable || props.expandable"
+              class="jc-table__td px-[var(--jc-space-3)]"
+            >
+              <div class="flex items-center gap-[var(--jc-space-1)]">
+                <button
+                  v-if="props.expandable"
+                  type="button"
+                  class="jc-table__expander inline-flex items-center justify-center w-6 h-6 rounded-[var(--jc-radius-sm)] text-muted hover:text-primary hover:bg-[var(--jc-bg-hover)] transition-colors"
+                  :aria-expanded="isExpanded(row)"
+                  :aria-label="isExpanded(row) ? '收起' : '展开'"
+                  data-focusable="true"
+                  @click="toggleExpand(row)"
+                >
+                  <span class="jc-table__expander-icon" :class="{ 'jc-table__expander-icon--open': isExpanded(row) }">▸</span>
+                </button>
+                <ManageCheckbox
+                  v-if="props.selectable"
+                  :model-value="isSelected(row)"
+                  @update:model-value="toggleSelect(row)"
+                >
+                  <span class="sr-only">选择本行</span>
+                </ManageCheckbox>
+              </div>
+            </td>
             <td
               v-for="col in props.columns"
               :key="col.key"
@@ -467,6 +596,13 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
               <slot name="actions" :row="row" />
             </td>
           </tr>
+          <!-- 展开行（受控 expandedKeys）: 整行 td，内容由 #expand 插槽提供 -->
+          <tr v-if="props.expandable && isExpanded(row)" class="jc-table__expand-row">
+            <td :colspan="colSpan" class="jc-table__td px-[var(--jc-space-4)] bg-[var(--jc-bg-inset)]">
+              <slot name="expand" :row="row" />
+            </td>
+          </tr>
+          </template>
         </tbody>
       </table>
     </div>
@@ -528,5 +664,21 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
 }
 .jc-table__row:hover {
   box-shadow: inset 3px 0 0 var(--jc-brand-purple);
+}
+
+/* 选中行（设计稿 .tr.sel）: 淡强调底 + 保持左侧强调条 */
+.jc-table__row--selected,
+.jc-table__row--selected:hover {
+  background-color: var(--jc-bg-selected);
+}
+/* 展开箭头: ▸ 旋转 90° 表示展开 */
+.jc-table__expander-icon {
+  display: inline-block;
+  font-size: 12px;
+  line-height: 1;
+  transition: transform var(--jc-dur-fast) var(--jc-ease-standard);
+}
+.jc-table__expander-icon--open {
+  transform: rotate(90deg);
 }
 </style>

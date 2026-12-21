@@ -511,3 +511,80 @@ describe('ManageTable 分页条（设计稿 .pager：左统计 / 右页码）', 
     expect(w.emitted('update:pageSize')?.[0]).toEqual([50])
   })
 })
+
+describe('ManageTable 行选择 / 行展开（2026-12-18 设计稿 .tbl checkbox 列 / 展开行）', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    forceMode('desktop')
+  })
+
+  it('selectable: 最左多一列勾选框；勾选一行 emit update:selectedKeys 含该 rowKey', async () => {
+    const w = mount(ManageTable, {
+      props: { columns: cols, rows, rowKey: 'id', selectable: true, selectedKeys: [] }
+    })
+    const ths = w.findAll('thead th')
+    expect(ths.length).toBe(3) // 选择列 + 2 列
+    const rowCheckboxes = w.findAll('tbody td .jc-checkbox')
+    expect(rowCheckboxes.length).toBe(2)
+    await rowCheckboxes[1]!.find('input').trigger('change')
+    const ev = w.emitted('update:selectedKeys')!
+    expect(ev[0]).toEqual([[2]])
+  })
+
+  it('selectedKeys 命中 → 行带 jc-table__row--selected；表头勾选框在部分选中时为半选态', () => {
+    const w = mount(ManageTable, {
+      props: { columns: cols, rows, rowKey: 'id', selectable: true, selectedKeys: [1] }
+    })
+    const trs = w.findAll('tbody tr')
+    expect(trs[0]!.classes()).toContain('jc-table__row--selected')
+    expect(trs[1]!.classes()).not.toContain('jc-table__row--selected')
+    const headInput = w.find('thead .jc-checkbox input').element as HTMLInputElement
+    expect(headInput.indeterminate).toBe(true)
+  })
+
+  it('表头勾选: 全选当前 rows；已全选再点 → 取消当前页（保留其它页已选 key）', async () => {
+    const w = mount(ManageTable, {
+      props: { columns: cols, rows, rowKey: 'id', selectable: true, selectedKeys: [9] }
+    })
+    const head = w.find('thead .jc-checkbox')
+    await head.find('input').trigger('change')
+    expect(w.emitted('update:selectedKeys')![0]).toEqual([[9, 1, 2]])
+
+    const w2 = mount(ManageTable, {
+      props: { columns: cols, rows, rowKey: 'id', selectable: true, selectedKeys: [9, 1, 2] }
+    })
+    await w2.find('thead .jc-checkbox input').trigger('change')
+    expect(w2.emitted('update:selectedKeys')![0]).toEqual([[9]])
+  })
+
+  it('expandable: 行最左有展开按钮（aria-expanded）；展开后渲染 #expand 行，colspan 覆盖全部列', async () => {
+    const w = mount(ManageTable, {
+      props: { columns: cols, rows, rowKey: 'id', expandable: true, expandedKeys: [1] },
+      slots: { expand: '<p class="exp-body">展开内容</p>' }
+    })
+    const trs = w.findAll('tbody tr')
+    // 2 行 + 第 1 行的展开行
+    expect(trs.length).toBe(3)
+    const expandRow = w.find('.jc-table__expand-row')
+    expect(expandRow.exists()).toBe(true)
+    expect(expandRow.text()).toContain('展开内容')
+    expect(expandRow.find('td').attributes('colspan')).toBe('3') // 展开列 + 2 数据列
+    const btn = w.findAll('tbody .jc-table__expander')[0]!
+    expect(btn.attributes('aria-expanded')).toBe('true')
+    expect(btn.find('.jc-table__expander-icon').classes()).toContain('jc-table__expander-icon--open')
+    // 点第 2 行的展开按钮 → emit update:expandedKeys
+    await w.findAll('tbody .jc-table__expander')[1]!.trigger('click')
+    expect(w.emitted('update:expandedKeys')![0]).toEqual([[1, 2]])
+  })
+
+  it('选择列与操作列并存时 colspan 含操作列；不传 selectable/expandable 时不加首列', () => {
+    const withAct = mount(ManageTable, {
+      props: { columns: cols, rows, rowKey: 'id', expandable: true, expandedKeys: [2] },
+      slots: { actions: '<button>删</button>', expand: '<p>x</p>' }
+    })
+    expect(withAct.find('.jc-table__expand-row td').attributes('colspan')).toBe('4')
+    const plain = mount(ManageTable, { props: { columns: cols, rows, rowKey: 'id' } })
+    expect(plain.findAll('thead th').length).toBe(2)
+    expect(plain.find('.jc-table__expander').exists()).toBe(false)
+  })
+})
