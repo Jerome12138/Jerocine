@@ -7,18 +7,26 @@ interface Props {
   description?: string
   /** 强制隐藏默认图标（用 slot:icon 替换） */
   hideIcon?: boolean
+  /** 视觉形态：default（全站现款，大图标）/ panel（设计稿 .empty：虚线边 + 30px 图标，管理端表格空态用） */
+  variant?: 'default' | 'panel'
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   title: '暂无内容',
   description: '',
-  hideIcon: false
+  hideIcon: false,
+  variant: 'default'
 })
 </script>
 
 <template>
   <div
-    class="jc-empty flex flex-col items-center justify-center text-center py-[var(--jc-space-12)] px-[var(--jc-space-4)] gap-[var(--jc-space-3)]"
+    class="jc-empty flex flex-col items-center justify-center text-center"
+    :class="
+      props.variant === 'panel'
+        ? 'jc-empty--panel gap-[var(--jc-space-2)]'
+        : 'py-[var(--jc-space-12)] px-[var(--jc-space-4)] gap-[var(--jc-space-3)]'
+    "
     role="status"
     aria-live="polite"
   >
@@ -26,13 +34,15 @@ withDefaults(defineProps<Props>(), {
       <BaseIcon
         v-if="!hideIcon"
         name="search"
-        size="80px"
-        class="text-muted opacity-70"
+        :size="props.variant === 'panel' ? '30px' : '80px'"
+        class="text-muted"
+        :class="props.variant === 'panel' ? '' : 'opacity-70'"
       />
     </slot>
     <slot name="title">
       <h3
-        class="text-[length:var(--jc-fs-lg)] font-[var(--jc-fw-semibold)] text-primary"
+        class="font-[var(--jc-fw-semibold)] text-primary"
+        :class="props.variant === 'panel' ? 'text-[length:var(--jc-fs-sm)]' : 'text-[length:var(--jc-fs-lg)]'"
       >
         {{ title }}
       </h3>
@@ -40,7 +50,8 @@ withDefaults(defineProps<Props>(), {
     <slot name="description">
       <p
         v-if="description"
-        class="text-[length:var(--jc-fs-md)] text-muted max-w-md"
+        class="text-muted max-w-md"
+        :class="props.variant === 'panel' ? 'text-[length:var(--jc-fs-caption)]' : 'text-[length:var(--jc-fs-md)]'"
       >
         {{ description }}
       </p>
@@ -50,3 +61,12 @@ withDefaults(defineProps<Props>(), {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* 设计稿 .empty（panel 形态）: 虚线边 + 圆角 xl + 30px 图标 + 14/12.5 两行 */
+.jc-empty--panel {
+  border: 1px dashed var(--jc-border-default);
+  border-radius: var(--jc-radius-xl);
+  padding: 34px 20px;
+}
+</style>

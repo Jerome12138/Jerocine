@@ -36,6 +36,10 @@ interface Props {
   confirmVariant?: 'gradient' | 'primary'
   /** 提交钮原生 type：submit（默认，表单 @submit 驱动）/ button（点击驱动） */
   confirmType?: 'submit' | 'button'
+  /** 底部操作卡形态（设计稿 .sticky-actions：独立卡片 + 左侧 note + spacer + 按钮） */
+  bar?: boolean
+  /** 操作卡左侧说明文字（仅 bar 形态） */
+  note?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -47,7 +51,9 @@ const props = withDefaults(defineProps<Props>(), {
   cancelDisabled: false,
   confirmDisabled: false,
   confirmVariant: 'gradient',
-  confirmType: 'submit'
+  confirmType: 'submit',
+  bar: false,
+  note: ''
 })
 
 const emit = defineEmits<{
@@ -60,13 +66,19 @@ const emit = defineEmits<{
 
 <template>
   <div
-    class="flex justify-end"
-    :class="[
-      props.gap === 2 ? 'gap-[var(--jc-space-2)]' : 'gap-[var(--jc-space-3)]',
-      props.pt ? 'pt-[var(--jc-space-2)]' : '',
-      props.sticky ? 'mt-auto' : ''
-    ]"
+    :class="
+      props.bar
+        ? 'jc-form-actions-bar'
+        : [
+            'flex justify-end',
+            props.gap === 2 ? 'gap-[var(--jc-space-2)]' : 'gap-[var(--jc-space-3)]',
+            props.pt ? 'pt-[var(--jc-space-2)]' : '',
+            props.sticky ? 'mt-auto' : ''
+          ]
+    "
   >
+    <span v-if="props.bar && props.note" class="jc-form-actions-bar__note text-muted">{{ props.note }}</span>
+    <span v-if="props.bar" class="flex-1" />
     <ManageButton
       v-if="props.cancelText !== ''"
       variant="ghost"
@@ -87,3 +99,21 @@ const emit = defineEmits<{
     </ManageButton>
   </div>
 </template>
+
+<style scoped>
+/* 设计稿 .sticky-actions: 卡片面 + 圆角 + 内描边，padding 12px 18px，按钮间距 10px */
+.jc-form-actions-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 18px;
+  margin-top: 4px;
+  background: var(--jc-bg-surface);
+  border-radius: var(--jc-radius-md);
+  box-shadow: inset 0 0 0 1px var(--jc-border-subtle);
+}
+.jc-form-actions-bar__note {
+  font-size: var(--jc-fs-badge);
+}
+</style>

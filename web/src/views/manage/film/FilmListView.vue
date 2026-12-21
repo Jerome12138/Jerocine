@@ -13,6 +13,7 @@ import ManageCascader from '@/components/manage/ManageCascader.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
 import ManageErrorState from '@/components/manage/ManageErrorState.vue'
 import BaseImage from '@/components/base/BaseImage.vue'
+import ManageEntityCell from '@/components/manage/ManageEntityCell.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
 import BaseTag from '@/components/base/BaseTag.vue'
 import FilmCollectDialog from './FilmCollectDialog.vue'
@@ -76,8 +77,8 @@ const paged = usePagedList<ManageFilmRow>({
 const { busy, run } = useAsyncAction()
 
 const columns: Column<ManageFilmRow>[] = [
-  { key: 'cover', label: '海报', width: '90px' },
-  { key: 'name', label: '名称' },
+  // 名称列合并原「海报 + 名称」两列（设计稿 .tbl .name 单元：30×40 缩略 + 片名 + ID）
+  { key: 'name', label: '名称', width: '260px' },
   { key: 'cName', label: '分类', width: '120px' },
   { key: 'year', label: '年份', width: '80px' },
   { key: 'sourceCount', label: '源数', width: '70px' },
@@ -407,12 +408,12 @@ onMounted(() => {
       </template>
 
       <template #cell="{ row, col }">
-        <div v-if="col.key === 'cover'" class="w-[60px] h-[80px] rounded-[var(--jc-radius-md)] overflow-hidden">
-          <BaseImage :src="row.cover" :alt="row.name" ratio="3/4" />
-        </div>
-        <span v-else-if="col.key === 'name'" class="font-[var(--jc-fw-medium)]">
-          {{ row.name }}
-        </span>
+        <ManageEntityCell
+          v-if="col.key === 'name'"
+          :title="row.name"
+          :sub="`ID ${row.mid}`"
+          :image="row.cover"
+        />
         <span
           v-else-if="col.key === 'dbScore'"
           class="tabular-nums"

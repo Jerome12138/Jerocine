@@ -27,6 +27,18 @@ import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import ManagePanel from '@/components/manage/ManagePanel.vue'
 import ManageFormGrid from '@/components/manage/ManageFormGrid.vue'
 import StatusTag from '@/components/manage/StatusTag.vue'
+import ManageCascader from '@/components/manage/ManageCascader.vue'
+import ManageImageUpload from '@/components/manage/ManageImageUpload.vue'
+import SchedulePicker from '@/components/manage/SchedulePicker.vue'
+import ManageBatchBar from '@/components/manage/ManageBatchBar.vue'
+import ManageRankList from '@/components/manage/ManageRankList.vue'
+import type { ManageRankItem } from '@/components/manage/ManageRankList.vue'
+import ManageEntityCell from '@/components/manage/ManageEntityCell.vue'
+import ManageSwitchRow from '@/components/manage/ManageSwitchRow.vue'
+import BaseImage from '@/components/base/BaseImage.vue'
+import BaseLightbox from '@/components/base/BaseLightbox.vue'
+import BasePasswordField from '@/components/base/BasePasswordField.vue'
+import type { FilmClass } from '@/types/manage'
 import type { TabItem } from '@/components/manage/ManageTabs.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
 import type { StatusMap } from '@/components/manage/StatusTag.vue'
@@ -116,6 +128,34 @@ const TABS_LINE: TabItem[] = [
 ]
 const page = ref(2)
 const pageSize = ref(10)
+const tableSel = ref<Array<string | number>>([2])
+const tableExp = ref<Array<string | number>>([1])
+const batchCount = ref(3)
+const rankItems: ManageRankItem[] = [
+  { key: 1, name: '深空回响', value: '8,921' },
+  { key: 2, name: '潮汐之上', value: '6,204' },
+  { key: 3, name: '风起青萍', value: '5,118' }
+]
+const switchRowVal = ref(true)
+const pwVal = ref('secret')
+const pwVisible = ref(false)
+const imgUrl = ref('')
+const schedVal = ref('每天 04:00')
+const cls = (id: number, pid: number, name: string, children?: FilmClass[]): FilmClass => ({
+  id, pid, name, show: true, sidebarShow: true, filmVisible: true, ...(children ? { children } : {})
+})
+const cascaderNodes: FilmClass[] = [
+  cls(1, 0, '电影片', [cls(6, 1, '动作片'), cls(7, 1, '喜剧片')]),
+  cls(2, 0, '连续剧', [cls(8, 2, '国产剧')])
+]
+const cascaderSel = ref<Set<number>>(new Set([6]))
+function toggleCascader(id: number): void {
+  const next = new Set(cascaderSel.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  cascaderSel.value = next
+}
+const lightboxSrc = ref('')
 const dialogOpen = ref(false)
 const sheetOpen = ref(false)
 
@@ -390,7 +430,66 @@ const rows = reactive<DemoRow[]>([
         :page-size="10"
         :current="1"
         :min-height="'auto'"
+        selectable
+        expandable
+        v-model:selected-keys="tableSel"
+        v-model:expanded-keys="tableExp"
+      >
+        <template #expand="{ row }">
+          <p class="text-xs text-secondary">展开内容：{{ row.name }}（#{{ row.id }}）—— 详情/明细放这里</p>
+        </template>
+      </ManageTable>
+
+      <h2 class="jc-gallery__title jc-gallery__title--gap">批量条 / 排行 / 名称单元 / 开关行 / 操作卡</h2>
+      <div class="jc-gallery__row jc-gallery__row--gap">
+        <ManageBatchBar :count="batchCount" @clear="batchCount = 0">
+          <ManageButton size="sm" variant="outline">批量启用</ManageButton>
+          <ManageButton size="sm" variant="outline">批量停用</ManageButton>
+        </ManageBatchBar>
+        <ManageButton size="sm" class="ml-auto" @click="batchCount = 3">重置批量条</ManageButton>
+      </div>
+      <div class="jc-gallery__grid2">
+        <div class="jc-gallery__box">
+          <ManageRankList :items="rankItems" />
+        </div>
+        <div class="jc-gallery__box flex flex-col gap-2">
+          <ManageEntityCell title="深空回响" sub="ID 10482" :image="''" />
+          <ManageEntityCell title="潮汐之上" sub="ID 10478" />
+          <ManageSwitchRow v-model="switchRowVal" title="启用采集" desc="关闭后采集任务不再执行" />
+          <ManageSwitchRow :model-value="false" title="另一开关行" desc="行底发丝线，最后一行无线" />
+        </div>
+      </div>
+      <ManageFormActions
+        bar
+        note="底部操作卡（.sticky-actions）：左侧说明 + 右侧按钮"
+        confirm-text="保存"
+        cancel-text="重置"
       />
+
+      <h2 class="jc-gallery__title jc-gallery__title--gap">其它控件 · 级联 / 图片上传 / 定时 / 密码 / 图片 / 灯箱</h2>
+      <ManageFormGrid>
+        <ManageFormField label="ManageCascader（分类树多选）">
+          <ManageCascader :nodes="cascaderNodes" :selected="cascaderSel" @toggle="toggleCascader" />
+        </ManageFormField>
+        <ManageFormField label="ManageImageUpload（单图上传）">
+          <ManageImageUpload v-model="imgUrl" ratio="16/9" />
+        </ManageFormField>
+        <ManageFormField label="SchedulePicker（定时表达式）">
+          <SchedulePicker v-model="schedVal" />
+        </ManageFormField>
+        <ManageFormField label="BasePasswordField（密码 + 显隐）">
+          <BasePasswordField v-model="pwVal" v-model:visible="pwVisible" />
+        </ManageFormField>
+        <ManageFormField label="BaseImage / BaseLightbox">
+          <div class="flex items-center gap-3">
+            <div class="w-[96px] rounded-[var(--jc-radius-md)] overflow-hidden cursor-pointer" @click="lightboxSrc = 'https://jerocine.art/filestore/backdrop/170474.webp'">
+              <BaseImage src="https://jerocine.art/filestore/backdrop/170474.webp" alt="示例图" ratio="16/9" />
+            </div>
+            <span class="text-xs text-muted">点图打开 BaseLightbox</span>
+          </div>
+        </ManageFormField>
+      </ManageFormGrid>
+      <BaseLightbox v-model:src="lightboxSrc" alt="示例图" />
 
       <h2 class="jc-gallery__title jc-gallery__title--gap">状态占位 · BaseSkeleton / BaseEmpty / ManageErrorState</h2>
       <div class="jc-gallery__grid3">

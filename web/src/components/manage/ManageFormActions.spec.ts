@@ -109,3 +109,19 @@ describe('ManageFormActions', () => {
     expect(w.emitted('confirm')).toBeUndefined()
   })
 })
+
+describe('ManageFormActions 底部操作卡（设计稿 .sticky-actions）', () => {
+  it('bar 形态: 渲染 .jc-form-actions-bar 卡片容器 + 左侧 note + spacer + 两钮', () => {
+    const w = mount(ManageFormActions, { props: { confirmText: '保存', cancelText: '重置', bar: true, note: '修改后点击保存生效' } })
+    const bar = w.find('.jc-form-actions-bar')
+    expect(bar.exists()).toBe(true)
+    expect(bar.find('.jc-form-actions-bar__note').text()).toBe('修改后点击保存生效')
+    expect(bar.findAll('button').map((b) => b.text())).toEqual(['重置', '保存'])
+  })
+
+  it('默认（非 bar）不渲染操作卡容器，保持原按钮行', () => {
+    const w = mount(ManageFormActions, { props: { confirmText: '保存' } })
+    expect(w.find('.jc-form-actions-bar').exists()).toBe(false)
+    expect(w.classes()).toContain('justify-end')
+  })
+})

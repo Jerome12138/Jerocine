@@ -29,4 +29,11 @@ describe('BaseEmpty', () => {
     // 默认 BaseIcon name=search 不存在
     expect(w.find('[name="search"]').exists()).toBe(false)
   })
+  it('variant=panel（设计稿 .empty）: 虚线边容器类 + 30px 图标；默认仍是大图标款', () => {
+    const w = mount(BaseEmpty, { props: { variant: 'panel', description: '暂无数据' } })
+    expect(w.classes()).toContain('jc-empty--panel')
+    const w2 = mount(BaseEmpty)
+    expect(w2.classes()).not.toContain('jc-empty--panel')
+  })
+
 })

@@ -327,8 +327,8 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
       <BaseSkeleton v-for="i in 5" :key="i" shape="rect" :height="'40px'" />
     </div>
 
-    <div v-else-if="props.rows.length === 0" class="py-[var(--jc-space-10)]">
-      <BaseEmpty :description="props.empty || '暂无数据'" />
+    <div v-else-if="props.rows.length === 0" class="px-[var(--jc-space-4)] py-[var(--jc-space-4)]">
+      <BaseEmpty variant="panel" :description="props.empty || '暂无数据'" />
     </div>
 
     <div

@@ -63,6 +63,10 @@
   `ManageSheet` `ManageTable` `StatusTag` `ManageCascader` `ManageImageUpload` `SchedulePicker`
   `ManageBatchBar`（.batchbar 批量操作条：已选 N 项 + 批量动作 + 取消选择；`ManageTable` `selectable` + `v-model:selected-keys` 配合）
   `ManageRankList`（.rank-row 排行行：序号 / 可选封面 / 名称 / 值；传 `to` 整行可点。埋点 Top 榜已用）
+  `ManageEntityCell`（.tbl .name 名称单元：30×40 缩略 + 名称 + 副标 ID；影片列表已用）
+  `ManageSwitchRow`（.switch-row 开关行：标题 + 说明 + 开关，整行可点、末行无线）
+  `ManageFormActions` 新增 `bar` + `note`（设计稿 .sticky-actions 底部操作卡形态）。
+  `BaseEmpty` 新增 `variant="panel"`（设计稿 .empty：虚线边 + 30px 图标；`ManageTable` 空态已用），默认款不变。
 - **管理端页面骨架（2026-12-18 设计稿「后台页面」落位）**：`components/manage/*`
   `ManagePageHeader`（页面头行：sub / #sub / #actions；**不含 h1** —— 页面标题由顶栏 `ManageHeader` 的 h1 唯一承载，见下）
   `ManagePanel`（分区卡壳：title / desc / #title / #desc / #actions；设计稿 `.panel`）
