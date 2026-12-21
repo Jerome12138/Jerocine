@@ -66,18 +66,16 @@ describe('ManageSidebar variant', () => {
     expect(panel.classList.contains('w-[260px]')).toBe(true)
   })
 
-  it('full 模式: 分组按设计稿四段(概览/内容/采集与任务/系统), 底部是「返回前台」', () => {
+  it('full 模式: 分组五段(概览/内容/采集与任务/用户/系统), 底部是「返回前台」', () => {
     mountSidebar({ variant: 'full' })
     const aside = document.querySelector('aside') as HTMLElement
     const groups = Array.from(aside.querySelectorAll('.jc-mside__grp')).map((el) => el.textContent)
-    expect(groups).toEqual(['概览', '内容', '采集与任务', '系统'])
+    expect(groups).toEqual(['概览', '内容', '采集与任务', '用户', '系统'])
     const foot = aside.querySelector('.jc-mside__foot') as HTMLElement
     expect(foot.textContent).toContain('返回前台')
     // 原先挂在导航顶部的「返回影视首页」已按设计稿挪到底部
     expect(aside.querySelector('nav')?.textContent).not.toContain('返回影视首页')
     const hrefs = Array.from(aside.querySelectorAll('a')).map((a) => a.getAttribute('href'))
-    // 采集任务仍在菜单
-    expect(hrefs).toContain('/manage/collect/jobs')
     // 2026-12-18 菜单调整：采集失败列表不再显示在菜单（路由仍可达）
     expect(hrefs).not.toContain('/manage/collect/failures')
     // 直播源挪到采集源正下方；域名替换、集身份并入「采集与任务」
@@ -91,7 +89,11 @@ describe('ManageSidebar variant', () => {
       Array.from(g.querySelectorAll('.jc-mside__item')).map((it) => it.textContent?.trim())
     )
     expect(itemTexts[1]).toEqual(['影片列表', '分类管理', '首页轮播'])
-    expect(itemTexts[2]).toEqual(['采集源', '直播源', '域名替换', '集身份', '采集任务', '任务中心'])
+    expect(itemTexts[2]).toEqual(['采集源', '直播源', '域名替换', '集身份', '任务中心'])
+    // 「用户」组单独列出 3 项；「系统」组只剩系统/文件/组件样式
+    expect(itemTexts[3]).toEqual(['用户管理', '注册审核', '在线会话'])
+    expect(itemTexts[4]).toEqual(['系统设置', 'APK 版本', '文件上传', '文件库', '组件样式'])
+    expect(hrefs).not.toContain('/manage/collect/jobs')
   })
 
   it('full 模式: 顶部品牌只有渐变品牌字「站点名后台」，不带 logo 图标', () => {
@@ -121,7 +123,7 @@ describe('ManageSidebar variant', () => {
     mountSidebar({ variant: 'full' })
     const nav = document.querySelector('aside nav') as HTMLElement
     const icons = Array.from(nav.querySelectorAll('.jc-mside__icon svg'))
-    expect(icons.length).toBeGreaterThanOrEqual(19)
+    expect(icons.length).toBeGreaterThanOrEqual(18)
     expect(icons.every((svg) => svg.getAttribute('fill') === 'none')).toBe(true)
     expect(icons.every((svg) => svg.getAttribute('stroke') === 'currentColor')).toBe(true)
     // 每项 icon 都必须是 line- 前缀（未知名字会渲染空 path）

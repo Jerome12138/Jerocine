@@ -14,10 +14,11 @@ export interface ManageMenuGroup {
 }
 
 /**
- * 分组四段：概览 / 内容 / 采集与任务 / 系统。
- * 2026-12-18 菜单调整（用户要求）：
+ * 分组五段（2026-12-18 定）：概览 / 内容 / 采集与任务 / 用户 / 系统。
  *  - 直播源挪到「采集源」正下方；集身份、域名替换从内容/系统并入「采集与任务」；
- *  - 采集失败列表(/manage/collect/failures)不再进菜单（路由仍可达；面包屑归「采集与任务」组）。
+ *  - 采集失败列表(/manage/collect/failures)不再进菜单（路由仍可达；面包屑归「采集与任务」组）；
+ *  - 用户管理/注册审核/在线会话从「系统」拆出，单独成「用户」组；
+ *  - 采集任务页(CollectJobsView)已删（功能被任务中心「近期任务」覆盖），菜单不再有该项。
  */
 export const MANAGE_MENU_GROUPS: ManageMenuGroup[] = [
   {
@@ -42,16 +43,20 @@ export const MANAGE_MENU_GROUPS: ManageMenuGroup[] = [
       { path: '/manage/live', label: '直播源', icon: 'line-play-circle' },
       { path: '/manage/system/domain-replace', label: '域名替换', icon: 'line-refresh' },
       { path: '/manage/epid', label: '集身份', icon: 'line-layers' },
-      { path: '/manage/collect/jobs', label: '采集任务', icon: 'line-checklist' },
       { path: '/manage/tasks', label: '任务中心', icon: 'line-clock' }
+    ]
+  },
+  {
+    title: '用户',
+    items: [
+      { path: '/manage/user', label: '用户管理', icon: 'line-user' },
+      { path: '/manage/register/applies', label: '注册审核', icon: 'line-shield' },
+      { path: '/manage/system/sessions', label: '在线会话', icon: 'line-users' }
     ]
   },
   {
     title: '系统',
     items: [
-      { path: '/manage/user', label: '用户管理', icon: 'line-user' },
-      { path: '/manage/register/applies', label: '注册审核', icon: 'line-shield' },
-      { path: '/manage/system/sessions', label: '在线会话', icon: 'line-users' },
       { path: '/manage/system/site', label: '系统设置', icon: 'line-sliders' },
       { path: '/manage/system/app-version', label: 'APK 版本', icon: 'line-phone' },
       { path: '/manage/file/upload', label: '文件上传', icon: 'line-upload' },

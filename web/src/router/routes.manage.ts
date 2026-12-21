@@ -46,12 +46,8 @@ export const manageRoutes: RouteRecordRaw[] = [
     meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: '采集源管理' }
   },
   { path: '/manage/collect/index', redirect: '/manage/collect' },
-  {
-    path: '/manage/collect/jobs',
-    name: 'manage-collect-jobs',
-    component: () => import('@/views/manage/collect/CollectJobsView.vue'),
-    meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: '采集任务监控' }
-  },
+  // 采集任务页已删（功能并入任务中心「近期任务」）—— 旧地址 301 到任务中心，避免书签 404
+  { path: '/manage/collect/jobs', redirect: '/manage/tasks' },
   {
     path: '/manage/collect/failures',
     name: 'manage-collect-failures',
