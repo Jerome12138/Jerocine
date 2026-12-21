@@ -86,6 +86,20 @@
 - 成对字段用 **`ManageFormGrid`**，不再手写 `grid grid-cols-1 md:grid-cols-2 gap-...`。
 - 表格 `ManageTable` 自带设计稿样式：表头小号大写 + 字距、行悬停左侧 3px 强调内嵌条、
   移动端卡片列表（`mobile-card` 插槽）与内置分页条；页面不要再包一层卡片。
+- **分页条 = `BasePagination` 设计稿 `.pager` 版**：左侧「共 N 条」+「N / 页」下拉，右侧「‹ 1 2 3 … ›」
+  （28px 高、圆角 8、当前页 `--jc-bg-selected` + 内描边，不再用渐变胶囊）。`ManageTable` 内置分页条
+  **默认带「共 N 条」**（`totalUnit` 可改量词，如「部」）；`page-sizes` 传了才出「N / 页」下拉，
+  选中 emit `update:pageSize`，页面用 `@update:page-size="paged.pageSize.value = $event"` 接（`usePagedList`
+  已 watch pageSize → 回第 1 页重拉）。
+- **统计数字的位置**（2026-12-18 用户要求，不再堆在页头 `sub`）：
+  · 总量「共 N 条」→ 分页条左端（`ManageTable` 自动带，页面不再写进 `sub`）；
+  · 状态分布（如采集源「健康/降级/已停采/未测」）→ 表格 `#toolbar` 里的 `ManageTabs` 筛选 chip（带计数、可点筛选）；
+  · 非分页列表（在线会话）的条数 → 表格 `#toolbar` 文本。
+- **页面级「刷新」按钮已撤**：管理后台只在顶栏 `ManageHeader` 有唯一的「刷新当前页」图标（`refreshManagePage()`
+  → 当前视图重挂载）；页面页头/工具栏不再放「刷新 / 手动刷新」按钮（`重试`、`立即刷新榜单`、`刷新指标` 这类
+  具体动作按钮保留）。
+- **侧栏菜单五段**：概览 / 内容 / 采集与任务 / 用户 / 系统（`manageMenu.ts`）。原「采集任务」页
+  （CollectJobsView）已删——功能被任务中心「近期任务」页签覆盖。
 
 ### 硬规则
 
