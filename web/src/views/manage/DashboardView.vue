@@ -348,7 +348,7 @@ const cards = computed<DashCard[]>(() => {
             </tbody>
           </table>
           <div v-if="filteredSessions.length > PAGE_SIZE" class="mt-3 flex justify-end">
-            <BasePagination v-model:current="page" :total="filteredSessions.length" :page-size="PAGE_SIZE" />
+            <BasePagination v-model:current="page" :total="filteredSessions.length" :page-size="PAGE_SIZE" show-total />
           </div>
         </div>
         <BaseEmpty

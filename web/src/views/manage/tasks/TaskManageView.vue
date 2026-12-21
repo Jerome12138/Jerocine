@@ -27,6 +27,7 @@ import { confirm } from '@/composables/useConfirm'
 import CronTaskDialog from './CronTaskDialog.vue'
 import { manageApi } from '@/api'
 import { formatDateTime } from '@/utils/format'
+import { MANAGE_PAGE_SIZES } from '@/views/manage/constants'
 
 /**
  * 任务管理: 统一展示全部定时/手动任务。
@@ -1395,9 +1396,11 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         row-key="id"
         :loading="runsLoading"
         :total="runTotal"
+        :page-sizes="MANAGE_PAGE_SIZES"
         v-model:current="runPage"
         :page-size="runPageSize"
         :empty="'暂无任务记录'"
+        @update:page-size="runPageSize = $event"
       >
         <template #toolbar>
           <div class="flex items-center gap-[var(--jc-space-3)] flex-wrap">
@@ -1520,9 +1523,11 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         :rows="failures"
         row-key="id"
         :total="failTotal"
+        :page-sizes="MANAGE_PAGE_SIZES"
         v-model:current="failPage"
         :page-size="failPageSize"
         :empty="'暂无待补采的失败页'"
+        @update:page-size="failPageSize = $event"
       >
         <template #toolbar>
           <div class="flex items-center gap-[var(--jc-space-3)] flex-wrap">

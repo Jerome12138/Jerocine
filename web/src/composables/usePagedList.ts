@@ -91,6 +91,13 @@ export function usePagedList<T>(options: PagedListOptions<T>): PagedListState<T>
     void load()
   })
 
+  // 每页条数变化（分页条左侧「N / 页」下拉，2026-12-18）：回第 1 页并重拉。
+  // 已在第 1 页时直接 load；否则 current 变化由上面的 watch 触发加载（避免双请求）。
+  watch(pageSize, () => {
+    if (current.value === 1) void load()
+    else current.value = 1
+  })
+
   if (options.immediate !== false) {
     void load()
   }

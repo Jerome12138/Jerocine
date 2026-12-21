@@ -145,3 +145,32 @@ describe('usePagedList 分页状态收敛', () => {
     expect(fetch).toHaveBeenCalledWith(5, 20)
   })
 })
+
+describe('usePagedList 每页条数变化（分页条「N / 页」下拉）', () => {
+  it('pageSize 变化 → 回第 1 页并用新 size 重新拉取（不双请求）', async () => {
+    const fetch = vi.fn(async () => ({ list: [{ id: 1, name: 'a' }], total: 40 }))
+    const paged = usePagedList<Row>({ fetch })
+    await flushPromises()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    paged.current.value = 2
+    await flushPromises()
+    expect(fetch).toHaveBeenLastCalledWith(2, 20)
+    fetch.mockClear()
+    paged.pageSize.value = 50
+    await flushPromises()
+    expect(paged.current.value).toBe(1)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch).toHaveBeenLastCalledWith(1, 50)
+  })
+
+  it('已在第 1 页时改 pageSize → 直接重拉一次', async () => {
+    const fetch = vi.fn(async () => ({ list: [], total: 0 }))
+    const paged = usePagedList<Row>({ fetch })
+    await flushPromises()
+    fetch.mockClear()
+    paged.pageSize.value = 10
+    await flushPromises()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch).toHaveBeenLastCalledWith(1, 10)
+  })
+})

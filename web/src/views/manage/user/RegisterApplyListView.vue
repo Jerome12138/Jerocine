@@ -17,6 +17,7 @@ import { openManageDialog } from '@/composables/useManageDialog'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 import { usePagedList } from '@/composables/usePagedList'
 import { formatDateTime } from '@/utils/format'
+import { MANAGE_PAGE_SIZES } from '@/views/manage/constants'
 import RegisterRejectDialog from './RegisterRejectDialog.vue'
 import type { RegisterRejectPayload } from './RegisterRejectDialog.vue'
 
@@ -136,8 +137,10 @@ async function resend(row: RegisterApplyRow): Promise<void> {
       empty="暂无注册申请"
       actions-width="220px"
       :total="paged.total.value"
+      :page-sizes="MANAGE_PAGE_SIZES"
       v-model:current="paged.current.value"
       :page-size="paged.pageSize.value"
+      @update:page-size="paged.pageSize.value = $event"
     >
       <template #toolbar>
         <!-- 输入框单独给宽度: ManageInput 自身是 w-full, 直接放进 flex 会独占一行把按钮挤到下一行 -->

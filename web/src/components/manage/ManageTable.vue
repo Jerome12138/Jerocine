@@ -61,6 +61,10 @@ export interface ManageTableProps<U extends Record<string, any>> {
   pageSize?: number
   /** 透传 BasePagination 的桌面页码数, 默认 7 */
   pagerCount?: number
+  /** 分页条左端「共 N {totalUnit}」的量词, 默认 条 */
+  totalUnit?: string
+  /** 可选每页条数（>1 项时分页条左端出现「N / 页」下拉；选中 emit update:pageSize） */
+  pageSizes?: number[]
   /** 操作列固定到右侧（横向滚动时不跟着走） */
   stickyActions?: boolean
   /** 桌面高度自适应, 默认 true; mobile card 模式忽略 */
@@ -77,12 +81,14 @@ const props = withDefaults(defineProps<ManageTableProps<T>>(), {
   stickyActions: false,
   pageSize: 20,
   pagerCount: 7,
+  totalUnit: '条',
   fit: true,
   minHeight: '320px'
 })
 
 const emit = defineEmits<{
   (e: 'update:current', page: number): void
+  (e: 'update:pageSize', size: number): void
   (e: 'page-change', page: number): void
   (e: 'sort-change', s: { key: string; order: 'asc' | 'desc' | null }): void
   (e: 'filter-change', f: { key: string; value: string | number | Array<string | number> | undefined }): void
@@ -98,6 +104,10 @@ function onPagerChange(page: number): void {
 
 function onPagerCurrentUpdate(page: number): void {
   emit('update:current', page)
+}
+
+function onPagerPageSize(size: number): void {
+  emit('update:pageSize', size)
 }
 
 defineSlots<{
@@ -464,15 +474,19 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
     <!-- 内置分页条: total 显式传入且 > 0 才渲染; 组件不持有页码状态 (受控) -->
     <footer
       v-if="showPagination"
-      class="jc-table__pagination border-t border-subtle px-[var(--jc-space-4)] py-[var(--jc-space-3)]"
+      class="jc-table__pagination shrink-0 border-t border-subtle px-[14px] py-[var(--jc-space-3)]"
     >
       <BasePagination
         :current="props.current ?? 1"
         :page-size="props.pageSize"
         :total="props.total ?? 0"
         :pager-count="props.pagerCount"
+        show-total
+        :unit="props.totalUnit"
+        :page-sizes="props.pageSizes"
         @change="onPagerChange"
         @update:current="onPagerCurrentUpdate"
+        @update:page-size="onPagerPageSize"
       />
     </footer>
   </section>

@@ -3,7 +3,6 @@ import { computed, onMounted, ref } from 'vue'
 import * as collectApi from '@/api/manage/collect'
 import type { CollectFailure } from '@/types/manage'
 import ManageTable from '@/components/manage/ManageTable.vue'
-import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import ManageTabs from '@/components/manage/ManageTabs.vue'
 import type { TabItem } from '@/components/manage/ManageTabs.vue'
 import StatusTag from '@/components/manage/StatusTag.vue'
@@ -15,6 +14,7 @@ import { toast } from '@/api/http'
 import { usePagedList } from '@/composables/usePagedList'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 import { formatDateTime } from '@/utils/format'
+import { MANAGE_PAGE_SIZES } from '@/views/manage/constants'
 
 /**
  * 采集失败台账（页级失败补采）
@@ -151,9 +151,6 @@ onMounted(async () => {
 
 <template>
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
-    <ManagePageHeader>
-      <template #sub>共 {{ total }} 条</template>
-    </ManagePageHeader>
 
     <!-- 加载失败: 明确报错 + 重试, 不落"暂无失败记录"空态(§C8#1 收口 ManageErrorState banner) -->
     <ManageErrorState
@@ -171,10 +168,12 @@ onMounted(async () => {
       row-key="id"
       :loading="loading"
       :total="total"
+      :page-sizes="MANAGE_PAGE_SIZES"
       v-model:current="current"
       :page-size="pageSize"
       empty="暂无失败记录 —— 采集页全部成功"
       actions-width="120px"
+      @update:page-size="pageSize = $event"
     >
       <template #toolbar>
         <ManageTabs variant="segment" :model-value="status" :tabs="statusTabs" @update:model-value="switchStatus" />

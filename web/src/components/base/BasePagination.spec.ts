@@ -58,3 +58,35 @@ describe('BasePagination', () => {
     expect(w.emitted('change')).toBeUndefined()
   })
 })
+
+describe('BasePagination 设计稿 .pager 版（2026-12-18）', () => {
+  it('showTotal → 左端「共 N 条」；默认不显示（前台布局不变）', () => {
+    const w1 = mount(BasePagination, { props: { current: 1, pageSize: 10, total: 35 } })
+    expect(w1.text()).not.toContain('共')
+    const w2 = mount(BasePagination, {
+      props: { current: 1, pageSize: 10, total: 35, showTotal: true, unit: '部' }
+    })
+    expect(w2.find('.jc-pagination__total').text()).toBe('共 35 部')
+  })
+
+  it('pageSizes → 出现「N / 页」下拉；选新值 emit update:pageSize', async () => {
+    const w = mount(BasePagination, {
+      props: { current: 1, pageSize: 20, total: 35, showTotal: true, pageSizes: [10, 20, 50] }
+    })
+    const sel = w.find('select.jc-pagination__select')
+    expect(sel.exists()).toBe(true)
+    expect(sel.findAll('option').map((o) => o.text())).toEqual(['10 / 页', '20 / 页', '50 / 页'])
+    await sel.setValue('50')
+    expect(w.emitted('update:pageSize')?.[0]).toEqual([50])
+  })
+
+  it('pageSizes 只有 1 项 / 不传 → 不出下拉；统计栏模式带 jc-pagination--bar', () => {
+    const w = mount(BasePagination, { props: { current: 1, pageSize: 20, total: 35, pageSizes: [20] } })
+    expect(w.find('select').exists()).toBe(false)
+    expect(w.classes()).not.toContain('jc-pagination--bar')
+    const w2 = mount(BasePagination, {
+      props: { current: 1, pageSize: 20, total: 35, showTotal: true }
+    })
+    expect(w2.classes()).toContain('jc-pagination--bar')
+  })
+})

@@ -3,7 +3,6 @@ import { reactive, computed } from 'vue'
 import { manageApi } from '@/api'
 import type { ManageUserRow } from '@/types/manage'
 import ManageTable from '@/components/manage/ManageTable.vue'
-import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
 import StatusTag from '@/components/manage/StatusTag.vue'
@@ -16,6 +15,7 @@ import { openManageDialog } from '@/composables/useManageDialog'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 import { usePagedList } from '@/composables/usePagedList'
 import { formatDateTime } from '@/utils/format'
+import { MANAGE_PAGE_SIZES } from '@/views/manage/constants'
 import { useUserStore } from '@/stores/user'
 import UserFormDialog from './UserFormDialog.vue'
 import type { UserFormPayload } from './UserFormDialog.vue'
@@ -137,9 +137,6 @@ async function openReset(row: ManageUserRow): Promise<void> {
 
 <template>
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
-    <ManagePageHeader>
-      <template #sub>共 {{ paged.total.value }} 条</template>
-    </ManagePageHeader>
 
     <!-- 加载失败且无旧数据可显示: 明确错误态+重试, 不冒充"未找到用户"(§C8#1 收口 ManageErrorState card) -->
     <ManageErrorState
@@ -158,8 +155,10 @@ async function openReset(row: ManageUserRow): Promise<void> {
       empty="未找到用户"
       actions-width="300px"
       :total="paged.total.value"
+      :page-sizes="MANAGE_PAGE_SIZES"
       v-model:current="paged.current.value"
       :page-size="paged.pageSize.value"
+      @update:page-size="paged.pageSize.value = $event"
     >
       <template #toolbar>
         <!-- 输入框单独给宽度: ManageInput 自身是 w-full, 直接放进 flex 会独占一行把按钮挤到下一行 -->

@@ -4,7 +4,6 @@ import { useRouter } from 'vue-router'
 import { manageApi } from '@/api'
 import type { FilmClass, ManageFilmRow, ManageFilmStatus } from '@/types/manage'
 import ManageTable from '@/components/manage/ManageTable.vue'
-import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
 import ManageSelect from '@/components/manage/ManageSelect.vue'
@@ -25,7 +24,7 @@ import { usePagedList } from '@/composables/usePagedList'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 import { useDismiss } from '@/composables/useDismiss'
 import { formatDateTime } from '@/utils/format'
-import { FILM_STATUS_TABS, FILM_STATUS_TAG_MAP } from '@/views/manage/constants'
+import { FILM_STATUS_TABS, FILM_STATUS_TAG_MAP, MANAGE_PAGE_SIZES } from '@/views/manage/constants'
 
 const router = useRouter()
 // ---- 新增入口(拆成两个弹窗): 采集新片 / 手动新增(原独立页 FilmAddView 收编) ----
@@ -238,9 +237,6 @@ onMounted(() => {
 <template>
   <!-- 页面根只提供纵向 flex + 间距; 表格高度链由 ManageLayout .jc-manage-main(表格线 T0)贯通 -->
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
-    <ManagePageHeader>
-      <template #sub>共 {{ paged.total.value }} 部</template>
-    </ManagePageHeader>
 
     <!-- 加载失败且无旧数据可显示: 明确错误态+重试, 不冒充"未找到影片"(错误卡收口 ManageErrorState §6) -->
     <ManageErrorState
@@ -257,10 +253,13 @@ onMounted(() => {
       row-key="mid"
       :loading="paged.loading.value"
       :total="paged.total.value"
+      total-unit="部"
+      :page-sizes="MANAGE_PAGE_SIZES"
       v-model:current="paged.current.value"
       :page-size="paged.pageSize.value"
       empty="未找到影片"
       actions-width="200px"
+      @update:page-size="paged.pageSize.value = $event"
     >
       <template #toolbar>
         <div class="flex items-center gap-[var(--jc-space-3)] flex-wrap">

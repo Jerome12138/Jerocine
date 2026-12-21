@@ -109,6 +109,7 @@ const TABS_LINE: TabItem[] = [
   { value: '3', label: '调度' }
 ]
 const page = ref(2)
+const pageSize = ref(10)
 const dialogOpen = ref(false)
 const sheetOpen = ref(false)
 
@@ -398,8 +399,16 @@ const rows = reactive<DemoRow[]>([
         </div>
       </div>
 
-      <h2 class="jc-gallery__title jc-gallery__title--gap">分页 · BasePagination</h2>
-      <BasePagination v-model:current="page" :total="128" :page-size="10" />
+      <h2 class="jc-gallery__title jc-gallery__title--gap">分页 · BasePagination（设计稿 .pager：左「共 N 条」+「N / 页」，右页码）</h2>
+      <BasePagination
+        v-model:current="page"
+        :total="128"
+        :page-size="pageSize"
+        show-total
+        unit="条"
+        :page-sizes="[10, 20, 50, 100]"
+        @update:page-size="pageSize = $event"
+      />
     </section>
 
     <!-- 6. 弹层 -->

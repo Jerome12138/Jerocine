@@ -492,3 +492,22 @@ describe('ManageTable 表头筛选 (T4d)', () => {
     expect(w.find('.jc-th-filter__panel').exists()).toBe(false)
   })
 })
+
+describe('ManageTable 分页条（设计稿 .pager：左统计 / 右页码）', () => {
+  it('内置分页条左端显示「共 N 条」（total 随 props；total-unit 可改量词）', () => {
+    const w = mount(ManageTable, {
+      props: { columns: cols, rows, rowKey: 'id', total: 100, current: 2, pageSize: 20, totalUnit: '部' }
+    })
+    expect(w.find('.jc-table__pagination .jc-pagination__total').text()).toBe('共 100 部')
+  })
+
+  it('page-sizes → 出现每页条数下拉；改选值 emit update:pageSize', async () => {
+    const w = mount(ManageTable, {
+      props: { columns: cols, rows, rowKey: 'id', total: 100, current: 2, pageSize: 20, pageSizes: [10, 20, 50] }
+    })
+    const sel = w.find('.jc-table__pagination select')
+    expect(sel.exists()).toBe(true)
+    await sel.setValue('50')
+    expect(w.emitted('update:pageSize')?.[0]).toEqual([50])
+  })
+})

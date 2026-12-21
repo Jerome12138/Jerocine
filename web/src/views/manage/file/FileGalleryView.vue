@@ -154,6 +154,6 @@ async function remove(item: FileItem): Promise<void> {
       </article>
     </div>
 
-    <BasePagination v-model:current="current" :page-size="pageSize" :total="total" />
+    <BasePagination v-model:current="current" :page-size="pageSize" :total="total" show-total />
   </section>
 </template>

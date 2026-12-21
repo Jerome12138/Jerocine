@@ -20,3 +20,6 @@ export const FILM_STATUS_TAG_MAP: StatusMap = {
   active: { label: '在架', variant: 'success' },
   deleted: { label: '回收站', variant: 'danger' }
 }
+
+/** 表格分页条左端「N / 页」下拉的可选档位（2026-12-18 分页条按设计稿重做后统一） */
+export const MANAGE_PAGE_SIZES = [10, 20, 50, 100]
