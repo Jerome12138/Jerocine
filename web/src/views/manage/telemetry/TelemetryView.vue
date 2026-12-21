@@ -203,9 +203,6 @@ watch(statusFilter, () => void loadAll())
           <!-- 工具栏行不标 size: 随标准档, 与同行归一后的「刷新」按钮同高(B5 size 归一) -->
           <ManageSelect v-model="days" :options="DAYS_OPTIONS" aria-label="时间范围" />
         </div>
-        <ManageButton variant="ghost" :loading="loading" @click="loadAll()">
-          <BaseIcon name="refresh" size="16px" /> 刷新
-        </ManageButton>
       </template>
     </ManagePageHeader>
 

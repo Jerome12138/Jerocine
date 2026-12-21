@@ -260,20 +260,6 @@ describe('DashboardView 时间×状态筛选与分页', () => {
     w.unmount()
   })
 
-  it('刷新按钮: 实时态不拉明细; 今日态顺带重拉当前时间段', async () => {
-    const w = await mountView()
-    h.onlineDailySessions.mockClear()
-    await clickBtn(w, '刷新')
-    expect(h.onlineDailySessions).not.toHaveBeenCalled()
-    await clickBtn(w, '今日')
-    expect(h.onlineDailySessions).toHaveBeenCalledTimes(1)
-    h.onlineDailySessions.mockClear()
-    await clickBtn(w, '刷新')
-    expect(h.onlineDailySessions).toHaveBeenCalledTimes(1)
-    expect(h.onlineDailySessions).toHaveBeenLastCalledWith(1)
-    w.unmount()
-  })
-
   it('分页: 翻页显示后段行, 状态筛选收缩数据后页码钳制回第 1 页', async () => {
     h.onlineDailySessions.mockResolvedValue({
       days: 1,
@@ -335,17 +321,24 @@ describe('DashboardView 主看板与容错', () => {
     })
   })
 
-  it('dashboard 加载失败显示错误态(不渲染统计卡); 点刷新恢复', async () => {
+  it('dashboard 加载失败显示错误态(不渲染统计卡); 顶栏刷新(视图重挂载)后恢复', async () => {
     h.dashboard.mockRejectedValue(new Error('db down'))
     const w = await mountView()
     expect(w.text()).toContain('db down')
     expect(w.text()).toContain('点击右上角刷新重试')
     expect(w.text()).not.toContain('影片总数')
-    // 刷新成功后恢复
+    w.unmount()
+    // 页面级「刷新」按钮已撤（顶栏统一刷新 = 当前视图重挂载）→ 重新挂载即恢复
     h.dashboard.mockResolvedValue({ filmCount: 5 })
-    await clickBtn(w, '刷新')
-    expect(w.text()).toContain('影片总数')
-    expect(w.text()).not.toContain('db down')
+    const w2 = await mountView()
+    expect(w2.text()).toContain('影片总数')
+    expect(w2.text()).not.toContain('db down')
+    w2.unmount()
+  })
+
+  it('页面级「刷新」按钮已撤（统一走顶栏刷新）', async () => {
+    const w = await mountView()
+    expect(w.findAll('button').some((x) => x.text() === '刷新')).toBe(false)
     w.unmount()
   })
 

@@ -746,9 +746,6 @@ onMounted(() => {
         <ManageButton variant="ghost" @click="cycleSort">
           {{ SORT_LABELS[sortMode] }}
         </ManageButton>
-        <ManageButton variant="ghost" @click="load">
-          <BaseIcon name="refresh" size="16px" /> 刷新
-        </ManageButton>
         <ManageButton variant="danger" @click="openReset">
           <BaseIcon name="trash" size="16px" /> 重置库存
         </ManageButton>

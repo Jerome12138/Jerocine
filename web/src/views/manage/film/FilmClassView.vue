@@ -161,10 +161,6 @@ onMounted(() => {
 <template>
   <ManagePanel desc="维护顶级与子分类的菜单显隐、影片可见性、名称与排序" class="gap-[var(--jc-space-4)]">
       <template #actions>
-        <ManageButton variant="ghost" @click="load">
-          <BaseIcon name="refresh" size="16px" />
-          <span class="hidden sm:inline">刷新</span>
-        </ManageButton>
         <ManageButton variant="gradient" @click="openAddTop">
           <BaseIcon name="plus" size="16px" /> 新增分类
         </ManageButton>

@@ -178,9 +178,6 @@ onMounted(async () => {
       <template #toolbar>
         <ManageTabs variant="segment" :model-value="status" :tabs="statusTabs" @update:model-value="switchStatus" />
         <div class="flex gap-[var(--jc-space-2)] flex-wrap">
-          <ManageButton variant="ghost" @click="refresh">
-            <BaseIcon name="refresh" size="16px" /> 刷新
-          </ManageButton>
           <ManageButton
             variant="gradient"
             :disabled="busy || !canRecoverAll"

@@ -367,13 +367,10 @@ onUnmounted(() => {
 <template>
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-3)]">
     <ManagePageHeader class="shrink-0">
-      <template #sub>共 {{ active.length }} 位 · 前 {{ liveCount }} 位对外生效 · 8 榜前 2 权重混排 · 中国大陆保底 · 每 30 秒刷新</template>
+      <template #sub>前 {{ liveCount }} 位对外生效 · 8 榜前 2 权重混排 · 中国大陆保底 · 每 30 秒刷新</template>
       <template #actions>
         <ManageButton variant="ghost" :loading="busy" :disabled="busy" @click="refreshHot">
           <BaseIcon name="refresh" size="16px" /> 立即刷新榜单
-        </ManageButton>
-        <ManageButton variant="ghost" @click="load()">
-          <BaseIcon name="refresh" size="16px" /> 刷新
         </ManageButton>
         <ManageButton variant="gradient" @click="openAdd">
           <BaseIcon name="plus" size="16px" /> 新增

@@ -11,9 +11,7 @@ import BaseImage from '@/components/base/BaseImage.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
 import BasePagination from '@/components/base/BasePagination.vue'
 import ManageTabs from '@/components/manage/ManageTabs.vue'
-import ManageButton from '@/components/manage/ManageButton.vue'
 import ManageCard from '@/components/manage/ManageCard.vue'
-import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import type { ManageCardTone } from '@/components/manage/ManageCard.vue'
 import type { TabItem } from '@/components/manage/ManageTabs.vue'
 import { formatShortDateTime } from '@/utils/format'
@@ -47,8 +45,6 @@ async function load(): Promise<void> {
   if (results[2].status === 'fulfilled') mostFavorited.value = results[2].value
   if (results[3].status === 'fulfilled') teleOv.value = results[3].value
   loading.value = false
-  // 「今日/近7天」明细只在此前切换时拉取过一次, 刷新时顺带重拉当前时间段(实时视图走 15s 轮询)
-  if (timeFilter.value !== 'live') void loadDaily(timeFilter.value === 'week' ? 7 : 1)
 }
 onMounted(load)
 
@@ -212,12 +208,6 @@ const cards = computed<DashCard[]>(() => {
 
 <template>
   <div class="flex min-h-0 flex-col gap-[var(--jc-space-6)]">
-    <ManagePageHeader>
-      <template #actions>
-        <ManageButton link type="primary" @click="load">刷新</ManageButton>
-      </template>
-    </ManagePageHeader>
-
     <!-- loading 骨架 -->
     <div v-if="loading" class="grid grid-cols-1 md:grid-cols-3 gap-[var(--jc-space-4)]">
       <BaseSkeleton v-for="i in 3" :key="i" shape="rect" :height="'120px'" />

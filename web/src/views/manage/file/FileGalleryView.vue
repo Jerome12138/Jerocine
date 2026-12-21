@@ -99,9 +99,6 @@ async function remove(item: FileItem): Promise<void> {
     <ManagePageHeader sub="站点已上传的图片 / 视频资源">
       <template #actions>
         <ManageTabs v-model="typeFilter" :tabs="filterOptions" variant="segment" />
-        <ManageButton variant="ghost" @click="load">
-          <BaseIcon name="refresh" size="16px" /> 刷新
-        </ManageButton>
       </template>
     </ManagePageHeader>
 

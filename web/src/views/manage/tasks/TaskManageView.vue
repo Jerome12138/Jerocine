@@ -986,12 +986,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
 
 <template>
   <div class="container-page flex flex-1 min-h-0 flex-col py-[var(--jc-space-5)]">
-    <ManagePageHeader class="shrink-0 mb-[var(--jc-space-5)]">
-      <template #actions>
-        <span class="text-muted text-sm" v-if="jobsLoading || runsLoading">刷新中…</span>
-        <ManageButton variant="outline" @click="loadAll">手动刷新</ManageButton>
-      </template>
-    </ManagePageHeader>
+    <ManagePageHeader class="shrink-0 mb-[var(--jc-space-5)]" />
 
     <!-- 统计卡（统一 ManageCard，口径 = 仪表盘统计卡） -->
     <div class="grid shrink-0 grid-cols-2 lg:grid-cols-4 gap-[var(--jc-space-3)] mb-[var(--jc-space-5)]">
