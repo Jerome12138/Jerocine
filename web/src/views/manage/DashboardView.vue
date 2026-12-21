@@ -2,19 +2,24 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { manageApi } from '@/api'
-import type { DashboardStat, OnlineOverview, OnlineSession } from '@/types/manage'
+import type { CollectFailure, DashboardStat, OnlineOverview, OnlineSession, TaskRun } from '@/types/manage'
 import * as telemetryApi from '@/api/manage/telemetry'
+import * as tasksApi from '@/api/manage/tasks'
+import * as collectApi from '@/api/manage/collect'
+import ManagePanel from '@/components/manage/ManagePanel.vue'
+import ManageRankList from '@/components/manage/ManageRankList.vue'
+import type { ManageRankItem } from '@/components/manage/ManageRankList.vue'
 import type { FilmStat, OverviewResp } from '@/api/manage/telemetry'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
-import BaseImage from '@/components/base/BaseImage.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
-import BasePagination from '@/components/base/BasePagination.vue'
+import ManageTable from '@/components/manage/ManageTable.vue'
+import type { Column } from '@/components/manage/ManageTable.vue'
 import ManageTabs from '@/components/manage/ManageTabs.vue'
 import ManageCard from '@/components/manage/ManageCard.vue'
 import type { ManageCardTone } from '@/components/manage/ManageCard.vue'
 import type { TabItem } from '@/components/manage/ManageTabs.vue'
-import { formatShortDateTime } from '@/utils/format'
+import { formatDateTime, formatShortDateTime } from '@/utils/format'
 import { useClientPagedList } from '@/composables/useClientPagedList'
 
 const data = ref<DashboardStat | null>(null)
@@ -25,6 +30,10 @@ const error = ref('')
 const hotFilms = ref<FilmStat[]>([])
 const mostFavorited = ref<FilmStat[]>([])
 const teleOv = ref<OverviewResp | null>(null)
+// ---- 最近任务 / 失败采集（设计稿仪表盘两个列表面板; 各自容错, 失败静默） ----
+const recentRuns = ref<TaskRun[]>([])
+const recentFailures = ref<CollectFailure[]>([])
+const failuresTotal = ref(0)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -33,7 +42,10 @@ async function load(): Promise<void> {
     manageApi.system.dashboard(),
     telemetryApi.hotFilms(7, 5),
     telemetryApi.mostFavorited(5),
-    telemetryApi.overview(7)
+    telemetryApi.overview(7),
+    // 最近任务（任务中心运行台账最新 5 条）/ 待补采页失败（失败台账 status=0 前 5 条）
+    tasksApi.runs({ page: 1, size: 5 }),
+    collectApi.failures({ status: 0, page: 1, size: 5 })
   ])
   if (results[0].status === 'fulfilled') {
     data.value = results[0].value
@@ -44,6 +56,11 @@ async function load(): Promise<void> {
   if (results[1].status === 'fulfilled') hotFilms.value = results[1].value
   if (results[2].status === 'fulfilled') mostFavorited.value = results[2].value
   if (results[3].status === 'fulfilled') teleOv.value = results[3].value
+  if (results[4].status === 'fulfilled') recentRuns.value = results[4].value?.list ?? []
+  if (results[5].status === 'fulfilled') {
+    recentFailures.value = results[5].value?.list ?? []
+    failuresTotal.value = results[5].value?.page?.total ?? recentFailures.value.length
+  }
   loading.value = false
 }
 onMounted(load)
@@ -171,6 +188,35 @@ function sessionState(s: OnlineSession, historical: boolean): 'watching' | 'onli
   return 'online'
 }
 
+/** 会话状态展示三件套（文字 / 颜色 / 圆点）: 与 sessionState 同源 */
+function stOf(s: OnlineSession): 'watching' | 'online' | 'offline' {
+  return sessionState(s, timeFilter.value !== 'live')
+}
+function stText(s: OnlineSession): string {
+  const st = stOf(s)
+  return st === 'watching' ? '在播放' : st === 'offline' ? '已离线' : '在线'
+}
+function stClass(s: OnlineSession): string {
+  const st = stOf(s)
+  return st === 'watching'
+    ? 'text-[var(--jc-success)]'
+    : st === 'offline'
+      ? 'text-[var(--jc-text-muted)]'
+      : 'text-[var(--jc-info)]'
+}
+function stDot(s: OnlineSession): string {
+  const st = stOf(s)
+  return st === 'watching'
+    ? 'bg-[var(--jc-success)]'
+    : st === 'offline'
+      ? 'bg-[var(--jc-text-muted)]'
+      : 'bg-[var(--jc-info)]'
+}
+/** 列 key 取值（TableCellCol 的 key 被收窄成字段名联合，比较任意字符串需先还原成 string） */
+function colKey(col: { key: string }): string {
+  return col.key
+}
+
 interface DashCard { label: string; value: string | number; icon: string; tone: ManageCardTone; to?: string }
 const cards = computed<DashCard[]>(() => {
   if (!data.value) return []
@@ -204,6 +250,72 @@ const cards = computed<DashCard[]>(() => {
     }
   ]
 })
+const onlineHint = computed(() => {
+  if (timeFilter.value === 'live') return '近 30 分钟有活动算在线 · 15s 自动刷新'
+  if (timeFilter.value === 'today') return '今日访问用户 · 在播/在线优先'
+  return '近 7 天访问用户 · 在播/在线优先'
+})
+
+/** 在线明细行（ManageTable 行 key 用复合键 sid|ip，避免同 sid 不同 IP 冲突） */
+interface SessionRow extends OnlineSession {
+  _rk: string
+}
+const sessionRows = computed<SessionRow[]>(() =>
+  (pagedSessions.value as OnlineSession[]).map((s) => ({ ...s, _rk: `${s.sid}|${s.ip}` }))
+)
+const sessionColumns: Column<SessionRow>[] = [
+  { key: 'ip', label: 'IP / 归属地', width: '160px' },
+  { key: 'user', label: '用户', width: '100px' },
+  { key: 'state', label: '状态', width: '84px' },
+  { key: 'visits', label: '访问次数', width: '88px' },
+  { key: 'paths', label: '页面', width: '200px' },
+  { key: 'ua', label: '浏览器', width: '200px' },
+  { key: 'firstSeen', label: '进入时间', width: '110px' },
+  { key: 'lastSeen', label: '最近活跃', width: '110px' }
+]
+
+/** 热点 / 收藏 Top5 → ManageRankList（设计稿 .rank-row）items */
+const hotFilmItems = computed<ManageRankItem[]>(() =>
+  hotFilms.value.map((f) => ({
+    key: f.mid,
+    name: f.name,
+    value: `${fmtCount(f.count)} 次`,
+    cover: f.cover,
+    to: { path: '/filmDetail', query: { link: String(f.mid) } }
+  }))
+)
+const favoritedItems = computed<ManageRankItem[]>(() =>
+  mostFavorited.value.map((f) => ({
+    key: f.mid,
+    name: f.name,
+    value: `${fmtCount(f.count)} 收藏`,
+    cover: f.cover,
+    to: { path: '/filmDetail', query: { link: String(f.mid) } }
+  }))
+)
+
+const RUN_STATE_TEXT: Record<string, string> = {
+  running: '运行中',
+  success: '成功',
+  failed: '失败',
+  canceled: '已取消'
+}
+/** 最近任务 items：任务名 + 「状态 · 时间」 */
+const recentRunItems = computed<ManageRankItem[]>(() =>
+  recentRuns.value.map((r) => ({
+    key: r.id,
+    name: r.name,
+    value: `${RUN_STATE_TEXT[r.status] ?? r.status}${r.startedAt ? ` · ${formatShortDateTime(r.startedAt)}` : ''}`
+  }))
+)
+/** 失败采集 items：来源 + 页码 + 失败时间 */
+const failureItems = computed<ManageRankItem[]>(() =>
+  recentFailures.value.map((f) => ({
+    key: f.id,
+    name: `${f.sourceId} · 第 ${f.pageNo} 页`,
+    value: f.createdAt ? formatDateTime(f.createdAt) : ''
+  }))
+)
 </script>
 
 <template>
@@ -258,161 +370,109 @@ const cards = computed<DashCard[]>(() => {
         </ManageCard>
       </div>
 
-      <!-- 在线明细表单: 最近活跃倒序, 30min 无心跳自动消失; 可筛选"在播放/在线"分开查看 -->
-      <div class="bg-surface rounded-card shadow-card p-[var(--jc-space-4)]">
-        <div class="flex items-center justify-between mb-[var(--jc-space-3)] flex-wrap gap-2">
-          <div class="flex items-center gap-[var(--jc-space-3)] flex-wrap">
-            <h3 class="text-[length:var(--jc-fs-lg)] font-[var(--jc-fw-bold)]">在线明细</h3>
-            <!-- 时间范围: 实时 / 今日 / 近7天 (D②: 手写胶囊迁 ManageTabs segment, 视觉逐像素照抄) -->
-            <ManageTabs
-              variant="segment"
-              :model-value="timeFilter"
-              :tabs="TIME_TABS"
-              @update:model-value="switchTime"
-            />
-            <!-- 状态筛选: 全部 / 在播放 / 在线 -->
-            <ManageTabs
-              variant="segment"
-              :model-value="statusFilter"
-              :tabs="STATUS_TABS"
-              @update:model-value="statusFilter = $event"
-            />
-          </div>
-          <span class="hidden md:inline text-secondary text-xs">
-            {{ timeFilter === 'live' ? '近 30 分钟有活动算在线 · 15s 自动刷新' : (timeFilter === 'today' ? '今日访问用户 · 在播/在线优先' : '近 7 天访问用户 · 在播/在线优先') }}
-          </span>
-        </div>
-        <div v-if="filteredSessions.length" class="overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead>
-              <tr class="text-secondary text-xs text-left border-b border-[var(--jc-border)]">
-                <!-- 各列 min-width: 窄屏下表格横向滚动, 列不被内容挤窄 -->
-                <th class="py-2 pr-4 font-normal whitespace-nowrap min-w-[160px]">IP / 归属地</th>
-                <th class="py-2 pr-4 font-normal whitespace-nowrap min-w-[100px]">用户</th>
-                <th class="py-2 pr-4 font-normal whitespace-nowrap min-w-[72px]">状态</th>
-                <th class="py-2 pr-4 font-normal whitespace-nowrap min-w-[84px]">访问次数</th>
-                <th class="py-2 pr-4 font-normal whitespace-nowrap min-w-[160px]">页面</th>
-                <th class="py-2 pr-4 font-normal whitespace-nowrap min-w-[160px]">浏览器</th>
-                <th class="py-2 pr-4 font-normal whitespace-nowrap min-w-[88px]">进入时间</th>
-                <th class="py-2 font-normal whitespace-nowrap min-w-[88px]">最近活跃</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="s in pagedSessions"
-                :key="`${s.sid}|${s.ip}`"
-                class="border-b border-[var(--jc-border)]/50 last:border-0"
-              >
-                <td class="py-2 pr-4 tabular-nums text-secondary">
-                  <span class="inline-block">{{ s.ip || '—' }}</span>
-                  <span v-if="s.ipRegion" class="block text-xs text-tertiary">{{ s.ipRegion }}</span>
-                </td>
-                <td class="py-2 pr-4 text-secondary max-w-[160px] truncate">{{ userLabel(s) }}</td>
-                <td class="py-2 pr-4">
-                  <span
-                    class="inline-flex items-center gap-1 text-xs"
-                    :class="sessionState(s, timeFilter !== 'live') === 'watching' ? 'text-[var(--jc-success)]' : (sessionState(s, timeFilter !== 'live') === 'offline' ? 'text-[var(--jc-text-muted)]' : 'text-[var(--jc-info)]')"
-                  >
-                    <span
-                      class="w-1.5 h-1.5 rounded-full"
-                      :class="sessionState(s, timeFilter !== 'live') === 'watching' ? 'bg-[var(--jc-success)]' : (sessionState(s, timeFilter !== 'live') === 'offline' ? 'bg-[var(--jc-text-muted)]' : 'bg-[var(--jc-info)]')"
-                    />
-                    {{ sessionState(s, timeFilter !== 'live') === 'watching' ? '在播放' : (sessionState(s, timeFilter !== 'live') === 'offline' ? '已离线' : '在线') }}
-                  </span>
-                </td>
-                <td class="py-2 pr-4 tabular-nums text-secondary">{{ s.visits ?? '—' }}</td>
-                <td class="py-2 pr-4 text-secondary max-w-[220px]">
-                  <span
-                    v-if="pathsOf(s).length"
-                    class="block truncate cursor-help"
-                    :title="pathsOf(s).join('\n')"
-                  >
-                    {{ pathsOf(s).join('、') }}
-                  </span>
-                  <span v-else>—</span>
-                </td>
-                <td class="py-2 pr-4 text-secondary max-w-[180px] truncate" :title="s.ua">{{ shortUa(s.ua ?? '') }}</td>
-                <td class="py-2 pr-4 tabular-nums text-secondary">{{ formatShortDateTime(s.firstSeen * 1000) }}</td>
-                <td class="py-2 tabular-nums text-secondary">{{ formatShortDateTime(s.lastSeen * 1000) }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <div v-if="filteredSessions.length > PAGE_SIZE" class="mt-3 flex justify-end">
-            <BasePagination v-model:current="page" :total="filteredSessions.length" :page-size="PAGE_SIZE" show-total />
-          </div>
-        </div>
+      <!-- 在线明细（设计稿：面板卡 + ManageTable）: 最近活跃倒序, 30min 无心跳自动消失; 可筛选"在播放/在线"分开查看 -->
+      <ManagePanel title="在线明细" :desc="onlineHint" class="gap-[var(--jc-space-3)]">
+        <template #actions>
+          <!-- 时间范围: 实时 / 今日 / 近7天 -->
+          <ManageTabs
+            variant="segment"
+            :model-value="timeFilter"
+            :tabs="TIME_TABS"
+            @update:model-value="switchTime"
+          />
+          <!-- 状态筛选: 全部 / 在播放 / 在线 -->
+          <ManageTabs
+            variant="segment"
+            :model-value="statusFilter"
+            :tabs="STATUS_TABS"
+            @update:model-value="statusFilter = $event"
+          />
+        </template>
+        <ManageTable
+          v-if="filteredSessions.length"
+          :columns="sessionColumns"
+          :rows="sessionRows"
+          row-key="_rk"
+          :total="filteredSessions.length"
+          :page-size="PAGE_SIZE"
+          :fit="false"
+          v-model:current="page"
+        >
+          <template #cell="{ row, col }">
+            <template v-if="colKey(col) === 'ip'">
+              <span class="inline-block tabular-nums">{{ row.ip || '—' }}</span>
+              <span v-if="row.ipRegion" class="block text-xs text-muted">{{ row.ipRegion }}</span>
+            </template>
+            <span v-else-if="colKey(col) === 'user'" class="block truncate text-secondary">{{ userLabel(row) }}</span>
+            <span v-else-if="colKey(col) === 'state'" class="inline-flex items-center gap-1 text-xs" :class="stClass(row)">
+              <span class="w-1.5 h-1.5 rounded-full" :class="stDot(row)" />
+              {{ stText(row) }}
+            </span>
+            <span v-else-if="colKey(col) === 'visits'" class="tabular-nums text-secondary">{{ row.visits ?? '—' }}</span>
+            <span
+              v-else-if="colKey(col) === 'paths'"
+              class="block max-w-[220px] truncate text-secondary"
+              :class="{ 'cursor-help': pathsOf(row).length > 0 }"
+              :title="pathsOf(row).length ? pathsOf(row).join(String.fromCharCode(10)) : undefined"
+            >{{ pathsOf(row).length ? pathsOf(row).join('、') : '—' }}</span>
+            <span v-else-if="colKey(col) === 'ua'" class="block max-w-[180px] truncate text-secondary" :title="row.ua">
+              {{ shortUa(row.ua ?? '') }}
+            </span>
+            <span v-else-if="colKey(col) === 'firstSeen'" class="tabular-nums text-secondary">
+              {{ formatShortDateTime(row.firstSeen * 1000) }}
+            </span>
+            <span v-else class="tabular-nums text-secondary">{{ formatShortDateTime(row.lastSeen * 1000) }}</span>
+          </template>
+        </ManageTable>
         <BaseEmpty
           v-if="filteredSessions.length === 0"
           :title="dailyError ? `明细加载失败：${dailyError}` : (statusFilter === 'all' ? (timeFilter === 'live' ? '近 30 分钟无访问' : (timeFilter === 'today' ? '今日暂无访问' : '近 7 天暂无访问')) : '该状态下暂无会话')"
           :description="dailyError ? '点击右上角「刷新」重试' : (timeFilter === 'live' ? '30 分钟内有过访问就会出现在这里' : '在播/在播放的用户会优先展示在前面')"
         />
-      </div>
+      </ManagePanel>
     </section>
 
     <!-- 内容热度: 埋点访问量(近7天)与收藏量 Top5, 点击跳影片详情 -->
     <section v-if="!loading && !error" class="grid md:grid-cols-2 gap-[var(--jc-space-4)]">
-      <div class="bg-surface rounded-card shadow-card p-[var(--jc-space-4)]">
-        <div class="flex items-center justify-between mb-[var(--jc-space-3)]">
-          <h3 class="text-[length:var(--jc-fs-lg)] font-[var(--jc-fw-bold)]">热点视频 Top 5</h3>
+      <ManagePanel title="热点视频 Top 5">
+        <template #actions>
           <RouterLink to="/manage/telemetry" class="text-xs text-link hover:underline">查看全部</RouterLink>
-        </div>
-        <div v-if="hotFilms.length" class="flex flex-col">
-          <RouterLink
-            v-for="(f, i) in hotFilms"
-            :key="f.mid"
-            :to="{ path: '/filmDetail', query: { link: String(f.mid) } }"
-            class="flex items-center gap-[var(--jc-space-2)] py-1.5 rounded min-h-[52px] hover:bg-elevated transition-colors"
-          >
-            <span class="w-5 text-secondary text-sm shrink-0">{{ i + 1 }}</span>
-            <!-- BaseImage 内部是 width:100% 的比例盒, 需要外层固定宽度的包装(与全站海报用法一致) -->
-            <div class="w-[36px] shrink-0">
-              <BaseImage
-                :src="f.cover"
-                :alt="f.name"
-                ratio="40/54"
-                rounded="rounded-[var(--jc-radius-sm)]"
-              />
-            </div>
-            <span class="flex-1 truncate text-sm">{{ f.name }}</span>
-            <span class="text-secondary text-xs shrink-0">{{ fmtCount(f.count) }} 次</span>
-          </RouterLink>
-        </div>
+        </template>
+        <ManageRankList v-if="hotFilms.length" :items="hotFilmItems" />
         <BaseEmpty v-else title="暂无热点数据" description="近 7 天无影片访问埋点" />
-      </div>
-      <div class="bg-surface rounded-card shadow-card p-[var(--jc-space-4)]">
-        <div class="flex items-center justify-between mb-[var(--jc-space-3)]">
-          <h3 class="text-[length:var(--jc-fs-lg)] font-[var(--jc-fw-bold)]">收藏最多 Top 5</h3>
+      </ManagePanel>
+      <ManagePanel title="收藏最多 Top 5">
+        <template #actions>
           <RouterLink to="/manage/telemetry" class="text-xs text-link hover:underline">查看全部</RouterLink>
-        </div>
-        <div v-if="mostFavorited.length" class="flex flex-col">
-          <RouterLink
-            v-for="(f, i) in mostFavorited"
-            :key="f.mid"
-            :to="{ path: '/filmDetail', query: { link: String(f.mid) } }"
-            class="flex items-center gap-[var(--jc-space-2)] py-1.5 rounded min-h-[52px] hover:bg-elevated transition-colors"
-          >
-            <span class="w-5 text-secondary text-sm shrink-0">{{ i + 1 }}</span>
-            <div class="w-[36px] shrink-0">
-              <BaseImage
-                :src="f.cover"
-                :alt="f.name"
-                ratio="40/54"
-                rounded="rounded-[var(--jc-radius-sm)]"
-              />
-            </div>
-            <span class="flex-1 truncate text-sm">{{ f.name }}</span>
-            <span class="text-secondary text-xs shrink-0">{{ fmtCount(f.count) }} 收藏</span>
-          </RouterLink>
-        </div>
+        </template>
+        <ManageRankList v-if="mostFavorited.length" :items="favoritedItems" />
         <BaseEmpty v-else title="暂无收藏数据" description="尚无用户收藏影片" />
-      </div>
+      </ManagePanel>
     </section>
 
-    <!-- 提示: 更多图表/活动流待后端 -->
-    <section v-if="!loading && !error" class="bg-surface rounded-card p-[var(--jc-space-5)]">
-      <p class="text-secondary text-sm">
+    <!-- 最近任务 / 待补采失败（设计稿仪表盘两个列表面板；数据来自任务中心台账与失败台账，各自容错） -->
+    <section v-if="!loading && !error" class="grid md:grid-cols-2 gap-[var(--jc-space-4)]">
+      <ManagePanel title="最近任务">
+        <template #actions>
+          <RouterLink to="/manage/tasks" class="text-xs text-link hover:underline">任务中心</RouterLink>
+        </template>
+        <ManageRankList v-if="recentRuns.length" :items="recentRunItems" />
+        <BaseEmpty v-else title="暂无任务记录" description="任务执行后会出现在这里" />
+      </ManagePanel>
+      <ManagePanel title="失败采集">
+        <template #actions>
+          <RouterLink to="/manage/collect/failures" class="text-xs text-link hover:underline">全部{{ failuresTotal ? ` (${failuresTotal})` : '' }}</RouterLink>
+        </template>
+        <ManageRankList v-if="recentFailures.length" :items="failureItems" />
+        <BaseEmpty v-else title="暂无待补采页" description="采集全部成功时会显示为空" />
+      </ManagePanel>
+    </section>
+
+    <!-- 提示: 趋势图（按天序列）需后端支持 -->
+    <section v-if="!loading && !error">
+      <p class="text-muted text-[length:var(--jc-fs-caption)]">
         <BaseIcon name="info" size="14px" class="inline align-middle mr-1" />
-        更多统计图表（近 7 天新增 / 最近操作流等）需后端支持，待补。
+        近 7 天访问趋势图（按天序列）需后端提供按天聚合接口，待补。
       </p>
     </section>
   </div>

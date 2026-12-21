@@ -10,7 +10,9 @@ const h = vi.hoisted(() => ({
   onlineDailySessions: vi.fn(),
   hotFilms: vi.fn(),
   mostFavorited: vi.fn(),
-  overview: vi.fn()
+  overview: vi.fn(),
+  runs: vi.fn(),
+  failures: vi.fn()
 }))
 
 vi.mock('@/api', () => ({
@@ -28,6 +30,13 @@ vi.mock('@/api/manage/telemetry', () => ({
   mostFavorited: h.mostFavorited,
   overview: h.overview
 }))
+
+// 仪表盘新增「最近任务 / 失败采集」面板的数据源（任务中心台账 / 失败台账）
+vi.mock('@/api/manage/tasks', () => ({ runs: h.runs }))
+vi.mock('@/api/manage/collect', () => ({ failures: h.failures }))
+// 默认空列表: 各用例的 beforeEach 只 mockReset 旧的 h 字段, 这里给新数据源兜底（不参与 mockReset）
+h.runs.mockResolvedValue({ list: [], page: { total: 0, current: 1, size: 5 } })
+h.failures.mockResolvedValue({ list: [], page: { total: 0 } })
 
 // 记录导航目标的 RouterLink 替身: data-to = JSON.stringify(to), 供断言跳转链接
 const RouterLinkStub = defineComponent({
@@ -401,6 +410,52 @@ describe('DashboardView 主看板与容错', () => {
     const raw = linkTargets(w)
     expect(raw).toContain(JSON.stringify('/manage/collect/failures'))
     expect(raw.filter((t) => t === JSON.stringify('/manage/telemetry'))).toHaveLength(4)
+    w.unmount()
+  })
+})
+
+describe('DashboardView 最近任务 / 失败采集面板（设计稿仪表盘列表面板）', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    Object.values(h).forEach((fn) => fn.mockReset())
+    h.dashboard.mockResolvedValue({ filmCount: 1 })
+    h.hotFilms.mockResolvedValue([])
+    h.mostFavorited.mockResolvedValue([])
+    h.overview.mockResolvedValue({ errorCount: 0, avgApiMs: 0 })
+    h.onlineDailySessions.mockResolvedValue({ days: 1, sessions: [] })
+    h.onlineOverview.mockResolvedValue({
+      uv: 0, pv: 0, watching: 0, bots: 0, sessions: [],
+      today: { uv: 0, pv: 0, peak: 0, botPV: 0 }
+    })
+    h.runs.mockResolvedValue({
+      list: [{ id: 1, name: '采集 · 源A', status: 'success', startedAt: 1792483000000 }],
+      page: { total: 1 }
+    })
+    h.failures.mockResolvedValue({
+      list: [{ id: 3, sourceId: 'src_a', pageNo: 7, status: 0, createdAt: '2026-12-18T10:00:00Z' }],
+      page: { total: 12 }
+    })
+  })
+
+  it('两面板各取最新 5 条: 任务中心台账 + 失败台账(status=0)', async () => {
+    const w = await mountView()
+    expect(h.runs).toHaveBeenCalledWith({ page: 1, size: 5 })
+    expect(h.failures).toHaveBeenCalledWith({ status: 0, page: 1, size: 5 })
+    expect(w.text()).toContain('最近任务')
+    expect(w.text()).toContain('采集 · 源A')
+    expect(w.text()).toContain('成功')
+    expect(w.text()).toContain('失败采集')
+    expect(w.text()).toContain('src_a · 第 7 页')
+    w.unmount()
+  })
+
+  it('接口失败静默: 面板显示空态, 不影响主看板', async () => {
+    h.runs.mockRejectedValue(new Error('x'))
+    h.failures.mockRejectedValue(new Error('y'))
+    const w = await mountView()
+    expect(w.text()).toContain('暂无任务记录')
+    expect(w.text()).toContain('暂无待补采页')
+    expect(w.text()).toContain('影片总数')
     w.unmount()
   })
 })
