@@ -96,7 +96,7 @@ async function remove(item: FileItem): Promise<void> {
 
 <template>
   <section class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
-    <ManagePageHeader title="文件库" sub="站点已上传的图片 / 视频资源">
+    <ManagePageHeader sub="站点已上传的图片 / 视频资源">
       <template #actions>
         <ManageTabs v-model="typeFilter" :tabs="filterOptions" variant="segment" />
         <ManageButton variant="ghost" @click="load">

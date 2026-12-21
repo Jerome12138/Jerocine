@@ -100,7 +100,7 @@ onMounted(load)
 
 <template>
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
-    <ManagePageHeader title="在线会话">
+    <ManagePageHeader>
       <template #sub>共 {{ rows.length }} 条 · 最近活跃倒序</template>
     </ManagePageHeader>
 

@@ -102,7 +102,7 @@ async function clearEntries(): Promise<void> {
 <template>
   <!-- 页面级 max-width hack 移除(桌面密度由 ManageLayout .jc-manage-main 统一封顶 1440px 居中) -->
   <section class="flex min-h-0 flex-col gap-[var(--jc-space-5)]">
-    <ManagePageHeader title="文件上传" sub="支持图片 / 视频片段等，拖拽或点击上传，单文件不超过 64MB" />
+    <ManagePageHeader sub="支持图片 / 视频片段等，拖拽或点击上传，单文件不超过 64MB" />
 
     <div
       class="border-2 border-dashed rounded-[var(--jc-radius-lg)] p-[var(--jc-space-10)] text-center transition-colors cursor-pointer"

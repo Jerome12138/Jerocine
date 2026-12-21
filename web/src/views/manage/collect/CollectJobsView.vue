@@ -173,7 +173,7 @@ const hasJobs = computed(() => jobs.value.length > 0)
 
 <template>
   <div class="container-page flex flex-1 min-h-0 flex-col py-[var(--jc-space-5)]">
-    <ManagePageHeader title="采集任务监控" class="mb-[var(--jc-space-4)] shrink-0">
+    <ManagePageHeader class="mb-[var(--jc-space-4)] shrink-0">
       <template #actions>
         <span class="text-muted text-sm" v-if="loading">刷新中…</span>
         <ManageButton variant="outline" @click="load">手动刷新</ManageButton>

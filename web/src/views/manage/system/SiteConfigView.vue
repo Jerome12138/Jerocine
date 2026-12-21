@@ -232,7 +232,6 @@ onMounted(load)
 <template>
   <div class="flex flex-col gap-[var(--jc-space-4)]">
     <ManagePageHeader
-      title="系统设置"
       sub="站点信息 / 注册与邮件 / TMDB / 账号与安全 / 采集性能 —— 每张卡独立保存，保存即生效（标注“下次生效”的除外）"
     />
 

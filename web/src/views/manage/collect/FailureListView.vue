@@ -151,7 +151,7 @@ onMounted(async () => {
 
 <template>
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
-    <ManagePageHeader title="采集失败台账">
+    <ManagePageHeader>
       <template #sub>共 {{ total }} 条</template>
     </ManagePageHeader>
 

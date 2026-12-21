@@ -697,7 +697,7 @@ onMounted(() => {
 <template>
   <!-- 页面根: flex 高度链(.jc-manage-main 提供), 表格 fit 自适应 -->
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-3)]">
-  <ManagePageHeader title="采集源管理">
+  <ManagePageHeader>
     <template #sub>
       <template v-if="hasAnyHealth">
         <span class="text-[var(--jc-success)]">健康 {{ healthSummary.healthy }}</span>

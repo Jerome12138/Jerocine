@@ -62,14 +62,25 @@
   `ManageSwitch` `ManageTabs` `ManageCard` `ManageFormField` `ManageFormActions` `ManageErrorState`
   `ManageSheet` `ManageTable` `StatusTag` `ManageCascader` `ManageImageUpload` `SchedulePicker`
 - **管理端页面骨架（2026-12-18 设计稿「后台页面」落位）**：`components/manage/*`
-  `ManagePageHeader`（页面级标题：title / sub / #actions；设计稿 `.page-head`）
+  `ManagePageHeader`（页面头行：sub / #sub / #actions；**不含 h1** —— 页面标题由顶栏 `ManageHeader` 的 h1 唯一承载，见下）
   `ManagePanel`（分区卡壳：title / desc / #title / #desc / #actions；设计稿 `.panel`）
   `ManageFormGrid`（表单两列栅格：<768 一列、≥768 两列；设计稿 `.form-grid`）
 
 ### 后台页面骨架约定（按设计稿）
 
-- 页面最上方是 **`ManagePageHeader`**，一页一个；表格页的标题**不再放进** `ManageTable` 的 `#toolbar`
-  （`#toolbar` 只放筛选/搜索/刷新等表格工具）。
+- **页面标题只出现一次**：顶栏 `ManageHeader` 的 `.jc-mheader__title`（h1，取 `route.meta.title`）。
+  页面内不再渲染同名 h1（2026-12-18 用户指出「顶栏已有页面名，页内标题重复」）——
+  `ManagePageHeader` 因此只剩页面级**副信息 + 操作行**（`sub`/`#sub` + `#actions`），两者都没有时不渲染；
+  单卡整页的页面（影片详情 / 分类管理 / 集身份）`ManagePanel` 也不再写与顶栏重复的 `title`。
+  所以 **路由 `meta.title` = 页面名**：改页面名要改 `routes.manage.ts` 的 `title`（顶栏与浏览器标签同源）。
+- **顶栏（ManageHeader）**：左侧是面包屑「分组名 / 页面标题」——分组名取 `components/layout/manageMenu.ts`
+  的 `matchManageMenuGroup(route.path)`（与侧栏菜单同一份数据，精确命中优先、否则最长前缀）；
+  右侧头像左边是「刷新当前页」图标（`composables/usePageRefresh.ts` 的 `refreshManagePage()` →
+  `App.vue` 的 manage RouterView key 加上 `managePageRefreshSeq` → 当前路由视图重挂载，保留登录态/主题，不整页 F5）。
+  顶栏底边是 `1px solid var(--jc-border-default)` 发丝线。
+- **侧栏品牌**：只有渐变品牌字「站点名 + 后台」（如 `Jerocine影视后台`），**不加 logo 图标**；平板 mini 档显示站点名首字。
+- 表格页的筛选/搜索/刷新**不进** `ManagePageHeader`，仍放 `ManageTable` 的 `#toolbar`
+  （`#toolbar` 只放表格工具）。
 - 卡片/分区标题一律用 **`ManagePanel`** 的 `title` / `desc`，不再手写
   `<section class="bg-surface rounded-card shadow-card p-..."> + <header><h2>…`。
 - 成对字段用 **`ManageFormGrid`**，不再手写 `grid grid-cols-1 md:grid-cols-2 gap-...`。

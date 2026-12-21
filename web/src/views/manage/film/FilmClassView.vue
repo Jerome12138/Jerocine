@@ -159,7 +159,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <ManagePanel title="影视分类管理" desc="维护顶级与子分类的菜单显隐、影片可见性、名称与排序" class="gap-[var(--jc-space-4)]">
+  <ManagePanel desc="维护顶级与子分类的菜单显隐、影片可见性、名称与排序" class="gap-[var(--jc-space-4)]">
       <template #actions>
         <ManageButton variant="ghost" @click="load">
           <BaseIcon name="refresh" size="16px" />

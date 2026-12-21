@@ -197,7 +197,7 @@ watch(statusFilter, () => void loadAll())
 
 <template>
   <div class="container-page py-[var(--jc-space-5)]">
-    <ManagePageHeader title="埋点监控" class="mb-[var(--jc-space-5)]">
+    <ManagePageHeader class="mb-[var(--jc-space-5)]">
       <template #actions>
         <div class="w-[120px] shrink-0">
           <!-- 工具栏行不标 size: 随标准档, 与同行归一后的「刷新」按钮同高(B5 size 归一) -->

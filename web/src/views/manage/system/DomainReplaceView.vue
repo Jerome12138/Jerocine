@@ -5,7 +5,6 @@ import { toast } from '@/api/http'
 import { openManageDialog } from '@/composables/useManageDialog'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 import ManageTable from '@/components/manage/ManageTable.vue'
-import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import ManageTabs from '@/components/manage/ManageTabs.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
@@ -260,7 +259,6 @@ onMounted(() => {
 
 <template>
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
-    <ManagePageHeader title="域名替换" />
     <ManageTable
       :columns="columns"
       :rows="rows"

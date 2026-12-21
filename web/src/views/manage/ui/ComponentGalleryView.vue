@@ -140,7 +140,7 @@ const rows = reactive<DemoRow[]>([
 
 <template>
   <div class="jc-gallery flex min-h-0 flex-col gap-[var(--jc-space-6)]">
-    <ManagePageHeader title="组件样式">
+    <ManagePageHeader>
       <template #sub>
         公共组件 + 设计令牌的唯一可视化验收页 · 当前仅暗色主题（亮色主题已禁用，调好后再启用）
       </template>
@@ -323,8 +323,8 @@ const rows = reactive<DemoRow[]>([
 
     <!-- 4.5 页面骨架（2026-12-18 后台列表/表单页按设计稿统一） -->
     <section class="jc-gallery__panel">
-      <h2 class="jc-gallery__title">页面骨架 · ManagePageHeader / ManagePanel / ManageFormGrid</h2>
-      <ManagePageHeader title="页面标题示例" sub="副信息：共 12,486 条 · 最近同步 3 分钟前">
+      <h2 class="jc-gallery__title">页面骨架 · ManagePageHeader（副信息 + 操作行；页面标题在顶栏） / ManagePanel / ManageFormGrid</h2>
+      <ManagePageHeader sub="副信息：共 12,486 条 · 最近同步 3 分钟前">
         <template #actions>
           <ManageButton variant="ghost">导出</ManageButton>
           <ManageButton variant="gradient">＋ 新增</ManageButton>

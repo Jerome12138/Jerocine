@@ -238,7 +238,7 @@ onMounted(() => {
 <template>
   <!-- 页面根只提供纵向 flex + 间距; 表格高度链由 ManageLayout .jc-manage-main(表格线 T0)贯通 -->
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
-    <ManagePageHeader title="影片管理">
+    <ManagePageHeader>
       <template #sub>共 {{ paged.total.value }} 部</template>
     </ManagePageHeader>
 

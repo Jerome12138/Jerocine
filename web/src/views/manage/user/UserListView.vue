@@ -137,7 +137,7 @@ async function openReset(row: ManageUserRow): Promise<void> {
 
 <template>
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
-    <ManagePageHeader title="用户管理">
+    <ManagePageHeader>
       <template #sub>共 {{ paged.total.value }} 条</template>
     </ManagePageHeader>
 

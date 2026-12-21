@@ -212,7 +212,7 @@ const cards = computed<DashCard[]>(() => {
 
 <template>
   <div class="flex min-h-0 flex-col gap-[var(--jc-space-6)]">
-    <ManagePageHeader title="仪表盘">
+    <ManagePageHeader>
       <template #actions>
         <ManageButton link type="primary" @click="load">刷新</ManageButton>
       </template>

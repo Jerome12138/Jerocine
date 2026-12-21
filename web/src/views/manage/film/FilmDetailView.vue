@@ -363,7 +363,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <ManagePanel title="影片详情" class="max-w-[1100px]">
+  <ManagePanel class="max-w-[1100px]">
       <template #actions>
         <ManageButton
           variant="outline"

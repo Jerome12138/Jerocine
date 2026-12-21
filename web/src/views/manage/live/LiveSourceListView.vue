@@ -801,7 +801,6 @@ onMounted(async () => {
 <template>
   <div class="jc-livemgr flex flex-1 min-h-0 flex-col">
     <ManagePageHeader
-      title="直播源"
       sub="维护直播页的 m3u 播放列表源；保存/停用后公开频道列表立即刷新。"
       class="shrink-0 mb-[var(--jc-space-5)]"
     >

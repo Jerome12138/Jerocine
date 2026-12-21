@@ -287,7 +287,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <ManagePanel title="集身份（epid）派生" class="gap-[var(--jc-space-5)]">
+  <ManagePanel class="gap-[var(--jc-space-5)]">
     <template #desc>
       把"整片所有源的集名"归一出集身份（自带期号 → 他源桥接 → 锚点），落派生表供切源/续播定位。
       任务**异步**执行、与采集收尾的自动触发互斥；期间可随时刷新看进度。

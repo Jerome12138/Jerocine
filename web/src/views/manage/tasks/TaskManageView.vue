@@ -985,7 +985,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
 
 <template>
   <div class="container-page flex flex-1 min-h-0 flex-col py-[var(--jc-space-5)]">
-    <ManagePageHeader title="任务中心" class="shrink-0 mb-[var(--jc-space-5)]">
+    <ManagePageHeader class="shrink-0 mb-[var(--jc-space-5)]">
       <template #actions>
         <span class="text-muted text-sm" v-if="jobsLoading || runsLoading">刷新中…</span>
         <ManageButton variant="outline" @click="loadAll">手动刷新</ManageButton>
