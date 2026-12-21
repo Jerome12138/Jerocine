@@ -62,6 +62,28 @@ type IconName =
   | 'chat'
   | 'sun'
   | 'moon'
+  | 'line-grid'
+  | 'line-chart'
+  | 'line-film'
+  | 'line-list'
+  | 'line-banner'
+  | 'line-play-circle'
+  | 'line-layers'
+  | 'line-download'
+  | 'line-checklist'
+  | 'line-clock'
+  | 'line-alert'
+  | 'line-user'
+  | 'line-shield'
+  | 'line-users'
+  | 'line-sliders'
+  | 'line-refresh'
+  | 'line-phone'
+  | 'line-upload'
+  | 'line-folder'
+  | 'line-sparkle'
+  | 'line-chevron-left'
+  | 'line-menu'
 
 interface Props {
   name: IconName | (string & {})
@@ -80,8 +102,8 @@ const wrapperStyle = computed(() => ({
   height: props.size
 }))
 
-/** 24x24 viewBox 路径表 — 简化轮廓，足够列表 / 按钮使用 */
-const PATHS: Record<IconName, string> = {
+/** 24x24 viewBox 路径表 — 简化轮廓，足够列表 / 按钮使用（实心集；line-* 见 LINE_PATHS） */
+const PATHS: Record<string, string> = {
   'play': 'M8 5v14l11-7z',
   'info': 'M11 7h2v2h-2zM11 11h2v6h-2zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10s10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8s8 3.59 8 8s-3.59 8-8 8z',
   'chevron-left': 'M15.41 7.41L14 6l-6 6l6 6l1.41-1.41L10.83 12z',
@@ -177,8 +199,53 @@ const PATHS: Record<IconName, string> = {
     'M12 3C6.5 3 2 6.58 2 11c0 2.52 1.42 4.93 3.89 6.38L5 21l3.76-2.08C9.83 19.3 10.9 19.5 12 19.5c5.5 0 10-3.58 10-8s-4.5-8-10-8M7 10.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3m5 0a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3m5 0a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3z'
 }
 
+/**
+ * 线性（stroke）图标集 —— 2026-12-18 管理端侧栏按设计稿换用。
+ * 与 PATHS（实心 Material 风）并存：`line-` 前缀走本表，SVG 改 fill=none + stroke=currentColor（1.8 圆头圆角）。
+ * 只收录管理端导航需要的 22 个；其余场景继续用实心表。
+ */
+const LINE_PATHS: Record<string, string> = {
+  'line-grid':
+    'M5.5 4h4A1.5 1.5 0 0 1 11 5.5v4A1.5 1.5 0 0 1 9.5 11h-4A1.5 1.5 0 0 1 4 9.5v-4A1.5 1.5 0 0 1 5.5 4zM14.5 4h4A1.5 1.5 0 0 1 20 5.5v4A1.5 1.5 0 0 1 18.5 11h-4A1.5 1.5 0 0 1 13 9.5v-4A1.5 1.5 0 0 1 14.5 4zM5.5 13h4A1.5 1.5 0 0 1 11 14.5v4A1.5 1.5 0 0 1 9.5 20h-4A1.5 1.5 0 0 1 4 18.5v-4A1.5 1.5 0 0 1 5.5 13zM14.5 13h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z',
+  'line-chart': 'M3 20h18M7 20v-9M12 20V5M17 20v-6',
+  'line-film':
+    'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM10 9l5 3-5 3z',
+  'line-list': 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  'line-banner':
+    'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18',
+  'line-play-circle':
+    'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM10 8.5l6 3.5-6 3.5z',
+  'line-layers': 'M12 3l9 5-9 5-9-5 9-5zM3 12l9 5 9-5M3 16l9 5 9-5',
+  'line-download': 'M12 4v11M7.5 11L12 15.5l4.5-4.5M4 20h16',
+  'line-checklist':
+    'M9 6h11M9 12h11M9 18h11M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17',
+  'line-clock': 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7.5V12l3 2',
+  'line-alert': 'M12 4l9 16H3zM12 10v4M12 17.3v.1',
+  'line-user': 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0',
+  'line-shield': 'M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6zM9 12l2 2 4-4',
+  'line-users':
+    'M9 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 5.2a3.5 3.5 0 0 1 0 6.6M18 14.4a6.5 6.5 0 0 1 3.5 5.6',
+  'line-sliders':
+    'M4 7h9M17 7h3M4 17h3M11 17h9M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  'line-refresh':
+    'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5',
+  'line-phone':
+    'M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
+  'line-upload': 'M12 16V4M7.5 8.5L12 4l4.5 4.5M4 20h16',
+  'line-folder':
+    'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  'line-sparkle':
+    'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z',
+  'line-chevron-left': 'M14.5 6l-6 6 6 6',
+  'line-menu': 'M4 7h16M4 12h16M4 17h16'
+}
+
+const isLine = computed(() => props.name.startsWith('line-'))
+
 const path = computed(() => {
-  const d = PATHS[props.name as IconName]
+  const d = isLine.value
+    ? LINE_PATHS[props.name]
+    : PATHS[props.name as IconName]
   // 未知名字以前会"静默渲染空白"（2026-12-02 线上踩过：check/alert/clock 都不存在）
   if (import.meta.env.DEV && !d) {
     console.warn(`[BaseIcon] 未知图标名: ${props.name}`)
@@ -197,7 +264,11 @@ const path = computed(() => {
   >
     <svg
       viewBox="0 0 24 24"
-      fill="currentColor"
+      :fill="isLine ? 'none' : 'currentColor'"
+      :stroke="isLine ? 'currentColor' : undefined"
+      :stroke-width="isLine ? 1.8 : undefined"
+      :stroke-linecap="isLine ? 'round' : undefined"
+      :stroke-linejoin="isLine ? 'round' : undefined"
       width="100%"
       height="100%"
       focusable="false"

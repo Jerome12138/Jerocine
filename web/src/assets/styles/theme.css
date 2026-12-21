@@ -179,6 +179,8 @@
   --jc-tabbar-height: 56px; /* 移动底部 tabbar */
   --jc-sidebar-width-expanded: 220px;
   --jc-sidebar-width-collapsed: 64px;
+  /* 管理后台顶栏高度（2026-12-18 设计稿 .mheader 54px） */
+  --jc-mheader-h: 54px;
 
   /* ---------- chip (筛选/分类入口) ---------- */
   --jc-chip-height: 28px; /* 平板新值(移动 24 / 桌面 32 见各档) */

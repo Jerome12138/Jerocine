@@ -8,6 +8,7 @@ import { telemetry } from '@/utils/telemetry'
 import { startOnlineHeartbeat, trackPageview } from '@/utils/onlineHeartbeat'
 import { startCloudSettingsSync } from '@/composables/useCloudSettings'
 import { confirm } from '@/composables/useConfirm'
+import { managePageRefreshSeq } from '@/composables/usePageRefresh'
 
 // 布局壳静态导入（首屏必须）
 import PublicLayout from '@/components/layout/PublicLayout.vue'
@@ -189,7 +190,7 @@ onMounted(() => {
       <component
         v-if="r.meta.layout === 'manage'"
         :is="Component"
-        :key="r.fullPath"
+        :key="`${r.fullPath}#${managePageRefreshSeq}`"
       />
       <!--
         public 端: 去掉 mode="out-in" 与 leave 过渡. out-in 会让旧页先跑满 500ms

@@ -13,7 +13,7 @@ export const manageRoutes: RouteRecordRaw[] = [
     path: '/manage/index',
     name: 'manage-dashboard',
     component: () => import('@/views/manage/DashboardView.vue'),
-    meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: '后台首页' }
+    meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: '仪表盘' }
   },
   {
     path: '/manage/ui',
@@ -56,13 +56,13 @@ export const manageRoutes: RouteRecordRaw[] = [
     path: '/manage/collect/failures',
     name: 'manage-collect-failures',
     component: () => import('@/views/manage/collect/FailureListView.vue'),
-    meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: '补采中心' }
+    meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: '采集失败台账' }
   },
   {
     path: '/manage/tasks',
     name: 'manage-tasks',
     component: () => import('@/views/manage/tasks/TaskManageView.vue'),
-    meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: '任务管理' }
+    meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: '任务中心' }
   },
   {
     path: '/manage/film',
@@ -74,7 +74,7 @@ export const manageRoutes: RouteRecordRaw[] = [
     path: '/manage/film/class',
     name: 'manage-film-class',
     component: () => import('@/views/manage/film/FilmClassView.vue'),
-    meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: '影片分类' }
+    meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: '影视分类管理' }
   },
   {
     path: '/manage/banner',

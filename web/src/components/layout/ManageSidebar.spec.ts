@@ -46,7 +46,7 @@ describe('ManageSidebar variant', () => {
     mountSidebar({ variant: 'mini' })
     const aside = document.querySelector('aside') as HTMLElement
     expect(aside.style.width).toBe('72px')
-    const labels = aside.querySelectorAll('.jc-ms__mini-label')
+    const labels = aside.querySelectorAll('.jc-mside__mini-label')
     expect(labels.length).toBeGreaterThanOrEqual(10)
     expect(Array.from(labels).some((el) => el.textContent === '影片列表')).toBe(true)
     expect(Array.from(labels).some((el) => el.textContent === '系统设置')).toBe(true)
@@ -64,6 +64,69 @@ describe('ManageSidebar variant', () => {
     mountSidebar({ variant: 'drawer', open: true })
     const panel = document.querySelector('.jc-drawer-panel') as HTMLElement
     expect(panel.classList.contains('w-[260px]')).toBe(true)
+  })
+
+  it('full 模式: 分组按设计稿四段(概览/内容/采集与任务/系统), 底部是「返回前台」', () => {
+    mountSidebar({ variant: 'full' })
+    const aside = document.querySelector('aside') as HTMLElement
+    const groups = Array.from(aside.querySelectorAll('.jc-mside__grp')).map((el) => el.textContent)
+    expect(groups).toEqual(['概览', '内容', '采集与任务', '系统'])
+    const foot = aside.querySelector('.jc-mside__foot') as HTMLElement
+    expect(foot.textContent).toContain('返回前台')
+    // 原先挂在导航顶部的「返回影视首页」已按设计稿挪到底部
+    expect(aside.querySelector('nav')?.textContent).not.toContain('返回影视首页')
+    const hrefs = Array.from(aside.querySelectorAll('a')).map((a) => a.getAttribute('href'))
+    // 采集任务仍在菜单
+    expect(hrefs).toContain('/manage/collect/jobs')
+    // 2026-12-18 菜单调整：采集失败列表不再显示在菜单（路由仍可达）
+    expect(hrefs).not.toContain('/manage/collect/failures')
+    // 直播源挪到采集源正下方；域名替换、集身份并入「采集与任务」
+    const idx = (h: string) => hrefs.indexOf(h)
+    expect(idx('/manage/live')).toBe(idx('/manage/collect') + 1)
+    const grabIdx = hrefs.indexOf('/manage/collect')
+    expect(idx('/manage/epid')).toBeGreaterThan(grabIdx)
+    expect(idx('/manage/system/domain-replace')).toBeGreaterThan(grabIdx)
+    // 内容组只剩 3 项：影片列表 / 分类管理 / 首页轮播
+    const itemTexts = Array.from(aside.querySelectorAll('.jc-mside__group')).map((g) =>
+      Array.from(g.querySelectorAll('.jc-mside__item')).map((it) => it.textContent?.trim())
+    )
+    expect(itemTexts[1]).toEqual(['影片列表', '分类管理', '首页轮播'])
+    expect(itemTexts[2]).toEqual(['采集源', '直播源', '域名替换', '集身份', '采集任务', '任务中心'])
+  })
+
+  it('full 模式: 顶部品牌只有渐变品牌字「站点名后台」，不带 logo 图标', () => {
+    mountSidebar({ variant: 'full' })
+    const aside = document.querySelector('aside') as HTMLElement
+    expect(aside.querySelector('.jc-mside__brand')?.textContent).toContain('后台')
+    expect(aside.querySelector('.jc-mside__mark')).toBeNull()
+  })
+
+  it('mini 模式: 品牌为站点名首字（无图标），title 给全名', () => {
+    mountSidebar({ variant: 'mini' })
+    const aside = document.querySelector('aside') as HTMLElement
+    const logo = aside.querySelector('.jc-mside__logo') as HTMLElement
+    expect(logo.getAttribute('title')).toBe('Jerocine后台')
+    expect(aside.querySelector('.jc-mside__mark')).toBeNull()
+    expect(aside.querySelector('.jc-mside__brand')?.textContent).toBe('J')
+  })
+
+  it('full 模式: 菜单区挂 jc-scrollauto + jc-scroll-y（滚动条滚动显形、停 700ms 渐隐）', () => {
+    mountSidebar({ variant: 'full' })
+    const nav = document.querySelector('aside nav') as HTMLElement
+    expect(nav.classList.contains('jc-scrollauto')).toBe(true)
+    expect(nav.classList.contains('jc-scroll-y')).toBe(true)
+  })
+
+  it('导航图标用设计稿同款线性集(line-*) —— stroke 渲染、非实心', () => {
+    mountSidebar({ variant: 'full' })
+    const nav = document.querySelector('aside nav') as HTMLElement
+    const icons = Array.from(nav.querySelectorAll('.jc-mside__icon svg'))
+    expect(icons.length).toBeGreaterThanOrEqual(19)
+    expect(icons.every((svg) => svg.getAttribute('fill') === 'none')).toBe(true)
+    expect(icons.every((svg) => svg.getAttribute('stroke') === 'currentColor')).toBe(true)
+    // 每项 icon 都必须是 line- 前缀（未知名字会渲染空 path）
+    const empty = icons.filter((svg) => !svg.querySelector('path')?.getAttribute('d'))
+    expect(empty).toHaveLength(0)
   })
 
   it('drawer 模式点击遮罩 emit close', async () => {

@@ -19,4 +19,22 @@ describe('BaseIcon', () => {
     const style = w.find('span.jc-icon').attributes('style') ?? ''
     expect(style).toContain('24px')
   })
+
+  it("line- 前缀图标走线性集: fill=none + stroke=currentColor + 1.8 圆头圆角", () => {
+    const w = mount(BaseIcon, { props: { name: "line-grid" } })
+    const svg = w.find("svg")
+    expect(svg.attributes("fill")).toBe("none")
+    expect(svg.attributes("stroke")).toBe("currentColor")
+    expect(svg.attributes("stroke-width")).toBe("1.8")
+    expect(svg.attributes("stroke-linecap")).toBe("round")
+    expect(svg.attributes("stroke-linejoin")).toBe("round")
+    expect(svg.find("path").attributes("d")).toBeTruthy()
+  })
+
+  it("实心图标(fill 集)不受线性集影响: fill=currentColor 且无 stroke", () => {
+    const w = mount(BaseIcon, { props: { name: "play" } })
+    const svg = w.find("svg")
+    expect(svg.attributes("fill")).toBe("currentColor")
+    expect(svg.attributes("stroke")).toBeUndefined()
+  })
 })
