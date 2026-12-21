@@ -2,14 +2,12 @@
 import { computed, onMounted, ref } from 'vue'
 import { manageApi } from '@/api'
 import { toast } from '@/api/http'
-import type { EpidFunnelReport, EpidOverrideImportItem, EpidOverrideListResp, EpidReport } from '@/api/manage/epid'
+import type { EpidFunnelReport, EpidOverrideListResp, EpidReport } from '@/api/manage/epid'
 import ManageButton from '@/components/manage/ManageButton.vue'
 import ManagePanel from '@/components/manage/ManagePanel.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
-import ManageTextarea from '@/components/manage/ManageTextarea.vue'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import { useAsyncAction } from '@/composables/useAsyncAction'
-import ManageTable from '@/components/manage/ManageTable.vue'
 
 /**
  * 集身份（epid）派生卡片（后台运维）。
@@ -141,120 +139,23 @@ function refresh(): void {
   void load()
 }
 
-// ===== 源头校正（裁定台账 movie_epid_override · T4, 2026-11-12）=====
-//
-// 「源头校正」面板：把人工核对过的裁定（corrected=要改 / kept=判定不改）录入台账 →
-// 打开生效开关 → 应用（或等下轮派生在写库前自动套用）。
-// 流程口径（方案 §4 状态机）：import（pending）→ 人工核对 → 打开开关（D3，默认关、重启回关）→ apply。
-// 台账是小表（12 条量级）⇒ 列表/统计挂载即拉取、拉取失败只给行内提示；导入/应用/开关走
-// useAsyncAction（独立 busy 实例，不与重型派生动作互抢）。
+// ===== 源头校正（裁定台账 movie_epid_override）: 2026-12-18 起改为「只读：状态 + 统计」 =====
+// 台账明细表与导入已从页面撤下（用户要求：只显示状态和统计）；
+// 这里只拉 overridesList 的 enabled + stats 展示，不提供导入/应用/开关等操作入口。
 const ov = ref<EpidOverrideListResp | null>(null)
 const ovLoading = ref(false)
 const ovError = ref(false)
-const ovImportText = ref('')
-const ovNote = ref('')
-
-// ===== 台账分页（客户端分页：overridesList 一次返回全量，前端切片）=====
-// 说明：后端 `/manage/epid/overrides` 目前无 page/size 参数，故在前端切片；
-// 若台账量级变大（>数万），应改为服务端分页（届时同步改 API 与 openapi）。
-const ovPage = ref(1)
-const ovPageSize = 20
-const ovRows = computed(() => {
-  const all = ov.value?.list ?? []
-  const from = (ovPage.value - 1) * ovPageSize
-  return all.slice(from, from + ovPageSize)
-})
-const ovTotal = computed(() => ov.value?.list?.length ?? 0)
-
-/** 台账列定义（key 必须落在 EpidOverrideRow 的键上，ManageTable 直接取值渲染） */
-const ovColumns = [
-  { key: 'id' as const, label: 'id', width: '70px' },
-  { key: 'status' as const, label: '状态', width: '90px' },
-  { key: 'verdict' as const, label: '裁定', width: '90px' },
-  { key: 'keyRawName' as const, label: '原名', width: '180px' },
-  { key: 'keyEpid' as const, label: 'key_epid', width: '300px' },
-  { key: 'newEpid' as const, label: 'new_epid', width: '300px' },
-  { key: 'srcRowId' as const, label: 'src_row_id', width: '100px', align: 'center' as const },
-  { key: 'epIndex' as const, label: 'ep_index', width: '90px', align: 'center' as const },
-  { key: 'provenance' as const, label: '来源', width: '90px' },
-  { key: 'confidence' as const, label: '置信', width: '90px' },
-  { key: 'reason' as const, label: '原因' }
-]
-const { busy: ovBusy, run: runOv } = useAsyncAction()
 
 async function loadOverrides(): Promise<void> {
   ovLoading.value = true
   ovError.value = false
   try {
     ov.value = await manageApi.epid.overridesList()
-    ovPage.value = 1
   } catch {
     ovError.value = true
   } finally {
     ovLoading.value = false
   }
-}
-
-/** 导入候选：textarea 粘贴 JSON 数组；前端只做形状校验，逐行校验/去重/key_epid 对账都在后端。 */
-function importCandidates(): void {
-  let items: EpidOverrideImportItem[]
-  try {
-    const parsed: unknown = JSON.parse(ovImportText.value)
-    if (!Array.isArray(parsed) || parsed.length === 0) throw new Error('候选文件必须是 JSON 数组且非空')
-    items = parsed as EpidOverrideImportItem[]
-  } catch (e) {
-    toast('error', e instanceof Error ? e.message : '候选文件不是合法 JSON')
-    return
-  }
-  let note = ''
-  void runOv({
-    confirm: { title: `导入 ${items.length} 条候选到台账？（status=pending，待人工核对确认后才生效）`, okText: '导入' },
-    action: async () => {
-      const res = await manageApi.epid.overridesImport(items, { silent: true })
-      const rej = res.rejected.length ? ` · 拒收 ${res.rejected.length}（原因见后端响应）` : ''
-      note = `导入结果：新增 ${res.inserted} · 去重 ${res.deduped}${rej}`
-    },
-    successMsg: '导入完成',
-    after: () => {
-      ovNote.value = note
-      void loadOverrides()
-    }
-  })
-}
-
-/** 应用全部 active（B 快速应用：只点改命中行的 epid 一列，幂等可重复；开关关着时按钮禁用）。 */
-function applyOverrides(): void {
-  void runOv({
-    confirm: { title: '应用全部 active 裁定？（只点改命中行的 epid 列，幂等；三元组对不上的会标 stale 不改值）', okText: '应用' },
-    action: async () => {
-      const res = await manageApi.epid.overridesApply(undefined, { silent: true })
-      ovNote.value =
-        `应用结果：considered=${res.considered} · applied=${res.applied} · inEffect=${res.inEffect}` +
-        ` · kept=${res.kept} · stale=${res.stale} · missing=${res.missing}`
-    },
-    successMsg: '应用完成',
-    after: () => void loadOverrides()
-  })
-}
-
-/** 切换 D3 生效开关（内存态：重启回默认关 = fail-safe；已落库的校正值不动）。 */
-function toggleOverrideEnabled(): void {
-  const next = !(ov.value?.enabled ?? false)
-  void runOv({
-    confirm: next
-      ? {
-          title: '打开生效开关？打开后：派生写库前自动套用 active 裁定，「应用」放行；重启后回到默认关。',
-          okText: '打开'
-        }
-      : {
-          title: '关闭生效开关？关闭后：派生不再套用校正、「应用」拒绝；已落库的校正值不动，重新打开可再应用。',
-          okText: '关闭',
-          danger: true
-        },
-    action: () => manageApi.epid.overridesSetEnabled(next, { silent: true }),
-    successMsg: next ? '已打开（重启后回默认关）' : '已关闭',
-    after: () => void loadOverrides()
-  })
 }
 
 // ===== D7（2026-11-20 拍板）：分层漏斗升为主口径 —— 头条对齐率读漏斗快照，严格口径降为对照 =====
@@ -517,33 +418,32 @@ onMounted(() => {
       <ManageButton variant="ghost" :disabled="busy" @click="refresh">刷新指标</ManageButton>
     </div>
 
-    <!-- ===== 源头校正（裁定台账 · T4）：导入候选 → 核对 → 打开开关 → 应用 ===== -->
+    <!-- ===== 源头校正（裁定台账）：只显示状态与统计（2026-12-18 用户要求：撤掉台账表与导入）===== -->
     <div
       class="flex flex-col gap-[var(--jc-space-4)] border-t border-[var(--jc-border)] pt-[var(--jc-space-5)] text-sm"
     >
       <div>
         <h3 class="font-[var(--jc-fw-semibold)]">源头校正（裁定台账）</h3>
         <p class="mt-1 text-muted">
-          规则修不动的个例由人工裁定（corrected=要改 / kept=判定不改）落在台账；打开开关后派生/重建
-          会在写库前自动套用、清空重建也不丢。流程：导入候选 → 核对 → 打开生效开关 → 应用。
+          规则修不动的个例由人工裁定（corrected=要改 / kept=判定不改）落在台账；打开生效开关后派生/重建
+          会在写库前自动套用、清空重建也不丢。此处只展示当前状态与统计。
         </p>
       </div>
 
-      <!-- 开关状态可见（D3） -->
+      <!-- 生效开关状态（只读） -->
       <div class="flex flex-wrap items-center gap-[var(--jc-space-3)]">
         <span class="text-muted">生效开关（默认关 · 重启回关）：</span>
         <span v-if="ov" class="font-[var(--jc-fw-semibold)]">{{ ov.enabled ? '已打开' : '已关闭' }}</span>
         <span v-else class="text-muted">—</span>
-        <ManageButton size="small" variant="ghost" :loading="ovBusy" :disabled="ovLoading" @click="toggleOverrideEnabled">
-          {{ ov?.enabled ? '关闭' : '打开' }}
-        </ManageButton>
         <span v-if="ov && !ov.enabled" class="text-muted">
-          关着时：派生不套用校正、「应用」拒绝（导入与列表不受影响）。
+          关着时：派生不套用校正，已落库的校正值不动。
         </span>
       </div>
 
-      <!-- 统计（三维计数；后端保证对象非 null，这里仍按卡片惯例兜空数组） -->
-      <div v-if="ov" class="flex flex-wrap gap-x-6 gap-y-1">
+      <BaseSkeleton v-if="ovLoading" shape="rect" height="60px" />
+      <p v-else-if="ovError" class="text-muted">校正状态拉取失败（可用顶栏刷新重试）</p>
+      <!-- 统计（三维计数；后端保证对象非 null，这里仍按惯例兜空数组） -->
+      <div v-else-if="ov" class="flex flex-wrap gap-x-6 gap-y-1">
         <div>
           <span class="text-muted">按状态：</span>
           <span v-for="s in ov.stats.byStatus" :key="s.name" class="mr-3">{{ s.name }}={{ s.n }}</span>
@@ -560,56 +460,6 @@ onMounted(() => {
           <span v-if="!ov.stats.byProvenance.length" class="text-muted">—</span>
         </div>
       </div>
-
-      <!-- 导入候选（粘贴 JSON 数组） -->
-      <div class="flex flex-col gap-2">
-        <span class="text-muted">
-          导入候选（JSON 数组，逐项：srcRowId, epIndex, keyRawName, keyEpid, verdict, newEpid(corrected 必填),
-          provenance, confidence, reason?; status/id 等由后端强制）
-        </span>
-        <ManageTextarea
-          v-model="ovImportText"
-          :rows="4"
-          spellcheck="false"
-          class="font-mono text-xs"
-          placeholder='[{"srcRowId":9,"epIndex":2,"keyRawName":"第3期上","keyEpid":"s=-|v=-|p=上|n=3|d=20260101","verdict":"corrected","newEpid":"s=-|v=-|p=上|n=10|d=20260101","provenance":"agent","confidence":"verified"}]'
-        />
-        <div class="flex flex-wrap items-center gap-[var(--jc-space-3)]">
-          <ManageButton size="small" variant="primary" :loading="ovBusy" @click="importCandidates">
-            导入候选
-          </ManageButton>
-          <ManageButton
-            size="small"
-            variant="primary"
-            :loading="ovBusy"
-            :disabled="!ov?.enabled"
-            @click="applyOverrides"
-          >
-            应用全部 active
-          </ManageButton>
-          <ManageButton size="small" variant="ghost" :disabled="ovBusy || ovLoading" @click="loadOverrides">
-            刷新台账
-          </ManageButton>
-        </div>
-      </div>
-
-      <BaseSkeleton v-if="ovLoading" shape="rect" height="80px" />
-      <p v-else-if="ovError" class="text-muted">台账拉取失败（点「刷新台账」重试）</p>
-      <p v-if="ovNote" class="text-muted">{{ ovNote }}</p>
-
-      <!-- 台账列表（后端白名单出参：无 evidence/审计列 —— 红线③） -->
-      <!-- 台账列表：接入 ManageTable + 客户端分页（2026-11-18） -->
-      <ManageTable
-        :columns="ovColumns"
-        :rows="ovRows"
-        row-key="id"
-        :total="ovTotal"
-        v-model:current="ovPage"
-        :page-size="ovPageSize"
-        :loading="ovLoading"
-        fit
-        empty="台账为空 —— 先导入候选"
-      />
     </div>
   </ManagePanel>
 </template>
