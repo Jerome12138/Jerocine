@@ -174,6 +174,21 @@ describe('TelemetryView 埋点监控看板(渲染)', () => {
     expect(w.text()).not.toContain('加载失败')
   })
 
+  it('错误行展开（ManageTable expandable）: 点展开箭头 → 展开行显示 extra/resolution 明细', async () => {
+    h.listEvents.mockResolvedValue({
+      total: 1,
+      rows: [row({ id: 7, label: 'boom-detail', extra: JSON.stringify({ stack: 'a' + String.fromCharCode(10) + 'b' }) })]
+    })
+    const w = await mountView()
+    expect(w.find('.jc-table__expand-row').exists()).toBe(false)
+    await w.find('tbody .jc-table__expander').trigger('click')
+    const expandRow = w.find('.jc-table__expand-row')
+    expect(expandRow.exists()).toBe(true)
+    expect(expandRow.text()).toContain('boom-detail')
+    expect(expandRow.text()).toContain('stack')
+    expect(expandRow.text()).toContain('a')
+  })
+
   it('确实没数据时显示空态', async () => {
     h.listEvents.mockResolvedValue({ total: 0, rows: [] })
     const w = await mountView()

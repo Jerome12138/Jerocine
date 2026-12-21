@@ -14,7 +14,7 @@
  *   - 刷新按钮
  *   - 错误行可展开 stack / extra
  */
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import * as telemetryApi from '@/api/manage/telemetry'
 import type {
   OverviewResp,
@@ -26,9 +26,13 @@ import type {
 import ManageCard from '@/components/manage/ManageCard.vue'
 import ManagePageHeader from '@/components/manage/ManagePageHeader.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
+import ManageTable from '@/components/manage/ManageTable.vue'
+import type { Column } from '@/components/manage/ManageTable.vue'
+import ManagePanel from '@/components/manage/ManagePanel.vue'
+import ManageRankList from '@/components/manage/ManageRankList.vue'
+import type { ManageRankItem } from '@/components/manage/ManageRankList.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
 import BaseTag from '@/components/base/BaseTag.vue'
-import BaseImage from '@/components/base/BaseImage.vue'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import ManageSelect from '@/components/manage/ManageSelect.vue'
@@ -50,7 +54,7 @@ const mostFavorited = ref<FilmStat[]>([])
 const apiPerf = ref<ApiPerfItem[]>([])
 const loading = ref(false)
 const error = ref('')
-const expanded = ref<Record<number, boolean>>({})
+const expandedKeys = ref<Array<string | number>>([])
 
 const DAYS_OPTIONS = [
   { value: 1, label: '近 1 天' },
@@ -109,8 +113,9 @@ function fmtCount(v: number): string {
   return String(v)
 }
 
-function toggleExpand(id: number): void {
-  expanded.value[id] = !expanded.value[id]
+// 错误行展开：ManageTable expandable 受控 expandedKeys（row-key = id）
+function isRowExpanded(id: number): boolean {
+  return expandedKeys.value.includes(id)
 }
 
 /** extra 是 JSON 字符串. 解析成 (key, prettyValue) 数组, stack 这种含 \n 的渲成多行. */
@@ -189,6 +194,43 @@ function filmName(f: FilmStat): string {
   return f.name || `未知影片 (mid:${f.mid})`
 }
 
+/** 错误表列（ManageTable，设计稿 .tbl）：序号由展开列承担，描述列最宽 */
+const errorColumns: Column<TelemetryEventRow>[] = [
+  { key: 'serverTs', label: '时间', width: '150px' },
+  { key: 'issueStatus', label: '状态', width: '100px' },
+  { key: 'category', label: '分类', width: '90px' },
+  { key: 'path', label: '路径', width: '170px' },
+  { key: 'value', label: '累计次数', width: '90px', align: 'right' },
+  { key: 'label', label: '描述' }
+]
+
+/** 排行榜 items（ManageRankList，设计稿 .rank-row） */
+const hotFilmItems = computed<ManageRankItem[]>(() =>
+  hotFilms.value.map((f) => ({
+    key: f.mid,
+    name: filmName(f),
+    value: `${fmtCount(f.count)} 次`,
+    cover: f.cover,
+    to: { path: '/filmDetail', query: { link: String(f.mid) } }
+  }))
+)
+const favoritedItems = computed<ManageRankItem[]>(() =>
+  mostFavorited.value.map((f) => ({
+    key: f.mid,
+    name: filmName(f),
+    value: `${fmtCount(f.count)} 收藏`,
+    cover: f.cover,
+    to: { path: '/filmDetail', query: { link: String(f.mid) } }
+  }))
+)
+const apiPerfItems = computed<ManageRankItem[]>(() =>
+  apiPerf.value.map((a) => ({
+    key: a.action,
+    name: a.action,
+    value: `P50 ${fmtMs(a.p50)} · P95 ${fmtMs(a.p95)} · P99 ${fmtMs(a.p99)}`
+  }))
+)
+
 onMounted(() => void loadAll())
 // 注意不能把 loadAll 直接作为 watch 回调: 新值会被当成 append 参数
 watch(days, () => void loadAll())
@@ -196,8 +238,8 @@ watch(statusFilter, () => void loadAll())
 </script>
 
 <template>
-  <div class="flex flex-1 min-h-0 flex-col">
-    <ManagePageHeader class="mb-[var(--jc-space-5)]">
+  <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-5)]">
+    <ManagePageHeader class="shrink-0">
       <template #actions>
         <div class="w-[120px] shrink-0">
           <!-- 工具栏行不标 size: 随标准档, 与同行归一后的「刷新」按钮同高(B5 size 归一) -->
@@ -208,7 +250,7 @@ watch(statusFilter, () => void loadAll())
 
     <!-- 初次加载骨架: 加载中不渲染空态文案, 与「确实没数据」区分 -->
     <template v-if="!overview && !error">
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-[var(--jc-space-4)] mb-[var(--jc-space-6)]">
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-[var(--jc-space-4)]">
         <BaseSkeleton v-for="i in 4" :key="i" shape="rect" height="84px" />
       </div>
       <BaseSkeleton shape="rect" height="260px" />
@@ -226,247 +268,126 @@ watch(statusFilter, () => void loadAll())
     </BaseEmpty>
 
     <template v-else>
-    <!-- 顶部数字卡（唯一口径：ManageCard = 仪表盘统计卡形态） -->
-    <section class="grid grid-cols-2 md:grid-cols-4 gap-[var(--jc-space-4)] mb-[var(--jc-space-6)]">
-      <ManageCard :value="overview?.pv ?? '-'" label="PV" icon="eye" tone="purple" />
-      <ManageCard :value="overview?.uv ?? '-'" label="UV (sessions)" icon="user" tone="success" />
-      <ManageCard
-        :value="overview?.errorCount ?? '-'"
-        label="错误数"
-        icon="info"
-        tone="danger"
-        :danger="(overview?.errorCount ?? 0) > 0"
-      />
-      <ManageCard
-        :value="overview ? fmtMs(overview.avgApiMs) : '-'"
-        label="平均 API 响应"
-        icon="history"
-        tone="warning"
-      />
-    </section>
+      <!-- 顶部数字卡（唯一口径：ManageCard = 仪表盘统计卡形态） -->
+      <section class="grid grid-cols-2 md:grid-cols-4 gap-[var(--jc-space-4)]">
+        <ManageCard :value="overview?.pv ?? '-'" label="PV" icon="eye" tone="purple" />
+        <ManageCard :value="overview?.uv ?? '-'" label="UV (sessions)" icon="user" tone="success" />
+        <ManageCard
+          :value="overview?.errorCount ?? '-'"
+          label="错误数"
+          icon="info"
+          tone="danger"
+          :danger="(overview?.errorCount ?? 0) > 0"
+        />
+        <ManageCard
+          :value="overview ? fmtMs(overview.avgApiMs) : '-'"
+          label="平均 API 响应"
+          icon="history"
+          tone="warning"
+        />
+      </section>
 
-    <!-- 错误列表 -->
-    <section class="mb-[var(--jc-space-6)]">
-      <header class="flex items-center justify-between mb-[var(--jc-space-3)] gap-[var(--jc-space-3)] flex-wrap">
-        <h2 class="text-lg font-[var(--jc-fw-semibold)]">
-          错误 <span class="text-muted text-sm">({{ total || errors.length }})</span>
-        </h2>
-        <div class="w-[190px] shrink-0">
-          <ManageSelect v-model="statusFilter" :options="STATUS_OPTIONS" aria-label="状态筛选" />
-        </div>
-      </header>
-      <div class="jc-tm-table">
-        <div class="jc-tm-table__head">
-          <span class="w-[150px]">时间</span>
-          <span class="w-[100px]">状态</span>
-          <span class="w-[90px]">分类</span>
-          <span class="w-[170px]">路径</span>
-          <span class="w-[70px] text-right">累计次数</span>
-          <span class="flex-1">描述</span>
-          <span class="w-[80px]"></span>
-        </div>
-        <div v-if="errors.length === 0" class="jc-tm-empty">暂无错误</div>
-        <div v-for="row in errors" :key="row.id" class="jc-tm-row" @click="toggleExpand(row.id)">
-          <span class="w-[150px] text-xs text-muted font-mono">{{ formatDateTime(row.serverTs) }}</span>
-          <span class="w-[100px]">
-            <StatusTag :value="row.issueStatus" :map="ISSUE_STATUS_MAP" size="xs" />
+      <!-- 错误列表：ManageTable（设计稿 .tbl；展开行 = 原 stack/extra 明细） —— 服务端 offset 加载更多，不走页码分页 -->
+      <ManageTable
+        :columns="errorColumns"
+        :rows="errors"
+        row-key="id"
+        empty="暂无错误"
+        expandable
+        :expanded-keys="expandedKeys"
+        :fit="false"
+        actions-width="120px"
+        @update:expanded-keys="expandedKeys = $event"
+      >
+        <template #toolbar>
+          <h2 class="text-[length:var(--jc-fs-md)] font-[var(--jc-fw-semibold)] text-primary">
+            错误 <span class="text-muted text-[length:var(--jc-fs-caption)]">({{ total || errors.length }})</span>
+          </h2>
+          <div class="w-[190px] shrink-0">
+            <ManageSelect v-model="statusFilter" :options="STATUS_OPTIONS" aria-label="状态筛选" />
+          </div>
+        </template>
+
+        <template #cell="{ row, col }">
+          <span v-if="col.key === 'serverTs'" class="text-xs text-muted font-mono">
+            {{ formatDateTime(row.serverTs) }}
           </span>
-          <span class="w-[90px]"><BaseTag variant="default" size="xs">{{ row.category || row.type }}</BaseTag></span>
-          <span class="w-[170px] text-xs font-mono text-secondary truncate">{{ row.path || '-' }}</span>
-          <span class="w-[70px] text-right text-xs font-mono" :class="(row.value ?? 1) > 1 ? 'text-warning font-bold' : 'text-muted'">
-            {{ row.value ?? 1 }}
+          <StatusTag v-else-if="col.key === 'issueStatus'" :value="row.issueStatus" :map="ISSUE_STATUS_MAP" size="xs" />
+          <BaseTag v-else-if="col.key === 'category'" variant="default" size="xs">{{ row.category || row.type }}</BaseTag>
+          <span v-else-if="col.key === 'path'" class="block text-xs font-mono text-secondary truncate">
+            {{ row.path || '-' }}
           </span>
-          <span class="flex-1 min-w-0 text-sm">
-            <span class="block" :class="expanded[row.id] ? 'whitespace-pre-wrap break-all' : 'truncate'">{{ row.label }}</span>
-            <div v-if="expanded[row.id]" class="jc-tm-extra">
-              <div v-if="row.resolution" class="jc-tm-extra__item">
-                <div class="text-muted text-xs">resolution:</div>
-                <pre class="jc-tm-stack">{{ JSON.stringify(row.resolution, null, 2) }}</pre>
+          <span
+            v-else-if="col.key === 'value'"
+            class="text-xs font-mono"
+            :class="(row.value ?? 1) > 1 ? 'text-warning font-bold' : 'text-muted'"
+          >{{ row.value ?? 1 }}</span>
+          <span v-else class="block text-sm truncate">{{ row.label }}</span>
+        </template>
+
+        <template #expand="{ row }">
+          <div class="jc-tm-extra">
+            <div class="text-primary whitespace-pre-wrap break-all text-[length:var(--jc-fs-sm)]">{{ row.label }}</div>
+            <div v-if="row.resolution" class="jc-tm-extra__item">
+              <div class="text-muted text-xs">resolution:</div>
+              <pre class="jc-tm-stack">{{ JSON.stringify(row.resolution, null, 2) }}</pre>
+            </div>
+            <div v-if="row.userId">user: {{ row.userId }}</div>
+            <div v-if="row.platform">platform: {{ row.platform }}</div>
+            <template v-if="row.extra">
+              <div v-for="[k, v] in parsedExtraEntries(row.extra)" :key="k" class="jc-tm-extra__item">
+                <div class="text-muted text-xs">{{ k }}:</div>
+                <pre class="jc-tm-stack">{{ v }}</pre>
               </div>
-              <div v-if="row.userId">user: {{ row.userId }}</div>
-              <div v-if="row.platform">platform: {{ row.platform }}</div>
-              <template v-if="row.extra">
-                <div v-for="[k, v] in parsedExtraEntries(row.extra)" :key="k" class="jc-tm-extra__item">
-                  <div class="text-muted text-xs">{{ k }}:</div>
-                  <pre class="jc-tm-stack">{{ v }}</pre>
-                </div>
-              </template>
-            </div>
-          </span>
-          <span class="w-[80px]" @click.stop>
-            <ManageButton
-              v-if="row.issueStatus === 'unresolved' || row.issueStatus === 'reopened'"
-              variant="primary" size="sm"
-              @click="openResolve(row)"
-            >{{ row.issueStatus === 'reopened' ? '重标解决' : '标记解决' }}</ManageButton>
-            <ManageButton
-              v-else
-              variant="ghost" size="sm"
-              :loading="undoingId === row.id"
-              :disabled="undoingId !== null && undoingId !== row.id"
-              @click="undoResolve(row)"
-            >撤销</ManageButton>
-          </span>
-        </div>
-        <!-- 服务端状态过滤后 total 大于已加载行数时提供加载更多(每页 100 条) -->
-        <div v-if="errors.length < total" class="flex justify-center py-[var(--jc-space-3)]">
-          <ManageButton variant="ghost" :loading="loading" @click="loadAll(true)">
-            加载更多 (还剩 {{ total - errors.length }})
-          </ManageButton>
-        </div>
+            </template>
+          </div>
+        </template>
+
+        <template #actions="{ row }">
+          <ManageButton
+            v-if="row.issueStatus === 'unresolved' || row.issueStatus === 'reopened'"
+            variant="primary"
+            size="sm"
+            @click="openResolve(row)"
+          >{{ row.issueStatus === 'reopened' ? '重标解决' : '标记解决' }}</ManageButton>
+          <ManageButton
+            v-else
+            variant="ghost"
+            size="sm"
+            :loading="undoingId === row.id"
+            :disabled="undoingId !== null && undoingId !== row.id"
+            @click="undoResolve(row)"
+          >撤销</ManageButton>
+        </template>
+      </ManageTable>
+
+      <!-- 服务端状态过滤后 total 大于已加载行数时提供加载更多(每页 100 条) -->
+      <div v-if="errors.length < total" class="flex justify-center">
+        <ManageButton variant="ghost" :loading="loading" @click="loadAll(true)">
+          加载更多 (还剩 {{ total - errors.length }})
+        </ManageButton>
       </div>
-    </section>
 
-    <!-- 标记已解决弹窗已函数化: openManageDialog + TelemetryResolveDialog(见 script) -->
+      <!-- 榜单（设计稿 .rank-row）：热点视频 / 收藏最多 两列；API 性能单独一块 -->
+      <div class="grid md:grid-cols-2 gap-[var(--jc-space-5)]">
+        <ManagePanel title="热点视频 Top 10" desc="近窗口内访问次数">
+          <ManageRankList :items="hotFilmItems" />
+        </ManagePanel>
+        <ManagePanel title="收藏最多 Top 10">
+          <ManageRankList :items="favoritedItems" />
+        </ManagePanel>
+      </div>
 
-    <div class="grid md:grid-cols-2 gap-[var(--jc-space-5)] mb-[var(--jc-space-6)]">
-      <!-- 热点视频 -->
-      <section>
-        <h2 class="text-lg font-[var(--jc-fw-semibold)] mb-[var(--jc-space-3)]">热点视频 Top 10</h2>
-        <div class="jc-tm-table">
-          <div v-if="hotFilms.length === 0" class="jc-tm-empty">暂无数据</div>
-          <RouterLink
-            v-for="(f, i) in hotFilms"
-            :key="f.mid"
-            :to="{ path: '/filmDetail', query: { link: String(f.mid) } }"
-            class="jc-tm-row jc-tm-film"
-          >
-            <span class="w-[24px] text-muted shrink-0">{{ i + 1 }}</span>
-            <div class="w-[40px] shrink-0">
-              <BaseImage
-                :src="f.cover"
-                :alt="filmName(f)"
-                ratio="40/54"
-                rounded="rounded-[var(--jc-radius-sm)]"
-              />
-            </div>
-            <span class="flex-1 truncate text-sm">{{ filmName(f) }}</span>
-            <span class="text-secondary text-sm shrink-0">{{ fmtCount(f.count) }} 次</span>
-          </RouterLink>
-        </div>
-      </section>
-
-      <!-- 收藏最多 -->
-      <section>
-        <h2 class="text-lg font-[var(--jc-fw-semibold)] mb-[var(--jc-space-3)]">收藏最多 Top 10</h2>
-        <div class="jc-tm-table">
-          <div v-if="mostFavorited.length === 0" class="jc-tm-empty">暂无数据</div>
-          <RouterLink
-            v-for="(f, i) in mostFavorited"
-            :key="f.mid"
-            :to="{ path: '/filmDetail', query: { link: String(f.mid) } }"
-            class="jc-tm-row jc-tm-film"
-          >
-            <span class="w-[24px] text-muted shrink-0">{{ i + 1 }}</span>
-            <div class="w-[40px] shrink-0">
-              <BaseImage
-                :src="f.cover"
-                :alt="filmName(f)"
-                ratio="40/54"
-                rounded="rounded-[var(--jc-radius-sm)]"
-              />
-            </div>
-            <span class="flex-1 truncate text-sm">{{ filmName(f) }}</span>
-            <span class="text-secondary text-sm shrink-0">{{ fmtCount(f.count) }} 收藏</span>
-          </RouterLink>
-        </div>
-      </section>
-    </div>
-
-    <div class="grid md:grid-cols-2 gap-[var(--jc-space-5)]">
-      <!-- API 性能 -->
-      <section>
-        <h2 class="text-lg font-[var(--jc-fw-semibold)] mb-[var(--jc-space-3)]">API 性能 Top 10</h2>
-        <div class="jc-tm-table">
-          <div class="jc-tm-table__head">
-            <span class="flex-1">接口</span>
-            <span class="w-[50px] text-right">P50</span>
-            <span class="w-[50px] text-right">P95</span>
-            <span class="w-[50px] text-right">P99</span>
-          </div>
-          <div v-if="apiPerf.length === 0" class="jc-tm-empty">暂无</div>
-          <div v-for="a in apiPerf" :key="a.action" class="jc-tm-row">
-            <span class="flex-1 truncate font-mono text-xs">{{ a.action }}</span>
-            <span class="w-[50px] text-right text-xs">{{ fmtMs(a.p50) }}</span>
-            <span class="w-[50px] text-right text-xs">{{ fmtMs(a.p95) }}</span>
-            <span class="w-[50px] text-right text-xs">{{ fmtMs(a.p99) }}</span>
-          </div>
-        </div>
-      </section>
-    </div>
+      <ManagePanel title="API 性能 Top 10" desc="P50 / P95 / P99 响应时间">
+        <ManageRankList :items="apiPerfItems" empty-text="暂无" />
+      </ManagePanel>
     </template>
   </div>
 </template>
 
 <style scoped>
-.jc-tm-card {
-  background: var(--jc-bg-elevated);
-  border: 1px solid var(--jc-border-subtle);
-  border-radius: var(--jc-radius-md);
-  padding: var(--jc-space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--jc-space-1);
-}
-.jc-tm-card--err .jc-tm-card__value {
-  color: var(--jc-danger);
-}
-.jc-tm-card__label {
-  font-size: var(--jc-fs-sm);
-  color: var(--jc-text-secondary);
-}
-.jc-tm-card__value {
-  font-size: 1.75rem;
-  font-weight: var(--jc-fw-semibold);
-}
-.jc-tm-table {
-  background: var(--jc-bg-elevated);
-  border: 1px solid var(--jc-border-subtle);
-  border-radius: var(--jc-radius-md);
-  overflow: hidden;
-}
-.jc-tm-table__head {
-  display: flex;
-  gap: var(--jc-space-3);
-  padding: var(--jc-space-3) var(--jc-space-4);
-  background: var(--jc-bg-inset);
-  font-size: var(--jc-fs-xs);
-  color: var(--jc-text-secondary);
-  font-weight: var(--jc-fw-semibold);
-  border-bottom: 1px solid var(--jc-border-subtle);
-}
-.jc-tm-row {
-  display: flex;
-  gap: var(--jc-space-3);
-  padding: var(--jc-space-3) var(--jc-space-4);
-  border-bottom: 1px solid var(--jc-border-subtle);
-  align-items: flex-start;
-  cursor: pointer;
-}
-.jc-tm-row:last-child {
-  border-bottom: none;
-}
-.jc-tm-row:hover {
-  background: var(--jc-bg-inset);
-}
-.jc-tm-empty {
-  padding: var(--jc-space-6);
-  text-align: center;
-  color: var(--jc-text-muted);
-}
-.jc-tm-film {
-  align-items: center;
-  text-decoration: none;
-  color: inherit;
-}
-.jc-tm-film:hover .flex-1 {
-  color: var(--jc-text-primary);
-}
+/* 错误行展开内容（ManageTable #expand 插槽）: 等宽小字 + 可滚动 pre */
 .jc-tm-extra {
-  margin-top: var(--jc-space-2);
-  padding: var(--jc-space-2);
-  background: var(--jc-bg-base);
-  border-radius: var(--jc-radius-sm);
   font-size: var(--jc-fs-xs);
   color: var(--jc-text-secondary);
   font-family: var(--jc-font-mono);
