@@ -848,7 +848,7 @@ onMounted(async () => {
           <span class="jc-livemgr__srcpane-title">直播源<em>{{ sources.length }}</em></span>
         </div>
         <div class="jc-livemgr__srcpane-search">
-          <ManageInput v-model="srcSearch" placeholder="搜索源名称/地址" size="sm" />
+          <ManageInput v-model="srcSearch" placeholder="搜索源名称/地址" size="sm" prefix-icon="search" />
         </div>
         <div class="jc-livemgr__srclist">
           <BaseSkeleton v-if="loading && !sources.length" variant="rect" class="jc-livemgr__srcloading" />
@@ -896,7 +896,7 @@ onMounted(async () => {
           <span class="jc-livemgr__srcpane-title">直播源<em>{{ sources.length }}</em></span>
         </div>
         <div class="jc-livemgr__srcpane-search">
-          <ManageInput v-model="srcSearch" placeholder="搜索源名称/地址" />
+          <ManageInput v-model="srcSearch" placeholder="搜索源名称/地址" prefix-icon="search" />
         </div>
         <div class="jc-livemgr__moblist-body">
           <BaseSkeleton v-if="loading && !sources.length" variant="rect" class="jc-livemgr__srcloading" />
@@ -1027,7 +1027,7 @@ onMounted(async () => {
         <template v-else>
           <!-- 工具栏: 搜索 / 状态筛选 / 批量动作 -->
           <div class="jc-chmgr__toolbar">
-            <ManageInput v-model="chSearch" placeholder="搜索频道名/分组/地址" class="jc-chmgr__search" />
+            <ManageInput v-model="chSearch" placeholder="搜索频道名/分组/地址" prefix-icon="search" class="jc-chmgr__search" />
             <div class="w-[150px] shrink-0">
               <!-- 工具栏行不标 size: 随标准档, 与同行归一后的 default 按钮同高(B5 size 归一) -->
               <ManageSelect v-model="chFilterStatus" :options="CH_STATUS_OPTIONS" aria-label="状态筛选" />

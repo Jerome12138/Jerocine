@@ -381,7 +381,7 @@ onMounted(() => void load(1))
           <div class="flex items-center gap-2 mt-2">
             <ManageInput
               v-model="userKw"
-              placeholder="按用户名搜索，点结果加入白名单"
+              placeholder="按用户名搜索，点结果加入白名单" prefix-icon="search"
               @keyup.enter="searchUsers"
             />
             <ManageButton variant="outline" size="sm" :loading="userSearching" @click="searchUsers">

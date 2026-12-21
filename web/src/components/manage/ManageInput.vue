@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import BaseIcon from '@/components/base/BaseIcon.vue'
 
 interface Props {
   /** 数字字段空值约定（复核 #10）: type=number 清空后为 undefined, 页面提交前 Number() 收口 */
@@ -9,6 +10,8 @@ interface Props {
   disabled?: boolean
   /** 尺寸档（规格 §3.6/D⑥）: 与 ManageButton/ManageSelect 同一 --jc-ctrl-* 令牌, 默认 default */
   size?: 'sm' | 'default' | 'lg'
+  /** 前缀图标（BaseIcon 名，如 'search'）—— 设计稿 .input 内嵌放大镜（2026-12-18） */
+  prefixIcon?: string
 }
 const props = withDefaults(defineProps<Props>(), { type: 'text', disabled: false, size: 'default' })
 const emit = defineEmits<{ 'update:modelValue': [value: string | number | undefined] }>()
@@ -44,14 +47,40 @@ const sizeClass = computed(() => {
 </script>
 
 <template>
+  <div v-if="props.prefixIcon" class="jc-input-wrap relative w-full flex items-center">
+    <span
+      class="jc-input-wrap__icon pointer-events-none absolute left-[var(--jc-ctrl-px)] top-1/2 -translate-y-1/2 inline-flex text-muted"
+      aria-hidden="true"
+    >
+      <BaseIcon :name="props.prefixIcon" size="15px" />
+    </span>
+    <input
+      :value="props.modelValue ?? ''"
+      :type="props.type ?? 'text'"
+      :placeholder="props.placeholder"
+      :disabled="props.disabled"
+      class="jc-field jc-field--prefix w-full bg-elevated text-primary border border-transparent rounded-[var(--jc-ctrl-radius)] py-[var(--jc-ctrl-py)] outline-none focus:border-ctrl-focus focus:shadow-focus transition disabled:opacity-50"
+      :class="sizeClass"
+      data-focusable="true"
+      @input="onInput"
+    />
+  </div>
   <input
+    v-else
     :value="props.modelValue ?? ''"
     :type="props.type ?? 'text'"
     :placeholder="props.placeholder"
     :disabled="props.disabled"
-      class="jc-field w-full bg-elevated text-primary border border-transparent rounded-[var(--jc-ctrl-radius)] py-[var(--jc-ctrl-py)] outline-none focus:border-ctrl-focus focus:shadow-focus transition disabled:opacity-50"
+    class="jc-field w-full bg-elevated text-primary border border-transparent rounded-[var(--jc-ctrl-radius)] py-[var(--jc-ctrl-py)] outline-none focus:border-ctrl-focus focus:shadow-focus transition disabled:opacity-50"
     :class="sizeClass"
     data-focusable="true"
     @input="onInput"
   />
 </template>
+
+<style scoped>
+/* 设计稿 .input 内嵌前缀图标：左侧让出图标位（图标 15px + 左内距） */
+.jc-field--prefix {
+  padding-left: calc(var(--jc-ctrl-px) + 20px);
+}
+</style>

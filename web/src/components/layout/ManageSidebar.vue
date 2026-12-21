@@ -202,7 +202,7 @@ function onItemClick(): void {
 .jc-mside {
   padding: 14px 10px;
   gap: 12px;
-  background-color: var(--jc-bg-surface);
+  background-image: linear-gradient(180deg, var(--jc-bg-surface), var(--jc-bg-inset));
   border-right: 1px solid var(--jc-border-subtle);
 }
 .jc-mside--drawer {
@@ -286,8 +286,8 @@ function onItemClick(): void {
 }
 .jc-mside__item--active,
 .jc-mside__item--active:hover {
-  background-color: var(--jc-bg-selected);
-  box-shadow: inset 2px 0 0 var(--jc-brand-purple);
+  background-image: linear-gradient(90deg, var(--jc-bg-selected), transparent);
+  box-shadow: inset 3px 0 0 var(--jc-brand-purple);
   color: var(--jc-text-primary);
   font-weight: var(--jc-fw-semibold);
 }

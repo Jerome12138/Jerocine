@@ -124,8 +124,8 @@ describe('CollectListView 采集源列表', () => {
     expect(h.health).toHaveBeenCalledTimes(1)
     expect(w.text()).toContain('源A')
     expect(w.text()).toContain('https://a.example.com/api')
-    // 健康汇总已挪进表格工具栏（chips）：1 行 1 健康 → 健康（1），无降级/停采/未测
-    expect(w.text()).toMatch(/健康\s*（1）/)
+    // 健康汇总已挪进表格工具栏（chips）：1 行 1 健康 → 健康 1，无降级/停采/未测
+    expect(w.text()).toMatch(/健康\s*1/)
     expect(w.text()).not.toContain('未测')
     w.unmount()
   })
@@ -137,8 +137,8 @@ describe('CollectListView 采集源列表', () => {
       healthRow({ id: 'src_b', name: '源B', status: 'degraded', consecutiveFails: 2 })
     ])
     const w = await mountView()
-    expect(w.text()).toMatch(/健康\s*（1）/)
-    expect(w.text()).toMatch(/降级\s*（1）/)
+    expect(w.text()).toMatch(/健康\s*1/)
+    expect(w.text()).toMatch(/降级\s*1/)
     await btn(w, /降级/)!.trigger('click')
     await flushPromises()
     const trs = w.findAll('tbody tr').map((tr) => tr.text())
@@ -272,7 +272,7 @@ describe('CollectListView 采集源列表', () => {
     expect(h.confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true, okText: '删除' }))
     expect(h.remove).toHaveBeenCalledWith('src_a', { silent: true })
     // health 重建不含已删源
-    expect(w.text()).toMatch(/健康\s*（1）/)
+    expect(w.text()).toMatch(/健康\s*1/)
     w.unmount()
   })
 

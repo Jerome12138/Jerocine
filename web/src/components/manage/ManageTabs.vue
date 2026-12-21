@@ -18,8 +18,8 @@ const props = withDefaults(
   defineProps<{
     modelValue: V
     tabs: TabItem<V>[]
-    /** 'segment' = 胶囊组（默认）; 'underline' = 下划线 tab */
-    variant?: 'segment' | 'underline'
+    /** 'segment' = 胶囊组（默认）; 'underline' = 下划线 tab; 'chip' = 设计稿 .chip 筛选片 */
+    variant?: 'segment' | 'underline' | 'chip'
   }>(),
   { variant: 'segment' }
 )
@@ -61,6 +61,28 @@ function onSelect(value: V): void {
   <!-- segment（默认）: 胶囊页签 —— 2026-11-05 起**全绑令牌**（高 sm/标准/lg、字号、内外距随三档自适应）；
        激活 bg-surface+shadow / 未激活 text-secondary 的视觉规则不变；容器 p-0.5 保持；
        w-fit 防止被 flex 列父容器(flex-col 默认 stretch)拉满整行(2026-11-05 轮播管理页反馈), 行内父容器不受影响 -->
+  <!-- chip（设计稿 .chip，2026-12-18）: 状态筛选片 —— 高/内距/全圆走 --jc-chip-* 令牌，高 30 在 token 档位内 -->
+  <div
+    v-else-if="props.variant === 'chip'"
+    class="jc-chips flex flex-wrap items-center gap-[var(--jc-space-2)]"
+    role="tablist"
+  >
+    <button
+      v-for="t in props.tabs"
+      :key="String(t.value)"
+      type="button"
+      role="tab"
+      class="jc-chip inline-flex items-center h-[var(--jc-chip-height)] px-[var(--jc-chip-padding-x)] rounded-[var(--jc-chip-radius)] text-[length:var(--jc-fs-caption)] whitespace-nowrap transition-colors"
+      :class="props.modelValue === t.value ? 'jc-chip--on' : ''"
+      :aria-selected="props.modelValue === t.value"
+      data-focusable="true"
+      @click="onSelect(t.value)"
+    >
+      {{ t.label }}
+      <span v-if="t.count !== undefined && t.count > 0" class="jc-tabs__count ml-1">{{ t.count }}</span>
+    </button>
+  </div>
+
   <div v-else class="flex w-fit rounded-full bg-elevated p-0.5" role="tablist">
     <button
       v-for="t in props.tabs"
@@ -78,3 +100,23 @@ function onSelect(value: V): void {
     </button>
   </div>
 </template>
+
+<style scoped>
+/* 设计稿 .chip（筛选片）: 未选 卡片面 + 内描边; 悬停淡底; 选中 action-soft 底 + 1px 实边 */
+.jc-chip {
+  background-color: var(--jc-bg-surface);
+  color: var(--jc-text-secondary);
+  box-shadow: inset 0 0 0 1px var(--jc-border-default);
+}
+.jc-chip:hover {
+  background-color: var(--jc-bg-hover);
+  color: var(--jc-text-primary);
+}
+.jc-chip--on,
+.jc-chip--on:hover {
+  background-color: var(--jc-brand-cyan-soft);
+  color: var(--jc-brand-cyan);
+  box-shadow: inset 0 0 0 1px var(--jc-brand-cyan);
+  font-weight: var(--jc-fw-semibold);
+}
+</style>

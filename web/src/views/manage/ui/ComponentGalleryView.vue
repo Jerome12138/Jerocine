@@ -102,6 +102,12 @@ const TABS: TabItem<'all' | 'on' | 'off'>[] = [
   { value: 'on', label: '启用', count: 9 },
   { value: 'off', label: '停用', count: 3 }
 ]
+const tabChip = ref('all')
+const TABS_CHIP: TabItem[] = [
+  { value: 'all', label: '全部', count: 12 },
+  { value: 'healthy', label: '健康', count: 8 },
+  { value: 'degraded', label: '降级', count: 1 }
+]
 const tabLine = ref('1')
 const TABS_LINE: TabItem[] = [
   { value: '1', label: '基本信息' },
@@ -264,6 +270,9 @@ const rows = reactive<DemoRow[]>([
         </ManageFormField>
       </div>
       <div class="jc-gallery__row jc-gallery__row--gap">
+        <div class="w-[220px]">
+          <ManageInput v-model="inputVal" placeholder="搜索（prefix-icon）" prefix-icon="search" />
+        </div>
         <ManageInput v-model="inputVal" size="sm" placeholder="小号输入框" />
         <ManageInput v-model="inputVal" size="default" placeholder="标准输入框" />
         <ManageInput v-model="inputVal" size="lg" placeholder="大号输入框" />
@@ -360,12 +369,15 @@ const rows = reactive<DemoRow[]>([
         <ManageCard :value="3" label="今日失败" icon="refresh" tone="danger" danger />
         <ManageCard :value="4" label="在线任务" icon="clock" tone="success" />
         <ManageCard :value="99" label="中性色调" icon="chart" tone="neutral" />
+        <ManageCard :value="1286" label="带趋势与涨跌 pill" icon="chart" tone="purple" :sparkline="[3, 5, 4, 6, 8, 7, 9]" delta="+8.2% 较昨日" delta-dir="up" />
+        <ManageCard :value="37" label="失败采集（down pill）" icon="refresh" tone="danger" danger :sparkline="[9, 8, 6, 7, 4, 5, 2]" delta="-2 条 · 待处理" delta-dir="down" />
       </div>
 
       <h2 class="jc-gallery__title jc-gallery__title--gap">页签 · ManageTabs</h2>
       <div class="jc-gallery__row">
         <ManageTabs v-model="tabVal" variant="segment" :tabs="TABS" />
         <ManageTabs v-model="tabLine" variant="underline" :tabs="TABS_LINE" />
+        <ManageTabs v-model="tabChip" variant="chip" :tabs="TABS_CHIP" />
       </div>
 
       <h2 class="jc-gallery__title jc-gallery__title--gap">表格 · ManageTable</h2>

@@ -38,6 +38,19 @@ defineProps<{
 </template>
 
 <style scoped>
+/* 顶部 1px 渐变高光（设计稿 .panel::before，2026-12-18 二次升级） */
+.jc-panel {
+  position: relative;
+}
+.jc-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--jc-border-default), transparent);
+}
 .jc-panel__title {
   font-size: var(--jc-fs-md);
   font-weight: var(--jc-fw-semibold);

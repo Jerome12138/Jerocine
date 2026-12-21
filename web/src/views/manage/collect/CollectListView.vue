@@ -752,7 +752,7 @@ onMounted(() => {
       <!-- 健康档位筛选（原页头「健康/降级/已停采/未测」汇总挪来这里）：点 chip 过滤列表 -->
       <ManageTabs
         v-if="hasAnyHealth"
-        variant="segment"
+        variant="chip"
         :model-value="healthFilter"
         :tabs="healthTabs"
         @update:model-value="healthFilter = $event"

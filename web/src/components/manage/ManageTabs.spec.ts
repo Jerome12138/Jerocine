@@ -88,4 +88,18 @@ describe('ManageTabs 页签', () => {
     expect(first.find('.jc-tabs__count').exists()).toBe(true)
     expect(w.findAll('[role="tab"]')[1]!.find('.jc-tabs__count').exists()).toBe(false)
   })
+  it('variant="chip"（设计稿 .chip）: 容器 jc-chips；选中项 jc-chip--on；计数显示为数字', () => {
+    const w = mount(ManageTabs, {
+      props: { modelValue: 0, tabs: [{ value: 0, label: '健康', count: 3 }, { value: 1, label: '降级', count: 1 }], variant: 'chip' }
+    })
+    const list = w.find('[role="tablist"]')
+    expect(list.classes()).toContain('jc-chips')
+    const btns = w.findAll('[role="tab"]')
+    expect(btns[0]!.classes()).toContain('jc-chip')
+    expect(btns[0]!.classes()).toContain('jc-chip--on')
+    expect(btns[1]!.classes()).not.toContain('jc-chip--on')
+    expect(btns[0]!.text()).toContain('3')
+    expect(w.find('.jc-tabs__count').exists()).toBe(true)
+  })
+
 })

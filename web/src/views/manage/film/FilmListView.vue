@@ -332,7 +332,7 @@ onMounted(() => {
         <!-- 右侧: 搜索 + 新增 -->
         <div class="flex gap-[var(--jc-space-2)] flex-wrap items-center">
           <div class="flex gap-[var(--jc-space-2)] flex-1 min-w-0">
-            <ManageInput v-model="params.name" placeholder="影片名关键字" @keydown.enter="search" />
+            <ManageInput v-model="params.name" placeholder="影片名关键字" prefix-icon="search" @keydown.enter="search" />
             <ManageButton variant="gradient" @click="search">
               <BaseIcon name="search" size="16px" /> 搜索
             </ManageButton>

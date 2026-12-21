@@ -98,6 +98,10 @@
   · 总量「共 N 条」→ 分页条左端（`ManageTable` 自动带，页面不再写进 `sub`）；
   · 状态分布（如采集源「健康/降级/已停采/未测」）→ 表格 `#toolbar` 里的 `ManageTabs` 筛选 chip（带计数、可点筛选）；
   · 非分页列表（在线会话）的条数 → 表格 `#toolbar` 文本。
+- **组件级设计稿对齐（2026-12-18 第二轮）**：`ManageCard` 可传 `sparkline`（.spark 折线）/`delta`+`deltaDir`（.tile__pill），
+  卡片有顶部渐变高光与悬停上移；`ManagePanel` 顶部 1px 渐变高光；侧栏渐变底 + 选中项横向渐变 3px 条；
+  `ManageTabs` 新增 `variant="chip"`（设计稿 .chip 筛选片，采集源健康档位已用）；`ManageInput` 新增 `prefixIcon`
+  （搜索框内嵌放大镜，`.jc-input-wrap` 包裹、input 带 `jc-field--prefix`）。
 - **页面级「刷新」按钮已撤**：管理后台只在顶栏 `ManageHeader` 有唯一的「刷新当前页」图标（`refreshManagePage()`
   → 当前视图重挂载）；页面页头/工具栏不再放「刷新 / 手动刷新」按钮（`重试`、`立即刷新榜单`、`刷新指标` 这类
   具体动作按钮保留）。

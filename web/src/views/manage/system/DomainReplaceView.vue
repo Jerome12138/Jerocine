@@ -278,7 +278,7 @@ onMounted(() => {
         </div>
         <div class="flex flex-wrap items-center gap-[var(--jc-space-2)]">
           <div class="w-[200px]">
-            <ManageInput v-model="keyword" size="sm" placeholder="搜域名 / 备注" />
+            <ManageInput v-model="keyword" size="sm" placeholder="搜域名 / 备注" prefix-icon="search" />
           </div>
           <ManageButton variant="ghost" @click="addRule">手工添加</ManageButton>
           <ManageButton variant="gradient" @click="openFetch">立即拉取公告</ManageButton>

@@ -121,7 +121,7 @@ onMounted(load)
           <div class="w-[220px]">
             <ManageInput
               v-model="keyword"
-              placeholder="用户名 / 用户 ID / IP"
+              placeholder="用户名 / 用户 ID / IP" prefix-icon="search"
               @keydown.enter="load"
             />
           </div>

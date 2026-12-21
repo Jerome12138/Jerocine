@@ -99,4 +99,19 @@ describe('ManageInput size 档(规格 §3.6/D⑥, 与 ManageButton/ManageSelect 
     expect(cls).toContain('px-[var(--jc-ctrl-px-lg)]')
     expect(cls).toContain('text-[length:var(--jc-ctrl-fs-lg)]')
   })
+  it('prefixIcon: 包一层 .jc-input-wrap + 内嵌图标, input 仍带 jc-field--prefix 与事件透传', async () => {
+    const w = mount(ManageInput, { props: { modelValue: '', prefixIcon: 'search' } })
+    expect(w.find('.jc-input-wrap').exists()).toBe(true)
+    expect(w.find('.jc-input-wrap__icon svg').exists()).toBe(true)
+    expect(w.find('input').classes()).toContain('jc-field--prefix')
+    await w.find('input').setValue('abc')
+    expect(w.emitted('update:modelValue')![0]).toEqual(['abc'])
+  })
+
+  it('不传 prefixIcon 时保持单根 input（DOM 不变）', () => {
+    const w = mount(ManageInput, { props: { modelValue: '' } })
+    expect(w.find('.jc-input-wrap').exists()).toBe(false)
+    expect(w.element.tagName).toBe('INPUT')
+  })
+
 })

@@ -121,8 +121,11 @@ describe('UserListView 用户管理(列表骨架/分页/状态列)', () => {
     const { w } = await mountAll()
     const toolbar = w.find('section header')
     const keyword = toolbar.find('input')
-    expect(keyword.element.parentElement?.className).toContain('sm:w-[220px]')
-    const row = keyword.element.parentElement?.parentElement
+    // ManageInput 带 prefix-icon 时 input 外层多一个 .jc-input-wrap（相对定位容器），宽度容器在它上一层
+    let box = keyword.element.parentElement
+    while (box && !(box.className || '').includes('sm:w-[220px]')) box = box.parentElement
+    expect(box?.className).toContain('sm:w-[220px]')
+    const row = box?.parentElement
     expect(row?.className).toContain('sm:flex-nowrap')
   })
 
