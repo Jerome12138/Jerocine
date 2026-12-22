@@ -794,7 +794,7 @@ onMounted(() => {
             :href="row.siteUrl"
             target="_blank"
             rel="noopener noreferrer"
-            class="font-[var(--jc-fw-medium)] text-primary underline decoration-dotted underline-offset-4 hover:text-[var(--jc-brand-primary)]"
+            class="font-[var(--jc-fw-medium)] text-primary underline decoration-dotted underline-offset-4 hover:text-[var(--jc-action)]"
             :title="`打开站点网址: ${row.siteUrl}`"
           >{{ row.name }}</a>
           <span v-else class="font-[var(--jc-fw-medium)] text-primary">{{ row.name }}</span>

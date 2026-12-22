@@ -282,9 +282,9 @@ function onSizeChange(e: Event): void {
 
 .jc-page-chip--active {
   background-color: var(--jc-bg-selected);
-  color: var(--jc-text-primary);
+  color: var(--jc-action-soft-ink);
   font-weight: var(--jc-fw-bold);
-  box-shadow: inset 0 0 0 1px var(--jc-brand-purple-strong);
+  box-shadow: inset 0 0 0 1px var(--jc-action-soft);
 }
 
 .jc-page-ellipsis {

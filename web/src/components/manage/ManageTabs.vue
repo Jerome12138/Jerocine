@@ -44,7 +44,7 @@ function onSelect(value: V): void {
       class="jc-tab px-[var(--jc-space-4)] py-[var(--jc-ctrl-py)] text-[length:var(--jc-ctrl-fs)] transition-colors border-b-2 -mb-px inline-flex items-center gap-[var(--jc-space-1)]"
       :class="
         props.modelValue === t.value
-          ? 'jc-tab--active border-[var(--jc-brand-purple)] text-[var(--jc-brand-purple)] font-[var(--jc-fw-medium)]'
+          ? 'jc-tab--active border-[var(--jc-action)] text-[var(--jc-action)] font-[var(--jc-fw-medium)]'
           : 'border-transparent text-muted hover:text-primary'
       "
       :aria-selected="props.modelValue === t.value"
@@ -114,9 +114,9 @@ function onSelect(value: V): void {
 }
 .jc-chip--on,
 .jc-chip--on:hover {
-  background-color: var(--jc-brand-cyan-soft);
-  color: var(--jc-brand-cyan);
-  box-shadow: inset 0 0 0 1px var(--jc-brand-cyan);
+  background-color: var(--jc-action-soft);
+  color: var(--jc-action-soft-ink);
+  box-shadow: inset 0 0 0 1px var(--jc-action);
   font-weight: var(--jc-fw-semibold);
 }
 </style>

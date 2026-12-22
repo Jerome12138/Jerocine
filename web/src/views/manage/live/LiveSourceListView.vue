@@ -420,9 +420,9 @@ const chGroupChips = computed<Array<{ value: string; label: string; count: numbe
 function chipStyle(value: string): Record<string, string> {
   const on = chGroup.value === value
   return {
-    background: on ? 'var(--jc-brand-purple-soft)' : 'transparent',
-    borderColor: on ? 'var(--jc-brand-purple-strong)' : 'var(--jc-border-default)',
-    color: on ? 'var(--jc-text-primary)' : 'var(--jc-text-secondary)',
+    background: on ? 'var(--jc-action-soft)' : 'transparent',
+    borderColor: on ? 'var(--jc-action)' : 'var(--jc-border-default)',
+    color: on ? 'var(--jc-action-soft-ink)' : 'var(--jc-text-secondary)',
     fontWeight: on ? 'var(--jc-fw-semibold)' : 'var(--jc-fw-normal)'
   }
 }
@@ -1354,10 +1354,10 @@ onMounted(async () => {
 .jc-srccard:hover {
   background-color: var(--jc-bg-elevated);
 }
-/* 选中态: 左 2.5px 渐变竖条 + 浅紫底 */
+/* 选中态: 左 2.5px 渐变竖条 + 淡蓝青底（主色 = action） */
 .jc-srccard.is-sel {
-  background-color: var(--jc-brand-purple-soft);
-  border-color: var(--jc-brand-purple-strong);
+  background-color: var(--jc-action-soft);
+  border-color: var(--jc-action);
 }
 .jc-srccard.is-sel::before {
   content: '';
@@ -1596,7 +1596,7 @@ onMounted(async () => {
   user-select: none;
 }
 .jc-livemgr__toggle-state--on {
-  color: var(--jc-brand-purple);
+  color: var(--jc-action);
   font-weight: var(--jc-fw-medium);
 }
 

@@ -146,3 +146,25 @@ describe('组件复用纪律（有公共组件就不许自己写控件）', () =
     expect(n).toBeLessThanOrEqual(BASELINE)
   })
 })
+
+describe('主色统一（管理端交互主色 = action 蓝青，2026-12-18）', () => {
+  const ACTIONS = [
+    '--jc-action', '--jc-action-hover', '--jc-action-active', '--jc-action-ink',
+    '--jc-action-soft', '--jc-action-soft-ink', '--jc-action-ring'
+  ]
+  it('action 令牌在暗/亮两块都有取值', () => {
+    const dark = block(':root {')
+    const light = block(":root[data-theme='light'] {")
+    for (const k of ACTIONS) {
+      expect(dark, '暗色缺 ' + k).toContain(k + ':')
+      expect(light, '亮色缺 ' + k).toContain(k + ':')
+    }
+  })
+
+  it('选中底 --jc-bg-selected 用 action 色系（不再用品牌紫 rgb），--jc-shadow-card 卡片描边环有定义', () => {
+    const vals = [...theme.matchAll(/--jc-bg-selected:\s*([^;]+);/g)].map((m) => m[1])
+    expect(vals.length).toBeGreaterThanOrEqual(2)
+    for (const v of vals) expect(v).not.toMatch(/155,\s*73,\s*231|124,\s*58,\s*237/)
+    expect(theme).toContain('--jc-shadow-card:')
+  })
+})

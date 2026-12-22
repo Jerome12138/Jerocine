@@ -36,6 +36,8 @@ import BaseTag from '@/components/base/BaseTag.vue'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import ManageSelect from '@/components/manage/ManageSelect.vue'
+import ManageTabs from '@/components/manage/ManageTabs.vue'
+import type { TabItem } from '@/components/manage/ManageTabs.vue'
 import StatusTag from '@/components/manage/StatusTag.vue'
 import type { StatusMap } from '@/components/manage/StatusTag.vue'
 import { openManageDialog } from '@/composables/useManageDialog'
@@ -61,6 +63,9 @@ const DAYS_OPTIONS = [
   { value: 7, label: '近 7 天' },
   { value: 30, label: '近 30 天' }
 ]
+
+/** 时间窗口切页签（设计稿顶栏 .mseg 形态 —— 原为下拉选择） */
+const DAYS_TABS: TabItem<number>[] = DAYS_OPTIONS.map((o) => ({ value: o.value, label: o.label }))
 
 /** issueStatus → StatusTag 词汇表(状态值→文案/variant 统一走 StatusTag) */
 const ISSUE_STATUS_MAP: StatusMap = {
@@ -241,10 +246,12 @@ watch(statusFilter, () => void loadAll())
   <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-5)]">
     <ManagePageHeader class="shrink-0">
       <template #actions>
-        <div class="w-[120px] shrink-0">
-          <!-- 工具栏行不标 size: 随标准档, 与同行归一后的「刷新」按钮同高(B5 size 归一) -->
-          <ManageSelect v-model="days" :options="DAYS_OPTIONS" aria-label="时间范围" />
-        </div>
+        <ManageTabs
+          variant="segment"
+          :model-value="days"
+          :tabs="DAYS_TABS"
+          @update:model-value="days = $event"
+        />
       </template>
     </ManagePageHeader>
 

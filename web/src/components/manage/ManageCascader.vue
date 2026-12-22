@@ -167,7 +167,7 @@ const activeId = computed(() => activePath.value[activePath.value.length - 1] ??
 }
 
 .jc-cas__row--active {
-  background-color: var(--jc-brand-purple-soft);
+  background-color: var(--jc-action-soft);
 }
 
 .jc-cas__name {

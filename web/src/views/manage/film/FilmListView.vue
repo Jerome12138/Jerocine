@@ -269,7 +269,7 @@ onMounted(() => {
           <div ref="catFilterRef" class="relative">
             <ManageButton
               variant="ghost"
-              :class="{ 'border-brand-purple/50': appliedCatIds.size > 0 }"
+              :class="{ 'border-[var(--jc-action)]': appliedCatIds.size > 0 }"
               @click="void loadTree().then(() => (treePopperOpen = !treePopperOpen))"
             >
               <BaseIcon name="menu" size="16px" class="mr-1" />

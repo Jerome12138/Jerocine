@@ -412,7 +412,7 @@ onMounted(() => {
   font-size: var(--jc-fs-xs);
 }
 .jc-cat__state--on {
-  color: var(--jc-brand-purple);
+  color: var(--jc-action);
   font-weight: var(--jc-fw-medium);
 }
 /* 影片可见开关的文字色(区别于菜单开关的紫色): 可见 = 绿, 隐藏 = 警示红 */
@@ -443,7 +443,7 @@ onMounted(() => {
   transition: color var(--jc-dur-fast) var(--jc-ease-standard);
 }
 .jc-cat__add:hover {
-  color: var(--jc-brand-purple);
+  color: var(--jc-action);
 }
 .jc-cat__add:focus-visible {
   outline: none;

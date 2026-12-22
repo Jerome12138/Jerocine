@@ -12,7 +12,6 @@ import type { ManageRankItem } from '@/components/manage/ManageRankList.vue'
 import type { FilmStat, OverviewResp } from '@/api/manage/telemetry'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
-import BaseIcon from '@/components/base/BaseIcon.vue'
 import ManageTable from '@/components/manage/ManageTable.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
 import ManageTabs from '@/components/manage/ManageTabs.vue'
@@ -468,12 +467,5 @@ const failureItems = computed<ManageRankItem[]>(() =>
       </ManagePanel>
     </section>
 
-    <!-- 提示: 趋势图（按天序列）需后端支持 -->
-    <section v-if="!loading && !error">
-      <p class="text-muted text-[length:var(--jc-fs-caption)]">
-        <BaseIcon name="info" size="14px" class="inline align-middle mr-1" />
-        近 7 天访问趋势图（按天序列）需后端提供按天聚合接口，待补。
-      </p>
-    </section>
   </div>
 </template>

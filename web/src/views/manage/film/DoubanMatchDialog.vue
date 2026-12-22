@@ -105,7 +105,7 @@ onMounted(search)
           <BaseTag v-if="c.type" variant="info" size="xs">{{ c.type === 'tv' ? '剧集' : '电影' }}</BaseTag>
           <span
             class="w-[18px] text-center text-sm"
-            :class="picked === c.id ? 'text-[var(--jc-brand-purple)]' : 'text-transparent'"
+            :class="picked === c.id ? 'text-[var(--jc-action)]' : 'text-transparent'"
           >✓</span>
         </button>
       </li>

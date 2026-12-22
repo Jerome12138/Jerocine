@@ -43,7 +43,7 @@ const bannerText = computed(() => (props.description ? `${props.title}: ${props.
 
 <template>
   <!-- card 形态：页面级错误卡（FilmListView 同款视觉，含 BaseEmpty 的 role=status 播报） -->
-  <section v-if="props.variant === 'card'" class="bg-surface rounded-card shadow-card">
+  <section v-if="props.variant === 'card'" class="jc-error-card bg-surface rounded-card shadow-card">
     <div class="flex flex-col items-center gap-[var(--jc-space-3)] py-[var(--jc-space-10)]">
       <BaseEmpty :title="props.title" :description="props.description" hide-icon />
       <ManageButton variant="outline" @click="emit('retry')">
@@ -69,3 +69,10 @@ const bannerText = computed(() => (props.description ? `${props.title}: ${props.
     <ManageButton variant="outline" @click="emit('retry')">{{ props.retryLabel }}</ManageButton>
   </div>
 </template>
+
+<style scoped>
+/* card 形态四边 1px 描边环（与 ManageCard/ManagePanel/ManageTable 同一 --jc-shadow-card） */
+.jc-error-card {
+  box-shadow: var(--jc-shadow-card);
+}
+</style>

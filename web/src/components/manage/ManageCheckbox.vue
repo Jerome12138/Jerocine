@@ -71,7 +71,7 @@ function onChange(e: Event): void {
       class="jc-checkbox__box flex h-4 w-4 shrink-0 items-center justify-center rounded-[var(--jc-radius-sm)] border transition-colors"
       :class="
         modelValue || indeterminate
-          ? 'jc-checkbox__box--on border-[var(--jc-brand-primary)] bg-[var(--jc-brand-primary)]'
+          ? 'jc-checkbox__box--on border-[var(--jc-action)] bg-[var(--jc-action)]'
           : 'border-ctrl bg-elevated'
       "
     >

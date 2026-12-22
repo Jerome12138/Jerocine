@@ -217,7 +217,7 @@ describe('TelemetryView 筛选联动', () => {
 
   it('切换时间窗: 5 个指标全部按新窗口重拉', async () => {
     const w = await mountView()
-    await pickSelect(w, '时间范围', '近 30 天')
+    await w.findAll('button').find((b) => b.text() === '近 30 天')!.trigger('click') // 时间窗口 = 页签（原下拉）
     await flushPromises()
     expect(h.overview).toHaveBeenLastCalledWith(30)
     expect(h.listEvents).toHaveBeenLastCalledWith({ type: 'error', days: 30, limit: 100, offset: 0, status: 'active' })
@@ -241,7 +241,7 @@ describe('TelemetryView 筛选联动', () => {
     })
     await flushPromises()
     // 第一轮(listEvents 挂起)未完成时切时间窗 → 第二轮请求立即返回
-    await pickSelect(w, '时间范围', '近 30 天')
+    await w.findAll('button').find((b) => b.text() === '近 30 天')!.trigger('click') // 时间窗口 = 页签（原下拉）
     await flushPromises()
     expect(w.text()).toContain('新数据')
     resolveOld({ total: 1, rows: [row({ id: 9, label: '旧数据' })] })

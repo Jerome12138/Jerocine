@@ -793,7 +793,7 @@ function barClass(j: SpiderJob): string {
   if (j.state === 'paused') return 'bg-[var(--jc-warning)]'
   if (j.state === 'error') return 'bg-[var(--jc-danger)]'
   if (j.state === 'done') return 'bg-[var(--jc-success)]'
-  return 'bg-[linear-gradient(90deg,var(--jc-brand-purple),var(--jc-brand-cyan))]'
+  return 'bg-[linear-gradient(90deg,var(--jc-action-soft),var(--jc-action))]'
 }
 
 /** 进度文案：总数未知时不给假进度（"共 ? 页 · 0%" 是上一版的观感问题） */
@@ -1098,7 +1098,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
           >
             <div
               class="h-full rounded-full transition-all"
-              style="background: linear-gradient(90deg, var(--jc-brand-purple), var(--jc-brand-cyan))"
+              style="background: linear-gradient(90deg, var(--jc-action-soft), var(--jc-action))"
               :style="{ width: Math.min(100, Math.round((r.progress.done / r.progress.total) * 100)) + '%' }"
             />
           </div>

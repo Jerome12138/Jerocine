@@ -80,7 +80,10 @@ const statusTokens: Array<[string, string]> = [
   ['--jc-info', '信息'],
   ['--jc-brand-primary', '品牌'],
   ['--jc-brand-purple', '品牌紫'],
-  ['--jc-brand-cyan', '品牌青']
+  ['--jc-brand-cyan', '品牌青'],
+  ['--jc-action', '主行动（后台主色）'],
+  ['--jc-action-soft-ink', '主行动-soft 文字'],
+  ['--jc-bg-selected', '选中底']
 ]
 const shapeTokens: Array<[string, string]> = [
   ['--jc-radius-sm', '圆角 sm'],

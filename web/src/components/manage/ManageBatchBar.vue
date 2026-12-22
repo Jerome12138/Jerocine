@@ -6,7 +6,7 @@ import ManageButton from '@/components/manage/ManageButton.vue'
  *
  * 选中行之后出现的横条：已选 N 项 + 批量动作（默认插槽）+ 取消选择。
  * 未选中（count=0）时整条不渲染 —— 页面只写 `<ManageBatchBar :count="picked.length" @clear="picked = []">动作按钮</ManageBatchBar>`。
- * 视觉：淡强调底（--jc-bg-selected）+ 左侧 2px 强调条（--jc-brand-purple）+ 圆角，与选中行同色系。
+ * 视觉：淡强调底（--jc-bg-selected）+ 左侧 2px 强调条（--jc-action）+ 圆角，与选中行同色系。
  */
 withDefaults(
   defineProps<{
@@ -46,6 +46,6 @@ const emit = defineEmits<{ (e: 'clear'): void }>()
   padding: var(--jc-space-2) 14px;
   border-radius: var(--jc-radius-md);
   background-color: var(--jc-bg-selected);
-  box-shadow: inset 2px 0 0 var(--jc-brand-purple);
+  box-shadow: inset 2px 0 0 var(--jc-action);
 }
 </style>

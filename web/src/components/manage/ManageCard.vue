@@ -104,9 +104,11 @@ const sparkArea = computed(() => spark.value?.area ?? '')
 </template>
 
 <style scoped>
-/* 顶部 1px 渐变高光 + 悬停上移（设计稿 .tile::before / .tile:hover，2026-12-18 二次升级） */
+/* 卡片描边（四边 1px inset 环，设计稿 .tile: inset 0 0 0 1px var(--b-subtle)）
+   + 顶部 1px 渐变高光 + 悬停上移/描边变亮/抬升阴影（.tile::before / .tile:hover） */
 .jc-mcard {
   position: relative;
+  box-shadow: var(--jc-shadow-card);
   transition: transform var(--jc-dur-fast) var(--jc-ease-standard),
     box-shadow var(--jc-dur-fast) var(--jc-ease-standard);
 }
@@ -121,7 +123,7 @@ const sparkArea = computed(() => spark.value?.area ?? '')
 }
 .jc-mcard:hover {
   transform: translateY(-1px);
-  box-shadow: inset 0 0 0 1px var(--jc-border-default), var(--jc-shadow-card);
+  box-shadow: inset 0 0 0 1px var(--jc-border-default), var(--jc-shadow-md);
 }
 .jc-mcard__tint {
   background-image: var(--jc-brand-gradient);

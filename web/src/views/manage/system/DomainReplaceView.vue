@@ -315,7 +315,7 @@ onMounted(() => {
             :href="sourceLink(r)"
             target="_blank"
             rel="noopener"
-            class="jc-hotarea text-[var(--jc-brand-purple)] underline"
+            class="jc-hotarea text-[var(--jc-action)] underline"
             title="打开公告原文"
           >{{ sourceLabel(r) }}</a>
           <span v-else class="text-muted">{{ sourceLabel(r) }}</span>

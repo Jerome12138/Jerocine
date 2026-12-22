@@ -85,7 +85,7 @@ function toggle(): void {
   inset: -10px;
 }
 .jc-switch--on {
-  background-color: var(--jc-brand-purple);
+  background-color: var(--jc-action);
 }
 .jc-switch--off {
   background-color: var(--jc-border-default);
@@ -141,7 +141,7 @@ function toggle(): void {
   width: 10px;
   height: 10px;
   border: 2px solid var(--jc-border-on-media);
-  border-top-color: var(--jc-brand-purple);
+  border-top-color: var(--jc-action);
   border-radius: 9999px;
   animation: jc-switch-spin 0.8s linear infinite;
 }

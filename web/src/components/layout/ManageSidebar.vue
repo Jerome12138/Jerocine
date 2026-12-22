@@ -202,7 +202,10 @@ function onItemClick(): void {
 .jc-mside {
   padding: 14px 10px;
   gap: 12px;
-  background-image: linear-gradient(180deg, var(--jc-bg-surface), var(--jc-bg-inset));
+  /* 2026-12-18 修正: 设计稿的「card→inset」渐变里 inset 是实色深底; 本项目 --jc-bg-inset 是半透明叠层,
+     叠在抽屉(移动端浮在页面之上)上会透出底下的页面 → 改用实色 --jc-bg-base 收尾, 不透明 */
+  background-color: var(--jc-bg-surface);
+  background-image: linear-gradient(180deg, var(--jc-bg-surface), var(--jc-bg-base));
   border-right: 1px solid var(--jc-border-subtle);
 }
 .jc-mside--drawer {
@@ -287,7 +290,7 @@ function onItemClick(): void {
 .jc-mside__item--active,
 .jc-mside__item--active:hover {
   background-image: linear-gradient(90deg, var(--jc-bg-selected), transparent);
-  box-shadow: inset 3px 0 0 var(--jc-brand-purple);
+  box-shadow: inset 3px 0 0 var(--jc-action);
   color: var(--jc-text-primary);
   font-weight: var(--jc-fw-semibold);
 }

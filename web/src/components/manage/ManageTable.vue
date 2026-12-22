@@ -313,7 +313,7 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
 
 <template>
   <section
-    class="bg-surface rounded-card shadow-card overflow-hidden"
+    class="jc-table bg-surface rounded-card shadow-card overflow-hidden"
     :class="{ 'jc-table--fit': isFit, 'flex min-h-0 flex-1 flex-col': useCardMode }"
   >
     <header
@@ -468,7 +468,7 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
                     style="--jc-hotarea-inset: 4px"
                     :class="
                       isFilterActive(col)
-                        ? 'jc-th-filter--active text-[var(--jc-brand-primary)]'
+                        ? 'jc-th-filter--active text-[var(--jc-action)]'
                         : 'text-muted hover:text-secondary'
                     "
                     data-focusable="true"
@@ -663,7 +663,12 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
   box-shadow: inset 0 0 0 transparent;
 }
 .jc-table__row:hover {
-  box-shadow: inset 3px 0 0 var(--jc-brand-purple);
+  box-shadow: inset 3px 0 0 var(--jc-action);
+}
+
+/* 卡片描边（设计稿 .table-wrap: inset 0 0 0 1px var(--b-subtle)；统一走 --jc-shadow-card） */
+.jc-table {
+  box-shadow: var(--jc-shadow-card);
 }
 
 /* 选中行（设计稿 .tr.sel）: 淡强调底 + 保持左侧强调条 */

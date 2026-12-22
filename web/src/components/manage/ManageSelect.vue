@@ -219,7 +219,7 @@ useDismiss(
           :data-focusable="true"
               class="w-full text-left px-[var(--jc-ctrl-px)] py-[var(--jc-ctrl-py)] text-[length:var(--jc-ctrl-fs)] hover:bg-[var(--jc-bg-hover)]"
           :class="{
-            'text-[var(--jc-brand-purple)]': isSelected(opt),
+            'text-[var(--jc-action)]': isSelected(opt),
             'bg-[var(--jc-bg-hover)]': i === activeIndex
           }"
           @click="confirmIndex(i)"

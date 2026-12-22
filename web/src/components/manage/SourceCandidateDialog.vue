@@ -56,7 +56,7 @@ function pick(h: SourceSearchHit): void {
       <li
         v-for="h in candidates"
         :key="h.sourceVodId"
-        class="flex items-center gap-[var(--jc-space-3)] p-[var(--jc-space-2)] rounded-[var(--jc-radius-md)] border border-default bg-surface cursor-pointer hover:border-[var(--jc-brand-primary)] transition-colors"
+        class="flex items-center gap-[var(--jc-space-3)] p-[var(--jc-space-2)] rounded-[var(--jc-radius-md)] border border-default bg-surface cursor-pointer hover:border-[var(--jc-action)] transition-colors"
         :class="picking ? 'opacity-60 pointer-events-none' : ''"
         data-focusable="true"
         tabindex="0"

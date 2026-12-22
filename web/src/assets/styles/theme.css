@@ -43,7 +43,7 @@
   --jc-border-strong: rgba(255, 255, 255, 0.24);
   /* 控件描边专用档(输入/选择/勾选静默态): 0.12/0.24 在深色底+小尺寸下几乎不可见(2026-11-05 用户反馈) */
   --jc-border-ctrl: rgba(255, 255, 255, 0.3);
-  --jc-border-ctrl-focus: rgba(155, 73, 231, 0.55);
+  --jc-border-ctrl-focus: rgba(56, 189, 248, 0.55);
   --jc-border-brand: #e50914;
 
   /* ---------- 状态 ---------- */
@@ -64,6 +64,17 @@
   --jc-brand-cyan: #4ad1e5;
   --jc-brand-gradient: linear-gradient(135deg, #9b49e7 0%, #4ad1e5 100%);
   --jc-brand-gradient-hover: linear-gradient(135deg, #b366f5 0%, #6ee0f0 100%);
+
+  /* ---------- 主行动色 action（管理端主色 = 蓝青，2026-12-18 统一；设计稿 --action） ----------
+   * 承担：主按钮 / 选中态 / 激活态 / 悬停强调条 / 聚焦（focus）。紫色 --jc-brand-purple 只做品牌渐变的一头，
+   * 品牌红 --jc-brand-primary 只做前台标识色，都不再进后台交互态。 */
+  --jc-action: #38bdf8;
+  --jc-action-hover: #5fc9f8;
+  --jc-action-active: #0ea5e9;
+  --jc-action-ink: #06121a;                 /* action 底上的文字（深色） */
+  --jc-action-soft: rgba(56, 189, 248, 0.14);
+  --jc-action-soft-ink: #7dd3fc;            /* action-soft 底上的文字 */
+  --jc-action-ring: rgba(56, 189, 248, 0.45);
 
   /* ---------- 蒙版 ---------- */
   /* hero 遮罩减淡(用户反馈太深): 底部仍保留足够暗度保证文字可读, 但不再压到全黑 */
@@ -230,7 +241,11 @@
     0 0 0 1px rgba(255, 255, 255, 0.06);
   --jc-shadow-brand-glow: 0 0 0 4px rgba(229, 9, 20, 0.25);
   --jc-shadow-purple-glow: 0 0 24px rgba(155, 73, 231, 0.45);
-  --jc-shadow-focus-ring: 0 0 0 3px rgba(74, 209, 229, 0.6);
+  /* 卡片描边环（设计稿卡片 = inset 0 0 0 1px var(--b-subtle)，四边都有而不是只有顶高光）；
+     值里用 var(--jc-border-subtle)，亮色主题自动跟随，不需要单独覆盖 */
+  --jc-shadow-card: inset 0 0 0 1px var(--jc-border-subtle);
+  --jc-shadow-action-glow: 0 6px 20px rgba(56, 189, 248, 0.35);
+  --jc-shadow-focus-ring: 0 0 0 3px var(--jc-action-ring);
 
   /* ---------- 断点（仅 JS 读取） ---------- */
   --jc-bp-sm: 360px;
@@ -265,7 +280,7 @@
   /* ---------- 语义角色：交互填充 / 媒体叠层（2026-12-18 令牌统一新增） ---------- */
   --jc-bg-hover: rgba(255, 255, 255, 0.06);
   --jc-bg-active: rgba(255, 255, 255, 0.1);
-  --jc-bg-selected: rgba(155, 73, 231, 0.16);
+  --jc-bg-selected: rgba(56, 189, 248, 0.1);
   --jc-bg-inset: rgba(255, 255, 255, 0.03);
   --jc-glass-border: rgba(255, 255, 255, 0.1);
   --jc-brand-purple-soft: rgba(155, 73, 231, 0.18);
@@ -340,7 +355,7 @@
   --jc-border-default: rgba(15, 18, 22, 0.12);
   --jc-border-strong: rgba(15, 18, 22, 0.24);
   --jc-border-ctrl: rgba(15, 18, 22, 0.36);
-  --jc-border-ctrl-focus: rgba(124, 58, 237, 0.6);
+  --jc-border-ctrl-focus: rgba(3, 105, 161, 0.55);
   --jc-border-brand: #e50914;
 
   /* ---------- 状态 ---------- */
@@ -362,6 +377,15 @@
   --jc-brand-gradient: linear-gradient(135deg, #7c3aed 0%, #0ea5e9 100%);
   --jc-brand-gradient-hover: linear-gradient(135deg, #6d28d9 0%, #0284c7 100%);
 
+  /* ---------- 主行动色 action（同暗色块，亮色取值按设计稿） ---------- */
+  --jc-action: #0369a1;
+  --jc-action-hover: #075985;
+  --jc-action-active: #0c4a6e;
+  --jc-action-ink: #ffffff;
+  --jc-action-soft: rgba(3, 105, 161, 0.1);
+  --jc-action-soft-ink: #075985;
+  --jc-action-ring: rgba(3, 105, 161, 0.3);
+
   /* ---------- 蒙版 ----------
    * hero / 海报上的蒙版（mask-hero-* / mask-card-hover）覆在深色画面上 → 不随主题变；
    * 行边缘淡出蒙版覆在页面底色上 → 亮色版。 */
@@ -381,7 +405,7 @@
   /* ---------- 语义角色：交互填充 / 媒体叠层 ---------- */
   --jc-bg-hover: rgba(15, 18, 22, 0.05);
   --jc-bg-active: rgba(15, 18, 22, 0.08);
-  --jc-bg-selected: rgba(124, 58, 237, 0.1);
+  --jc-bg-selected: rgba(3, 105, 161, 0.08);
   --jc-bg-inset: rgba(15, 18, 22, 0.03);
   --jc-glass-border: rgba(15, 18, 22, 0.08);
   --jc-brand-purple-soft: rgba(124, 58, 237, 0.12);
@@ -398,7 +422,8 @@
     0 0 0 1px rgba(15, 18, 22, 0.06);
   --jc-shadow-brand-glow: 0 0 0 4px rgba(229, 9, 20, 0.18);
   --jc-shadow-purple-glow: 0 6px 20px rgba(124, 58, 237, 0.25);
-  --jc-shadow-focus-ring: 0 0 0 3px rgba(124, 58, 237, 0.4);
+  --jc-shadow-action-glow: 0 6px 20px rgba(3, 105, 161, 0.25);
+  --jc-shadow-focus-ring: 0 0 0 3px var(--jc-action-ring);
 
   /* ---------- 随主题变的投影/强调（亮色改浅） ---------- */
   --jc-glow-tint: rgba(255, 255, 255, 0.75);
@@ -531,22 +556,22 @@ body {
  * Focus 可见样式（默认 desktop / mobile）
  * ============================================================ */
 :focus-visible {
-  outline: 2px solid var(--jc-brand-cyan);
+  outline: 2px solid var(--jc-action);
   outline-offset: 2px;
 }
 
-/* ===== 表单控件(输入/多行/选择)聚焦：不套上面这条全局青色 outline，只留紫色描边 =====
- * 2026-11-06 用户报：管理后台点进输入框/选择框会冒出青色粗框 ——
+/* ===== 表单控件(输入/多行/选择)聚焦：不套上面这条全局 outline 粗框，只留 1px 描边 =====
+ * 2026-11-06 用户报：管理后台点进输入框/选择框会冒出粗框 ——
  * 成因同 2026-11-05 的 .jc-hotarea 事故：全局 :focus-visible(theme.css) 在 uno.css 之后加载，
  * 同特异性下把控件自带的 .outline-none 压掉了。
- * 这里用 (0,2,0) 的 .jc-field 明确压过全局 (0,1,0)；描边颜色由 --jc-border-ctrl-focus(紫)给。
- * 非表单控件（按钮/链接/卡片）仍保留全局青色焦点环，键盘可达性不降级。 */
+ * 这里用 (0,2,0) 的 .jc-field 明确压过全局 (0,1,0)；描边颜色由 --jc-border-ctrl-focus 给
+ * （2026-12-18 主色统一后 = action 蓝青）。非表单控件保留全局焦点 outline，键盘可达性不降级。 */
 .jc-field:focus,
 .jc-field:focus-visible,
 .jc-field:focus-within {
   outline: none;
-  /* 关键: 控件类上还挂着 `focus:shadow-focus`( = --jc-shadow-focus-ring 的青色 3px 环),
-   * 只杀 outline 不杀它会继续冒蓝框 —— 2026-11-06 二次修复。聚焦语言 = 紫色描边(--jc-border-ctrl-focus)。 */
+  /* 关键: 控件类上还挂着 `focus:shadow-focus`( = --jc-shadow-focus-ring 的 3px 环),
+   * 只杀 outline 不杀它会继续冒 3px 粗环 —— 2026-11-06 二次修复。控件聚焦语言 = 1px --jc-border-ctrl-focus。 */
   box-shadow: none;
 }
 

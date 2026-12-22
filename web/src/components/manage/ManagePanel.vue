@@ -41,6 +41,8 @@ defineProps<{
 /* 顶部 1px 渐变高光（设计稿 .panel::before，2026-12-18 二次升级） */
 .jc-panel {
   position: relative;
+  /* 四边 1px 描边环（设计稿 .panel: inset 0 0 0 1px var(--b-subtle)） */
+  box-shadow: var(--jc-shadow-card);
 }
 .jc-panel::before {
   content: '';

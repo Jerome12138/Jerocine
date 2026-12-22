@@ -117,7 +117,8 @@ const roundClass = computed(() =>
 const legacyClass = computed(() => {
   switch (props.variant) {
     case 'gradient':
-      return 'jc-btn-gradient text-[var(--jc-on-accent)]'
+      // 2026-12-18 主色统一：管理端主行动色 = action（蓝青）；gradient 兼容名保留，不再画紫→青渐变
+      return 'jc-btn-gradient bg-[var(--jc-action)] text-[var(--jc-action-ink)] hover:bg-[var(--jc-action-hover)] active:bg-[var(--jc-action-active)]'
     case 'ghost':
       return 'bg-transparent text-secondary hover:bg-[var(--jc-on-media-hover)] hover:text-primary active:bg-[var(--jc-on-media-hover)]'
     case 'outline':
@@ -125,7 +126,7 @@ const legacyClass = computed(() => {
     case 'danger':
       return 'bg-[var(--jc-danger)] text-[var(--jc-on-accent)] hover:brightness-110 active:brightness-90'
     case 'primary':
-      return 'bg-[var(--jc-brand-primary)] text-[var(--jc-on-accent)] hover:bg-[var(--jc-brand-primary-hover)] active:bg-[var(--jc-brand-primary-active)] hover:shadow-brand-glow'
+      return 'bg-[var(--jc-action)] text-[var(--jc-action-ink)] hover:bg-[var(--jc-action-hover)] active:bg-[var(--jc-action-active)] hover:shadow-[var(--jc-shadow-action-glow)]'
     default:
       return ''
   }
@@ -139,7 +140,7 @@ const epClass = computed(() => {
   const t = styleType.value
   if (props.plain) {
     const map = {
-      primary: 'text-[var(--jc-brand-primary)] border border-[var(--jc-brand-primary)] hover:bg-[var(--jc-brand-primary)]',
+      primary: 'text-[var(--jc-action)] border border-[var(--jc-action)] hover:bg-[var(--jc-action-soft)]',
       success: 'text-[var(--jc-success)] border border-[var(--jc-success)] hover:bg-[var(--jc-success-soft)]',
       warning: 'text-[var(--jc-warning)] border border-[var(--jc-warning)] hover:bg-[var(--jc-warning-soft)]',
       danger: 'text-[var(--jc-danger)] border border-[var(--jc-danger)] hover:bg-[var(--jc-danger-soft)]',
@@ -149,7 +150,7 @@ const epClass = computed(() => {
     return map[t]
   }
   const solid = {
-    primary: 'bg-[var(--jc-brand-primary)] text-[var(--jc-on-accent)] hover:bg-[var(--jc-brand-primary-hover)]',
+    primary: 'bg-[var(--jc-action)] text-[var(--jc-action-ink)] hover:bg-[var(--jc-action-hover)]',
     success: 'bg-[var(--jc-success)] text-[var(--jc-on-accent)] hover:brightness-110',
     warning: 'bg-[var(--jc-warning)] text-[var(--jc-on-warning)] hover:brightness-110',
     danger: 'bg-[var(--jc-danger)] text-[var(--jc-on-accent)] hover:brightness-110',
@@ -216,11 +217,8 @@ function handleClick(e: MouseEvent): void {
 }
 
 .jc-btn-gradient {
-  background-image: var(--jc-brand-gradient);
-}
-.jc-btn-gradient:hover {
-  background-image: var(--jc-brand-gradient-hover);
-  box-shadow: var(--jc-shadow-purple-glow);
+  /* 2026-12-18: 主色统一后 gradient 兼容名不再画渐变（样式走 action 实色类） */
+  transform-origin: center;
 }
 .jc-btn-gradient:active {
   transform: scale(0.98);
