@@ -83,14 +83,15 @@ function onSelect(value: V): void {
     </button>
   </div>
 
-  <div v-else class="flex w-fit rounded-full bg-elevated p-0.5" role="tablist">
+  <!-- segment（默认）= 设计稿 .mseg 分段按钮（2026-12-18 对齐）: 容器淡底+细边+内衬 2px; 选中淡 action 底 -->
+  <div v-else class="jc-mseg flex w-fit items-center" role="tablist">
     <button
       v-for="t in props.tabs"
       :key="String(t.value)"
       type="button"
       role="tab"
-      class="px-[var(--jc-ctrl-px)] py-[var(--jc-ctrl-py)] rounded-full min-h-[var(--jc-ctrl-h)] text-[length:var(--jc-ctrl-fs)] transition-colors"
-      :class="props.modelValue === t.value ? 'bg-surface shadow text-primary' : 'text-secondary'"
+      class="jc-mseg__btn transition-colors"
+      :class="{ 'jc-mseg__btn--on': props.modelValue === t.value }"
       :aria-selected="props.modelValue === t.value"
       data-focusable="true"
       @click="onSelect(t.value)"
@@ -102,6 +103,32 @@ function onSelect(value: V): void {
 </template>
 
 <style scoped>
+/* 设计稿 .mseg（分段页签）：容器 rgba(255,255,255,.05) + 1px 细边 + p2px；按钮 12px / 3px 9px / 6px 圆角；
+   选中：淡 action 底 + 主文字 + 600（原白胶囊 bg-surface+shadow 废止） */
+.jc-mseg {
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--jc-radius-md);
+  background-color: var(--jc-bg-hover);
+  border: 1px solid var(--jc-border-subtle);
+}
+.jc-mseg__btn {
+  padding: 3px 9px;
+  border-radius: var(--jc-radius-sm);
+  font-size: var(--jc-fs-xs);
+  color: var(--jc-text-muted);
+  white-space: nowrap;
+}
+.jc-mseg__btn:hover {
+  color: var(--jc-text-primary);
+}
+.jc-mseg__btn--on,
+.jc-mseg__btn--on:hover {
+  background-color: var(--jc-bg-selected);
+  color: var(--jc-text-primary);
+  font-weight: var(--jc-fw-semibold);
+}
+
 /* 设计稿 .chip（筛选片）: 未选 卡片面 + 内描边; 悬停淡底; 选中 action-soft 底 + 1px 实边 */
 .jc-chip {
   background-color: var(--jc-bg-surface);

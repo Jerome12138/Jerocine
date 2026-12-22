@@ -18,12 +18,15 @@ interface Props {
   /** 无障碍名：icon 形态渲染为 aria-label（必传）；文字形态可省（槽文字即名称） */
   label?: string
   disabled?: boolean
+  /** 尺寸档：md=标准 --jc-ctrl-h（默认）; sm=小档 --jc-ctrl-h-sm（桌面 28px，对齐设计稿操作列 .iconbtn） */
+  size?: 'sm' | 'md'
 }
 
 const props = withDefaults(defineProps<Props>(), {
   icon: '',
   label: '',
-  disabled: false
+  disabled: false,
+  size: 'md'
 })
 
 const emit = defineEmits<{ (e: 'click', evt: MouseEvent): void }>()
@@ -38,7 +41,16 @@ function onClick(e: MouseEvent): void {
   <button
     type="button"
     class="jc-icon-btn inline-flex items-center justify-center outline-none"
-    :class="icon ? 'jc-hotarea jc-icon-btn--icon w-[var(--jc-ctrl-h)] h-[var(--jc-ctrl-h)] shrink-0 rounded-[var(--jc-radius-md)] text-muted' : ''"
+    :class="
+      icon
+        ? [
+            'jc-hotarea jc-icon-btn--icon shrink-0 rounded-[var(--jc-radius-md)] text-muted',
+            props.size === 'sm'
+              ? 'w-[var(--jc-ctrl-h-sm)] h-[var(--jc-ctrl-h-sm)]'
+              : 'w-[var(--jc-ctrl-h)] h-[var(--jc-ctrl-h)]'
+          ]
+        : ''
+    "
     :aria-label="icon ? props.label : undefined"
     :disabled="props.disabled"
     :data-focusable="props.disabled ? undefined : 'true'"

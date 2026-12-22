@@ -56,4 +56,12 @@ describe('ManageIconButton', () => {
     await text.find('button').trigger('click')
     expect(text.emitted('click')).toHaveLength(1)
   })
+  it('size="sm"：尺寸绑 --jc-ctrl-h-sm（桌面 28px，操作列档）；默认仍是 --jc-ctrl-h', () => {
+    const sm = mount(ManageIconButton, { props: { icon: 'trash', label: '删除', size: 'sm' } })
+    expect(sm.find('button').classes()).toContain('w-[var(--jc-ctrl-h-sm)]')
+    expect(sm.find('button').classes()).not.toContain('w-[var(--jc-ctrl-h)]')
+    const md = mount(ManageIconButton, { props: { icon: 'trash', label: '删除' } })
+    expect(md.find('button').classes()).toContain('w-[var(--jc-ctrl-h)]')
+  })
+
 })

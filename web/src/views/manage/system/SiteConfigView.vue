@@ -238,7 +238,7 @@ onMounted(load)
     <!-- 加载失败: 明确错误态 + 重试; 各卡保存禁用, 防止以空值/默认值覆盖库内配置 -->
     <section
       v-if="loadError"
-      class="bg-surface rounded-card shadow-card p-[var(--jc-space-4)] flex flex-wrap items-center justify-between gap-[var(--jc-space-3)]"
+      class="bg-surface rounded-card shadow-[var(--jc-shadow-card)] p-[var(--jc-space-4)] flex flex-wrap items-center justify-between gap-[var(--jc-space-3)]"
     >
       <p class="text-sm text-[var(--jc-danger)]">
         系统设置加载失败：为避免用空值 / 默认值覆盖线上配置，各卡片的保存按钮已禁用。

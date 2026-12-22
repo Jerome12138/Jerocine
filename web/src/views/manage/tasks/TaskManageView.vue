@@ -1053,7 +1053,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         <article
           v-for="r in builtinRunning"
           :key="r.key"
-          class="flex flex-col gap-[var(--jc-space-2)] rounded-card bg-surface p-[var(--jc-space-3)] shadow-card"
+          class="flex flex-col gap-[var(--jc-space-2)] rounded-card bg-surface p-[var(--jc-space-3)] shadow-[var(--jc-shadow-card)]"
         >
           <div class="flex flex-wrap items-center gap-[var(--jc-space-2)]">
             <StatusTag :value="r.state || 'running'" :map="TC_STATE_MAP" size="sm" />
@@ -1129,7 +1129,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         <article
           v-for="j in jobs"
           :key="j.sourceId"
-          class="flex flex-col gap-[var(--jc-space-2)] rounded-card bg-surface p-[var(--jc-space-3)] shadow-card"
+          class="flex flex-col gap-[var(--jc-space-2)] rounded-card bg-surface p-[var(--jc-space-3)] shadow-[var(--jc-shadow-card)]"
         >
           <!-- 一行放完：状态 / 名称 / 目标 / 启动 / 耗时 / 进度 / 操作 -->
           <div class="flex flex-wrap items-center gap-[var(--jc-space-2)]">
@@ -1255,7 +1255,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
             <article
               v-for="t in g.items"
               :key="t.key"
-              class="flex flex-col gap-[var(--jc-space-2)] rounded-card bg-surface p-[var(--jc-space-3)] shadow-card"
+              class="flex flex-col gap-[var(--jc-space-2)] rounded-card bg-surface p-[var(--jc-space-3)] shadow-[var(--jc-shadow-card)]"
             >
               <!-- 第一行：识别 + 状态 + 上次/下次 + 操作 -->
               <div class="flex flex-wrap items-center gap-[var(--jc-space-2)]">
@@ -1497,7 +1497,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         <article
           v-for="r in [...errRuns, ...errIgnored]"
           :key="r.id"
-          class="flex flex-wrap items-center gap-[var(--jc-space-2)] rounded-card bg-surface p-[var(--jc-space-3)] shadow-card"
+          class="flex flex-wrap items-center gap-[var(--jc-space-2)] rounded-card bg-surface p-[var(--jc-space-3)] shadow-[var(--jc-shadow-card)]"
         >
           <StatusTag :value="r.status" :map="RUN_STATUS_MAP" size="sm" />
           <BaseTag variant="info" size="xs">{{ r.type }}</BaseTag>

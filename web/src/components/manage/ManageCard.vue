@@ -109,8 +109,7 @@ const sparkArea = computed(() => spark.value?.area ?? '')
 .jc-mcard {
   position: relative;
   box-shadow: var(--jc-shadow-card);
-  transition: transform var(--jc-dur-fast) var(--jc-ease-standard),
-    box-shadow var(--jc-dur-fast) var(--jc-ease-standard);
+  transition: box-shadow var(--jc-dur-fast) var(--jc-ease-standard);
 }
 .jc-mcard::before {
   content: '';
@@ -122,7 +121,8 @@ const sparkArea = computed(() => spark.value?.area ?? '')
   background: linear-gradient(90deg, transparent, var(--jc-border-strong), transparent);
 }
 .jc-mcard:hover {
-  transform: translateY(-1px);
+  /* 2026-12-18: 不再 translateY(-1px) —— 卡片在滚动容器/页面顶部时上移 1px 会被 overflow 裁掉顶部描边;
+     悬停反馈只用「描边变亮 + 抬升阴影」 */
   box-shadow: inset 0 0 0 1px var(--jc-border-default), var(--jc-shadow-md);
 }
 .jc-mcard__tint {
