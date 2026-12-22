@@ -1,4 +1,4 @@
-import { ref, watch, type Ref } from 'vue'
+import { computed, ref, watch, type Ref } from 'vue'
 
 /**
  * 分页列表状态收敛: load/search/翻页/末页回夹/请求序号守卫/loading/loadError
@@ -37,6 +37,12 @@ export interface PagedListState<T> {
   search: () => void
   /** 按当前页码加载（重试 = 直接调它） */
   load: () => Promise<void>
+  /** 追加下一页到 rows（移动端「加载更多」，不替换已加载行） */
+  loadMore: () => Promise<void>
+  /** 是否还有下一页可追加 */
+  hasMore: Ref<boolean>
+  /** 追加请求进行中（与整页 loading 分开，按钮 loading 用） */
+  loadingMore: Ref<boolean>
 }
 
 /** 取消类错误静默（与 useAsyncAction 口径一致） */
@@ -52,7 +58,13 @@ export function usePagedList<T>(options: PagedListOptions<T>): PagedListState<T>
   const current = ref(1)
   const loading = ref(false)
   const loadError = ref('')
+  const loadingMore = ref(false)
+  const hasMore = computed(() =>
+    total.value > current.value * pageSize.value && rows.value.length > 0
+  )
 
+  // append 期间 current 的 watch 要抑制（否则触发 load() 把 rows 换回单页）
+  let skipWatch = false
   let loadSeq = 0
 
   async function load(): Promise<void> {
@@ -87,7 +99,37 @@ export function usePagedList<T>(options: PagedListOptions<T>): PagedListState<T>
     }
   }
 
+  /** 移动端「加载更多」：取 next 页并追加到 rows；current 前进但不触发整页 load */
+  async function loadMore(): Promise<void> {
+    if (loading.value || loadingMore.value) return
+    const next = current.value + 1
+    const pageCount = Math.max(1, Math.ceil(total.value / Math.max(1, pageSize.value)))
+    if (next > pageCount) return
+    const my = ++loadSeq
+    loadingMore.value = true
+    try {
+      const resp = await options.fetch(next, pageSize.value)
+      if (my !== loadSeq) return
+      rows.value = [...rows.value, ...resp.list]
+      total.value = resp.total
+      loadError.value = ''
+      skipWatch = true
+      current.value = next
+    } catch (e) {
+      if (my !== loadSeq) return
+      if (!isCanceledError(e)) {
+        loadError.value = (e as Error)?.message ?? '加载失败'
+      }
+    } finally {
+      if (my === loadSeq) loadingMore.value = false
+    }
+  }
+
   watch(current, () => {
+    if (skipWatch) {
+      skipWatch = false
+      return
+    }
     void load()
   })
 
@@ -102,5 +144,5 @@ export function usePagedList<T>(options: PagedListOptions<T>): PagedListState<T>
     void load()
   }
 
-  return { rows, total, current, pageSize, loading, loadError, search, load }
+  return { rows, total, current, pageSize, loading, loadError, search, load, loadMore, hasMore, loadingMore }
 }

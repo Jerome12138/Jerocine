@@ -5,6 +5,8 @@ import BaseEmpty from '@/components/base/BaseEmpty.vue'
 import BasePagination from '@/components/base/BasePagination.vue'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import ManageCheckbox from '@/components/manage/ManageCheckbox.vue'
+import ManageButton from '@/components/manage/ManageButton.vue'
+import ManageSheet from '@/components/manage/ManageSheet.vue'
 import { useViewMode } from '@/composables/useViewMode'
 
 export interface ColumnFilterOption {
@@ -81,6 +83,8 @@ export interface ManageTableProps<U extends Record<string, any>> {
   expandable?: boolean
   /** 已展开行 rowKey 列表 */
   expandedKeys?: Array<string | number>
+  /** 手机档（卡片态）把 #toolbar 收进「筛选」抽屉（设计稿：筛选项收进筛选抽屉） */
+  mobileFilterDrawer?: boolean
 }
 
 const props = withDefaults(defineProps<ManageTableProps<T>>(), {
@@ -94,6 +98,7 @@ const props = withDefaults(defineProps<ManageTableProps<T>>(), {
   minHeight: '320px',
   selectable: false,
   expandable: false,
+  mobileFilterDrawer: false,
   selectedKeys: () => [],
   expandedKeys: () => []
 })
@@ -106,7 +111,17 @@ const emit = defineEmits<{
   (e: 'filter-change', f: { key: string; value: string | number | Array<string | number> | undefined }): void
   (e: 'update:selectedKeys', keys: Array<string | number>): void
   (e: 'update:expandedKeys', keys: Array<string | number>): void
+  /** 移动端卡片态「加载更多」：宿主把下一页追加进 rows（如 usePagedList.loadMore） */
+  (e: 'load-more'): void
 }>()
+
+/** 手机档筛选抽屉开关（mobileFilterDrawer 时用） */
+const filterSheetOpen = ref(false)
+
+/** 移动端「加载更多」还剩多少条（total - 已加载到的 current*pageSize） */
+const remaining = computed(() =>
+  Math.max(0, (props.total ?? 0) - (props.current ?? 1) * Math.max(1, props.pageSize ?? 20))
+)
 
 // ---- 行选择（受控）: 表格只 emit 新的 keys 列表, 是否「全选」由父级 v-model 接走 ----
 const selectedSet = computed<Set<string | number>>(() => new Set(props.selectedKeys ?? []))
@@ -317,11 +332,19 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
     :class="{ 'jc-table--fit': isFit, 'flex min-h-0 flex-1 flex-col': useCardMode }"
   >
     <header
-      v-if="$slots.toolbar"
+      v-if="$slots.toolbar && !(useCardMode && props.mobileFilterDrawer)"
       class="px-[var(--jc-space-5)] py-[var(--jc-space-4)] border-b border-subtle flex flex-wrap gap-[var(--jc-space-3)] items-center justify-between"
     >
       <slot name="toolbar" />
     </header>
+
+    <!-- 手机档筛选入口（设计稿：筛选项收进筛选抽屉） -->
+    <div
+      v-if="useCardMode && props.mobileFilterDrawer && $slots.toolbar"
+      class="flex items-center justify-end gap-[var(--jc-space-2)] px-[var(--jc-space-4)] pt-[var(--jc-space-3)]"
+    >
+      <ManageButton size="sm" variant="outline" @click="filterSheetOpen = true">筛选</ManageButton>
+    </div>
 
     <div v-if="props.loading" class="p-[var(--jc-space-5)] flex flex-col gap-[var(--jc-space-3)]">
       <BaseSkeleton v-for="i in 5" :key="i" shape="rect" :height="'40px'" />
@@ -612,7 +635,24 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
       v-if="showPagination"
       class="jc-table__pagination shrink-0 border-t border-subtle px-[14px] py-[var(--jc-space-3)]"
     >
+      <!-- 移动端卡片态：分页变「加载更多」（设计稿：手机档位分页变加载更多） -->
+      <div
+        v-if="useCardMode"
+        class="flex items-center justify-between gap-[var(--jc-space-2)]"
+      >
+        <span class="text-[length:var(--jc-fs-caption)] text-muted">
+          共 {{ props.total }} {{ props.totalUnit }} · 已加载 {{ props.rows.length }}
+        </span>
+        <ManageButton
+          v-if="remaining > 0"
+          variant="outline"
+          size="sm"
+          @click="emit('load-more')"
+        >加载更多（还剩 {{ remaining }} {{ props.totalUnit }}）</ManageButton>
+        <span v-else class="text-[length:var(--jc-fs-caption)] text-muted">已全部加载</span>
+      </div>
       <BasePagination
+        v-else
         :current="props.current ?? 1"
         :page-size="props.pageSize"
         :total="props.total ?? 0"
@@ -625,6 +665,16 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
         @update:page-size="onPagerPageSize"
       />
     </footer>
+
+    <!-- 手机档筛选抽屉：内容 = 同一份 #toolbar 插槽 -->
+    <ManageSheet v-if="props.mobileFilterDrawer" v-model="filterSheetOpen" title="筛选" width="420px">
+      <div class="flex flex-col gap-[var(--jc-space-3)]">
+        <slot name="toolbar" />
+      </div>
+      <template #footer>
+        <ManageButton @click="filterSheetOpen = false">完成</ManageButton>
+      </template>
+    </ManageSheet>
   </section>
 </template>
 

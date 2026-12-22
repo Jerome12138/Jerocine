@@ -174,3 +174,50 @@ describe('usePagedList 每页条数变化（分页条「N / 页」下拉）', ()
     expect(fetch).toHaveBeenLastCalledWith(1, 10)
   })
 })
+
+describe('usePagedList 移动端「加载更多」(loadMore 追加)', () => {
+  it('loadMore 拉下一页并追加到 rows；current 前进但不触发整页 load（不替换）', async () => {
+    const fetch = vi.fn(async (page: number) => ({
+      list: [{ id: page, name: `p${page}` }],
+      total: 3
+    }))
+    const paged = usePagedList<Row>({ fetch, pageSize: 1 })
+    await flushPromises()
+    expect(paged.rows.value.map((r) => r.id)).toEqual([1])
+    expect(paged.hasMore.value).toBe(true)
+
+    await paged.loadMore()
+    await flushPromises()
+    expect(fetch).toHaveBeenLastCalledWith(2, 1)
+    expect(paged.rows.value.map((r) => r.id)).toEqual([1, 2])
+    expect(paged.current.value).toBe(2)
+    expect(fetch).toHaveBeenCalledTimes(2) // 没有多出一次整页 load()
+    expect(paged.hasMore.value).toBe(true)
+
+    await paged.loadMore()
+    await flushPromises()
+    expect(paged.rows.value.map((r) => r.id)).toEqual([1, 2, 3])
+    expect(paged.hasMore.value).toBe(false)
+
+    // 已到末页再 loadMore → 不发请求
+    fetch.mockClear()
+    await paged.loadMore()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('append 之后再 search() 回第 1 页 → 整页替换（不残留已追加行）', async () => {
+    const fetch = vi.fn(async (page: number) => ({
+      list: [{ id: page * 10, name: `p${page}` }],
+      total: 4
+    }))
+    const paged = usePagedList<Row>({ fetch, pageSize: 1 })
+    await flushPromises()
+    await paged.loadMore()
+    await flushPromises()
+    expect(paged.rows.value.length).toBe(2)
+    paged.search()
+    await flushPromises()
+    expect(paged.current.value).toBe(1)
+    expect(paged.rows.value.map((r) => r.id)).toEqual([10])
+  })
+})

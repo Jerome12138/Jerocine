@@ -588,3 +588,49 @@ describe('ManageTable 行选择 / 行展开（2026-12-18 设计稿 .tbl checkbox
     expect(plain.find('.jc-table__expander').exists()).toBe(false)
   })
 })
+
+describe('ManageTable 移动端卡片态：加载更多 + 筛选抽屉（2026-12-18）', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    forceMode('mobile')
+  })
+
+  it('card 态 + total：分页条变「加载更多（还剩 N）」，点它 emit load-more；全加载完显示「已全部加载」', async () => {
+    const w = mount(ManageTable, {
+      props: { columns: cols, rows: [rows[0]!], rowKey: 'id', total: 5, current: 1, pageSize: 1 }
+    })
+    expect(w.find('.jc-pagination').exists()).toBe(false)
+    const more = w.findAll('button').find((b) => b.text().includes('加载更多'))!
+    expect(more).toBeTruthy()
+    expect(more.text()).toContain('还剩 4')
+    await more.trigger('click')
+    expect(w.emitted('load-more')).toBeTruthy()
+    const w2 = mount(ManageTable, {
+      props: { columns: cols, rows: [rows[0]!], rowKey: 'id', total: 1, current: 1, pageSize: 1 }
+    })
+    expect(w2.text()).toContain('已全部加载')
+    expect(w2.findAll('button').some((b) => b.text().includes('加载更多'))).toBe(false)
+  })
+
+  it('mobileFilterDrawer：卡片态隐藏内联工具栏，显示「筛选」按钮；点开抽屉出现同一份 toolbar 内容', async () => {
+    const w = mount(ManageTable, {
+      props: { columns: cols, rows, rowKey: 'id', total: 2, current: 1, pageSize: 20, mobileFilterDrawer: true },
+      slots: { toolbar: '<input class="my-filter" placeholder="关键字" />' },
+      global: { stubs: { teleport: true } }
+    })
+    expect(w.find('header input.my-filter').exists()).toBe(false)
+    const trigger = w.findAll('button').find((b) => b.text() === '筛选')!
+    expect(trigger).toBeTruthy()
+    await trigger.trigger('click')
+    expect(w.find('.my-filter').exists()).toBe(true)
+  })
+
+  it('未开 mobileFilterDrawer：卡片态工具栏仍内联显示', () => {
+    const w = mount(ManageTable, {
+      props: { columns: cols, rows, rowKey: 'id' },
+      slots: { toolbar: '<input class="my-filter" />' }
+    })
+    expect(w.find('header .my-filter').exists()).toBe(true)
+    expect(w.findAll('button').some((b) => b.text() === '筛选')).toBe(false)
+  })
+})

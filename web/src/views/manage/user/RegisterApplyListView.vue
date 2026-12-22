@@ -129,6 +129,7 @@ async function resend(row: RegisterApplyRow): Promise<void> {
     />
 
     <ManageTable
+      mobile-filter-drawer
       v-else
       :columns="columns"
       :rows="paged.rows.value"
@@ -141,6 +142,7 @@ async function resend(row: RegisterApplyRow): Promise<void> {
       v-model:current="paged.current.value"
       :page-size="paged.pageSize.value"
       @update:page-size="paged.pageSize.value = $event"
+      @load-more="paged.loadMore()"
     >
       <template #toolbar>
         <!-- 输入框单独给宽度: ManageInput 自身是 w-full, 直接放进 flex 会独占一行把按钮挤到下一行 -->

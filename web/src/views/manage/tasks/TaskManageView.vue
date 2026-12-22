@@ -385,7 +385,8 @@ const {
   pageSize: runPageSize,
   loading: runsLoading,
   search: searchRuns,
-  load: loadRuns
+  load: loadRuns,
+  loadMore: loadMoreRuns
 } = usePagedList<RunRow>({
   fetch: async (page, size) => {
     const resp = await tasksApi.runs({
@@ -409,7 +410,8 @@ const {
   total: failTotal,
   current: failPage,
   pageSize: failPageSize,
-  load: loadFailures
+  load: loadFailures,
+  loadMore: loadMoreFailures
 } = usePagedList<CollectFailure>({
   fetch: async (page, size) => {
     const resp = await collectApi.failures({ status: 0, page, size }, { silent: true })
@@ -1402,6 +1404,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         :page-size="runPageSize"
         :empty="'暂无任务记录'"
         @update:page-size="runPageSize = $event"
+        @load-more="loadMoreRuns()"
       >
         <template #toolbar>
           <div class="flex items-center gap-[var(--jc-space-3)] flex-wrap">
@@ -1529,6 +1532,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         :page-size="failPageSize"
         :empty="'暂无待补采的失败页'"
         @update:page-size="failPageSize = $event"
+        @load-more="loadMoreFailures()"
       >
         <template #toolbar>
           <div class="flex items-center gap-[var(--jc-space-3)] flex-wrap">

@@ -248,6 +248,7 @@ onMounted(() => {
     />
 
     <ManageTable
+      mobile-filter-drawer
       v-else
       :columns="columns"
       :rows="paged.rows.value"
@@ -258,6 +259,7 @@ onMounted(() => {
       :page-sizes="MANAGE_PAGE_SIZES"
       v-model:current="paged.current.value"
       :page-size="paged.pageSize.value"
+      @load-more="paged.loadMore()"
       empty="未找到影片"
       actions-width="200px"
       @update:page-size="paged.pageSize.value = $event"

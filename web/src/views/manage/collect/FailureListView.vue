@@ -163,6 +163,7 @@ onMounted(async () => {
     />
 
     <ManageTable
+      mobile-filter-drawer
       :columns="columns"
       :rows="rows"
       row-key="id"
@@ -174,6 +175,7 @@ onMounted(async () => {
       empty="暂无失败记录 —— 采集页全部成功"
       actions-width="120px"
       @update:page-size="pageSize = $event"
+      @load-more="paged.loadMore()"
     >
       <template #toolbar>
         <ManageTabs variant="segment" :model-value="status" :tabs="statusTabs" @update:model-value="switchStatus" />
