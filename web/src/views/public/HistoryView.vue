@@ -161,7 +161,7 @@ function handleRemove(id: string, e: Event): void {
 
               <div
                 v-if="formatProgress(record.currentTime)"
-                class="absolute bottom-[8px] right-[var(--jc-space-2)] px-[6px] py-[2px] rounded-[var(--jc-radius-sm)] bg-[var(--jc-scrim-strong)] text-[var(--jc-on-media)] text-[length:var(--jc-fs-xs)] z-3"
+                class="absolute bottom-[8px] right-[var(--jc-space-2)] px-[6px] py-[2px] rounded-[var(--jc-radius-sm)] bg-[var(--jc-scrim-strong)] text-[var(--jc-text-on-media)] text-[length:var(--jc-fs-xs)] z-3"
               >
                 {{ formatProgress(record.currentTime) }}
               </div>

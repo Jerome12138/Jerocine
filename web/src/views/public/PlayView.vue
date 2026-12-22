@@ -2958,7 +2958,7 @@ watch(
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background-color: var(--jc-on-media-active);
+  background-color: var(--jc-text-on-media-3);
   transform: translate(-50%, -50%);
 }
 .jc-player-gesture__text {
@@ -3355,7 +3355,7 @@ watch(
 /* ArtPlayer 皮肤: 官方 CSS 变量接入主题色/进度条配色, 其余沿用 ArtPlayer 默认外观 */
 :deep(.art-video-player) {
   --art-theme: var(--jc-brand-primary);
-  --art-loaded-color: var(--jc-on-media-hover);
+  --art-loaded-color: var(--jc-text-on-media-4);
 }
 :deep(video) {
   outline: none !important;

@@ -610,9 +610,10 @@ const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.sp
   box-shadow: 0 0 0 1.5px var(--jc-bg-base, var(--jc-bg-base));
   pointer-events: none;
 }
-/* 选中态徽标: 在渐变胶囊上用反白底, 对比更清晰 */
+/* 选中态徽标: 在渐变胶囊上用反白底, 对比更清晰
+   （底色原为 rgba(255,255,255,.92)；令牌化时误落到 --jc-on-media-active(0.24) → 太透看不清，改实心白） */
 .jc-source-tab--active .jc-source-tab__count-badge {
-  background-color: var(--jc-on-media-active);
+  background-color: var(--jc-on-accent);
   color: var(--jc-brand-primary, var(--jc-brand-purple));
 }
 

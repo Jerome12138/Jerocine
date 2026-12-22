@@ -116,7 +116,7 @@ onBeforeUnmount(() => {
   top: calc(50% - 9px);
   width: 2px;
   height: 6px;
-  background-color: var(--jc-on-media-active);
+  background-color: var(--jc-on-accent);
   border-radius: 1px;
   transform-origin: 1px 10px;
   opacity: 0.12;

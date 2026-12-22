@@ -595,7 +595,7 @@ function onHeroImgLoad(e: Event, src: string): void {
 }
 
 .jc-hero__bar:hover {
-  background-color: var(--jc-on-media-active);
+  background-color: var(--jc-text-on-media-4);
 }
 
 .jc-hero__bar:focus-visible {

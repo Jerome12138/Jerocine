@@ -1,4 +1,7 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, resolve } from 'node:path'
 import { mount } from '@vue/test-utils'
 import EpisodeTabs from './EpisodeTabs.vue'
 import type { PlaySource } from '@/types/film'
@@ -253,5 +256,15 @@ describe('EpisodeTabs 触达热区(方案 §C6 #2)', () => {
     const chips = wrapper.findAll('.jc-episode-chip')
     expect(chips.length).toBeGreaterThan(0)
     expect(chips.every((c) => c.classes().includes('jc-hotarea'))).toBe(true)
+  })
+})
+
+describe('EpisodeTabs 选源角标选中态（回归：不得再过透明）', () => {
+  it('选中态 .jc-source-tab__count-badge 用实心白底 --jc-on-accent（原 0.24 半透明白看不清）', () => {
+    const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'EpisodeTabs.vue'), 'utf8')
+    const m = src.match(/\.jc-source-tab--active\s+\.jc-source-tab__count-badge\s*\{[^}]*\}/)
+    expect(m, '缺少选中态徽标样式块').not.toBeNull()
+    expect(m![0]).toContain('background-color: var(--jc-on-accent)')
+    expect(m![0]).not.toContain('--jc-on-media-active')
   })
 })
