@@ -290,7 +290,7 @@ onMounted(() => {
         <div class="flex items-center gap-[var(--jc-space-3)] flex-wrap">
           <ManageTabs variant="segment" :model-value="status" :tabs="FILM_STATUS_TABS" @update:model-value="switchStatus" />
           <!-- 分类筛选(级联选择器): 紧随页签, 放左侧 -->
-          <div ref="catFilterRef" class="relative">
+          <div ref="catFilterRef" class="relative flex items-center">
             <ManageButton
               variant="ghost"
               :class="{ 'border-[var(--jc-action)]': appliedCatIds.size > 0 }"

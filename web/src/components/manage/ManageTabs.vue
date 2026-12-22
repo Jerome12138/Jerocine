@@ -85,9 +85,11 @@ function onSelect(value: V): void {
 
   <!-- segment（默认）: 分段页签（2026-12-19 回退）—— 容器淡底+圆角矩形（不再是胶囊）；
        选中 bg-surface+shadow+text-primary / 未选 text-secondary；高/内距/字号随三档令牌自适应 -->
+  <!-- 高度与同行控件对齐（2026-12-19）：容器 p-0.5 占 4px → 容器高 = --jc-ctrl-h，项在剩余高度里 stretch
+       （此前项用 min-h=ctrl-h 撑出 36px，和同排的按钮/输入框(32px) 一高一低） -->
   <div
     v-else
-    class="jc-segment flex w-fit items-center rounded-[var(--jc-radius-md)] bg-elevated p-0.5"
+    class="jc-segment box-border flex h-[var(--jc-ctrl-h)] w-fit items-stretch rounded-[var(--jc-radius-md)] bg-elevated p-0.5"
     role="tablist"
   >
     <button
@@ -95,7 +97,7 @@ function onSelect(value: V): void {
       :key="String(t.value)"
       type="button"
       role="tab"
-      class="rounded-[var(--jc-radius-sm)] px-[var(--jc-ctrl-px)] py-[var(--jc-ctrl-py)] min-h-[var(--jc-ctrl-h)] text-[length:var(--jc-ctrl-fs)] transition-colors"
+      class="jc-segment__item inline-flex items-center rounded-[var(--jc-radius-sm)] px-[var(--jc-ctrl-px)] h-full text-[length:var(--jc-ctrl-fs)] transition-colors"
       :class="props.modelValue === t.value ? 'bg-surface shadow text-primary' : 'text-secondary'"
       :aria-selected="props.modelValue === t.value"
       data-focusable="true"

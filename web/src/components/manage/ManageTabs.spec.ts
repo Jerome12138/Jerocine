@@ -88,4 +88,13 @@ describe('ManageTabs 页签', () => {
     expect(w.find('.jc-tabs__count').exists()).toBe(true)
   })
 
+  it('segment 容器高度 = --jc-ctrl-h（与同行按钮/输入框同高）：容器 h-[var(--jc-ctrl-h)]，项 h-full（不再 min-h 撑高）', () => {
+    const w = mount(ManageTabs, { props: { modelValue: 0, tabs: TABS } })
+    const list = w.find('[role="tablist"]')
+    expect(list.classes()).toContain('h-[var(--jc-ctrl-h)]')
+    const btn = w.findAll('[role="tab"]')[0]!
+    expect(btn.classes()).toContain('h-full')
+    expect(btn.classes()).not.toContain('min-h-[var(--jc-ctrl-h)]')
+  })
+
 })
