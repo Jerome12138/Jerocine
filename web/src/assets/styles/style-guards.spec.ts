@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path'
  * 样式防呆（2026-11-06）—— 把当天踩过的「同特异性覆盖」三类坑固化成断言。
  *
  * 背景（本仓 CSS 两段式层叠）：
- *   virtual:uno.css  →  reset  →  theme.css  →  compat
+ *   virtual:uno.css  →  reset  →  theme.css（现代浏览器基线，已无 compat 兼容层）
  *   组件 <style>（随组件 chunk 注入）**晚于 theme.css**
  * 于是同一特异性下「后者胜」，产生过三次可见事故：
  *   1. theme.css 的 `.jc-hotarea{position:relative}` 压掉 UnoCSS `.absolute`

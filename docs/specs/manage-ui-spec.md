@@ -794,3 +794,26 @@ map 常量就近放各页（status→文案映射属业务词汇表，不强制�
 2. 页面级：迁移组每页完成后跑该页 spec（CronListView.spec.ts 等既有页面 spec 必须继续通过；被替换的样板逻辑相关断言同步改写）。
 3. 全量门禁（收尾）：`pnpm test`（vitest 全量）+ `pnpm run type-check`（vue-tsc）+ `pnpm exec playwright test manage`（e2e，VITE_USE_MOCK=1）。
 4. 手工抽查（非单测可覆盖项）：桌面 1440px 与 2560px 下列表页内容居中封顶、一屏行数提升；窗口缩放表格区滚动且不低于 320px；移动端 375px 卡片流正常。
+
+---
+
+## 附：勘误（2026-12-19，与 HEAD 代码对齐）
+
+> 本文以下条款已被后续实现推翻，**以 HEAD 代码 + `web/docs/design-system.md` 为准**：
+
+1. **D5「内容最大宽度 + 居中 1440px」已废止**：`ManageLayout` 的 `.jc-manage-main` 不再 `mx-auto` / 不再 `max-w-[var(--jc-content-max-w)]`
+   （该令牌已删）；内容区**占满**（左右只留 main 的 `p-3/4/6`）。`TaskManageView` / `TelemetryView` 根节点上的 `container-page` 也已撤。
+2. **页面级「刷新」按钮已撤**：统一为顶栏 `ManageHeader` 的「刷新当前页」图标（`composables/usePageRefresh.ts` 的 seq →
+   `App.vue` 的 manage RouterView key 变更 → 重挂载当前视图）。只保留具体动作按钮（立即刷新榜单 / 刷新指标 / 重试…）。
+3. **页面标题唯一承载 = 顶栏 h1**：`ManagePageHeader` 不含 title/h1，只剩 `sub` + `#actions`；标题取 `route.meta.title`
+   （`routes.manage.ts` 为唯一事实来源）。`ManagePanel` 单卡整页（影片详情 / 分类管理 / 集身份）不重复写 title。
+4. **采集任务页已下线**：`CollectJobsView` 删除（功能并入任务中心「近期任务」）；`/manage/collect/jobs` 只留 redirect → `/manage/tasks`。
+5. **主题**：只有 亮 / 暗 两套（无 hc）；**亮色只对管理后台（layout=manage）开放**，前台/认证/错误页强制暗色
+   （`useTheme.syncThemeSurface`）；`BaseThemeToggle` 只挂 `ManageHeader`。见 `web/docs/design-system.md` §1.8。
+6. **主色统一 = action 蓝青**：`--jc-action*` 承担主按钮/选中/激活/悬停条/聚焦；`--jc-bg-selected` 已改为蓝青底；
+   `ManageButton` 的 `primary` 与 `gradient` 兼容名都渲染 action 实色（紫→青渐变按钮废止）；紫色只做品牌渐变的一头。
+7. **组件现状**（新增 / 变更）：`ManagePageHeader` / `ManagePanel` / `ManageFormGrid` / `ManageBatchBar` / `ManageRankList` /
+   `ManageEntityCell` / `ManageSwitchRow`；`ManageTable` 新增 `selectable` / `expandable` / `mobile-filter-drawer` 与卡片态「加载更多」；
+   `ManageTabs` segment 改设计稿 `.mseg` + 新增 `chip`；`ManageInput.prefix-icon`；`BasePagination` 设计稿 `.pager`；`BaseEmpty variant="panel"`。
+8. **老浏览器兼容层已删**：`compat.css`（Chrome/WebView <88 的 flex-gap / aspect-ratio 回退）与 theme.css 的 `@supports not (clamp())` 回退都删除；
+   现代浏览器基线（构建 target es2020，无 legacy 产物）。

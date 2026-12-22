@@ -14,7 +14,6 @@
 virtual:uno.css   （UnoCSS 工具类 + shortcuts）
 reset.css
 theme.css         （设计令牌 + 全局元素样式：:root / :focus-visible / .jc-hotarea / .jc-scrollauto …）
-compat.css        （老内核回退，必须最后）
 ```
 
 **外加一段**：各组件的 `<style>`（无论 `scoped` 与否）随其 chunk **在运行时注入**，
@@ -119,3 +118,7 @@ compat.css        （老内核回退，必须最后）
 - 主题只有 亮 / 暗 两套（`<html data-theme>`，不变的是尺度令牌）；亮色块不得声明尺度令牌。
   亮色主题当前禁用（`useTheme.ts` 的 `LIGHT_THEME_ENABLED=false`，`data-theme` 恒为 dark；令牌块保留待恢复）。
 - 细则 + 组件复用纪律见 `docs/design-system.md`，guard 在 `src/assets/styles/design-system.spec.ts`。
+
+> 2026-12-19：按「现代浏览器常规即可，很旧的不兼容」的基线决定，`compat.css`（Chrome/WebView <88 的
+> flex-gap / aspect-ratio 回退）与 theme.css 里的 `@supports not (clamp())` 老内核回退已删除；构建 target 早已是
+> es2020、无 legacy 双产物。层叠顺序只剩 3 段：`uno.css → reset.css → theme.css`（+ 组件 `<style>`）。

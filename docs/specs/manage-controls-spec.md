@@ -306,3 +306,15 @@ slots: option(scoped { option, active, selected }), trigger(scoped { selected: S
 - 纯逻辑下沉为独立 `.ts` 模块（同目录放 spec），不挂在 SFC 上测。
 - 铁律：不 push、不部署；e2e 不写不跑；公共区（views/public、views/auth、PublicHeader/PublicFooter/MobileTabbar/AuthLayout）不动；样式走 `--jc-*` 令牌与 UnoCSS 语义 shortcuts；新代码中文注释说明设计意图。
 - 门禁：`pnpm run type-check` + `pnpm run test`（最终交付再加 `pnpm run build`），全绿才提交；每批次/每轮修复各一笔 commit（`feat|refactor|fix|docs(manage-ui)`，中文主题）。
+
+---
+
+## 附：勘误（2026-12-19，与 HEAD 代码对齐）
+
+1. 原「DashboardView 顶部刷新按钮保留」→ **已撤**（顶栏统一「刷新当前页」）。
+2. 原「segment 胶囊 28px 例外定值」→ **已改**：`ManageTabs` segment 改为设计稿 `.mseg`（容器淡底 + 1px 细边 + 2px 内衬，按钮 12px / 3px 9px）。
+3. 原「CollectJobsView 目标形态」→ 该页已删除（并入任务中心）。
+4. 主色：`ManageCheckbox` / `ManageSwitch` 等的选中色从 `--jc-brand-primary`(红) / `--jc-brand-purple`(紫) 统一为 `--jc-action`(蓝青)；
+   `--jc-border-ctrl-focus` / `--jc-shadow-focus-ring` 也统一为 action。
+5. 主题：亮色只对管理后台开放；前台强制暗色（见 `web/docs/design-system.md` §1.8）。
+6. 其余控件尺寸三档（`--jc-ctrl-*`）条款仍然有效。
