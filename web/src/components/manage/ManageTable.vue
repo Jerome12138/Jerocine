@@ -363,7 +363,7 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
       <ManageButton
         v-if="props.mobileFilterDrawer && $slots.toolbar"
         size="sm"
-        variant="outline"
+        variant="ghost"
         class="shrink-0"
         @click="filterSheetOpen = true"
       >筛选</ManageButton>
@@ -670,7 +670,7 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
         </span>
         <ManageButton
           v-if="remaining > 0"
-          variant="outline"
+          variant="ghost"
           size="sm"
           :loading="props.loadingMore"
           @click="emit('load-more')"

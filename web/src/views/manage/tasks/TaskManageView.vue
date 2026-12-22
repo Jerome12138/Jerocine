@@ -1240,8 +1240,8 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
           <ManageButton size="sm" variant="primary" class="ml-auto" @click="openCronCreate">新建采集任务</ManageButton>
         </div>
         <ManageBatchBar :count="picked.length" @clear="picked = []">
-          <ManageButton size="sm" variant="outline" :disabled="busy" @click="batchState(true)">批量启用</ManageButton>
-          <ManageButton size="sm" variant="outline" :disabled="busy" @click="batchState(false)">批量停用</ManageButton>
+          <ManageButton size="sm" variant="ghost" :disabled="busy" @click="batchState(true)">批量启用</ManageButton>
+          <ManageButton size="sm" variant="ghost" :disabled="busy" @click="batchState(false)">批量停用</ManageButton>
         </ManageBatchBar>
 
         <section v-for="g in tcGroups" :key="g.key" class="flex flex-col gap-[var(--jc-space-2)]">

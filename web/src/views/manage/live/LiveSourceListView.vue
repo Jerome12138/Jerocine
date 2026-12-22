@@ -1042,7 +1042,7 @@ onMounted(async () => {
               :title="'这些频道没有中文名，直播页显示英文原名。点此只看它们'"
               @click="chFilterStatus = chFilterStatus === 'unmapped' ? 'all' : 'unmapped'"
             >未译名 {{ chUnmappedCount }}</button>
-            <ManageButton variant="outline" @click="openCustom">
+            <ManageButton variant="ghost" @click="openCustom">
               <BaseIcon name="plus" size="14px" />
               添加自定义频道
             </ManageButton>
@@ -1053,7 +1053,7 @@ onMounted(async () => {
             -->
             <ManageButton
               v-if="selected.kind !== 1"
-              variant="outline"
+              variant="ghost"
               :loading="chProbing"
               :disabled="chProbing"
               @click="probeChannels"
@@ -1063,7 +1063,7 @@ onMounted(async () => {
             </ManageButton>
             <ManageButton
               v-if="selected.kind !== 1"
-              variant="outline"
+              variant="ghost"
               :disabled="chBusy || chProbing || unavailableCount === 0"
               @click="hideUnavailable"
             >

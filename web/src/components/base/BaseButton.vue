@@ -49,7 +49,7 @@ const variantClass = computed(() => {
     case 'ghost':
       return 'bg-transparent text-secondary hover:bg-[var(--jc-on-media-hover)] hover:text-primary active:bg-[var(--jc-on-media-hover)]'
     case 'outline':
-      return 'bg-transparent border border-strong text-primary hover:bg-[var(--jc-on-media-hover)] active:bg-[var(--jc-on-media-hover)]'
+      return 'bg-transparent border border-default text-primary hover:bg-[var(--jc-on-media-hover)] active:bg-[var(--jc-on-media-hover)]'
     case 'danger':
       return 'bg-[var(--jc-danger)] text-[var(--jc-on-accent)] hover:brightness-110 active:brightness-90'
     case 'primary':

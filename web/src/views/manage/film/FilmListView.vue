@@ -276,7 +276,7 @@ onMounted(() => {
           </div>
           <div class="flex items-center gap-[var(--jc-space-2)] flex-wrap">
             <ManageTabs variant="segment" :model-value="status" :tabs="FILM_STATUS_TABS" @update:model-value="switchStatus" />
-            <ManageButton variant="outline" size="sm" @click="collectOpen = true">
+            <ManageButton variant="ghost" size="sm" @click="collectOpen = true">
               <BaseIcon name="magic" size="14px" /> 采集新片
             </ManageButton>
             <ManageButton variant="ghost" size="sm" @click="manualOpen = true">
@@ -361,7 +361,7 @@ onMounted(() => {
             <ManageButton variant="gradient" @click="search">
               <BaseIcon name="search" size="16px" /> 搜索
             </ManageButton>
-            <ManageButton variant="outline" @click="collectOpen = true">
+            <ManageButton variant="ghost" @click="collectOpen = true">
               <BaseIcon name="magic" size="16px" /> 采集新片
             </ManageButton>
             <ManageButton variant="ghost" @click="manualOpen = true">

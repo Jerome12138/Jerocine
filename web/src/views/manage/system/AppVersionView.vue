@@ -344,7 +344,7 @@ onMounted(() => void load(1))
         <ManageFormField label="安装包（APK）" hint="上传后自动填入地址；也可直接粘贴完整 URL">
           <div class="flex flex-col gap-2">
             <div class="flex items-center gap-2">
-              <ManageButton variant="outline" :loading="uploading" @click="pickApk">
+              <ManageButton variant="ghost" :loading="uploading" @click="pickApk">
                 <BaseIcon name="upload" size="14px" />
                 选择 APK
               </ManageButton>
@@ -384,7 +384,7 @@ onMounted(() => void load(1))
               placeholder="按用户名搜索，点结果加入白名单" prefix-icon="search"
               @keyup.enter="searchUsers"
             />
-            <ManageButton variant="outline" size="sm" :loading="userSearching" @click="searchUsers">
+            <ManageButton variant="ghost" size="sm" :loading="userSearching" @click="searchUsers">
               搜索
             </ManageButton>
           </div>
@@ -393,7 +393,7 @@ onMounted(() => void load(1))
               v-for="u in userHits"
               :key="u.id"
               size="small"
-              variant="outline"
+              variant="ghost"
               @click="pickUser(u.id)"
             >
               {{ u.userName }} #{{ u.id }}

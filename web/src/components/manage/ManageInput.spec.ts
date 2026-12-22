@@ -108,6 +108,16 @@ describe('ManageInput size 档(规格 §3.6/D⑥, 与 ManageButton/ManageSelect 
     expect(w.emitted('update:modelValue')![0]).toEqual(['abc'])
   })
 
+  it('未聚焦不画边框、用底色区分（border-transparent + --jc-field-bg）；聚焦才出描边环', () => {
+    const w = mount(ManageInput, { props: { modelValue: '' } })
+    const cls = w.find('input').classes()
+    expect(cls).toContain('bg-[var(--jc-field-bg)]')
+    expect(cls).toContain('border-transparent')
+    expect(cls).not.toContain('border-default')
+    expect(cls).toContain('focus:border-ctrl-focus')
+    expect(cls).toContain('focus:shadow-focus')
+  })
+
   it('不传 prefixIcon 时保持单根 input（DOM 不变）', () => {
     const w = mount(ManageInput, { props: { modelValue: '' } })
     expect(w.find('.jc-input-wrap').exists()).toBe(false)

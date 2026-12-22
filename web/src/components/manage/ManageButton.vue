@@ -122,7 +122,7 @@ const legacyClass = computed(() => {
     case 'ghost':
       return 'bg-transparent text-secondary hover:bg-[var(--jc-on-media-hover)] hover:text-primary active:bg-[var(--jc-on-media-hover)]'
     case 'outline':
-      return 'bg-transparent border border-strong text-primary hover:bg-[var(--jc-on-media-hover)] active:bg-[var(--jc-on-media-hover)]'
+      return 'bg-transparent border border-default text-primary hover:bg-[var(--jc-on-media-hover)] active:bg-[var(--jc-on-media-hover)]'
     case 'danger':
       return 'bg-[var(--jc-danger)] text-[var(--jc-on-accent)] hover:brightness-110 active:brightness-90'
     case 'primary':
@@ -145,7 +145,7 @@ const epClass = computed(() => {
       warning: 'text-[var(--jc-warning)] border border-[var(--jc-warning)] hover:bg-[var(--jc-warning-soft)]',
       danger: 'text-[var(--jc-danger)] border border-[var(--jc-danger)] hover:bg-[var(--jc-danger-soft)]',
       info: 'text-[var(--jc-info)] border border-[var(--jc-info)] hover:bg-[var(--jc-info-soft)]',
-      default: 'text-primary border border-strong hover:bg-[var(--jc-on-media-hover)]'
+      default: 'text-primary border border-default hover:bg-[var(--jc-on-media-hover)]'
     } as const
     return map[t]
   }

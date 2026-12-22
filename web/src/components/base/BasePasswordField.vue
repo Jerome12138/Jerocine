@@ -45,7 +45,7 @@ defineExpose({ input: inputEl })
       ref="inputEl"
       :value="modelValue"
       :type="inputType"
-      class="jc-field w-full bg-elevated text-primary border border-default rounded-[var(--jc-radius-full)] pl-[var(--jc-space-10)] pr-[var(--jc-space-10)] py-[var(--jc-space-3)] text-sm outline-none focus:border-ctrl-focus transition"
+      class="jc-field w-full bg-[var(--jc-field-bg)] text-primary border border-transparent rounded-[var(--jc-radius-full)] pl-[var(--jc-space-10)] pr-[var(--jc-space-10)] py-[var(--jc-space-3)] text-sm outline-none focus:border-ctrl-focus transition"
       data-focusable="true"
       @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
     />

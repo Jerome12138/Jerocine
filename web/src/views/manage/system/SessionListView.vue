@@ -125,7 +125,7 @@ onMounted(load)
               @keydown.enter="load"
             />
           </div>
-          <ManageButton variant="outline" @click="load">查询</ManageButton>
+          <ManageButton variant="gradient" @click="load">查询</ManageButton>
           <span class="text-xs text-muted whitespace-nowrap">共 {{ rows.length }} 条 · 最近活跃倒序</span>
         </div>
       </template>
