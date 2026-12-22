@@ -89,3 +89,32 @@ describe('useTheme（亮色只给管理后台）', () => {
     expect(m.resolveTheme('weird', true)).toBe('dark')
   })
 })
+describe('useTheme 站点级默认主题（adminDefaultTheme）', () => {
+  beforeEach(() => {
+    localStorage.removeItem('jc-theme')
+    document.documentElement.removeAttribute('data-theme')
+    vi.resetModules()
+  })
+  afterEach(() => localStorage.removeItem('jc-theme'))
+
+  it('未自选主题（无 localStorage）→ 后台跟随站点默认（light 生效）', async () => {
+    const m = await import('@/composables/useTheme')
+    m.initTheme()
+    m.syncThemeSurface('manage')
+    expect(m.useTheme().theme.value).toBe('dark')
+    m.setDefaultThemePreference('light')
+    expect(m.useTheme().theme.value).toBe('light')
+    // 非 light 值一律回退 dark
+    m.setDefaultThemePreference('weird')
+    expect(m.useTheme().theme.value).toBe('dark')
+  })
+
+  it('用户自选过主题（localStorage 有值）→ 以用户自己的为准，不被站点默认覆盖', async () => {
+    localStorage.setItem('jc-theme', 'dark')
+    const m = await import('@/composables/useTheme')
+    m.initTheme()
+    m.syncThemeSurface('manage')
+    m.setDefaultThemePreference('light')
+    expect(m.useTheme().theme.value).toBe('dark')
+  })
+})

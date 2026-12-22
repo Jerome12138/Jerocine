@@ -171,6 +171,8 @@ export interface SiteBasic {
   /** 图床域名链（000041, 2026-11-07）：逗号分隔按序尝试 —— 第一个为主图床, 其余为备用域;
    *  封面 onerror 后在链内自动切下一个域。空 = 不启用回退。 */
   imgFallbackHosts?: string
+  /** 站点级「后台默认主题」(000082, 2026-12-19): 未自选主题的后台用户默认用哪套；dark / light */
+  adminDefaultTheme?: 'dark' | 'light'
 }
 
 /** 接口返回类型：0=JSON 1=XML（与后端 CollectResultModel 对齐） */

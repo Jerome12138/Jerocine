@@ -313,6 +313,10 @@ func (s *ManageService) SaveSite(ctx context.Context, c *entity.SiteConfig) erro
 	if strings.TrimSpace(c.SiteName) == "" {
 		return domain.ErrInvalidArgument
 	}
+	// 站点级「后台默认主题」: 只认 light，其余一律回退 dark（防止任意串落库）。
+	if c.AdminDefaultTheme != "light" {
+		c.AdminDefaultTheme = "dark"
+	}
 	// 读不到现值就**不能继续**（fail-closed）：本入口是 UpdateAll upsert，
 	// 回填依赖"先读后写"。Get 失败时若照旧落库，TMDB 凭据、SMTP 密码、注册模式、
 	// 采集并发、直播开关、壳灰度策略这些不由本表单维护的列会被一次零值覆盖，

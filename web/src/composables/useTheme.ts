@@ -16,8 +16,12 @@ export const LIGHT_THEME_ENABLED = true
 export const THEME_STORAGE_KEY = 'jc-theme'
 const THEME_COLOR: Record<ThemeName, string> = { dark: '#0b0b0f', light: '#f5f6f8' }
 
-/** 存储偏好（= 管理后台选择）；仅在 manage 生效 */
+/** 存储偏好（= 管理后台用户自选）；仅在 manage 生效 */
 const preferred = ref<ThemeName>('dark')
+/** 是否有本地存储偏好（没存过 → 用站点级默认主题 defaultPref） */
+let hasStored = false
+/** 站点级「后台默认主题」(site_config.admin_default_theme, 000082)：未自选主题的后台用户默认值 */
+let defaultPref: ThemeName = 'dark'
 /** 当前实际生效的主题 */
 const theme = ref<ThemeName>('dark')
 /** 当前所在 surface：manage = 管理后台（可亮色）/ public = 其余（强制暗色） */
@@ -44,18 +48,38 @@ function apply(t: ThemeName): void {
   if (meta) meta.setAttribute('content', THEME_COLOR[t])
 }
 
+/** 未自选过时用站点级默认主题 */
+function effectivePreference(): ThemeName {
+  return hasStored ? preferred.value : defaultPref
+}
+
 /** 按「偏好 × 开关 × 所在 surface」算出生效主题并落到 DOM */
 function refresh(): void {
-  const t: ThemeName = preferred.value === 'light' && LIGHT_THEME_ENABLED && surface === 'manage' ? 'light' : 'dark'
+  const t: ThemeName =
+    effectivePreference() === 'light' && LIGHT_THEME_ENABLED && surface === 'manage' ? 'light' : 'dark'
   theme.value = t
   apply(t)
+}
+
+/**
+ * 站点级「后台默认主题」配置（管理端 系统设置 → 站点信息 保存；SiteConfig.adminDefaultTheme）。
+ * 只影响**未自选主题**的后台用户；用户手动切过主题（localStorage 有值）后以用户自己的为准。
+ */
+export function setDefaultThemePreference(t: string | undefined): void {
+  const next: ThemeName = t === 'light' && LIGHT_THEME_ENABLED ? 'light' : 'dark'
+  if (next === defaultPref) return
+  defaultPref = next
+  refresh()
 }
 
 /** 启动时调用一次：读偏好（与 index.html 预涂一致） */
 export function initTheme(): void {
   try {
-    preferred.value = normalize(localStorage.getItem(THEME_STORAGE_KEY))
+    const saved = localStorage.getItem(THEME_STORAGE_KEY)
+    hasStored = saved !== null
+    preferred.value = normalize(saved)
   } catch {
+    hasStored = false
     preferred.value = 'dark'
   }
   refresh()
@@ -63,6 +87,7 @@ export function initTheme(): void {
 
 export function setTheme(t: ThemeName): void {
   if (t === 'light' && !LIGHT_THEME_ENABLED) return
+  hasStored = true
   preferred.value = normalize(t)
   try {
     localStorage.setItem(THEME_STORAGE_KEY, preferred.value)

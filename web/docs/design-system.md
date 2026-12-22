@@ -62,6 +62,13 @@
 - `BaseThemeToggle` 只挂在 `ManageHeader`（`PublicHeader` 上的入口已移除）。
 - `index.html` 首屏预涂：仅当路径以 `/manage` 开头且存量偏好为 `light` 才涂 `light`，其余恒暗色。
 - 亮色下的后台已用探针对 ManageCard / ManagePanel / ManageTable / Tabs(.mseg) / Button / Checkbox 做过截图核对。
+- **站点级「后台默认主题」**（migration 000082 `site_config.admin_default_theme`，dark / light）：
+  管理端 系统设置 → 站点信息「后台默认主题」选择，保存即生效；只影响**未自选过主题**的后台用户
+  （`localStorage['jc-theme']` 为空 → 用站点默认；用户手动切过以后以用户自己的为准）。
+  代码：`useTheme.setDefaultThemePreference()`（`ManageLayout` onMounted 读 `siteStore.basic.adminDefaultTheme` 后调用；
+  `SiteConfigView` 保存后立即调用）。
+- **浏览器基线（2026-12-19）**：现代浏览器常规即可，很旧的不兼容 —— `compat.css`（Chrome/WebView <88 的 flex-gap / aspect-ratio 回退）
+  与 theme.css 里 `@supports not (clamp())` 回退均已删除；构建 target es2020、无 legacy 双产物。层叠顺序只剩 `uno.css → reset.css → theme.css`。
 
 ## 2. 主题（只做 亮 / 暗 两套，不做高对比）
 

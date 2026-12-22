@@ -6,6 +6,7 @@ import { useViewMode } from '@/composables/useViewMode'
 import ManageHeader from './ManageHeader.vue'
 import ManageSidebar from './ManageSidebar.vue'
 import { useAutoHideScrollbar } from '@/composables/useAutoHideScrollbar'
+import { setDefaultThemePreference } from '@/composables/useTheme'
 
 /** 管理后台主区滚动条：滚动时显形、停止 700ms 后收起；可滚时才锁纵向滚动链（用户 2026-11-06 要求） */
 const mainEl = ref<HTMLElement | null>(null)
@@ -28,6 +29,8 @@ const rightMarginLeft = computed(() => {
 
 onMounted(async () => {
   await siteStore.ensureLoaded()
+  // 站点级「后台默认主题」（未自选主题的后台用户默认值；用户手动切过则以其自己的为准）
+  setDefaultThemePreference(siteStore.basic?.adminDefaultTheme)
   if (userStore.isLoggedIn && !userStore.info) {
     try {
       await userStore.fetchInfo()

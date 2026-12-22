@@ -19,6 +19,8 @@ interface SiteConfigDTO {
   description: string
   state: number // 0 开启 / 1 关闭
   hint: string
+  /** 站点级后台默认主题(000082): dark / light */
+  adminDefaultTheme?: string
   /** TMDB 凭据掩码(如 0c06…676b), 未配置为空串; 明文永不回传 */
   tmdbKeyMasked?: string
   tmdbKeySet?: boolean
@@ -52,6 +54,7 @@ export const getBasic = async (): Promise<SiteBasic & TMDBKeyState> => {
     domain: c.domain,
     state: c.state === 0,
     hint: c.hint,
+    adminDefaultTheme: c.adminDefaultTheme === 'light' ? 'light' : 'dark',
     masked: c.tmdbKeyMasked ?? '',
     set: c.tmdbKeySet ?? false
   }
@@ -67,7 +70,8 @@ export const updateBasic = (data: SiteBasic, config?: { silent?: boolean }): Pro
     keyword: data.keyword,
     description: data.describe,
     state: data.state ? 0 : 1,
-    hint: data.hint ?? ''
+    hint: data.hint ?? '',
+    adminDefaultTheme: data.adminDefaultTheme === 'light' ? 'light' : 'dark'
   }, config)
 
 // ---- TMDB 凭据(独立端点, 明文永不回传) ----

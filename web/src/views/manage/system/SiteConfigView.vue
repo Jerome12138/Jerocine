@@ -5,6 +5,7 @@ import { toast } from '@/api/http'
 import type { RuntimeSettings, SiteBasic } from '@/types/manage'
 import { useSiteStore } from '@/stores/site'
 import { imgFallbackHosts as imgHostsRef } from '@/utils/imgHosts'
+import { setDefaultThemePreference } from '@/composables/useTheme'
 import ManageFormField from '@/components/manage/ManageFormField.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
 import ManageTextarea from '@/components/manage/ManageTextarea.vue'
@@ -38,8 +39,15 @@ const form = reactive<SiteBasic>({
   domain: '',
   state: true,
   hint: '',
-  imgFallbackHosts: ''
+  imgFallbackHosts: '',
+  adminDefaultTheme: 'dark'
 })
+
+/** 后台默认主题下拉选项（站点级：未自选主题的后台用户默认值） */
+const ADMIN_THEME_OPTIONS = [
+  { value: 'dark', label: '暗色（默认）' },
+  { value: 'light', label: '亮色（仅管理后台）' }
+]
 
 // ---- 各卡独立 useAsyncAction(busy 分卡互不影响) ----
 const { busy: submitting, run: runSite } = useAsyncAction()
@@ -157,12 +165,15 @@ async function submit(): Promise<void> {
         state: form.state ? 0 : 1,
         hint: form.hint ?? '',
         imgFallbackHosts: form.imgFallbackHosts ?? '',
+        adminDefaultTheme: form.adminDefaultTheme ?? 'dark',
         // blob 对外基址非可编辑项(后端 env 下发), 原样保留, 避免保存后 store 丢字段
         fileBase: siteStore.basic?.fileBase,
         updatedAt: Date.now()
       }
       // 图床域名链同步进模块级单供体(BaseImage 消费) —— 保存即生效, 无需刷新
       imgHostsRef.value = form.imgFallbackHosts ?? ''
+      // 站点级后台默认主题: 保存即生效（未自选主题的后台用户立刻跟随）
+      setDefaultThemePreference(form.adminDefaultTheme)
     },
     successMsg: '站点信息已保存'
   })
@@ -275,6 +286,12 @@ onMounted(load)
             </ManageFormField>
             <ManageFormField label="SEO 关键词">
               <ManageInput v-model="form.keyword" placeholder="逗号分隔" />
+            </ManageFormField>
+            <ManageFormField
+              label="后台默认主题"
+              hint="未自行切换过主题的后台用户默认用它；用户手动切过主题后以用户自己的为准（亮色只用于管理后台，前台恒暗色）"
+            >
+              <ManageSelect v-model="form.adminDefaultTheme" :options="ADMIN_THEME_OPTIONS" aria-label="后台默认主题" />
             </ManageFormField>
           </ManageFormGrid>
           <ManageFormField label="SEO 描述">

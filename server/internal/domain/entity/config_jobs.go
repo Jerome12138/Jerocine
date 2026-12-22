@@ -140,6 +140,9 @@ type SiteConfig struct {
 	Description string `gorm:"column:description" json:"description"`
 	State       int8   `gorm:"column:state" json:"state"`
 	Hint        string `gorm:"column:hint" json:"hint"`
+	// AdminDefaultTheme 站点级「后台默认主题」(2026-12-19, migration 000082): 未自选主题的后台用户默认用哪套。
+	// 取值 dark / light；前台强制暗色，不受此列影响。
+	AdminDefaultTheme string `gorm:"column:admin_default_theme" json:"adminDefaultTheme"`
 	// TmdbAPIKey TMDB 凭据(v3 key / v4 token)。json:"-" 硬隔离: 公开 /config/site 与
 	// 管理端 JSON 都不携带, 管理端读走独立掩码 DTO, 写走独立端点 —— 绝不让凭据序列化出去。
 	TmdbAPIKey string `gorm:"column:tmdb_api_key" json:"-"`
