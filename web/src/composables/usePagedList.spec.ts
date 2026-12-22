@@ -221,3 +221,73 @@ describe('usePagedList 移动端「加载更多」(loadMore 追加)', () => {
     expect(paged.rows.value.map((r) => r.id)).toEqual([10])
   })
 })
+
+describe('usePagedList 回归 R1: loadMore 在飞时被整页 load/search 抢占', () => {
+  it('loadMore 挂起时 search() → loadMore 结束后 loadingMore 复位，后续 loadMore 仍可用', async () => {
+    const d1 = defer<{ list: Row[]; total: number }>()
+    const d2 = defer<{ list: Row[]; total: number }>()
+    const d3 = defer<{ list: Row[]; total: number }>()
+    let n = 0
+    const fetch = vi.fn(() => {
+      n += 1
+      if (n === 1) return Promise.resolve({ list: [{ id: 1, name: 'p1' }], total: 3 })
+      if (n === 2) return d1.promise // loadMore(第 2 页) —— 挂起
+      if (n === 3) return d2.promise // search() 触发的整页 load(第 1 页) —— 挂起
+      return d3.promise
+    })
+    const paged = usePagedList<Row>({ fetch, pageSize: 1 })
+    await flushPromises()
+    expect(paged.rows.value.map((r) => r.id)).toEqual([1])
+
+    const more = paged.loadMore() // in-flight, loadingMore=true
+    expect(paged.loadingMore.value).toBe(true)
+
+    paged.search() // 抢占：loadSeq 前进（current 已在第 1 页 → 直接 load）
+    expect(paged.loadingMore.value).toBe(false) // 抢占瞬间即复位（修复前为 true 且永不恢复）
+    expect(paged.loading.value).toBe(true)
+
+    // 旧 loadMore 的响应后到 → 丢弃（不覆盖/不追加）；其 finally 也把 loadingMore 保持 false
+    d1.resolve({ list: [{ id: 2, name: 'p2' }], total: 3 })
+    await more
+    expect(paged.rows.value.map((r) => r.id)).toEqual([1])
+    expect(paged.loadingMore.value).toBe(false)
+
+    // 整页 load 回来
+    d2.resolve({ list: [{ id: 10, name: 'p10' }], total: 3 })
+    await flushPromises()
+    expect(paged.rows.value.map((r) => r.id)).toEqual([10])
+    expect(paged.loading.value).toBe(false)
+
+    // 之后 loadMore 仍能正常追加（不被卡死）
+    const more2 = paged.loadMore()
+    d3.resolve({ list: [{ id: 20, name: 'p20' }], total: 3 })
+    await more2
+    expect(paged.rows.value.map((r) => r.id)).toEqual([10, 20])
+    expect(paged.loadingMore.value).toBe(false)
+  })
+
+  it('loadMore 挂起时直接 load()（重试/翻页）→ loadingMore 复位', async () => {
+    const d1 = defer<{ list: Row[]; total: number }>()
+    const d2 = defer<{ list: Row[]; total: number }>()
+    let n = 0
+    const fetch = vi.fn(() => {
+      n += 1
+      if (n === 1) return Promise.resolve({ list: [{ id: 1, name: 'p1' }], total: 3 })
+      if (n === 2) return d1.promise
+      return d2.promise
+    })
+    const paged = usePagedList<Row>({ fetch, pageSize: 1 })
+    await flushPromises()
+    const more = paged.loadMore()
+    expect(paged.loadingMore.value).toBe(true)
+
+    const reload = paged.load()
+    expect(paged.loadingMore.value).toBe(false)
+    d1.resolve({ list: [{ id: 2, name: 'p2' }], total: 3 })
+    await more
+    d2.resolve({ list: [{ id: 9, name: 'p9' }], total: 3 })
+    await reload
+    expect(paged.rows.value.map((r) => r.id)).toEqual([9])
+    expect(paged.loadingMore.value).toBe(false)
+  })
+})

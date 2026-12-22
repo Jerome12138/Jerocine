@@ -69,6 +69,9 @@ export function usePagedList<T>(options: PagedListOptions<T>): PagedListState<T>
 
   async function load(): Promise<void> {
     const my = ++loadSeq
+    // 被整页 load 抢占的 loadMore 不会再走自己的 finally（loadSeq 已变）→ 这里先复位，
+    // 否则 loadingMore 永远 true，会永久堵死「加载更多」（按钮 loading 不恢复 / 下滑加载失效）。
+    loadingMore.value = false
     loading.value = true
     try {
       const resp = await options.fetch(current.value, pageSize.value)
