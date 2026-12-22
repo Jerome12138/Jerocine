@@ -42,21 +42,27 @@ describe('ManageTabs 页签', () => {
     expect(w.findAll('[role="tab"]')[1]!.classes()).toContain('jc-tab--active')
   })
 
-  it('segment 态(默认): 设计稿 .mseg 分段按钮 —— 容器 jc-mseg; 选中项 jc-mseg__btn--on; 未选无该类', () => {
+  it('segment 态(默认): 圆角矩形分段（非胶囊）—— 容器 jc-segment + bg-elevated + rounded-md; 选中 bg-surface+shadow+text-primary; 未选 text-secondary', () => {
     const w = mount(ManageTabs, { props: { modelValue: 0, tabs: TABS } })
     const list = w.find('[role="tablist"]')
     expect(list.classes()).not.toContain('jc-tabs--underline')
-    expect(list.classes()).toContain('jc-mseg')
+    expect(list.classes()).toContain('jc-segment')
+    expect(list.classes()).toContain('bg-elevated')
+    expect(list.classes()).toContain('rounded-[var(--jc-radius-md)]')
+    expect(list.classes()).not.toContain('rounded-full')
     const btns = w.findAll('[role="tab"]')
-    expect(btns[0]!.classes()).toContain('jc-mseg__btn')
-    expect(btns[0]!.classes()).toContain('jc-mseg__btn--on')
-    expect(btns[1]!.classes()).not.toContain('jc-mseg__btn--on')
+    expect(btns[0]!.classes()).toContain('bg-surface')
+    expect(btns[0]!.classes()).toContain('shadow')
+    expect(btns[0]!.classes()).toContain('text-primary')
+    expect(btns[0]!.classes()).toContain('rounded-[var(--jc-radius-sm)]')
+    expect(btns[1]!.classes()).toContain('text-secondary')
+    expect(btns[1]!.classes()).not.toContain('bg-surface')
   })
 
   it('variant="segment" 显式传入与默认一致', () => {
     const w = mount(ManageTabs, { props: { modelValue: 0, tabs: TABS, variant: 'segment' } })
-    expect(w.find('[role="tablist"]').classes()).toContain('jc-mseg')
-    expect(w.findAll('[role="tab"]')[0]!.classes()).toContain('jc-mseg__btn--on')
+    expect(w.find('[role="tablist"]').classes()).toContain('jc-segment')
+    expect(w.findAll('[role="tab"]')[0]!.classes()).toContain('bg-surface')
   })
 
   it('count > 0 渲染数字徽标, 无 count 不渲染', () => {

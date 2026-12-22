@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="V extends string | number = string">
 /**
  * 统一页签形态（复核 #13 / 规格 §3.3）:
- *  - segment（默认）= 胶囊组，逐像素照抄仪表盘在线明细手写胶囊（D①: pill 渐变按钮组已删除）
+ *  - segment（默认）= 分段页签：容器淡底 + 圆角矩形（不是胶囊），选中项白面+阴影+主文字（2026-12-19 回退 mseg 深色分段）
  *  - underline = 下划线 tab（底边框高亮）
  * 无障碍: role=tablist/tab + aria-selected; 一切项恒 data-focusable（遥控器/键盘）。
  */
@@ -83,15 +83,20 @@ function onSelect(value: V): void {
     </button>
   </div>
 
-  <!-- segment（默认）= 设计稿 .mseg 分段按钮（2026-12-18 对齐）: 容器淡底+细边+内衬 2px; 选中淡 action 底 -->
-  <div v-else class="jc-mseg flex w-fit items-center" role="tablist">
+  <!-- segment（默认）: 分段页签（2026-12-19 回退）—— 容器淡底+圆角矩形（不再是胶囊）；
+       选中 bg-surface+shadow+text-primary / 未选 text-secondary；高/内距/字号随三档令牌自适应 -->
+  <div
+    v-else
+    class="jc-segment flex w-fit items-center rounded-[var(--jc-radius-md)] bg-elevated p-0.5"
+    role="tablist"
+  >
     <button
       v-for="t in props.tabs"
       :key="String(t.value)"
       type="button"
       role="tab"
-      class="jc-mseg__btn transition-colors"
-      :class="{ 'jc-mseg__btn--on': props.modelValue === t.value }"
+      class="rounded-[var(--jc-radius-sm)] px-[var(--jc-ctrl-px)] py-[var(--jc-ctrl-py)] min-h-[var(--jc-ctrl-h)] text-[length:var(--jc-ctrl-fs)] transition-colors"
+      :class="props.modelValue === t.value ? 'bg-surface shadow text-primary' : 'text-secondary'"
       :aria-selected="props.modelValue === t.value"
       data-focusable="true"
       @click="onSelect(t.value)"
@@ -103,32 +108,9 @@ function onSelect(value: V): void {
 </template>
 
 <style scoped>
-/* 设计稿 .mseg（分段页签）：容器 rgba(255,255,255,.05) + 1px 细边 + p2px；按钮 12px / 3px 9px / 6px 圆角；
-   选中：淡 action 底 + 主文字 + 600（原白胶囊 bg-surface+shadow 废止） */
-.jc-mseg {
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--jc-radius-md);
-  background-color: var(--jc-bg-hover);
-  border: 1px solid var(--jc-border-subtle);
-}
-.jc-mseg__btn {
-  padding: 3px 9px;
-  border-radius: var(--jc-radius-sm);
-  font-size: var(--jc-fs-xs);
+.jc-segment .jc-tabs__count {
   color: var(--jc-text-muted);
-  white-space: nowrap;
 }
-.jc-mseg__btn:hover {
-  color: var(--jc-text-primary);
-}
-.jc-mseg__btn--on,
-.jc-mseg__btn--on:hover {
-  background-color: var(--jc-bg-selected);
-  color: var(--jc-text-primary);
-  font-weight: var(--jc-fw-semibold);
-}
-
 /* 设计稿 .chip（筛选片）: 未选 卡片面 + 内描边; 悬停淡底; 选中 action-soft 底 + 1px 实边 */
 .jc-chip {
   background-color: var(--jc-bg-surface);
