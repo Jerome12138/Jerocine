@@ -140,6 +140,24 @@
   卡片有顶部渐变高光与悬停上移；`ManagePanel` 顶部 1px 渐变高光；侧栏渐变底 + 选中项横向渐变 3px 条；
   `ManageTabs` 新增 `variant="chip"`（设计稿 .chip 筛选片，采集源健康档位已用）；`ManageInput` 新增 `prefixIcon`
   （搜索框内嵌放大镜，`.jc-input-wrap` 包裹、input 带 `jc-field--prefix`）。
+- **表单输入类控件：未聚焦不画边框，靠底色区分**（2026-12-19 用户要求，回到「上一版」的观感）：
+  `ManageInput` / `ManageTextarea` / `ManageSelect` 触发钮 / `BasePasswordField` 一律
+  `bg-[var(--jc-field-bg)] + border-transparent`，聚焦才出 `border-ctrl-focus` 描边 + 聚焦环。
+  新令牌 `--jc-field-bg`（暗 `#1c1d22` / 亮 `rgba(15,18,22,.05)`）—— 亮色下 `--jc-bg-elevated` 是白=卡片面，
+  不能拿来当输入框底色，所以单列这个令牌。
+- **描边按钮（`variant="outline"` / EP plain）降级为次要按钮**：边框对齐设计稿 `.btn--secondary` 用
+  `--jc-border-default`（原 `border-strong` 太重）；**不再当常用按钮**——工具栏/批量条/常用操作改用
+  `gradient`（主操作）或 `ghost`（次操作），描边留给错误态「重试」这类低频次要动作。
+- **控件同排等高**：`ManageTabs` 的 segment 容器高 = `--jc-ctrl-h`（项 `h-full`，不再用 `min-h` 撑出 36px）；
+  工具栏里包按钮的普通 `div` 用 `flex items-center`（避免行盒/空白撑高）。
+- **移动端字号跟令牌走**：原先 `reset.css` 的 `@media(max-width:767px){input…font-size:16px!important}`
+  让移动端输入框比桌面（13/14px）还大 —— 已撤，只在 `@supports (-webkit-touch-callout: none)`（iOS Safari）
+  里保留 16px 防聚焦缩放兜底（`PublicHeader` 搜索框同款处理）。
+- **移动端筛选抽屉只在影片管理用**：其余列表页（用户管理 / 注册审核 / 采集失败台账）顶部工具栏已展示全部
+  条件，不再挂 `mobile-filter-drawer` / `#mobile-toolbar`（卡片态直接沿用 `#toolbar` 内联工具栏）。
+- **管理端文档级滚动溢出**（组件样式页"下滑到空白区"的根因）：`ManageCheckbox` 画了 `absolute` 的隐式
+  checkbox 但根 label 没定位 → 绝对定位盒以视口为包含块逃出 `.jc-manage-main` 的裁剪 → 文档 scrollHeight
+  被撑大、窗口可滚到空白。已给 checkbox 根补 `relative`，并给 `.jc-manage-main` 补 `relative` 当兜底容器。
 - **页面级「刷新」按钮已撤**：管理后台只在顶栏 `ManageHeader` 有唯一的「刷新当前页」图标（`refreshManagePage()`
   → 当前视图重挂载）；页面页头/工具栏不再放「刷新 / 手动刷新」按钮（`重试`、`立即刷新榜单`、`刷新指标` 这类
   具体动作按钮保留）。
