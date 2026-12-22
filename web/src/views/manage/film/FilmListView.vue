@@ -260,10 +260,32 @@ onMounted(() => {
       v-model:current="paged.current.value"
       :page-size="paged.pageSize.value"
       @load-more="paged.loadMore()"
+      :loading-more="paged.loadingMore.value"
       empty="未找到影片"
       actions-width="200px"
       @update:page-size="paged.pageSize.value = $event"
     >
+      <!-- 手机档顶部常驻（不随筛选抽屉收起）：搜索 + 状态页签 —— 常用的留在顶部，其余进「筛选」抽屉 -->
+      <template #mobile-toolbar>
+        <div class="flex flex-col gap-[var(--jc-space-2)] w-full">
+          <div class="flex items-center gap-[var(--jc-space-2)]">
+            <div class="flex-1 min-w-0">
+              <ManageInput v-model="params.name" placeholder="影片名关键字" prefix-icon="search" size="sm" @keydown.enter="search" />
+            </div>
+            <ManageButton variant="gradient" size="sm" @click="search">搜索</ManageButton>
+          </div>
+          <div class="flex items-center gap-[var(--jc-space-2)] flex-wrap">
+            <ManageTabs variant="segment" :model-value="status" :tabs="FILM_STATUS_TABS" @update:model-value="switchStatus" />
+            <ManageButton variant="outline" size="sm" @click="collectOpen = true">
+              <BaseIcon name="magic" size="14px" /> 采集新片
+            </ManageButton>
+            <ManageButton variant="ghost" size="sm" @click="manualOpen = true">
+              <BaseIcon name="plus" size="14px" /> 手动新增
+            </ManageButton>
+          </div>
+        </div>
+      </template>
+
       <template #toolbar>
         <div class="flex items-center gap-[var(--jc-space-3)] flex-wrap">
           <ManageTabs variant="segment" :model-value="status" :tabs="FILM_STATUS_TABS" @update:model-value="switchStatus" />

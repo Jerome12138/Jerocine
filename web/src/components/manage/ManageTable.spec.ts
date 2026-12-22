@@ -634,3 +634,63 @@ describe('ManageTable 移动端卡片态：加载更多 + 筛选抽屉（2026-12
     expect(w.findAll('button').some((b) => b.text() === '筛选')).toBe(false)
   })
 })
+
+describe('ManageTable 移动端：下滑自动加载 + 顶部常驻工具条（2026-12-19）', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    forceMode('mobile')
+  })
+
+  function mockScroll(el: HTMLElement, scrollTop: number): void {
+    Object.defineProperty(el, 'scrollHeight', { value: 600, configurable: true })
+    Object.defineProperty(el, 'clientHeight', { value: 400, configurable: true })
+    Object.defineProperty(el, 'scrollTop', { value: scrollTop, configurable: true, writable: true })
+  }
+
+  it('卡片态列表滚近底部 → 自动 emit load-more（无需点按钮）; 未到底不触发', async () => {
+    const w = mount(ManageTable, {
+      props: { columns: cols, rows: [rows[0]!], rowKey: 'id', total: 5, current: 1, pageSize: 1 }
+    })
+    const list = w.find('.jc-card-list').element as HTMLElement
+    mockScroll(list, 50)
+    await w.find('.jc-card-list').trigger('scroll')
+    expect(w.emitted('load-more')).toBeFalsy()
+    list.scrollTop = 190
+    await w.find('.jc-card-list').trigger('scroll')
+    expect(w.emitted('load-more')).toBeTruthy()
+  })
+
+  it('loadingMore=true 或已全部加载（remaining=0）→ 滚动不 emit load-more', async () => {
+    const w = mount(ManageTable, {
+      props: { columns: cols, rows: [rows[0]!], rowKey: 'id', total: 5, current: 1, pageSize: 1, loadingMore: true }
+    })
+    const list = w.find('.jc-card-list').element as HTMLElement
+    mockScroll(list, 200)
+    await w.find('.jc-card-list').trigger('scroll')
+    expect(w.emitted('load-more')).toBeFalsy()
+
+    const w2 = mount(ManageTable, {
+      props: { columns: cols, rows, rowKey: 'id', total: 2, current: 1, pageSize: 20 }
+    })
+    const list2 = w2.find('.jc-card-list').element as HTMLElement
+    mockScroll(list2, 200)
+    await w2.find('.jc-card-list').trigger('scroll')
+    expect(w2.emitted('load-more')).toBeFalsy()
+  })
+
+  it('#mobile-toolbar 常驻显示（含「筛选」按钮）；#toolbar 仍收在抽屉里', async () => {
+    const w = mount(ManageTable, {
+      props: { columns: cols, rows, rowKey: 'id', total: 2, current: 1, pageSize: 20, mobileFilterDrawer: true },
+      slots: {
+        'mobile-toolbar': '<input class="my-mobile" />',
+        toolbar: '<input class="my-filter" />'
+      },
+      global: { stubs: { teleport: true } }
+    })
+    expect(w.find('.my-mobile').exists()).toBe(true)
+    expect(w.find('.my-filter').exists()).toBe(false)
+    const trigger = w.findAll('button').find((b) => b.text() === '筛选')!
+    await trigger.trigger('click')
+    expect(w.find('.my-filter').exists()).toBe(true)
+  })
+})

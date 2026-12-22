@@ -143,7 +143,29 @@ async function resend(row: RegisterApplyRow): Promise<void> {
       :page-size="paged.pageSize.value"
       @update:page-size="paged.pageSize.value = $event"
       @load-more="paged.loadMore()"
+      :loading-more="paged.loadingMore.value"
     >
+      <!-- 手机档顶部常驻：搜索 + 状态筛选 -->
+      <template #mobile-toolbar>
+        <div class="flex flex-col gap-[var(--jc-space-2)] w-full">
+          <div class="flex items-center gap-[var(--jc-space-2)]">
+            <div class="flex-1 min-w-0">
+              <ManageInput v-model="params.keyword" placeholder="用户名 / 邮箱" prefix-icon="search" size="sm" @keydown.enter="paged.search()" />
+            </div>
+            <ManageButton variant="gradient" size="sm" @click="paged.search()">搜索</ManageButton>
+          </div>
+          <div class="w-[140px]">
+            <ManageSelect
+              :model-value="params.status"
+              :options="STATUS_OPTIONS"
+              aria-label="状态筛选"
+              size="sm"
+              @update:model-value="onStatusChange"
+            />
+          </div>
+        </div>
+      </template>
+
       <template #toolbar>
         <!-- 输入框单独给宽度: ManageInput 自身是 w-full, 直接放进 flex 会独占一行把按钮挤到下一行 -->
         <div class="flex flex-wrap items-center gap-[var(--jc-space-2)] sm:flex-nowrap">

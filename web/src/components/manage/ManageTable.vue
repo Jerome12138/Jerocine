@@ -85,6 +85,8 @@ export interface ManageTableProps<U extends Record<string, any>> {
   expandedKeys?: Array<string | number>
   /** 手机档（卡片态）把 #toolbar 收进「筛选」抽屉（设计稿：筛选项收进筛选抽屉） */
   mobileFilterDrawer?: boolean
+  /** 追加下一页中（usePagedList.loadingMore）：下滑加载期间防重复触发 + 按钮 loading */
+  loadingMore?: boolean
 }
 
 const props = withDefaults(defineProps<ManageTableProps<T>>(), {
@@ -99,6 +101,7 @@ const props = withDefaults(defineProps<ManageTableProps<T>>(), {
   selectable: false,
   expandable: false,
   mobileFilterDrawer: false,
+  loadingMore: false,
   selectedKeys: () => [],
   expandedKeys: () => []
 })
@@ -117,6 +120,15 @@ const emit = defineEmits<{
 
 /** 手机档筛选抽屉开关（mobileFilterDrawer 时用） */
 const filterSheetOpen = ref(false)
+
+/** 卡片态列表滚动容器：滚近底部自动触发 load-more（移动端下滑加载，2026-12-19） */
+const cardListRef = ref<HTMLElement | null>(null)
+function onCardListScroll(e: Event): void {
+  const el = e.target as HTMLElement | null
+  if (!el) return
+  const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+  if (nearBottom && remaining.value > 0 && !props.loadingMore) emit('load-more')
+}
 
 /** 移动端「加载更多」还剩多少条（total - 已加载到的 current*pageSize） */
 const remaining = computed(() =>
@@ -191,6 +203,7 @@ defineSlots<{
   cell(props: { row: T; col: TableCellCol<T>; value: unknown }): unknown
   actions(props: { row: T }): unknown
   toolbar(): unknown
+  'mobile-toolbar'(): unknown
   'mobile-card'(props: { row: T; index: number }): unknown
   expand(props: { row: T }): unknown
 }>()
@@ -338,12 +351,22 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
       <slot name="toolbar" />
     </header>
 
-    <!-- 手机档筛选入口（设计稿：筛选项收进筛选抽屉） -->
+    <!-- 手机档顶部条：常驻 #mobile-toolbar（常用搜索/筛选/按钮留顶部）+「筛选」入口（其余收进抽屉） -->
     <div
-      v-if="useCardMode && props.mobileFilterDrawer && $slots.toolbar"
-      class="flex items-center justify-end gap-[var(--jc-space-2)] px-[var(--jc-space-4)] pt-[var(--jc-space-3)]"
+      v-if="useCardMode && ($slots['mobile-toolbar'] || (props.mobileFilterDrawer && $slots.toolbar))"
+      class="flex items-start gap-[var(--jc-space-2)] px-[var(--jc-space-4)] pt-[var(--jc-space-3)]"
     >
-      <ManageButton size="sm" variant="outline" @click="filterSheetOpen = true">筛选</ManageButton>
+      <div v-if="$slots['mobile-toolbar']" class="flex-1 min-w-0">
+        <slot name="mobile-toolbar" />
+      </div>
+      <span v-else class="flex-1" />
+      <ManageButton
+        v-if="props.mobileFilterDrawer && $slots.toolbar"
+        size="sm"
+        variant="outline"
+        class="shrink-0"
+        @click="filterSheetOpen = true"
+      >筛选</ManageButton>
     </div>
 
     <div v-if="props.loading" class="p-[var(--jc-space-5)] flex flex-col gap-[var(--jc-space-3)]">
@@ -356,7 +379,9 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
 
     <div
       v-else-if="useCardMode"
+      ref="cardListRef"
       class="jc-card-list jc-scrollauto jc-scroll-y block min-h-0 flex-1 space-y-[var(--jc-space-3)] overflow-y-auto p-[var(--jc-space-3)]"
+      @scroll="onCardListScroll"
     >
       <article
         v-for="(row, idx) in props.rows"
@@ -647,6 +672,7 @@ function onFilterOptionClick(col: Column<T>, option: ColumnFilterOption): void {
           v-if="remaining > 0"
           variant="outline"
           size="sm"
+          :loading="props.loadingMore"
           @click="emit('load-more')"
         >加载更多（还剩 {{ remaining }} {{ props.totalUnit }}）</ManageButton>
         <span v-else class="text-[length:var(--jc-fs-caption)] text-muted">已全部加载</span>

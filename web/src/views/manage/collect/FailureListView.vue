@@ -43,7 +43,7 @@ const paged = usePagedList<CollectFailure>({
     })),
   immediate: false
 })
-const { rows, total, current, pageSize, loading, loadError, search, load } = paged
+const { rows, total, current, pageSize, loading, loadError, search, load, loadingMore } = paged
 
 const columns = [
   { key: 'sourceId' as const, label: '采集源', width: '160px' },
@@ -176,7 +176,21 @@ onMounted(async () => {
       actions-width="120px"
       @update:page-size="pageSize = $event"
       @load-more="paged.loadMore()"
+      :loading-more="loadingMore"
     >
+      <!-- 手机档顶部常驻：状态页签 + 补采全部 -->
+      <template #mobile-toolbar>
+        <div class="flex items-center gap-[var(--jc-space-2)] w-full flex-wrap">
+          <ManageTabs variant="segment" :model-value="status" :tabs="statusTabs" @update:model-value="switchStatus" />
+          <ManageButton
+            variant="gradient"
+            size="sm"
+            :disabled="busy || !canRecoverAll"
+            @click="recover()"
+          >补采全部待处理</ManageButton>
+        </div>
+      </template>
+
       <template #toolbar>
         <ManageTabs variant="segment" :model-value="status" :tabs="statusTabs" @update:model-value="switchStatus" />
         <div class="flex gap-[var(--jc-space-2)] flex-wrap">

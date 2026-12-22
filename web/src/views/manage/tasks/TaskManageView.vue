@@ -386,7 +386,8 @@ const {
   loading: runsLoading,
   search: searchRuns,
   load: loadRuns,
-  loadMore: loadMoreRuns
+  loadMore: loadMoreRuns,
+  loadingMore: loadingMoreRuns
 } = usePagedList<RunRow>({
   fetch: async (page, size) => {
     const resp = await tasksApi.runs({
@@ -411,7 +412,8 @@ const {
   current: failPage,
   pageSize: failPageSize,
   load: loadFailures,
-  loadMore: loadMoreFailures
+  loadMore: loadMoreFailures,
+  loadingMore: loadingMoreFailures
 } = usePagedList<CollectFailure>({
   fetch: async (page, size) => {
     const resp = await collectApi.failures({ status: 0, page, size }, { silent: true })
@@ -1399,6 +1401,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         row-key="id"
         :loading="runsLoading"
         :total="runTotal"
+        :loading-more="loadingMoreRuns"
         :page-sizes="MANAGE_PAGE_SIZES"
         v-model:current="runPage"
         :page-size="runPageSize"
@@ -1527,6 +1530,7 @@ const tabs = computed<TabItem<TabKey>[]>(() => [
         :rows="failures"
         row-key="id"
         :total="failTotal"
+        :loading-more="loadingMoreFailures"
         :page-sizes="MANAGE_PAGE_SIZES"
         v-model:current="failPage"
         :page-size="failPageSize"
