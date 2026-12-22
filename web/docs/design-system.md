@@ -39,14 +39,14 @@
 - 投影基色：`--jc-shadow-tint`（暗色主题改浅）/ `--jc-glow-tint`；整条阴影用 `--jc-shadow-sm/md/lg/xl/hover`
 - 固定色：`--jc-on-accent`（强调底上的白字）、`--jc-on-warning`（琥珀底上的深字）、`--jc-mask-solid`（CSS mask 用）
 
-## 1.5 主色（2026-12-18 统一：管理端交互主色 = action 蓝青）
+## 1.5 主色（2026-12-19 定稿：管理端交互主色 = 品牌紫；12-18 一度试过蓝青 action，已回紫）
 
-- **主行动色 = `--jc-action*`**（暗 `#38bdf8` / 亮 `#0369a1`，一组：`-hover` `-active` `-ink` `-soft` `-soft-ink` `-ring`）。
+- **主行动色 = `--jc-action*`**（暗 `#9b49e7`→hover `#b366f5` / 亮 `#7c3aed`→hover `#6d28d9`；一组：`-hover` `-active` `-ink` `-soft` `-soft-ink` `-ring`）。
   管理端的**主按钮 / 选中态 / 激活态 / 悬停强调条 / 聚焦**全部用它：侧栏选中条、表格行 hover 3px 条与选中行底
-  （`--jc-bg-selected` 已改蓝青底）、批量条、Tabs（underline/chip）、Select 当前项、Switch / Checkbox 选中、
-  分页当前页、`ManageButton` 的 primary 与 gradient 兼容名（后者不再画紫→青渐变）、`--jc-border-ctrl-focus`
+  （`--jc-bg-selected` 紫底）、批量条、Tabs（underline/chip）、Select 当前项、Switch / Checkbox 选中、
+  分页当前页、`ManageButton` 的 primary 与 gradient 兼容名（solid 实色，不画渐变）、`--jc-border-ctrl-focus`
   与 `--jc-shadow-focus-ring`。
-- **紫色 `--jc-brand-purple` 只做品牌渐变的一头**（Logo / 进度条 / 品牌字），不再做交互态；
+- **青色 `--jc-brand-cyan` 只做品牌渐变的另一头**（Logo / 进度条 / 品牌字），不做交互态；
   **品牌红 `--jc-brand-primary` 只做前台标识色**（后台不用它做按钮/强调）。
 - 卡片描边：`--jc-shadow-card = inset 0 0 0 1px var(--jc-border-subtle)`（四边都有，不是只有顶高光）；
   `ManageCard` 悬停升为 `--jc-border-default` + `--jc-shadow-md`；`ManagePanel` / `ManageTable` / `ManageErrorState`

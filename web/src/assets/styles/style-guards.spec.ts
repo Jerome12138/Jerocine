@@ -40,10 +40,10 @@ describe('样式防呆：CSS 层叠陷阱', () => {
     expect(block![0]).toMatch(/box-shadow:\s*none/)
   })
 
-  it('聚焦描边令牌 = action 蓝青（2026-12-18 主色统一；不得回退成紫色/白色）', () => {
+  it('聚焦描边令牌 = 主色紫（2026-12-19 主色回紫；不得回退成蓝青/白色）', () => {
     const m = theme.match(/--jc-border-ctrl-focus:\s*([^;]+);/)
     expect(m, '--jc-border-ctrl-focus 缺失').not.toBeNull()
-    expect(m![1]).toMatch(/56,\s*189,\s*248/)
+    expect(m![1]).toMatch(/155,\s*73,\s*231/)
   })
 
   it('.jc-scrollauto 常占位 + 滚动链只在「可滚」且「只锁滚动轴」时阻断', () => {
