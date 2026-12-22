@@ -36,7 +36,9 @@ public class PlayerSourceHelper {
         session.isLive = intent.getBooleanExtra(PlayerActivity.EXTRA_IS_LIVE, false);
 
         // v3: 多源模式
-        String sourcesJson = intent.getStringExtra(PlayerActivity.EXTRA_SOURCES_JSON);
+        // 大载荷（超 Binder 事务上限）会落文件、Intent 只带路径 ⇒ 统一用 PlayerPayloadStore.load 读
+        // （2026-12-18 投影仪实测：627KB 的 sources_json 直接走 extras → TransactionTooLargeException 闪退）
+        String sourcesJson = PlayerPayloadStore.load(intent);
         if (sourcesJson != null && !sourcesJson.isEmpty()) {
             int result = parseSources(sourcesJson,
                     intent.getStringExtra(PlayerActivity.EXTRA_CURRENT_SOURCE_ID));

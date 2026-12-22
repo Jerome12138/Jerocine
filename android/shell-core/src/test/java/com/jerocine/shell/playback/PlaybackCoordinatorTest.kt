@@ -9,6 +9,8 @@ import com.jerocine.shell.data.PlaySource
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -34,7 +36,10 @@ class PlaybackCoordinatorTest {
         assertEquals("src_b", payload.currentSourceId)
         assertEquals(1, payload.startIndex)
         assertEquals(12_500, payload.resumeMs)
-        assertEquals(2, Json.parseToJsonElement(payload.sourcesJson).jsonArray.size)
+        // 2026-12-18：只传当前源（全量源→627KB extras→Binder TransactionTooLargeException 闪退）。
+        val arr = Json.parseToJsonElement(payload.sourcesJson).jsonArray
+        assertEquals(1, arr.size)
+        assertEquals("src_b", arr[0].jsonObject["id"]?.jsonPrimitive?.content)
     }
 
     @Test

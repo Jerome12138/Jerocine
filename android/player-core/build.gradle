@@ -95,6 +95,9 @@ dependencies {
     api "androidx.media3:media3-database:${media3Version}"
     implementation "com.google.android.material:material:1.12.0"
     implementation "com.squareup.okhttp3:okhttp:${okhttpVersion}"
+    // Gson：PlayerSourcesRemote 解析 films/{mid}/play 响应（顺带让该解析 JVM 可测；
+    // org.json 在单测环境是 stub 抛 not mocked）
+    implementation 'com.google.code.gson:gson:2.10.1'
     // Kotlin stdlib(与根工程 kotlin-gradle-plugin 2.0.21 配套)
     implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
 

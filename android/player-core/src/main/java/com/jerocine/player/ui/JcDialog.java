@@ -55,6 +55,8 @@ public final class JcDialog {
     private View content;
     private ItemClick onItemClick;
     private boolean autoDismiss = true;
+    /** 列表本身的按键监听（选集弹窗：左右键单击切范围）。 */
+    private android.view.View.OnKeyListener listKeyListener;
     private CharSequence positiveText;
     private Runnable positiveAction;
     private CharSequence negativeText;
@@ -123,6 +125,15 @@ public final class JcDialog {
     /** 点击列表项后是否自动关闭(默认 true)。 */
     public JcDialog stayOnItemClick() {
         this.autoDismiss = false;
+        return this;
+    }
+
+    /**
+     * 给列表本体挂按键监听（返回 true = 消费）—— 选集弹窗用左右键切集范围。
+     * 列表是弹窗首焦点（见 buildListView），按键会先到这里。
+     */
+    public JcDialog onListKey(android.view.View.OnKeyListener l) {
+        this.listKeyListener = l;
         return this;
     }
 
@@ -272,6 +283,7 @@ public final class JcDialog {
             lv.setSelection(focus);
             lv.requestFocus();
         });
+        if (listKeyListener != null) lv.setOnKeyListener(listKeyListener);
         return lv;
     }
 

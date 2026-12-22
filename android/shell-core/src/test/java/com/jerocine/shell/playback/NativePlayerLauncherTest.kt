@@ -29,7 +29,7 @@ class NativePlayerLauncherTest {
     }
 
     @Test
-    fun buildNativePlayerPayloadPreservesSourcesAndEpisodes() {
+    fun buildNativePlayerPayloadSendsOnlyCurrentSource() {
         val info = PlayInfoResp(
             detail = FilmDetail(
                 mid = 42,
@@ -71,10 +71,14 @@ class NativePlayerLauncherTest {
         assertEquals("42", payload.filmId)
         assertEquals("测试片", payload.filmName)
 
+        // 2026-12-18：只传当前源（全量 24 源×2146 集 → 627KB 塞 extras 撞 Binder 上限 → 播放闪退）。
+        // 其余源由播放器自己从服务器拉（带 filmId + apiBase）。
         val sources = Json.parseToJsonElement(payload.sourcesJson).jsonArray
-        assertEquals("src_a", sources[0].jsonObject["id"]?.jsonPrimitive?.content)
-        assertEquals("https://cdn/a01.m3u8", sources[0].jsonObject["episodes"]?.jsonArray?.get(0)?.jsonObject?.get("url")?.jsonPrimitive?.content)
-        assertEquals("src_b", sources[1].jsonObject["id"]?.jsonPrimitive?.content)
-        assertEquals("测试片 · 02", sources[1].jsonObject["episodes"]?.jsonArray?.get(1)?.jsonObject?.get("title")?.jsonPrimitive?.content)
+        assertEquals(1, sources.size)
+        assertEquals("src_b", sources[0].jsonObject["id"]?.jsonPrimitive?.content)
+        assertEquals(
+            "测试片 · 02",
+            sources[0].jsonObject["episodes"]?.jsonArray?.get(1)?.jsonObject?.get("title")?.jsonPrimitive?.content
+        )
     }
 }

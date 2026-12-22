@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import com.jerocine.player.LivePlayerActivity
 import com.jerocine.player.PlayerActivity
+import com.jerocine.player.PlayerPayloadStore
 import com.jerocine.shell.playback.NativePlayerPayload
 import com.jerocine.shell.settings.SkipPolicy
 import com.jerocine.shell.platform.SkipPrefs
@@ -24,7 +25,9 @@ fun launchNativePlayer(context: Context, payload: NativePlayerPayload) {
         return
     }
     val intent = Intent(context, PlayerActivity::class.java).apply {
-        putExtra(PlayerActivity.EXTRA_SOURCES_JSON, payload.sourcesJson)
+        // sources_json 不直接 putExtra：大载荷（如 2146 集 / 627KB）会撞 Binder 事务上限
+        // （TransactionTooLargeException → 每次播放闪退）。下面统一走 PlayerPayloadStore：
+        // 小载荷仍进 extras，大载荷写文件、Intent 只带路径。
         putExtra(PlayerActivity.EXTRA_CURRENT_SOURCE_ID, payload.currentSourceId)
         putExtra(PlayerActivity.EXTRA_START_INDEX, payload.startIndex)
         putExtra(PlayerActivity.EXTRA_RESUME_MS, payload.resumeMs)
@@ -42,9 +45,14 @@ fun launchNativePlayer(context: Context, payload: NativePlayerPayload) {
         putExtra(PlayerActivity.EXTRA_FILM_ID, payload.filmId)
         putExtra(PlayerActivity.EXTRA_FILM_NAME, payload.filmName)
         putExtra(PlayerActivity.EXTRA_IS_LIVE, payload.isLive)
-        // 直播指南列按需拉 EPG 的接口根（影片不用，传空无副作用）
-        putExtra(PlayerActivity.EXTRA_API_BASE, payload.apiBase)
+        // 接口根：影片也要传 —— 播放器自己拿它拉全量源（/films/{mid}/play）+ 咪咕签名配置。
+        // payload.apiBase 缺省空（buildNativePlayerPayload 不填）→ 用壳层装配的 effectiveApiBase 兜底。
+        putExtra(
+            PlayerActivity.EXTRA_API_BASE,
+            payload.apiBase.ifBlank { com.jerocine.shell.data.ServiceLocator.effectiveApiBase },
+        )
     }
+    PlayerPayloadStore.putInto(intent, context, payload.sourcesJson)
     context.startActivity(intent)
 }
 

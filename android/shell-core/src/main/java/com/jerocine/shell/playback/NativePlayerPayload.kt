@@ -86,7 +86,11 @@ fun buildNativePlayerPayload(
     val startIndex = requestedEpisode.coerceIn(0, selected.episodes.lastIndex)
 
     return NativePlayerPayload(
-        sourcesJson = Json.encodeToString(sources),
+        // 只传「当前源」：全量源（24 源 × 2146 集 ≈ 627KB）直接塞 Intent extras 会撞 Binder
+        // 事务上限 → TransactionTooLargeException → 每次播放闪退（2026-12-18 投影仪实测）。
+        // 其余源由播放器自己向服务端拉 `/films/{mid}/play`（带 apiBase + filmId）；进程内存缓存，不落文件；
+        // 打开切源弹窗时再自动刷新（见 PlayerActivity.maybeBootstrapSources / requestSourcesRefresh）。
+        sourcesJson = Json.encodeToString(listOf(selected)),
         currentSourceId = selected.id,
         startIndex = startIndex,
         resumeMs = (resumeSec * 1000).toLong().coerceAtLeast(0L),

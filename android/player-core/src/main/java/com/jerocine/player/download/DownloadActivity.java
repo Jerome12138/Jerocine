@@ -24,6 +24,7 @@ import androidx.core.content.ContextCompat;
 
 import com.jerocine.player.JerocinePlayer;
 import com.jerocine.player.PlayerActivity;
+import com.jerocine.player.PlayerPayloadStore;
 import com.jerocine.player.PlayerSession;
 import com.jerocine.player.R;
 import com.jerocine.player.ui.GlassToast;
@@ -125,7 +126,7 @@ public class DownloadActivity extends AppCompatActivity {
         if (filmId == null) filmId = "";
         filmName = in.getStringExtra(PlayerActivity.EXTRA_FILM_NAME);
         if (filmName == null) filmName = "";
-        String sourcesJson = in.getStringExtra(PlayerActivity.EXTRA_SOURCES_JSON);
+        String sourcesJson = PlayerPayloadStore.load(in);
         if (sourcesJson != null && !sourcesJson.isEmpty()) {
             this.sourcesJson = sourcesJson;
             sources = parseSources(sourcesJson);
@@ -1715,7 +1716,7 @@ public class DownloadActivity extends AppCompatActivity {
         boolean sameFilm = t.filmId != null && !t.filmId.isEmpty() && t.filmId.equals(filmId);
         if (sameFilm && sourcesJson != null && !sourcesJson.isEmpty()
                 && indexOfSourceKey(t.sourceKey) >= 0) {
-            i.putExtra(PlayerActivity.EXTRA_SOURCES_JSON, sourcesJson);
+            PlayerPayloadStore.putInto(i, this, sourcesJson);
             i.putExtra(PlayerActivity.EXTRA_CURRENT_SOURCE_ID, t.sourceKey);
             i.putExtra(PlayerActivity.EXTRA_START_INDEX, t.episode);
             i.putExtra(PlayerActivity.EXTRA_FILM_ID, t.filmId);

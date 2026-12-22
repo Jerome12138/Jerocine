@@ -200,6 +200,11 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
     /** 产生 {@link #lastProbeResults} 时的影片 id —— 看门狗换片守卫必须比对这个,
      *  而不是拿当前 filmId 自比(那等于恒真, 评审 F1); 换片(onNewIntent)时与结果一起清 */
     private String lastProbeFilmId;
+    /** 全量源后台刷新在途标记：直接存 filmId（null = 无在途）。
+     *  用 filmId 而非 boolean：换片(onNewIntent) 时旧片的在途响应不得阻断新片拉取 */
+    private String sourcesRefreshInFlightFilm;
+    /** 手动「测速」在途标志 */
+    private boolean manualProbeInFlight;
     /** 看门狗定时器 — onDestroy 与其它 handler 一并清理 */
     private final Handler stallHandler = new Handler(Looper.getMainLooper());
     /** 本轮 STATE_BUFFERING 起点(elapsedRealtime); 0=未在计时 */
@@ -244,6 +249,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
         hideSystemUi();
 
         session = new PlayerSession(this);
+        // 切源弹窗 → 宿主 的动作通道（2026-12-18）：打开弹窗自动刷新全量源 / 「测速」按钮
+        session.sourcesRefreshRequester = this::requestSourcesRefresh;
+        session.sourceProbeRequester = this::manualSourceProbe;
         // 上一次播放已经不是直播了 → 清掉「冷启动续播直播」标记（用户 2026-12-04 要求）。
         // 放在这里而不是 onDestroy：进点播即事实成立，不用等退出。
         com.jerocine.player.data.LiveResume.mark(this, false, System.currentTimeMillis());
@@ -373,6 +381,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
         } else {
             initPlayer();
             sourceHelper.startFromIntent(getIntent());
+            // 启动只传当前源（壳层瘦身）⇒ 其余源先用进程内存缓存补全，再后台向服务器动态刷新（2026-12-18）
+            maybeBootstrapSources();
             // 单集本地清单(下载页无上下文播单集): 把清单登记进本地副本表,
             // 之后 isEpisodePlayingLocal(0) 恒为 true —— 角标/按钮/自愈/预取与"已下载集播本地"同轨。
             if (session.isSingleLocalPlaylist() && !session.currentRawUrls.isEmpty()) {
@@ -1249,6 +1259,8 @@ private static String failedRequestUrl(Throwable error) {
         disarmStallWatchdog();
         session.sourceManuallyPicked = false;
         sourceHelper.startFromIntent(intent);
+        // 换片/重进：同样补全全量源（进程内存缓存 → 向服务器动态刷新，2026-12-18）
+        maybeBootstrapSources();
         // 后台源测速排程(P2b, D⑦): onNewIntent 与 onCreate 均可为「首次」(hasProbed 去重)
         maybeScheduleSourceProbe();
     }
@@ -1798,6 +1810,95 @@ private static String failedRequestUrl(Throwable error) {
         showCenterToast(next ? "并行缓冲已开启： 3 路并发写缓存" : "并行缓冲已关闭", 2000);
     }
 
+    // ============================ 全量片源自取（启动只传当前源的配套，2026-12-18） ============================
+
+    /**
+     * 启动/换片后：载荷里只有当前源（壳层瘦身，防 627KB extras 撞 Binder 上限闪退），
+     * 其余源先用**进程内存**缓存（同一进程内的上一片数据）即时补全，再向服务器刷新。
+     * 老载荷（全量源）或本地文件/单 URL/直播 直接跳过。
+     */
+    private void maybeBootstrapSources() {
+        if (session.localPlayback || session.currentBypassFilter) return;
+        if (session.isLiveNow()) return;
+        if (session.sourceList.size() != 1) return; // 已经是全量源（老载荷）或尚未装载
+        String fid = filmId();
+        if (fid.isEmpty()) return;
+        ArrayList<PlayerSession.SourceData> cached = PlayerSourcesRemote.recall(fid);
+        if (cached != null) applyFreshSources(cached);
+        requestSourcesRefresh();
+    }
+
+    /** 合并 fresh 全量源并刷新 UI（保持当前源/播放不中断）。 */
+    private void applyFreshSources(ArrayList<PlayerSession.SourceData> fresh) {
+        int newIdx = PlayerSourcesRemote.mergeInPlace(session.sourceList,
+                session.currentSourceIndex, fresh);
+        if (newIdx < 0) return;
+        session.currentSourceIndex = newIdx;
+        // 源表变了：单源时早退的探测排程现在可能成立（首次才排，已排过不重排）
+        maybeScheduleSourceProbe();
+        if (dialogHelper != null) dialogHelper.onSourcesUpdated();
+    }
+
+    /** 后台刷新全量源（同一片在途去重）；失败（sources=null）不覆盖旧列表。 */
+    private void requestSourcesRefresh() {
+        final String fid = filmId();
+        String apiBase = getIntent().getStringExtra(EXTRA_API_BASE);
+        if (fid.isEmpty() || apiBase == null || apiBase.trim().isEmpty()) return;
+        if (fid.equals(sourcesRefreshInFlightFilm)) return; // 该片已有在途刷新
+        sourcesRefreshInFlightFilm = fid;
+        final OkHttpClient client = mediaHttp != null ? mediaHttp : buildMediaHttp();
+        PlayerSourcesRemote.fetchAsync(apiBase, fid, client, sources -> {
+            if (fid.equals(sourcesRefreshInFlightFilm)) sourcesRefreshInFlightFilm = null;
+            if (isFinishing() || isDestroyed()) return;
+            if (!fid.equals(filmId())) {
+                // 换片（onNewIntent）后旧片的响应才到：丢弃，并为新片重新拉一次
+                requestSourcesRefresh();
+                return;
+            }
+            if (sources == null) return; // 失败不覆盖旧列表
+            applyFreshSources(sources);
+        });
+    }
+
+    /** 切源弹窗「测速」按钮：立刻一轮源测速（绕过节流，用户显式动作），完成后刷新弹窗显示。 */
+    private void manualSourceProbe() {
+        if (session.sourceList.size() < 2) {
+            showCenterToast("仅一个源, 无需测速", 1500);
+            return;
+        }
+        if (manualProbeInFlight) return;
+        manualProbeInFlight = true;
+        final List<PlayerSession.SourceData> sources = new ArrayList<>(session.sourceList);
+        final int curEp = session.player != null ? session.player.getCurrentMediaItemIndex() : 0;
+        final String probedFilmId = filmId();
+        final List<String> curTitles = session.sourceList.get(session.currentSourceIndex).titles;
+        SourceProbeHelper.probe(sources, curEp, curTitles, results -> {
+            manualProbeInFlight = false;
+            if (isFinishing() || isDestroyed()) return;
+            lastProbeResults = results;
+            lastProbeFilmId = probedFilmId;
+            session.speedById = buildSpeedById(sources, results);
+            boolean anySuccess = false;
+            for (SourceSpeedRanker.Result r : results) anySuccess |= r.ok;
+            SourceProbeThrottle.processWide().recordRound(
+                    android.os.SystemClock.elapsedRealtime(), anySuccess);
+            if (dialogHelper != null) dialogHelper.onSourcesUpdated();
+        });
+    }
+
+    /** 测速结果按源 id 建映射（弹窗显示用）：results 与 sources 同序同长。 */
+    private static java.util.Map<String, SourceSpeedRanker.Result> buildSpeedById(
+            List<PlayerSession.SourceData> sources, List<SourceSpeedRanker.Result> results) {
+        java.util.Map<String, SourceSpeedRanker.Result> m = new java.util.HashMap<>();
+        if (sources == null || results == null) return m;
+        for (SourceSpeedRanker.Result r : results) {
+            if (r.sourceIndex < 0 || r.sourceIndex >= sources.size()) continue;
+            String id = sources.get(r.sourceIndex).id;
+            if (id != null && !id.isEmpty()) m.put(id, r);
+        }
+        return m;
+    }
+
     // ============================ 后台源测速择优(P2b, buffer-perf 规格 D⑦/D⑧) ============================
 
     /**
@@ -1932,6 +2033,8 @@ private static String failedRequestUrl(Throwable error) {
         final int probeCurEp = session.player != null ? session.player.getCurrentMediaItemIndex() : -1;
         final int snapshotCurSourceIndex = session.currentSourceIndex;
         final List<PlayerSession.SourceData> sources = new ArrayList<>(session.sourceList);
+        // 测速结果给切源弹窗显示用（按源 id 映射，源表顺序变也不怕）
+        session.speedById = buildSpeedById(sources, results);
         ALIGN_EXECUTOR.execute(() -> {
             AlignableOutcome outcome = alignableIn(results, probeCurEp, snapshotCurSourceIndex, sources);
             runOnUiThread(() -> applyProbeDecision(
@@ -2115,8 +2218,8 @@ private static String failedRequestUrl(Throwable error) {
         Intent i = new Intent(this, com.jerocine.player.download.DownloadActivity.class);
         i.putExtra(EXTRA_FILM_ID, filmId());
         i.putExtra(EXTRA_FILM_NAME, getIntent().getStringExtra(EXTRA_FILM_NAME));
-        String sourcesJson = getIntent().getStringExtra(EXTRA_SOURCES_JSON);
-        if (sourcesJson != null) i.putExtra(EXTRA_SOURCES_JSON, sourcesJson);
+        // 大载荷（sources_json）走 PlayerPayloadStore 转成文件路径，不直接塞 extras（会撞 Binder 上限）
+        PlayerPayloadStore.putInto(i, this, PlayerPayloadStore.load(getIntent()));
         startActivity(i);
     }
 

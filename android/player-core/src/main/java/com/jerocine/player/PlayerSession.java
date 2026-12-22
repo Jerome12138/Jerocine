@@ -169,6 +169,22 @@ public class PlayerSession {
      */
     volatile boolean sourceManuallyPicked = false;
 
+    /**
+     * 最近一轮源测速结果（key = 源 id，value = 结果；null = 未测）。
+     * 2026-12-18：供切源弹窗列表显示速度（「320ms」/「测速失败」）。
+     * key 用 id 而非下标 —— 全量源刷新后源表顺序/长度可能变（见 PlayerSourcesRemote.mergeInPlace）。
+     */
+    volatile java.util.Map<String, SourceSpeedRanker.Result> speedById;
+
+    /**
+     * 切源弹窗 → 宿主 的动作通道（PlayerActivity 装配时注入；null = 不支持/未装配）。
+     * 为什么不用 Host 接口：Host 已有多个测试匿名实现，加方法会连带改测。
+     */
+    /** 「打开切源弹窗时」：向服务器刷新全量源（启动只传当前源，其余源自取）。 */
+    volatile Runnable sourcesRefreshRequester;
+    /** 「测速」按钮：立刻发起一轮源测速（绕过节流，用户显式动作）。 */
+    volatile Runnable sourceProbeRequester;
+
     // ===== 广告过滤 =====
     volatile boolean adFilterOn = true;
     volatile List<String> currentRawUrls = new ArrayList<>();
