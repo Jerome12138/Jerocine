@@ -34,7 +34,6 @@ import ManageBatchBar from '@/components/manage/ManageBatchBar.vue'
 import ManageRankList from '@/components/manage/ManageRankList.vue'
 import type { ManageRankItem } from '@/components/manage/ManageRankList.vue'
 import ManageEntityCell from '@/components/manage/ManageEntityCell.vue'
-import ManageSwitchRow from '@/components/manage/ManageSwitchRow.vue'
 import BaseImage from '@/components/base/BaseImage.vue'
 import BaseLightbox from '@/components/base/BaseLightbox.vue'
 import BasePasswordField from '@/components/base/BasePasswordField.vue'
@@ -458,8 +457,8 @@ const rows = reactive<DemoRow[]>([
         <div class="jc-gallery__box flex flex-col gap-2">
           <ManageEntityCell title="深空回响" sub="ID 10482" :image="''" />
           <ManageEntityCell title="潮汐之上" sub="ID 10478" />
-          <ManageSwitchRow v-model="switchRowVal" title="启用采集" desc="关闭后采集任务不再执行" />
-          <ManageSwitchRow :model-value="false" title="另一开关行" desc="行底发丝线，最后一行无线" />
+          <BaseSwitchRow v-model="switchRowVal" title="启用采集" desc="关闭后采集任务不再执行（开关行统一用 BaseSwitchRow：原 ManageSwitchRow 已删）" />
+          <BaseSwitchRow :model-value="false" title="另一开关行" desc="开关行未选中态也要看得见轨道（--jc-toggle-off）" />
         </div>
       </div>
       <ManageFormActions

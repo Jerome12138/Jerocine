@@ -86,7 +86,7 @@
 ## 3. 组件（唯一公共组件清单）
 
 - **通用原语（跨前台/后台）**：`components/base/*`
-  `BaseButton` `BaseIcon` `BaseTag` `BaseSwitch` `BaseSwitchRow` `BaseEmpty` `BaseSkeleton`
+  `BaseButton` `BaseIcon` `BaseTag` `BaseSwitch` `BaseSwitchRow`（开关行唯一件；原 `ManageSwitchRow` 已于 2026-12-19 删除） `BaseEmpty` `BaseSkeleton`
   `BasePagination` `BaseDialog` `BaseConfirmDialog` `BaseImage` `BaseLightbox` `BaseThemeToggle`
 - **管理端控件（EP 风格 API）**：`components/manage/*`
   `ManageButton` `ManageIconButton` `ManageInput` `ManageTextarea` `ManageSelect` `ManageCheckbox`
@@ -95,7 +95,7 @@
   `ManageBatchBar`（.batchbar 批量操作条：已选 N 项 + 批量动作 + 取消选择；`ManageTable` `selectable` + `v-model:selected-keys` 配合）
   `ManageRankList`（.rank-row 排行行：序号 / 可选封面 / 名称 / 值；传 `to` 整行可点。埋点 Top 榜已用）
   `ManageEntityCell`（.tbl .name 名称单元：30×40 缩略 + 名称 + 副标 ID；影片列表已用）
-  `ManageSwitchRow`（.switch-row 开关行：标题 + 说明 + 开关，整行可点、末行无线）
+
   `ManageFormActions` 新增 `bar` + `note`（设计稿 .sticky-actions 底部操作卡形态）。
   `BaseEmpty` 新增 `variant="panel"`（设计稿 .empty：虚线边 + 30px 图标；`ManageTable` 空态已用），默认款不变。
 - **管理端页面骨架（2026-12-18 设计稿「后台页面」落位）**：`components/manage/*`
@@ -145,6 +145,15 @@
   具体动作按钮保留）。
 - **侧栏菜单五段**：概览 / 内容 / 采集与任务 / 用户 / 系统（`manageMenu.ts`）。原「采集任务」页
   （CollectJobsView）已删——功能被任务中心「近期任务」页签覆盖。
+
+### 重复控件对的处置（2026-12-19 定）
+
+| 对 | 处置 | 理由 |
+|---|---|---|
+| `BaseButton` / `ManageButton` | **并存，分工**：前台与认证只用 BaseButton（variant 风格）；后台只用 ManageButton（EP 风格 type/plain/size）。后台页面不得再引 BaseButton | API 风格不同，强行合并会破坏 30+ 后台调用点与前台 18 处调用 |
+| `BaseSwitch` / `ManageSwitch` | **并存，同色**：两件共用 `--jc-action`（选中）/ `--jc-toggle-off`（未选）令牌，视觉一致；BaseSwitch 是纯视觉件（前台 SettingsView / 跳过弹窗），ManageSwitch 带 loading / 内联文字 / size | 之前 BaseSwitch 选中用品牌红、未选用 `--jc-bg-surface`（同底色→看不见），已改成同一套令牌 |
+| `BaseSwitchRow` / `ManageSwitchRow` | **合并**：删 `ManageSwitchRow`（唯一调用点是展示页）；开关行统一用 `BaseSwitchRow` | 真正的重复件；BaseSwitchRow 已有 role=switch / aria-checked / 整行可点 |
+| `BaseTag` / `StatusTag` | **不是重复**：StatusTag 是 BaseTag 的「状态值 → 标签」映射薄壳（8 行），保留 | 复用关系，不是两份实现 |
 
 ### 硬规则
 
