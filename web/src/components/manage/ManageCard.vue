@@ -8,7 +8,7 @@ import BaseIcon from '@/components/base/BaseIcon.vue'
  * 图标底色用语义 tone（2026-12-18 令牌统一：原 tint="from-[#xxx] to-[#yyy]" 的
  * Tailwind 色值字符串已废除 —— 颜色只能来自令牌）。
  *
- * 2026-12-18 按设计稿补：顶部 1px 渐变高光 + 悬停上移（.tile::before / .tile:hover）、
+ * 2026-12-18 按设计稿补：顶部 1px 渐变高光（.tile::before）、描边环、悬停描边变亮 + 抬升阴影（不上移，防顶部裁切）、
  * 可选 sparkline（.spark）与涨跌 pill（.tile__pill）。
  *
  *   <ManageCard :value="12" label="运行中任务" icon="clock" tone="purple" />
@@ -105,7 +105,7 @@ const sparkArea = computed(() => spark.value?.area ?? '')
 
 <style scoped>
 /* 卡片描边（四边 1px inset 环，设计稿 .tile: inset 0 0 0 1px var(--b-subtle)）
-   + 顶部 1px 渐变高光 + 悬停上移/描边变亮/抬升阴影（.tile::before / .tile:hover） */
+   + 顶部 1px 渐变高光 + 悬停描边变亮/抬升阴影（.tile::before / .tile:hover；不上移） */
 .jc-mcard {
   position: relative;
   box-shadow: var(--jc-shadow-card);

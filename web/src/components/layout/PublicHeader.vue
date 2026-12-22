@@ -2194,7 +2194,7 @@ async function submitChangePwd(): Promise<void> {
  * 未选中/未悬浮不加粗(常规字重), 仅选中态加粗标记 */
 .jc-mnav--side .jc-mnav__link {
   font-size: var(--jc-fs-base);
-  font-weight: var(--jc-fw-normal);
+  font-weight: var(--jc-fw-regular);
 }
 /* 侧栏悬浮态(2026-10-10 用户定稿): 不加任何背景, 仅提亮文字。
  * 必须声明在选中态规则之前 —— 悬浮选中项时若这条在后会清掉渐变背景,

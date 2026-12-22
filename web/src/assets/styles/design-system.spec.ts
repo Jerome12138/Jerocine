@@ -9,7 +9,9 @@ import { dirname, resolve, relative } from 'node:path'
  * 1. 令牌唯一事实来源 = theme.css；亮/暗两套语义颜色必须成对，且亮色块不得混入尺度令牌。
  * 2. 主题只有 亮/暗 两套（不做高对比主题），切换属性是 <html data-theme>。
  * 3. 组件与页面不得出现颜色字面量（hex / rgb() / rgba() / hsl()）—— 颜色一律 var(--jc-*)。
- * 4. 「有公共组件就不许自己写控件」：视图里的裸 <button>/<input>/<textarea> 只减不增（基线 35）。
+ * 4. 「有公共组件就不许自己写控件」：视图里的裸 <button>/<input>/<textarea> 只减不增（基线见 BASELINE）。
+ * 5. `var(--jc-*)` 引用到的令牌必须在 theme.css 有定义，或是同文件注入的局部令牌（R2/R5：拼错的令牌
+ *    `--jc-on-media` / `--jc-border` 等会让整条 CSS 静默失效，此前没有守卫）。
  */
 const here = dirname(fileURLToPath(import.meta.url))
 const SRC = resolve(here, '../..')
@@ -136,8 +138,8 @@ describe('颜色字面量零容忍（唯一允许 hex/rgb 的位置是 theme.css
 
 describe('组件复用纪律（有公共组件就不许自己写控件）', () => {
   const RAW_CONTROL = /<(button|input|textarea|select)\b/g
-  /** 2026-12-18 存量基线：只减不增。改完一处就顺手把基线调低（见 web/docs/design-system.md） */
-  const BASELINE = 49
+  /** 存量基线（2026-12-19 复核后收紧）：只减不增。改完一处就顺手把基线调低（见 web/docs/design-system.md） */
+  const BASELINE = 44
 
   it('视图里裸写表单/按钮控件的数量不得超过基线（只减不增）', () => {
     let n = 0
@@ -175,5 +177,37 @@ describe('主色统一（管理端交互主色 = action 紫，2026-12-19 回紫�
     expect(dark).toMatch(/--jc-action:\s*#9b49e7/)
     const light = block(":root[data-theme='light'] {")
     expect(light).toMatch(/--jc-action:\s*#7c3aed/)
+  })
+})
+
+describe('令牌引用必须有定义（var(--jc-*) 不得指向不存在的令牌）', () => {
+  const DEFINED = new Set([...theme.matchAll(/(--jc-[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
+
+  /** 跨组件共享的「运行时注入令牌」（由布局壳注入、后代组件继承使用 —— 如 PublicLayout 注入的侧栏留白） */
+  const SHARED_INJECTED = new Set(['--jc-side-pad'])
+
+  /** 组件内自己注入的局部令牌（<style> / :style 对象键 / setProperty）—— 同文件出现即算有定义 */
+  function localTokens(text: string): Set<string> {
+    const local = new Set<string>()
+    for (const m of text.matchAll(/(?<![\w-])(--jc-[a-z0-9-]+)\s*:/g)) local.add(m[1])
+    for (const m of text.matchAll(/setProperty\(\s*['"`](--jc-[a-z0-9-]+)/g)) local.add(m[1])
+    for (const m of text.matchAll(/['"](--jc-[a-z0-9-]+)['"]\s*:/g)) local.add(m[1])
+    return local
+  }
+
+  it('src 下 .vue 与 reset.css 的 var(--jc-*) 全都在 theme.css 有定义（或同文件注入）', () => {
+    const vuln: string[] = []
+    const files = [...walkVue(SRC), resolve(here, 'reset.css')]
+    for (const f of files) {
+      const text = stripComments(readFileSync(f, 'utf8'))
+      const local = localTokens(text)
+      for (const m of text.matchAll(/var\(\s*(--jc-[a-z0-9-]+)/g)) {
+        const tok = m[1]
+        if (DEFINED.has(tok) || local.has(tok) || SHARED_INJECTED.has(tok)) continue
+        vuln.push(`${relative(SRC, f)} :: ${tok}`)
+      }
+      // 带引号的动态拼名（如 var(--jc-x-${n})）不在本守卫范围
+    }
+    expect([...new Set(vuln)]).toEqual([])
   })
 })

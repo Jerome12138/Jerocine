@@ -221,7 +221,7 @@ onMounted(load)
         />
       </ManageFormField>
 
-      <div class="border-t border-[var(--jc-border)]" />
+      <div class="border-t border-[var(--jc-border-default)]" />
 
       <div class="flex flex-col gap-[var(--jc-space-4)]">
         <header class="flex items-center gap-[var(--jc-space-3)]">
@@ -298,7 +298,7 @@ onMounted(load)
       <ManageFormActions :busy="submitting" confirm-text="保存" cancel-text="重置" @cancel="load" />
     </form>
 
-    <div class="border-t border-[var(--jc-border)]" />
+    <div class="border-t border-[var(--jc-border-default)]" />
 
     <section>
       <header class="mb-[var(--jc-space-3)]">

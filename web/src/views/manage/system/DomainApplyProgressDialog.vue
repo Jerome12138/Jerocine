@@ -82,7 +82,7 @@ onBeforeUnmount(stop)
     </div>
 
     <!-- 进度 -->
-    <div class="flex flex-col gap-[var(--jc-space-2)] rounded-[var(--jc-radius-md)] bg-[var(--jc-bg-subtle)] p-[var(--jc-space-4)]">
+    <div class="flex flex-col gap-[var(--jc-space-2)] rounded-[var(--jc-radius-md)] bg-[var(--jc-bg-inset)] p-[var(--jc-space-4)]">
       <div class="flex items-baseline gap-[var(--jc-space-2)]">
         <span class="text-3xl font-[var(--jc-fw-semibold)] tabular-nums leading-none">{{ pct }}%</span>
         <span class="text-xs text-muted tabular-nums">

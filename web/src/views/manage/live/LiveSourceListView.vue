@@ -423,7 +423,7 @@ function chipStyle(value: string): Record<string, string> {
     background: on ? 'var(--jc-action-soft)' : 'transparent',
     borderColor: on ? 'var(--jc-action)' : 'var(--jc-border-default)',
     color: on ? 'var(--jc-action-soft-ink)' : 'var(--jc-text-secondary)',
-    fontWeight: on ? 'var(--jc-fw-semibold)' : 'var(--jc-fw-normal)'
+    fontWeight: on ? 'var(--jc-fw-semibold)' : 'var(--jc-fw-regular)'
   }
 }
 
@@ -1258,7 +1258,7 @@ onMounted(async () => {
 <style scoped>
 /* 加载失败错误块样式已收口 ManageErrorState plain 形态(§6 组合组件) */
 .jc-livemgr__danger {
-  color: var(--jc-danger, var(--jc-danger));
+  color: var(--jc-danger);
 }
 
 /* ---------- 两栏骨架: 左源栏 260px 固定 + 右频道区吃满 ---------- */
@@ -1313,7 +1313,7 @@ onMounted(async () => {
 .jc-livemgr__srcpane-title em {
   margin-left: 4px;
   font-style: normal;
-  font-weight: var(--jc-fw-normal);
+  font-weight: var(--jc-fw-regular);
   color: var(--jc-text-secondary);
 }
 .jc-livemgr__srcpane-search {
@@ -1354,7 +1354,7 @@ onMounted(async () => {
 .jc-srccard:hover {
   background-color: var(--jc-bg-elevated);
 }
-/* 选中态: 左 2.5px 渐变竖条 + 淡蓝青底（主色 = action） */
+/* 选中态: 左 2.5px 竖条 + 淡紫底（主色 = --jc-action，2026-12-19 回紫） */
 .jc-srccard.is-sel {
   background-color: var(--jc-action-soft);
   border-color: var(--jc-action);
@@ -1402,7 +1402,7 @@ onMounted(async () => {
   white-space: nowrap;
 }
 .jc-srccard__fail {
-  color: var(--jc-danger, var(--jc-danger));
+  color: var(--jc-danger);
 }
 .jc-dot {
   flex: 0 0 auto;

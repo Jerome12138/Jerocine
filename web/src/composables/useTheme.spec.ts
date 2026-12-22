@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
  *  2. 前台（surface='public'）即使存量偏好 light 也强制暗色，且不改写存储偏好；
  *  3. 进管理后台（syncThemeSurface('manage')）→ 存量 light 自动生效；
  *  4. 管理后台 toggle/setTheme 写存储；回前台再回后台恢复；
- *  5. 纯函数 resolveTheme 的取值规则。
+ *  5. 站点级默认主题（adminDefaultTheme）只作用于未自选过主题的用户。
  */
 describe('useTheme（亮色只给管理后台）', () => {
   const ORIGINAL = document.documentElement.getAttribute('data-theme')
@@ -78,16 +78,6 @@ describe('useTheme（亮色只给管理后台）', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
   })
 
-  it('取值规则：resolveTheme —— 开关关时 light 一律归 dark；开着时尊重存量偏好', async () => {
-    const m = await import('@/composables/useTheme')
-    expect(m.resolveTheme('light', false)).toBe('dark')
-    expect(m.resolveTheme('dark', false)).toBe('dark')
-    expect(m.resolveTheme(null, false)).toBe('dark')
-    expect(m.resolveTheme('light', true)).toBe('light')
-    expect(m.resolveTheme('dark', true)).toBe('dark')
-    expect(m.resolveTheme(null, true)).toBe('dark')
-    expect(m.resolveTheme('weird', true)).toBe('dark')
-  })
 })
 describe('useTheme 站点级默认主题（adminDefaultTheme）', () => {
   beforeEach(() => {

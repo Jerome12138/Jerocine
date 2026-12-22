@@ -27,14 +27,6 @@ const theme = ref<ThemeName>('dark')
 /** 当前所在 surface：manage = 管理后台（可亮色）/ public = 其余（强制暗色） */
 let surface: 'manage' | 'public' = 'public'
 
-/** 把存量偏好值 + 开关状态映成实际生效的主题（纯函数，供单测） */
-export function resolveTheme(
-  saved: string | null | undefined,
-  lightEnabled: boolean = LIGHT_THEME_ENABLED
-): ThemeName {
-  return saved === 'light' && lightEnabled ? 'light' : 'dark'
-}
-
 function normalize(v: string | null | undefined): ThemeName {
   return v === 'light' ? 'light' : 'dark'
 }

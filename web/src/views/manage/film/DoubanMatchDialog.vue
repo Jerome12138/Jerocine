@@ -94,7 +94,7 @@ onMounted(search)
         <button
           type="button"
           class="jc-hotarea flex w-full items-center gap-[var(--jc-space-3)] px-[var(--jc-space-3)] py-[var(--jc-space-2)] text-left"
-          :class="picked === c.id ? 'bg-[var(--jc-bg-subtle)]' : ''"
+          :class="picked === c.id ? 'bg-[var(--jc-bg-inset)]' : ''"
           @click="picked = c.id"
         >
           <span class="min-w-0 flex-1">

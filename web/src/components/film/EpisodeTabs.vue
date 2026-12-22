@@ -607,7 +607,7 @@ const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.sp
   font-size: 10px;
   font-weight: var(--jc-fw-bold);
   line-height: 1;
-  box-shadow: 0 0 0 1.5px var(--jc-bg-base, var(--jc-bg-base));
+  box-shadow: 0 0 0 1.5px var(--jc-bg-base);
   pointer-events: none;
 }
 /* 选中态徽标: 在渐变胶囊上用反白底, 对比更清晰

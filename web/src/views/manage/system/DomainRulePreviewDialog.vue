@@ -101,7 +101,7 @@ onMounted(load)
       <!-- ② 影响面 -->
       <div class="flex flex-col gap-[var(--jc-space-2)]">
         <p class="text-[11px] tracking-wide text-muted">影响面</p>
-        <div class="flex flex-col gap-[var(--jc-space-2)] rounded-[var(--jc-radius-md)] bg-[var(--jc-bg-subtle)] p-[var(--jc-space-4)]">
+        <div class="flex flex-col gap-[var(--jc-space-2)] rounded-[var(--jc-radius-md)] bg-[var(--jc-bg-inset)] p-[var(--jc-space-4)]">
           <div class="flex items-baseline gap-[var(--jc-space-2)]">
             <span class="text-3xl font-[var(--jc-fw-semibold)] tabular-nums leading-none">
               {{ loading ? '…' : hits.toLocaleString() }}
@@ -120,7 +120,7 @@ onMounted(load)
           <p class="text-[11px] tracking-wide text-muted">样例 · 前 {{ sample.length }} 条</p>
           <ul class="flex max-h-[28vh] flex-col divide-y divide-[var(--jc-border-default)] overflow-auto rounded-[var(--jc-radius-md)] border border-default">
             <li v-for="s in sample" :key="s.mid" class="flex flex-col gap-1 p-[var(--jc-space-3)]">
-              <span class="w-fit rounded-[var(--jc-radius-sm)] bg-[var(--jc-bg-subtle)] px-[var(--jc-space-2)] py-[1px] text-[11px] tabular-nums text-muted">
+              <span class="w-fit rounded-[var(--jc-radius-sm)] bg-[var(--jc-bg-inset)] px-[var(--jc-space-2)] py-[1px] text-[11px] tabular-nums text-muted">
                 #{{ s.mid }}
               </span>
               <span class="break-all text-xs text-muted line-through">{{ s.before }}</span>

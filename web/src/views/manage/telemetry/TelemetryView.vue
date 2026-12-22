@@ -10,9 +10,9 @@
  *   GET /manage/telemetry/api-perf        API 性能 (type=api, P50/95/99)
  *
  * 操作:
- *   - 时间窗口切换 (1d / 7d / 30d) → 重拉所有指标
- *   - 刷新按钮
- *   - 错误行可展开 stack / extra
+ *   - 时间窗口切换 (1d / 7d / 30d，ManageTabs) → 重拉所有指标
+ *   - 刷新当前页走顶栏的全局刷新图标（页面内不再有刷新按钮）
+ *   - 错误行可展开 stack / extra（ManageTable expandable）
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import * as telemetryApi from '@/api/manage/telemetry'

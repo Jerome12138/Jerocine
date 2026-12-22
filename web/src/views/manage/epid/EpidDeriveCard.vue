@@ -236,7 +236,7 @@ onMounted(() => {
           </span>
         </div>
         <div
-          class="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--jc-border)]"
+          class="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--jc-progress-bg)]"
           role="progressbar"
           :aria-valuenow="moviePct === null ? undefined : Math.round(moviePct)"
           aria-valuemin="0"
@@ -420,7 +420,7 @@ onMounted(() => {
 
     <!-- ===== 源头校正（裁定台账）：只显示状态与统计（2026-12-18 用户要求：撤掉台账表与导入）===== -->
     <div
-      class="flex flex-col gap-[var(--jc-space-4)] border-t border-[var(--jc-border)] pt-[var(--jc-space-5)] text-sm"
+      class="flex flex-col gap-[var(--jc-space-4)] border-t border-[var(--jc-border-default)] pt-[var(--jc-space-5)] text-sm"
     >
       <div>
         <h3 class="font-[var(--jc-fw-semibold)]">源头校正（裁定台账）</h3>

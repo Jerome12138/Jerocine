@@ -39,7 +39,7 @@ export interface PagedListState<T> {
   load: () => Promise<void>
   /** 追加下一页到 rows（移动端「加载更多」，不替换已加载行） */
   loadMore: () => Promise<void>
-  /** 是否还有下一页可追加 */
+  /** 是否还有下一页可追加（ManageTable 的「加载更多」自己按 total/current/pageSize 算 remaining，本字段供调用方/测试判断） */
   hasMore: Ref<boolean>
   /** 追加请求进行中（与整页 loading 分开，按钮 loading 用） */
   loadingMore: Ref<boolean>

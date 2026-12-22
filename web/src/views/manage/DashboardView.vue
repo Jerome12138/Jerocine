@@ -433,7 +433,7 @@ const todayNewDelta = computed<{ text: string; dir: 'up' | 'down' | 'neutral' } 
       <!-- 今日累计: 自然日滚动, 与实时并列为运营日报维度 -->
       <div class="flex items-center gap-2">
         <span class="text-xs text-secondary whitespace-nowrap">今日累计</span>
-        <div class="h-px flex-1 bg-[var(--jc-border)]" />
+        <div class="h-px flex-1 bg-[var(--jc-border-default)]" />
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[var(--jc-space-3)]">
         <ManageCard :value="online?.today?.uv ?? '—'" label="今日人数（UV）" icon="user" tone="purple" />

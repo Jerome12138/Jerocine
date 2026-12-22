@@ -117,7 +117,7 @@ const roundClass = computed(() =>
 const legacyClass = computed(() => {
   switch (props.variant) {
     case 'gradient':
-      // 2026-12-18 主色统一：管理端主行动色 = action（蓝青）；gradient 兼容名保留，不再画紫→青渐变
+      // 2026-12-18 主色统一：管理端主行动色 = --jc-action（2026-12-19 回紫）；gradient 兼容名保留，不再画紫→青渐变
       return 'jc-btn-gradient bg-[var(--jc-action)] text-[var(--jc-action-ink)] hover:bg-[var(--jc-action-hover)] active:bg-[var(--jc-action-active)]'
     case 'ghost':
       return 'bg-transparent text-secondary hover:bg-[var(--jc-on-media-hover)] hover:text-primary active:bg-[var(--jc-on-media-hover)]'

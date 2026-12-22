@@ -25,6 +25,10 @@
 4. 暗色块里的「颜色类」令牌必须在亮色块里有覆盖；不随主题变的中性令牌（媒体叠层、遮罩面，如
    `--jc-text-on-media*`、`--jc-scrim*`、`--jc-mask-hero-*`、`--jc-on-accent`、`--jc-on-warning`）登记在
    `design-system.spec.ts` 的 `THEME_INVARIANT` 里，两边共用一份取值。
+5. **`var(--jc-*)` 引用到的令牌必须有定义**：`.vue` 与 `reset.css` 里用到的每个 `--jc-*` 都要在 `theme.css` 已定义，
+   或是**同文件注入的局部令牌**（`:style` 绑定 / `setProperty` / 组件内 `--jc-*:` 定义，如 `--jc-hero-ratio`、`--jc-ep-dur`）；
+   跨组件由布局壳注入的 `--jc-side-pad` 列在守卫的 `SHARED_INJECTED` 白名单里。
+   拼错的令牌（如 `--jc-on-media`）会让整条 CSS 静默失效 —— 2026-12-19 审查 R2 后加此守卫。
 
 ### 常用语义令牌速查
 
@@ -36,6 +40,8 @@
 - 强调：`--jc-brand-primary(-hover/-active/-soft)` / `--jc-brand-purple(-soft/-strong)` / `--jc-brand-cyan(-soft/-strong)`
 - 媒体叠层（两主题同值）：`--jc-text-on-media(-2/-3/-4)` / `--jc-border-on-media(-subtle/-strong)` /
   `--jc-on-media-hover` / `--jc-on-media-active` / `--jc-scrim(-soft/-strong)`
+  · **半透明白只有 0.14(hover) / 0.24(active) 两档**；要更实的白底用 `--jc-on-accent`（实心白）/ `--jc-text-on-media(-2/-3/-4 = 1/0.82/0.62/0.45)`。
+  令牌化时别把高 alpha 的白（如 0.92 的角标底）压到 0.24 档（2026-12-19 选源角标选中态就是这么透掉的）。
 - 投影基色：`--jc-shadow-tint`（暗色主题改浅）/ `--jc-glow-tint`；整条阴影用 `--jc-shadow-sm/md/lg/xl/hover`
 - 固定色：`--jc-on-accent`（强调底上的白字）、`--jc-on-warning`（琥珀底上的深字）、`--jc-mask-solid`（CSS mask 用）
 
@@ -178,7 +184,7 @@
 1. **有公共组件就不许自己写**：视图不得裸写 `<button>` / `<input>` / `<textarea>` / `<select>`；
    统计卡用 `ManageCard`（图标底色走语义 `tone`，禁止传 `tint="from-[#xxx]"` 这类色值类）；
    对话框/抽屉用 `BaseDialog` / `ManageSheet`；空态/错误/骨架用 `BaseEmpty` / `ManageErrorState` / `BaseSkeleton`。
-2. 现有存量裸控件守住**只减不增**基线（`design-system.spec.ts` 的 `BASELINE = 49`）：
+2. 现有存量裸控件守住**只减不增**基线（`design-system.spec.ts` 的 `BASELINE = 44`）：
    每把一处接到公共组件上，就把基线同步减掉对应数量。
 3. 公共组件展示页：**管理后台 `/manage/ui`（「组件样式」菜单）**，即设计系统的可视化验收页；
    新增公共组件必须同时补到这一页。

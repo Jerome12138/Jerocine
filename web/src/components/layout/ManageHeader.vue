@@ -18,7 +18,7 @@ import { refreshManagePage } from '@/composables/usePageRefresh'
  *
  * 设计稿要点：54px 高 + 底部发丝描边 + 左右 22px（移动 16px）；
  * 左起：移动汉堡 → 当前页面标题（route.meta.title）→ 版本更新徽标；
- * 右侧：主题切换（亮色禁用期不渲染）→ 头像圆钮（有头像图则显示图，否则渐变字母）。
+ * 右侧：主题切换（亮色只对管理后台开放，本顶栏有；亮色是否生效见 useTheme）→「刷新当前页」→ 头像圆钮（有头像图则显示图，否则渐变字母）。
  * 下拉菜单（修改密码 / 退出登录）与改密弹层保留原有功能。
  */
 const props = defineProps<{ showHamburger?: boolean }>()

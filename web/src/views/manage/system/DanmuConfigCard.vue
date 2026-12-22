@@ -122,7 +122,7 @@ onMounted(load)
 
       <div
         v-if="form.enabled === 1"
-        class="flex flex-col gap-[var(--jc-space-3)] border-t border-[var(--jc-border)] pt-[var(--jc-space-4)]"
+        class="flex flex-col gap-[var(--jc-space-3)] border-t border-[var(--jc-border-default)] pt-[var(--jc-space-4)]"
       >
         <ManageFormField
           label="开放平台"

@@ -562,7 +562,7 @@ const pageTitle = '直播'
   color: var(--jc-on-accent);
 }
 .jc-live-error {
-  color: var(--jc-danger, var(--jc-danger));
+  color: var(--jc-danger);
   font-size: var(--jc-fs-sm);
 }
 /* 直播缓冲中 overlay (播放中 rebuffer 时显示 spinner + 文案) */
@@ -627,7 +627,7 @@ const pageTitle = '直播'
 }
 .jc-live-group__count {
   font-size: var(--jc-fs-xs);
-  color: var(--jc-text-tertiary, var(--jc-text-secondary));
+  color: var(--jc-text-secondary);
 }
 .jc-live-group__list {
   display: grid;
@@ -668,7 +668,7 @@ const pageTitle = '直播'
   padding: 3px 6px;
   border-radius: 999px;
   background: var(--jc-bg-hover);
-  color: var(--jc-text-tertiary, var(--jc-text-on-media-3));
+  color: var(--jc-text-on-media-3);
   white-space: nowrap;
 }
 .jc-live-channel.is-active {
