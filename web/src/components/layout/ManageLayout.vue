@@ -67,7 +67,7 @@ onMounted(async () => {
              .mcontent 一致：工具型后台不做阅读宽度限制，宽表用满屏幕）+ 高度链贯通(表格 fit 依赖, D1) -->
         <div
           ref="mainEl"
-          class="jc-manage-main jc-scrollauto jc-scroll-y flex w-full min-h-0 flex-1 flex-col overflow-y-auto"
+          class="jc-manage-main relative jc-scrollauto jc-scroll-y flex w-full min-h-0 flex-1 flex-col overflow-y-auto"
           @scroll="mainScroll.onScroll"
         >
           <slot />

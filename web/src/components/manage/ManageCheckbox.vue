@@ -53,7 +53,7 @@ function onChange(e: Event): void {
 
 <template>
   <label
-    class="jc-checkbox inline-flex items-center gap-[var(--jc-space-2)]"
+    class="jc-checkbox relative inline-flex items-center gap-[var(--jc-space-2)]"
     :class="disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'"
   >
     <input
