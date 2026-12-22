@@ -118,7 +118,7 @@ const sparkArea = computed(() => spark.value?.area ?? '')
   height: 1px;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, var(--jc-border-strong), transparent);
+  background: var(--jc-card-highlight);
 }
 .jc-mcard:hover {
   /* 2026-12-18: 不再 translateY(-1px) —— 卡片在滚动容器/页面顶部时上移 1px 会被 overflow 裁掉顶部描边;

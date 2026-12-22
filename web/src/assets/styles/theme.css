@@ -45,6 +45,14 @@
   --jc-border-ctrl: rgba(255, 255, 255, 0.3);
   --jc-border-ctrl-focus: rgba(155, 73, 231, 0.55);
   --jc-border-brand: #e50914;
+  /* 开关未选中轨道（暗底要看得见：原 BaseSwitch 用 --jc-bg-surface 同底色=看不见） */
+  --jc-toggle-off: rgba(255, 255, 255, 0.2);
+  /* 卡片/面板顶部 1px 渐变高光（亮色主题为 none —— 深色高光在白卡上是一条黑线，很怪） */
+  --jc-card-highlight: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24), transparent);
+  /* 默认标签底（原 jc-tag--default 用 --jc-scrim 黑罩，亮色下黑底深字不可读） */
+  --jc-tag-default-bg: rgba(255, 255, 255, 0.08);
+  /* 紫色 soft 底上的文字（原用 on-accent 白字，亮色下白字在淡紫上不可读） */
+  --jc-brand-purple-ink: #d2aefb;
 
   /* ---------- 状态 ---------- */
   --jc-success: #22c55e;
@@ -357,6 +365,10 @@
   --jc-border-ctrl: rgba(15, 18, 22, 0.36);
   --jc-border-ctrl-focus: rgba(124, 58, 237, 0.6);
   --jc-border-brand: #e50914;
+  --jc-toggle-off: rgba(15, 18, 22, 0.22);
+  --jc-card-highlight: none; /* 亮色卡不画顶部高光线（深色高光在浅底上=黑线） */
+  --jc-tag-default-bg: rgba(15, 18, 22, 0.06);
+  --jc-brand-purple-ink: #6d28d9;
 
   /* ---------- 状态 ---------- */
   --jc-success: #15803d;

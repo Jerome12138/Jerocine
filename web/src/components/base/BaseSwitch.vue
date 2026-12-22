@@ -46,12 +46,12 @@ withDefaults(
   width: calc(var(--jc-switch-w) * var(--jc-sw-scale));
   height: calc(var(--jc-switch-h) * var(--jc-sw-scale));
   border-radius: calc(var(--jc-switch-h) * var(--jc-sw-scale) / 2);
-  background: var(--jc-bg-surface);
+  background: var(--jc-toggle-off);
   position: relative;
   transition: background 0.15s ease;
 }
 .jc-settings-page__switch.is-on {
-  background: var(--jc-brand-primary);
+  background: var(--jc-action);
 }
 .jc-settings-page__knob {
   position: absolute;
@@ -77,11 +77,11 @@ withDefaults(
   width: calc(var(--jc-switch-w) * var(--jc-sw-scale));
   height: calc(var(--jc-switch-h) * var(--jc-sw-scale));
   border-radius: 999px;
-  background-color: var(--jc-text-muted);
+  background-color: var(--jc-toggle-off);
   transition: background-color var(--jc-dur-fast) var(--jc-ease-standard);
 }
 .jc-skip-switch__track.is-on {
-  background-color: var(--jc-brand-primary);
+  background-color: var(--jc-action);
 }
 .jc-skip-switch__thumb {
   position: absolute;

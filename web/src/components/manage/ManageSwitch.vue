@@ -88,7 +88,7 @@ function toggle(): void {
   background-color: var(--jc-action);
 }
 .jc-switch--off {
-  background-color: var(--jc-border-default);
+  background-color: var(--jc-toggle-off);
 }
 
 .jc-switch__knob {

@@ -60,7 +60,7 @@ const variantClass = computed(() => {
     case 'brand':
       return 'bg-[var(--jc-brand-primary)] text-[var(--jc-on-accent)]'
     case 'purple':
-      return 'jc-tag--purple text-[var(--jc-on-accent)]'
+      return 'jc-tag--purple text-[var(--jc-brand-purple-ink)]'
     case 'success':
       return 'bg-[var(--jc-success-soft)] text-[var(--jc-success)]'
     case 'warning':
@@ -90,6 +90,6 @@ const variantClass = computed(() => {
   background-color: var(--jc-brand-purple-soft);
 }
 .jc-tag--default {
-  background-color: var(--jc-scrim);
+  background-color: var(--jc-tag-default-bg);
 }
 </style>

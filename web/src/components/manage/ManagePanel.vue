@@ -51,7 +51,7 @@ defineProps<{
   height: 1px;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, var(--jc-border-default), transparent);
+  background: var(--jc-card-highlight);
 }
 .jc-panel__title {
   font-size: var(--jc-fs-md);

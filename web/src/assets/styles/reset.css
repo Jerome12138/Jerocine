@@ -3,6 +3,12 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  /* 关键（2026-12-19）：UnoCSS 的 .border / .border-b 只给 border-width，不给 border-style。
+     浏览器初始 border-style 是 none → 之前所有 `border border-X` / `border-b border-subtle`
+     都画不出来（描边按钮=幽灵按钮、表头分隔线缺失的根因）。这里统一给成 solid + 宽度 0：
+     只有挂了 .border* 宽度类的元素才出边框。 */
+  border-width: 0;
+  border-style: solid;
 }
 
 html,
@@ -37,7 +43,7 @@ a {
 button {
   font: inherit;
   background: transparent;
-  border: 0;
+  /* 不写 border:0（会把 border-style 一并归 none，压掉 .border 类）；宽度 0 由 * 规则给 */
   padding: 0;
   cursor: pointer;
   color: inherit;
