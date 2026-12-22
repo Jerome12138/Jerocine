@@ -1481,10 +1481,13 @@ async function submitChangePwd(): Promise<void> {
 }
 
 /* iOS Safari: input font-size < 16px focus 时会自动 zoom (不还原).
-   mobile 端强制 16px (PC scoped 优先级覆盖了 reset.css 的全局规则, 需就地补) */
-@media (max-width: 767px) {
-  .jc-header__search-input {
-    font-size: 16px;
+   只在 iOS 上兜底 16px（特性探测）；其余端按设计令牌（移动 12 / 桌面 14）——
+   2026-12-19 撤掉无条件的 16px（移动端搜索文字比桌面还大） */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 767px) {
+    .jc-header__search-input {
+      font-size: 16px;
+    }
   }
 }
 

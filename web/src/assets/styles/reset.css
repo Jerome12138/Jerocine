@@ -97,14 +97,16 @@ p {
   background: rgba(255, 255, 255, 0.28);
 }
 
-/* 移动端 input/textarea/select 强制 ≥ 16px 字号, 阻止 iOS Safari focus 自动缩放
-   (text-sm = 14px 触发缩放且退出不会还原, 桌面端不受影响).
-   !important 必要: Vue scoped class 优先级 (.foo[data-v-xxx]) 高于全局 tag selector,
-   不加会被组件 font-size: var(--jc-fs-sm) 等覆盖. */
-@media (max-width: 767px) {
-  input,
-  textarea,
-  select {
-    font-size: 16px !important;
+/* 移动端 input/textarea/select 字号 = 设计令牌（--jc-ctrl-fs 移动 12 / 平板 13 / 桌面 14），
+   2026-12-19 撤掉早先的全局 16px !important 覆盖 —— 它让移动端搜索框文字反而比桌面还大。
+   仅 iOS Safari 保留"聚焦不缩放"兜底（字体 <16px 会触发自动 zoom 且不还原）：
+   用 iOS 专属特性探测 (-webkit-touch-callout) 圈住，只对 iOS 生效。 */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 767px) {
+    input,
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
   }
 }

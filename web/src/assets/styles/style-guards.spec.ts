@@ -94,6 +94,16 @@ describe('样式防呆：CSS 层叠陷阱', () => {
     expect(header).toMatch(/@media \(min-width: 1600px\) \{\s*\.jc-mnav--side \{\s*display: flex/)
   })
 
+  it('移动端 input 字号不被全局 16px 覆盖：防 iOS 聚焦缩放的 16px 只允许在 iOS 特性探测内', () => {
+    // 2026-12-19: 原裸 @media(max-width:767px){input,textarea,select{font-size:16px!important}} 让移动端输入框
+    // 反而比桌面（13/14px）还大。改为 @supports (-webkit-touch-callout:none) 圈住（仅 iOS 生效）。
+    const reset = read('./reset.css')
+    const iSupports = reset.indexOf('@supports (-webkit-touch-callout: none)')
+    const iRule = reset.indexOf('font-size: 16px !important')
+    expect(iSupports).toBeGreaterThan(-1)
+    expect(iRule).toBeGreaterThan(iSupports)
+  })
+
   it('横滚行 FilmRow 的列宽/间距/箭头样式必须在（2026-12-17 误删事故防呆）', () => {
     // 事故: 8def111a 删 Web TV 模式时把 FilmRow 整个 <style scoped> 块删了(不是只删 tv 规则)
     // → 卡片宽度 calc 与 gap 全丢 → 首页各横滚行卡片大小不一 + 无间距。
