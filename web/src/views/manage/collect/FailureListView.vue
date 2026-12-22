@@ -163,7 +163,6 @@ onMounted(async () => {
     />
 
     <ManageTable
-      mobile-filter-drawer
       :columns="columns"
       :rows="rows"
       row-key="id"
@@ -178,18 +177,6 @@ onMounted(async () => {
       @load-more="paged.loadMore()"
       :loading-more="loadingMore"
     >
-      <!-- 手机档顶部常驻：状态页签 + 补采全部 -->
-      <template #mobile-toolbar>
-        <div class="flex items-center gap-[var(--jc-space-2)] w-full flex-wrap">
-          <ManageTabs variant="segment" :model-value="status" :tabs="statusTabs" @update:model-value="switchStatus" />
-          <ManageButton
-            variant="gradient"
-            size="sm"
-            :disabled="busy || !canRecoverAll"
-            @click="recover()"
-          >补采全部待处理</ManageButton>
-        </div>
-      </template>
 
       <template #toolbar>
         <ManageTabs variant="segment" :model-value="status" :tabs="statusTabs" @update:model-value="switchStatus" />
