@@ -8,7 +8,6 @@ import { useUIStore } from '@/stores'
 import { useViewMode } from '@/composables/useViewMode'
 import { useSearchHistory } from '@/composables/useSearchHistory'
 import BaseIcon from '@/components/base/BaseIcon.vue'
-import BaseThemeToggle from '@/components/base/BaseThemeToggle.vue'
 import BaseDialog from '@/components/base/BaseDialog.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import PwaUpdateBadge from '@/components/base/PwaUpdateBadge.vue'
@@ -698,7 +697,6 @@ async function submitChangePwd(): Promise<void> {
       </button>
 
       <!-- 主题切换(亮/暗两套) -->
-      <BaseThemeToggle class="jc-header__icon-btn" />
 
       <!-- 历史按钮 + 浮层(下拉浮层: 弹窗内按钮无法 D-pad 聚焦, 用户明确要求复用普通下拉) -->
       <div

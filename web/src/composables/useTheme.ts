@@ -1,24 +1,27 @@
 import { ref } from 'vue'
 
 /**
- * 主题（2026-12-18 统一）
+ * 主题（2026-12-18 统一；2026-12-19 起亮色只对管理后台开放）
  * - 只有 亮 / 暗 两套（不做高对比主题）；默认 dark。
  * - 状态落在 <html data-theme="dark|light">，主题令牌在 assets/styles/theme.css 里成对定义。
- * - 首屏预涂在 index.html 的内联脚本（避免亮色用户看到一帧暗色）；这里负责运行时切换。
- * - 偏好存 localStorage['jc-theme']；不云同步。
+ * - **亮色只在管理后台（route.meta.layout === 'manage'）生效**：前台 / 认证 / 错误页一律强制暗色；
+ *   用户偏好仍存 localStorage['jc-theme']（只记录管理后台的选择），回前台不改写它，回后台自动恢复。
+ * - 首屏预涂在 index.html 的内联脚本（/manage 路径 + 存量 light 才涂 light，避免错色帧）。
  */
 export type ThemeName = 'dark' | 'light'
 
-/**
- * 亮色主题开关（2026-12-18 起暂时禁用 —— 亮色还没调好）。
- * 令牌与组件都保留在树里；调好之后把这里改成 true，并同步 index.html 的首屏预涂注释即可恢复。
- */
-export const LIGHT_THEME_ENABLED = false
+/** 亮色主题开关（只作用于管理后台；用户 2026-12-18：亮色主题只给后台开发） */
+export const LIGHT_THEME_ENABLED = true
 
 export const THEME_STORAGE_KEY = 'jc-theme'
 const THEME_COLOR: Record<ThemeName, string> = { dark: '#0b0b0f', light: '#f5f6f8' }
 
+/** 存储偏好（= 管理后台选择）；仅在 manage 生效 */
+const preferred = ref<ThemeName>('dark')
+/** 当前实际生效的主题 */
 const theme = ref<ThemeName>('dark')
+/** 当前所在 surface：manage = 管理后台（可亮色）/ public = 其余（强制暗色） */
+let surface: 'manage' | 'public' = 'public'
 
 /** 把存量偏好值 + 开关状态映成实际生效的主题（纯函数，供单测） */
 export function resolveTheme(
@@ -29,7 +32,7 @@ export function resolveTheme(
 }
 
 function normalize(v: string | null | undefined): ThemeName {
-  return resolveTheme(v)
+  return v === 'light' ? 'light' : 'dark'
 }
 
 function apply(t: ThemeName): void {
@@ -41,35 +44,46 @@ function apply(t: ThemeName): void {
   if (meta) meta.setAttribute('content', THEME_COLOR[t])
 }
 
-/** 启动时调用一次：与 index.html 预涂保持一致，并把 ref 同步到真实值 */
-export function initTheme(): void {
-  let saved: string | null = null
-  try {
-    saved = localStorage.getItem(THEME_STORAGE_KEY)
-  } catch {
-    /* 隐私模式 / 禁用存储 → 用默认暗色 */
-  }
-  const t = normalize(saved)
+/** 按「偏好 × 开关 × 所在 surface」算出生效主题并落到 DOM */
+function refresh(): void {
+  const t: ThemeName = preferred.value === 'light' && LIGHT_THEME_ENABLED && surface === 'manage' ? 'light' : 'dark'
   theme.value = t
   apply(t)
 }
 
-export function setTheme(t: ThemeName): void {
-  // 亮色禁用期：切亮色的请求直接忽略（存量 localStorage 里的 light 也不生效）
-  if (t === 'light' && !LIGHT_THEME_ENABLED) return
-  const next = normalize(t)
-  theme.value = next
-  apply(next)
+/** 启动时调用一次：读偏好（与 index.html 预涂一致） */
+export function initTheme(): void {
   try {
-    localStorage.setItem(THEME_STORAGE_KEY, next)
+    preferred.value = normalize(localStorage.getItem(THEME_STORAGE_KEY))
+  } catch {
+    preferred.value = 'dark'
+  }
+  refresh()
+}
+
+export function setTheme(t: ThemeName): void {
+  if (t === 'light' && !LIGHT_THEME_ENABLED) return
+  preferred.value = normalize(t)
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, preferred.value)
   } catch {
     /* ignore */
   }
+  refresh()
 }
 
 export function toggleTheme(): void {
   if (!LIGHT_THEME_ENABLED) return
   setTheme(theme.value === 'dark' ? 'light' : 'dark')
+}
+
+/**
+ * 路由布局变化时由 App.vue 调用：亮色只在管理后台生效。
+ * 前台/认证/错误页（public）强制暗色，但不改写存储偏好（回后台仍是用户的亮色）。
+ */
+export function syncThemeSurface(layout: string | undefined): void {
+  surface = layout === 'manage' ? 'manage' : 'public'
+  refresh()
 }
 
 export function useTheme() {

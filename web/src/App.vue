@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useViewMode } from '@/composables/useViewMode'
 import { useSiteStore, useNavStore } from '@/stores'
@@ -9,6 +9,7 @@ import { startOnlineHeartbeat, trackPageview } from '@/utils/onlineHeartbeat'
 import { startCloudSettingsSync } from '@/composables/useCloudSettings'
 import { confirm } from '@/composables/useConfirm'
 import { managePageRefreshSeq } from '@/composables/usePageRefresh'
+import { syncThemeSurface } from '@/composables/useTheme'
 
 // 布局壳静态导入（首屏必须）
 import PublicLayout from '@/components/layout/PublicLayout.vue'
@@ -18,6 +19,13 @@ import MinimalLayout from '@/components/layout/MinimalLayout.vue'
 
 const route = useRoute()
 const router = useRouter()
+
+// 主题 surface 跟随路由 layout（亮色只在管理后台生效；前台/认证/错误页强制暗色）
+watch(
+  () => route.meta.layout,
+  (layout) => syncThemeSurface(typeof layout === 'string' ? layout : undefined),
+  { immediate: true }
+)
 
 // 启动 view-mode 检测，写入 <html data-mode>
 useViewMode()

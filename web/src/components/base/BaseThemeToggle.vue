@@ -5,7 +5,7 @@ import { LIGHT_THEME_ENABLED, useTheme } from '@/composables/useTheme'
 /**
  * 主题切换按钮（亮/暗两套，2026-12-18）
  * 全站唯一主题入口；放在 PublicHeader / ManageHeader 右侧，样式随所在栏的图标按钮走。
- * 亮色主题当前被禁用（LIGHT_THEME_ENABLED=false），此时整个按钮不渲染。
+ * 亮色只对管理后台开放（LIGHT_THEME_ENABLED=true；前台强制暗色）—— 本按钮只挂在 ManageHeader。
  */
 const { theme, toggleTheme } = useTheme()
 const label = (): string => (theme.value === 'dark' ? '切换到亮色主题' : '切换到暗色主题')

@@ -89,6 +89,8 @@ describe('设计令牌 & 主题（两套：dark / light）', () => {
     const lightEnabled = /export const LIGHT_THEME_ENABLED\s*=\s*true/.test(composable)
     if (lightEnabled) {
       expect(body).toContain("localStorage.getItem('jc-theme')")
+      // 亮色只给管理后台：预涂也只在 /manage 路径下才可能涂 light
+      expect(body).toContain("location.pathname.indexOf('/manage') === 0")
     } else {
       // 亮色禁用期：不读存储、恒暗色（避免存量 jc-theme=light 的用户进来仍是亮色）
       expect(body).toMatch(/var t = 'dark'/)

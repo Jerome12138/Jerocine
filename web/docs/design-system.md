@@ -54,6 +54,15 @@
 - 侧栏底：`linear-gradient(180deg, var(--jc-bg-surface), var(--jc-bg-base))` —— 收尾用**实色**（`--jc-bg-inset` 是半透明叠层，
   放在移动端抽屉上会透出底下的页面）。
 
+## 1.8 主题（2026-12-19 起：亮色只对管理后台开放）
+
+- `LIGHT_THEME_ENABLED = true`，但**亮色只在 `route.meta.layout === 'manage'` 生效**：前台 / 认证 / 错误页一律强制暗色
+  （`App.vue` 监听 `route.meta.layout` → `syncThemeSurface(layout)`）；`localStorage['jc-theme']` 只记录管理后台的选择，
+  回前台不改写，回后台自动恢复。
+- `BaseThemeToggle` 只挂在 `ManageHeader`（`PublicHeader` 上的入口已移除）。
+- `index.html` 首屏预涂：仅当路径以 `/manage` 开头且存量偏好为 `light` 才涂 `light`，其余恒暗色。
+- 亮色下的后台已用探针对 ManageCard / ManagePanel / ManageTable / Tabs(.mseg) / Button / Checkbox 做过截图核对。
+
 ## 2. 主题（只做 亮 / 暗 两套，不做高对比）
 
 - 状态落在 `<html data-theme="dark|light">`；默认 dark。**没有 hc 主题**。

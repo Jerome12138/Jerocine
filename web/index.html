@@ -16,11 +16,12 @@
     <script>
       /* 首屏预涂：在样式表之前把 data-theme 写好，避免错色帧。
          只支持 亮/暗 两套（无 hc）；键名与 composables/useTheme.ts 一致。
-         亮色主题暂未调好 → 先禁用：恒为暗色，不读 localStorage（存量 jc-theme=light 也不生效）。
-         恢复时把 `var t = 'dark'` 改回：var t = localStorage.getItem('jc-theme'); if (t !== 'light') t = 'dark' */
+         亮色只在管理后台生效（2026-12-18 用户定）：仅当路径以 /manage 开头且存量偏好为 light 才涂 light，
+         其余（前台 / 认证 / 错误页）恒暗色。运行时由 App.vue 按 route.meta.layout 调 syncThemeSurface 对齐。 */
       (function () {
         try {
           var t = 'dark'
+          if (location.pathname.indexOf('/manage') === 0 && localStorage.getItem('jc-theme') === 'light') t = 'light'
           document.documentElement.setAttribute('data-theme', t)
           document.documentElement.style.colorScheme = t
           var m = document.querySelector('meta[name="theme-color"]')

@@ -1,13 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 /**
- * useTheme（2026-12-18 统一；亮色主题当前禁用 —— LIGHT_THEME_ENABLED=false）
+ * useTheme（2026-12-18 统一；2026-12-19 起亮色只对管理后台开放）
  *
  * 断言：
- *  1. 亮色禁用期间：启动/切换都只落到 dark，存量 localStorage['jc-theme']=light 不生效，也不被改写；
- *  2. 恢复亮色时的取值规则 `resolveTheme(saved, lightEnabled)` 没坏。
+ *  1. 开关已开（LIGHT_THEME_ENABLED=true），但亮色只在 surface='manage' 生效；
+ *  2. 前台（surface='public'）即使存量偏好 light 也强制暗色，且不改写存储偏好；
+ *  3. 进管理后台（syncThemeSurface('manage')）→ 存量 light 自动生效；
+ *  4. 管理后台 toggle/setTheme 写存储；回前台再回后台恢复；
+ *  5. 纯函数 resolveTheme 的取值规则。
  */
-describe('useTheme', () => {
+describe('useTheme（亮色只给管理后台）', () => {
   const ORIGINAL = document.documentElement.getAttribute('data-theme')
 
   beforeEach(() => {
@@ -22,30 +25,57 @@ describe('useTheme', () => {
     localStorage.removeItem('jc-theme')
   })
 
-  it('亮色当前被禁用（LIGHT_THEME_ENABLED=false）', async () => {
+  it('亮色开关已开（LIGHT_THEME_ENABLED=true）', async () => {
     const m = await import('@/composables/useTheme')
-    expect(m.LIGHT_THEME_ENABLED).toBe(false)
+    expect(m.LIGHT_THEME_ENABLED).toBe(true)
   })
 
-  it('禁用期：initTheme 恒暗色，即使 localStorage 存着 light', async () => {
+  it('前台 surface：initTheme 后即便存量 light 也恒暗色（不改写存储偏好）', async () => {
     localStorage.setItem('jc-theme', 'light')
     const m = await import('@/composables/useTheme')
     m.initTheme()
+    m.syncThemeSurface('public')
     expect(m.useTheme().theme.value).toBe('dark')
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
-    // 存量偏好保留，恢复亮色后可自动生效
     expect(localStorage.getItem('jc-theme')).toBe('light')
   })
 
-  it('禁用期：toggleTheme / setTheme(light) 都不生效、也不写存储', async () => {
+  it('进管理后台：存量 light 自动生效；回前台强制暗色但偏好保留（再回后台又亮）', async () => {
+    localStorage.setItem('jc-theme', 'light')
     const m = await import('@/composables/useTheme')
     m.initTheme()
+    m.syncThemeSurface('manage')
+    expect(m.useTheme().theme.value).toBe('light')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+    m.syncThemeSurface('public')
+    expect(m.useTheme().theme.value).toBe('dark')
+    expect(localStorage.getItem('jc-theme')).toBe('light')
+    m.syncThemeSurface('manage')
+    expect(m.useTheme().theme.value).toBe('light')
+  })
+
+  it('管理后台 toggleTheme：暗→亮（写存储）→暗；setTheme 也写存储', async () => {
+    const m = await import('@/composables/useTheme')
+    m.initTheme()
+    m.syncThemeSurface('manage')
+    expect(m.useTheme().theme.value).toBe('dark')
+    m.toggleTheme()
+    expect(m.useTheme().theme.value).toBe('light')
+    expect(localStorage.getItem('jc-theme')).toBe('light')
     m.toggleTheme()
     expect(m.useTheme().theme.value).toBe('dark')
+    expect(localStorage.getItem('jc-theme')).toBe('dark')
     m.setTheme('light')
+    expect(localStorage.getItem('jc-theme')).toBe('light')
+  })
+
+  it('前台调 toggleTheme：不改生效主题（仍暗），偏好会被记下但前台不生效', async () => {
+    const m = await import('@/composables/useTheme')
+    m.initTheme()
+    m.syncThemeSurface('public')
+    m.toggleTheme()
     expect(m.useTheme().theme.value).toBe('dark')
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
-    expect(localStorage.getItem('jc-theme')).toBeNull()
   })
 
   it('取值规则：resolveTheme —— 开关关时 light 一律归 dark；开着时尊重存量偏好', async () => {
