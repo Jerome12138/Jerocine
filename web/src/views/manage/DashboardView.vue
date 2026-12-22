@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { manageApi } from '@/api'
-import type { CollectFailure, DashboardStat, OnlineOverview, OnlineSession, TaskRun } from '@/types/manage'
+import type { CollectFailure, DashboardStat, DashboardTrends, OnlineOverview, OnlineSession, TaskRun } from '@/types/manage'
 import * as telemetryApi from '@/api/manage/telemetry'
 import * as tasksApi from '@/api/manage/tasks'
 import * as collectApi from '@/api/manage/collect'
@@ -33,6 +33,8 @@ const teleOv = ref<OverviewResp | null>(null)
 const recentRuns = ref<TaskRun[]>([])
 const recentFailures = ref<CollectFailure[]>([])
 const failuresTotal = ref(0)
+// ---- 按天趋势（后端 /manage/dashboard/trends，2026-12-19）：趋势条 + 统计卡 sparkline / delta 数据源 ----
+const trends = ref<DashboardTrends | null>(null)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -44,7 +46,8 @@ async function load(): Promise<void> {
     telemetryApi.overview(7),
     // 最近任务（任务中心运行台账最新 5 条）/ 待补采页失败（失败台账 status=0 前 5 条）
     tasksApi.runs({ page: 1, size: 5 }),
-    collectApi.failures({ status: 0, page: 1, size: 5 })
+    collectApi.failures({ status: 0, page: 1, size: 5 }),
+    manageApi.system.dashboardTrends(7)
   ])
   if (results[0].status === 'fulfilled') {
     data.value = results[0].value
@@ -60,6 +63,7 @@ async function load(): Promise<void> {
     recentFailures.value = results[5].value?.list ?? []
     failuresTotal.value = results[5].value?.page?.total ?? recentFailures.value.length
   }
+  trends.value = results[6].status === 'fulfilled' ? (results[6].value ?? null) : null
   loading.value = false
 }
 onMounted(load)
@@ -216,13 +220,30 @@ function colKey(col: { key: string }): string {
   return col.key
 }
 
-interface DashCard { label: string; value: string | number; icon: string; tone: ManageCardTone; to?: string }
+interface DashCard {
+  label: string
+  value: string | number
+  icon: string
+  tone: ManageCardTone
+  to?: string
+  sparkline?: number[]
+  delta?: string
+  deltaDir?: 'up' | 'down' | 'neutral'
+}
 const cards = computed<DashCard[]>(() => {
   if (!data.value) return []
   const d = data.value
   return [
     { label: '影片总数', value: d.filmCount ?? 0, icon: 'film', tone: 'purple' },
-    { label: '今日新增', value: d.todayNew ?? 0, icon: 'plus', tone: 'warning' },
+    {
+      label: '今日新增',
+      value: d.todayNew ?? 0,
+      icon: 'plus',
+      tone: 'warning',
+      sparkline: newFilmSpark.value.length >= 2 ? newFilmSpark.value : undefined,
+      delta: todayNewDelta.value?.text,
+      deltaDir: todayNewDelta.value?.dir
+    },
     { label: '近 7 天新增', value: d.weekNew ?? 0, icon: 'film', tone: 'info' },
     { label: '启用采集源', value: d.collectCount ?? 0, icon: 'magic', tone: 'brand' },
     { label: '定时任务', value: d.cronCount ?? 0, icon: 'clock', tone: 'success' },
@@ -238,7 +259,8 @@ const cards = computed<DashCard[]>(() => {
       value: teleOv.value?.errorCount ?? '—',
       icon: 'info',
       tone: 'danger',
-      to: '/manage/telemetry'
+      to: '/manage/telemetry',
+      sparkline: errorSpark.value.length >= 2 ? errorSpark.value : undefined
     },
     {
       label: 'API 平均耗时(7天)',
@@ -315,6 +337,42 @@ const failureItems = computed<ManageRankItem[]>(() =>
     value: f.createdAt ? formatDateTime(f.createdAt) : ''
   }))
 )
+
+// ---- 趋势数据派生：PV 趋势条 / sparkline 序列 / 环比 delta ----
+interface PvBar {
+  date: string
+  label: string
+  pv: number
+  /** 相对本窗口最大值的百分比高度（最小 2%） */
+  pct: number
+}
+const pvBars = computed<PvBar[]>(() => {
+  const pts = trends.value?.pv ?? []
+  if (!pts.length) return []
+  const max = Math.max(1, ...pts.map((p) => p.count))
+  return pts.map((p) => ({
+    date: p.date,
+    label: p.date.slice(5),
+    pv: p.count,
+    pct: Math.max(2, Math.round((p.count / max) * 100))
+  }))
+})
+const newFilmSpark = computed<number[]>(() => (trends.value?.newFilms ?? []).map((p) => p.count))
+const errorSpark = computed<number[]>(() => (trends.value?.errors ?? []).map((p) => p.count))
+
+/** 今日新增 vs 昨日 环比：昨日为 0 时不给（避免除零造出假的「+100%」） */
+const todayNewDelta = computed<{ text: string; dir: 'up' | 'down' | 'neutral' } | null>(() => {
+  const pts = trends.value?.newFilms ?? []
+  if (pts.length < 2) return null
+  const today = pts[pts.length - 1]!.count
+  const yest = pts[pts.length - 2]!.count
+  if (yest <= 0) return null
+  const pct = Math.round(((today - yest) / yest) * 1000) / 10
+  if (pct === 0) return { text: '较昨日持平', dir: 'neutral' }
+  return pct > 0
+    ? { text: `+${pct}% 较昨日`, dir: 'up' }
+    : { text: `${pct}% 较昨日`, dir: 'down' }
+})
 </script>
 
 <template>
@@ -339,9 +397,29 @@ const failureItems = computed<ManageRankItem[]>(() =>
         :icon="c.icon"
         :tone="c.tone"
         :link="!!c.to"
+        :sparkline="c.sparkline"
+        :delta="c.delta"
+        :delta-dir="c.deltaDir"
         :class="c.to ? 'hover:bg-elevated transition-colors' : ''"
       />
     </div>
+
+    <!-- 近 7 天访问趋势（后端 /manage/dashboard/trends 的 pv 按天序列；设计稿 .bars） -->
+    <ManagePanel v-if="!loading && !error && pvBars.length" title="近 7 天访问趋势" desc="PV（页面访问次数，时段内不去重）">
+      <div class="jc-bars" role="img" :aria-label="`近 ${pvBars.length} 天 PV 柱状图`">
+        <div
+          v-for="(b, i) in pvBars"
+          :key="b.date"
+          class="jc-bars__col"
+          :class="{ 'jc-bars__col--on': i === pvBars.length - 1 }"
+          :style="{ height: b.pct + '%' }"
+          :title="`${b.date} · PV ${b.pv}`"
+        />
+      </div>
+      <div class="jc-bars-x">
+        <span v-for="b in pvBars" :key="b.date">{{ b.label }}</span>
+      </div>
+    </ManagePanel>
 
     <!-- 在线统计: 客户端 30s 心跳, 30 分钟内有过活动算在线; UV 登录按 uid / 游客按 IP 去重 -->
     <section v-if="!loading && !error" class="flex flex-col gap-[var(--jc-space-3)]">
@@ -469,3 +547,35 @@ const failureItems = computed<ManageRankItem[]>(() =>
 
   </div>
 </template>
+
+<style scoped>
+/* 设计稿 .bars：按天 PV 柱状图（末柱高亮 action 色） */
+.jc-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 150px;
+  padding-top: 8px;
+}
+.jc-bars__col {
+  flex: 1;
+  border-radius: 6px 6px 3px 3px;
+  background-image: linear-gradient(180deg, var(--jc-action-soft), transparent);
+  box-shadow: inset 0 0 0 1px var(--jc-action-soft);
+}
+.jc-bars__col--on {
+  background-image: linear-gradient(180deg, var(--jc-action), var(--jc-action-soft));
+  box-shadow: 0 -10px 26px -8px var(--jc-action-ring);
+}
+.jc-bars-x {
+  display: flex;
+  gap: 8px;
+  margin-top: var(--jc-space-2);
+}
+.jc-bars-x span {
+  flex: 1;
+  text-align: center;
+  font-size: var(--jc-fs-badge);
+  color: var(--jc-text-muted);
+}
+</style>

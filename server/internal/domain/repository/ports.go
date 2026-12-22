@@ -164,6 +164,8 @@ type SearchRepository interface {
 	SearchKeyword(ctx context.Context, keyword string, deleted int, includeHidden bool, sort string, page Page) ([]entity.MovieSearch, int64, error)
 	// CountCreatedSince 统计 created_at(毫秒) >= sinceMillis 的影片数 (仪表盘今日/近一周新增)。
 	CountCreatedSince(ctx context.Context, sinceMillis int64) (int64, error)
+	// CountCreatedByDay 按自然日分桶统计 created_at(毫秒) >= sinceMillis 的影片数（不计已删；仪表盘 sparkline）。
+	CountCreatedByDay(ctx context.Context, sinceMillis int64) ([]DayCount, error)
 	// CountFilmsByCategory 各分类在架影片数(后台分类管理展示): 返回 pid 维度与 cid 维度两张计数表。
 	CountFilmsByCategory(ctx context.Context) (pids, cids map[int64]int64, err error)
 	// Related 相关推荐候选 (按 cid + 名称/标签, 内存抽样在 service 层)。
@@ -543,5 +545,9 @@ type TelemetryRepository interface {
 	// total=过滤后计数, 分页由 service 内存完成 —— 旧实现先 SQL LIMIT 再内存过滤会把
 	// 窗口外的 resolved/reopened 行永久挤出列表。
 	ListErrorIssues(ctx context.Context, sinceUnix int64, frontendType string) ([]TelemetryIssueAgg, error)
+	// DailyPV 按自然日分桶统计 pv 事件数（category='pv'），date 升序（仪表盘趋势条 / sparkline）。
+	DailyPV(ctx context.Context, sinceUnix int64) ([]DayCount, error)
+	// DailyErrors 按自然日分桶统计异常事件数（extra.type='error'）。
+	DailyErrors(ctx context.Context, sinceUnix int64) ([]DayCount, error)
 	GetResolutions(ctx context.Context, keyHashes []string) (map[string]*entity.TelemetryIssueResolution, error)
 }

@@ -174,6 +174,12 @@ type CategoryCount struct {
 	Count    int64  `json:"count"`
 }
 
+// DayCount 按自然日分桶计数（Date = 服务端本地时区 YYYY-MM-DD）。
+type DayCount struct {
+	Date  string `json:"date"`
+	Count int64  `json:"count"`
+}
+
 // PathCount 按路径计数 (top paths)。
 type PathCount struct {
 	Path  string `json:"path"`

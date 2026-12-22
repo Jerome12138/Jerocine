@@ -71,6 +71,25 @@ func (r *telemetryRepo) ApiPerf(ctx context.Context, sinceUnix int64, limit int)
 	return out, err
 }
 
+// DailyPV 按自然日分桶统计 pv 事件数（服务端本地时区 YYYY-MM-DD）。
+func (r *telemetryRepo) DailyPV(ctx context.Context, sinceUnix int64) ([]repository.DayCount, error) {
+	return r.dailyCount(ctx, sinceUnix, "category = ?", "pv")
+}
+
+// DailyErrors 按自然日分桶统计异常事件数（extra.type = 'error'）。
+func (r *telemetryRepo) DailyErrors(ctx context.Context, sinceUnix int64) ([]repository.DayCount, error) {
+	return r.dailyCount(ctx, sinceUnix, "extra->>'$.type' = ?", "error")
+}
+
+func (r *telemetryRepo) dailyCount(ctx context.Context, sinceUnix int64, cond string, arg string) ([]repository.DayCount, error) {
+	var out []repository.DayCount
+	err := r.sinceQuery(ctx, sinceUnix).
+		Where(cond, arg).
+		Select("DATE_FORMAT(server_ts, '%Y-%m-%d') AS date, COUNT(*) AS count").
+		Group("date").Order("date ASC").Scan(&out).Error
+	return out, err
+}
+
 // OverviewStats 看板顶部卡片原始聚合。category=pv/api 直接计数; error 用 extra.type;
 // avgApiMs 取 api 事件 value 均值(value=耗时 ms), 剔除 >60s 异常样本 —
 // 正常接口调用远小于该值, 挂起/断连/超时请求(可达数百秒)会把算术均值拉爆, 不参与统计。

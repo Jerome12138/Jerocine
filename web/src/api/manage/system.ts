@@ -2,6 +2,7 @@ import { http } from '../http'
 import type {
   DailySessionsResp,
   DashboardStat,
+  DashboardTrends,
   LoginSessionResp,
   OnlineOverview,
   RuntimeSettings,
@@ -26,6 +27,10 @@ interface SiteConfigDTO {
 /** GET /manage/dashboard 仪表盘统计 */
 export const dashboard = (): Promise<DashboardStat> =>
   http.get<unknown, DashboardStat>('/manage/dashboard')
+
+/** GET /manage/dashboard/trends 仪表盘按天趋势（近 N 天：新增影片 / PV / 异常数；缺日已补 0） */
+export const dashboardTrends = (days = 7): Promise<DashboardTrends> =>
+  http.get<unknown, DashboardTrends>('/manage/dashboard/trends', { params: { days } })
 
 /** GET /manage/online/overview 当前在线/观看人数(内存实时) */
 export const onlineOverview = (): Promise<OnlineOverview> =>

@@ -193,6 +193,18 @@ func (s *ManageService) Dashboard(ctx context.Context) (DashboardData, error) {
 	return d, nil
 }
 
+// DailyNewFilms 近 days 天按自然日分桶的影片新增数（created_at 毫秒，服务端本地时区，缺日补 0）。
+func (s *ManageService) DailyNewFilms(ctx context.Context, days int) ([]repository.DayCount, error) {
+	days = clampTrendDays(days)
+	now := time.Now()
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, -(days - 1))
+	pts, err := s.search.CountCreatedByDay(ctx, start.UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	return fillDayCounts(pts, days), nil
+}
+
 // ---- 站点配置 ----
 
 func (s *ManageService) GetSite(ctx context.Context) (*entity.SiteConfig, error) {

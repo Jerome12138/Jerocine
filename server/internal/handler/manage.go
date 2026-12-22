@@ -35,6 +35,43 @@ func (h *Handlers) Dashboard(c *gin.Context) {
 	dto.OK(c, d)
 }
 
+// dashboardTrendsResp 仪表盘「按天趋势 / sparkline / delta」数据源（2026-12-19）。
+type dashboardTrendsResp struct {
+	Days     int                   `json:"days"`
+	NewFilms []repository.DayCount `json:"newFilms"` // 每日新增影片
+	PV       []repository.DayCount `json:"pv"`       // 每日 PV（埋点 pv 事件）
+	Errors   []repository.DayCount `json:"errors"`   // 每日异常事件数
+}
+
+// DashboardTrends GET /manage/dashboard/trends?days=7
+// 仪表盘「近 N 天访问趋势」柱状图 + 统计卡 sparkline / 环比 delta 的数据源（缺日已在 service 补 0）。
+func (h *Handlers) DashboardTrends(c *gin.Context) {
+	days := queryInt(c, "days", 7)
+	if days < 1 {
+		days = 1
+	}
+	if days > 30 {
+		days = 30
+	}
+	ctx := c.Request.Context()
+	newFilms, err := h.Manage.DailyNewFilms(ctx, days)
+	if err != nil {
+		dto.Fail(c, err)
+		return
+	}
+	pv, err := h.Telemetry.DailyPV(ctx, days)
+	if err != nil {
+		dto.Fail(c, err)
+		return
+	}
+	errs, err := h.Telemetry.DailyErrors(ctx, days)
+	if err != nil {
+		dto.Fail(c, err)
+		return
+	}
+	dto.OK(c, dashboardTrendsResp{Days: days, NewFilms: newFilms, PV: pv, Errors: errs})
+}
+
 // siteConfigResp 站点配置响应: 基础字段 + TMDB key 状态(只出掩码, 明文永不离开服务端)。
 type siteConfigResp struct {
 	entity.SiteConfig

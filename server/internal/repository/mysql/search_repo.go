@@ -204,6 +204,17 @@ func (r *searchRepo) CountCreatedSince(ctx context.Context, sinceMillis int64) (
 	return n, err
 }
 
+// CountCreatedByDay 按自然日分桶统计 created_at(毫秒) >= sinceMillis 的影片数（不计已删；仪表盘 sparkline）。
+// created_at 是毫秒，FROM_UNIXTIME 按秒 → 先 DIV 1000；日期取 MySQL 会话时区（= 服务端本地）。
+func (r *searchRepo) CountCreatedByDay(ctx context.Context, sinceMillis int64) ([]repository.DayCount, error) {
+	var out []repository.DayCount
+	err := applyDeleted(dbFrom(ctx, r.db).Model(&entity.MovieSearch{}), repository.DeletedExclude).
+		Where("created_at >= ?", sinceMillis).
+		Select("DATE_FORMAT(FROM_UNIXTIME(created_at DIV 1000), '%Y-%m-%d') AS date, COUNT(*) AS count").
+		Group("date").Order("date ASC").Scan(&out).Error
+	return out, err
+}
+
 // CountFilmsByCategory 各分类在架影片数(后台分类管理展示用): pid 维度与 cid 维度分开
 // GROUP BY 计数, 软删排除。分类表几十行 × 两查, 管理页低频调用不加缓存。
 // 口径: 子分类计数 = cids[子id]; 顶级计数 = pids[顶级id](其子分类影片, pid 恒为父顶级 id)

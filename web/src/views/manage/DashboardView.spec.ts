@@ -12,13 +12,15 @@ const h = vi.hoisted(() => ({
   mostFavorited: vi.fn(),
   overview: vi.fn(),
   runs: vi.fn(),
-  failures: vi.fn()
+  failures: vi.fn(),
+  dashboardTrends: vi.fn()
 }))
 
 vi.mock('@/api', () => ({
   manageApi: {
     system: {
       dashboard: h.dashboard,
+      dashboardTrends: h.dashboardTrends,
       onlineOverview: h.onlineOverview,
       onlineDailySessions: h.onlineDailySessions
     }
@@ -455,6 +457,60 @@ describe('DashboardView 最近任务 / 失败采集面板（设计稿仪表盘�
     const w = await mountView()
     expect(w.text()).toContain('暂无任务记录')
     expect(w.text()).toContain('暂无待补采页')
+    expect(w.text()).toContain('影片总数')
+    w.unmount()
+  })
+})
+
+describe('DashboardView 按天趋势（/manage/dashboard/trends：趋势条 + sparkline + delta）', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    Object.values(h).forEach((fn) => fn.mockReset())
+    h.dashboard.mockResolvedValue({ filmCount: 10, todayNew: 4 })
+    h.hotFilms.mockResolvedValue([])
+    h.mostFavorited.mockResolvedValue([])
+    h.overview.mockResolvedValue({ errorCount: 5, avgApiMs: 0 })
+    h.onlineDailySessions.mockResolvedValue({ days: 1, sessions: [] })
+    h.onlineOverview.mockResolvedValue({ uv: 0, pv: 0, watching: 0, bots: 0, sessions: [], today: { uv: 0, pv: 0, peak: 0, botPV: 0 } })
+    h.runs.mockResolvedValue({ list: [], page: { total: 0 } })
+    h.failures.mockResolvedValue({ list: [], page: { total: 0 } })
+    h.dashboardTrends.mockResolvedValue({
+      days: 3,
+      newFilms: [
+        { date: '2026-12-17', count: 2 },
+        { date: '2026-12-18', count: 3 },
+        { date: '2026-12-19', count: 4 }
+      ],
+      pv: [
+        { date: '2026-12-17', count: 10 },
+        { date: '2026-12-18', count: 20 },
+        { date: '2026-12-19', count: 40 }
+      ],
+      errors: [
+        { date: '2026-12-17', count: 1 },
+        { date: '2026-12-18', count: 2 },
+        { date: '2026-12-19', count: 3 }
+      ]
+    })
+  })
+
+  it('拉取 dashboardTrends(7); 渲染趋势条（末柱 --on）+ 今日新增 delta + 统计卡 sparkline', async () => {
+    const w = await mountView()
+    expect(h.dashboardTrends).toHaveBeenCalledWith(7)
+    expect(w.text()).toContain('近 7 天访问趋势')
+    const cols = w.findAll('.jc-bars__col')
+    expect(cols.length).toBe(3)
+    expect(cols[2]!.classes()).toContain('jc-bars__col--on')
+    expect(cols[2]!.attributes('style')).toContain('height: 100%')
+    expect(w.text()).toContain('+33.3% 较昨日')
+    expect(w.findAll('.jc-mcard__spark').length).toBeGreaterThanOrEqual(1)
+    w.unmount()
+  })
+
+  it('趋势接口失败/无数据: 不渲染趋势条(不阻塞主看板)', async () => {
+    h.dashboardTrends.mockRejectedValue(new Error('x'))
+    const w = await mountView()
+    expect(w.find('.jc-bars').exists()).toBe(false)
     expect(w.text()).toContain('影片总数')
     w.unmount()
   })

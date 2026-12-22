@@ -270,6 +270,60 @@ func (s *TelemetryService) Overview(ctx context.Context, days int) (TmOverview, 
 	}, nil
 }
 
+// ---- 按自然日趋势（2026-12-19 仪表盘趋势条 / sparkline 数据源） ----
+
+func clampTrendDays(days int) int {
+	if days <= 0 {
+		return 7
+	}
+	if days > 30 {
+		return 30
+	}
+	return days
+}
+
+// startOfDayUnixDaysAgo 返回「days 天前当天 0 点」的 Unix 秒（服务端本地时区）。
+func startOfDayUnixDaysAgo(days int) int64 {
+	now := time.Now()
+	d := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, -(days - 1))
+	return d.Unix()
+}
+
+// fillDayCounts 把稀疏的按天计数补成连续 days 天（旧→新，缺日补 0）。
+func fillDayCounts(points []repository.DayCount, days int) []repository.DayCount {
+	m := make(map[string]int64, len(points))
+	for _, p := range points {
+		m[p.Date] = p.Count
+	}
+	now := time.Now()
+	out := make([]repository.DayCount, 0, days)
+	for i := days - 1; i >= 0; i-- {
+		date := now.AddDate(0, 0, -i).Format("2006-01-02")
+		out = append(out, repository.DayCount{Date: date, Count: m[date]})
+	}
+	return out
+}
+
+// DailyPV 近 days 天按自然日分桶的 pv 事件数（category='pv'，缺日补 0）。
+func (s *TelemetryService) DailyPV(ctx context.Context, days int) ([]repository.DayCount, error) {
+	days = clampTrendDays(days)
+	pts, err := s.repo.DailyPV(ctx, startOfDayUnixDaysAgo(days))
+	if err != nil {
+		return nil, err
+	}
+	return fillDayCounts(pts, days), nil
+}
+
+// DailyErrors 近 days 天按自然日分桶的异常事件数（extra.type='error'，缺日补 0）。
+func (s *TelemetryService) DailyErrors(ctx context.Context, days int) ([]repository.DayCount, error) {
+	days = clampTrendDays(days)
+	pts, err := s.repo.DailyErrors(ctx, startOfDayUnixDaysAgo(days))
+	if err != nil {
+		return nil, err
+	}
+	return fillDayCounts(pts, days), nil
+}
+
 func (s *TelemetryService) TopPaths(ctx context.Context, sinceHours, limit int) ([]repository.PathCount, error) {
 	return s.repo.TopPaths(ctx, sinceUnix(sinceHours), limit)
 }

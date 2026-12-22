@@ -353,6 +353,23 @@ export interface DashboardStat {
   pendingFails?: number
 }
 
+/** 仪表盘按天趋势一点（GET /manage/dashboard/trends；date = YYYY-MM-DD，缺日已由后端补 0） */
+export interface DayCount {
+  date: string
+  count: number
+}
+
+/** 仪表盘按天趋势（趋势条 / sparkline / delta 数据源） */
+export interface DashboardTrends {
+  days: number
+  /** 每日新增影片 */
+  newFilms: DayCount[]
+  /** 每日 PV（埋点 pv 事件） */
+  pv: DayCount[]
+  /** 每日异常事件数 */
+  errors: DayCount[]
+}
+
 /** 在线会话明细(管理后台"在线明细"表单一行, GET /manage/online/overview) */
 export interface OnlineSession {
   sid: string
