@@ -19,7 +19,7 @@ import { fakeLogin, muteImages, waitAppReady } from './helpers'
 const MANAGE_PAGES = [
   { path: '/manage/index', name: 'dashboard' },
   { path: '/manage/film', name: 'film-list' },
-  { path: '/manage/cron/index', name: 'cron' },
+  { path: '/manage/tasks', name: 'tasks' },
   { path: '/manage/file/gallery', name: 'file-gallery' }
 ]
 
