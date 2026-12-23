@@ -6,12 +6,15 @@ import (
 	"testing"
 )
 
-// 淘片等源把 vod_year 发成 JSON number(实测 2025) —— 整页解析不能因此失败。
+// 淘片等源把数值型字段发成 JSON number —— 整页解析不能因此失败。
+// 实测淘片: vod_year=2025、vod_douban_score=0、vod_score=0 都是数字(改一处漏一处就整页报结构异常)。
 func TestFilmDetail_VodYearAcceptsNumberAndString(t *testing.T) {
 	for _, body := range []string{
 		`{"vod_id":1,"vod_name":"片","vod_year":2025}`,
 		`{"vod_id":1,"vod_name":"片","vod_year":"2025"}`,
 		`{"vod_id":1,"vod_name":"片","vod_year":null}`,
+		`{"vod_id":1,"vod_name":"片","vod_douban_score":0,"vod_score":0}`,
+		`{"vod_id":1,"vod_name":"片","vod_douban_score":8.5,"vod_score":"7.1"}`,
 	} {
 		var d filmDetail
 		if err := json.Unmarshal([]byte(body), &d); err != nil {

@@ -64,11 +64,11 @@ type filmDetail struct {
 	VodYear        flexStr `json:"vod_year"`
 	VodState       string  `json:"vod_state"`
 	VodHits        int64   `json:"vod_hits"`
-	VodScore       string  `json:"vod_score"`
+	VodScore       flexStr `json:"vod_score"`
 	VodTime        string  `json:"vod_time"`
 	VodTimeAdd     int64   `json:"vod_time_add"`
 	VodDouBanID    int64   `json:"vod_douban_id"`
-	VodDouBanScore string  `json:"vod_douban_score"`
+	VodDouBanScore flexStr `json:"vod_douban_score"`
 	VodContent     string  `json:"vod_content"`
 	VodPlayFrom    string  `json:"vod_play_from"`
 	VodPlayNote    string  `json:"vod_play_note"`
@@ -112,8 +112,9 @@ type videoDetail struct {
 	} `xml:"dl"`
 }
 
-// flexStr 容错上游把「本该是字符串」的字段发成 JSON number(实测淘片 vod_year: 2025),
-// 或发成字符串 "2025" —— 两种形态都收成字符串, 免得整页解析失败。
+// flexStr 容错上游把「本该是字符串」的字段发成 JSON number, 或发成字符串 —— 两种形态都收成字符串,
+// 免得整页解析失败。实测淘片(taopianapi) vod_year / vod_douban_score / vod_score 都发数字
+// (2025 / 0 / 0); 改一处漏一处就整页报「源返回结构异常」, 所以数值型字段统一用 flexStr。
 type flexStr string
 
 // UnmarshalJSON 接受 JSON string/number/null。

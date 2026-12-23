@@ -26,7 +26,7 @@ func toMovie(d filmDetail) *entity.Movie {
 		Area: d.VodArea, Language: d.VodLang, Year: parseYear(d.VodPubDate, string(d.VodYear)),
 		PubDate: parsePubDate(d.VodPubDate),
 		Actor:   d.VodActor, Director: d.VodDirector, Writer: d.VodWriter, Content: d.VodContent,
-		DbId: d.VodDouBanID, DbScore: parseScore(d.VodDouBanScore, d.VodScore), Hits: d.VodHits,
+		DbId: d.VodDouBanID, DbScore: parseScore(string(d.VodDouBanScore), string(d.VodScore)), Hits: d.VodHits,
 		State: d.VodState, Remarks: d.VodRemarks, Cover: d.VodPic,
 		PlayFrom:     splitNonEmpty(d.VodPlayFrom, firstNonEmpty(d.VodPlayNote, "$$$")),
 		DownFrom:     d.VodDownFrom,
