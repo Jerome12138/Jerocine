@@ -757,7 +757,9 @@ onMounted(() => {
         :tabs="healthTabs"
         @update:model-value="healthFilter = $event"
       />
-      <div class="flex gap-[var(--jc-space-2)] items-center flex-wrap">
+      <!-- ml-auto：右侧按钮组恒定贴右。健康 chips 是异步到的（hasAnyHealth 首帧 false → 后面才渲染），
+           若靠 toolbar 的 justify-between，初始只有这一个子项会被摆到左侧，数据到了再跳右（2026-12-19 用户反馈跳位置） -->
+      <div class="flex gap-[var(--jc-space-2)] items-center flex-wrap ml-auto">
         <label class="text-sm text-secondary shrink-0">采集时长:</label>
         <div class="w-[120px] shrink-0">
           <ManageSelect
