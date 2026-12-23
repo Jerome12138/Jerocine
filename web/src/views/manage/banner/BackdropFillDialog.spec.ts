@@ -56,6 +56,19 @@ describe('BackdropFillDialog 回填横图弹窗（先列 TMDB 候选条目再选
     ])
   })
 
+  it('搜索行: 宽度落在包裹 div 上（不在 ManageInput 自身上加 w-* / flex-1，否则与自身 w-full 相打 → 输入框被挤扁）', async () => {
+    const w = mount(BackdropFillDialog, { props: { mid: 1, name: '片' } })
+    await flushPromises()
+    const inputs = w.findAll('input')
+    expect(inputs[0]!.classes()).toContain('w-full')
+    expect(inputs[0]!.classes()).toContain('w-full') // 自身只留 w-full
+    expect(inputs[0]!.classes()).not.toContain('flex-1')
+    expect(inputs[1]!.classes()).not.toContain('w-[92px]')
+    // 包裹层: 关键字 min-w-0 flex-1 / 年份 w-[92px] shrink-0
+    expect(inputs[0]!.element.parentElement!.className).toContain('flex-1')
+    expect(inputs[1]!.element.parentElement!.className).toContain('w-[92px]')
+  })
+
   it('无候选 → 提示换词；接口报错 → 错误态 + 重试', async () => {
     h.backdropCandidates.mockResolvedValue({ candidates: [] })
     const w = mount(BackdropFillDialog, { props: { mid: 1, name: '片' } })

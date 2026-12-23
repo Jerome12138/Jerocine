@@ -103,14 +103,16 @@ onMounted(search)
         影片 #{{ mid }} · {{ name }}<span v-if="year">（{{ year }}）</span>{{ hint ? ` · ${hint}` : '' }}。
         按 TMDB 搜出候选条目（横图小图/年份/类型），点哪条就回填哪条的横图；搜不到就改搜索词（去掉「第N季」/用别名/换年份）再搜。
       </p>
-      <div class="flex gap-[var(--jc-space-2)]">
-        <ManageInput
-          v-model="keyword"
-          class="flex-1"
-          placeholder="片名（按 TMDB 检索）"
-          @keydown.enter="search"
-        />
-        <ManageInput v-model="yearStr" class="w-[92px]" type="number" placeholder="年份" />
+      <!-- 宽度必须落在包裹 div 上: ManageInput 根就是 <input class="w-full">, 直接在它上面加
+           `flex-1` / `w-[92px]` 会与自身 `w-full` 相打（同特异性, 谁赢看 UnoCSS 生成顺序 →
+           输入框被挤到 46px 或年份框撑满, 2026-12-19 用户截图报「输入框显示异常」）。 -->
+      <div class="flex items-center gap-[var(--jc-space-2)]">
+        <div class="min-w-0 flex-1">
+          <ManageInput v-model="keyword" placeholder="片名（按 TMDB 检索）" @keydown.enter="search" />
+        </div>
+        <div class="w-[92px] shrink-0">
+          <ManageInput v-model="yearStr" type="number" placeholder="年份" />
+        </div>
         <ManageButton variant="outline" :loading="loading" @click="search">搜索</ManageButton>
       </div>
     </div>

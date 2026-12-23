@@ -100,12 +100,9 @@ onMounted(search)
         <ManageButton variant="gradient" @click="collectByRecordedId">按记录 ID 重采 #{{ sourceVodId }}</ManageButton>
       </div>
       <div class="flex gap-[var(--jc-space-2)]">
-        <ManageInput
-          v-model="kw"
-          class="flex-1"
-          placeholder="搜索词（可加年份/别名）"
-          @keydown.enter="search"
-        />
+        <div class="min-w-0 flex-1">
+          <ManageInput v-model="kw" placeholder="搜索词（可加年份/别名）" @keydown.enter="search" />
+        </div>
         <ManageButton variant="outline" :loading="loading" @click="search">搜索</ManageButton>
       </div>
     </div>

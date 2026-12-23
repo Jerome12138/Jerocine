@@ -402,7 +402,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <ManagePanel class="max-w-[1100px]">
+  <ManagePanel>
       <template #actions>
         <ManageButton
           variant="outline"
@@ -526,8 +526,9 @@ onMounted(async () => {
 
         <BaseEmpty v-if="!mergedSources.length" description="暂无采集源" />
 
-        <div v-else class="flex flex-col gap-[var(--jc-space-2)]">
-          <div v-for="row in mergedSources" :key="row.siteId" class="flex flex-col">
+        <!-- 宽屏自适应 2 列（源多时 24 行一列太长，2026-12-19 用户要求）；窄屏仍 1 列 -->
+        <div v-else class="grid grid-cols-1 gap-[var(--jc-space-2)] xl:grid-cols-2">
+          <div v-for="row in mergedSources" :key="row.siteId" class="flex flex-col min-w-0">
             <div
               class="flex items-center gap-[var(--jc-space-3)] p-[var(--jc-space-3)] flex-wrap border border-default rounded-[var(--jc-radius-md)] bg-elevated"
             >
