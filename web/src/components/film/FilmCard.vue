@@ -16,10 +16,8 @@ interface Props {
   ratio?: string
   /** 覆盖默认跳转(/filmDetail?link=mid) — 历史卡直达播放页续播等场景; string 直接交给 RouterLink */
   to?: string | { path: string; query?: Record<string, string | number> }
-  /** 观看进度 0-100, >0 时海报底部显示 3px 进度条(继续观看/历史卡) */
+  /** 观看进度 0-100, >0 时海报底部内沿显示 3px 进度条(继续观看/历史卡；2026-12-19 撤掉「图下方」版回到设计稿口径) */
   progress?: number
-  /** 进度条位置：默认在海报底部内沿；true 时改到海报正下方（继续观看行专用，2026-12-18 用户要求「图下方的进度条」） */
-  progressBelow?: boolean
   /** 覆盖标题下方副信息(默认 年份·地区·分类) — 历史卡显示相对时间 */
   subText?: string
 }
@@ -30,7 +28,6 @@ const props = withDefaults(defineProps<Props>(), {
   lazy: true,
   ratio: '3/4',
   progress: 0,
-  progressBelow: false,
   subText: ''
 })
 
@@ -147,10 +144,14 @@ const scoreText = computed(() => {
       <!-- 蒙版 (hover/focus 加深) -->
       <div class="jc-film-card__mask absolute inset-0 pointer-events-none" />
 
-      <!-- 观看进度条 (继续观看/历史卡): 底部 3px, 盖在 remarks 渐变条之上 -->
+      <!-- 观看进度条 (继续观看/历史卡): 海报内部底部 3px, 盖在 remarks 渐变条之上（设计稿口径） -->
       <div
-        v-if="props.progress > 0 && !props.progressBelow"
+        v-if="props.progress > 0"
         class="jc-film-card__progress"
+        role="progressbar"
+        :aria-valuenow="props.progress"
+        aria-valuemin="0"
+        aria-valuemax="100"
         :aria-label="`已观看 ${props.progress}%`"
       >
         <span :style="{ width: props.progress + '%' }" />
@@ -165,19 +166,6 @@ const scoreText = computed(() => {
           <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M8 5v14l11-7z"/></svg>
         </span>
       </div>
-    </div>
-
-    <!-- 进度条（图下方版）：继续观看行专用，位于海报正下方 -->
-    <div
-      v-if="props.progressBelow && props.progress > 0"
-      class="jc-film-card__progress-below"
-      role="progressbar"
-      :aria-valuenow="props.progress"
-      aria-valuemin="0"
-      aria-valuemax="100"
-      :aria-label="`已观看 ${props.progress}%`"
-    >
-      <span :style="{ width: props.progress + '%' }" />
     </div>
 
     <!-- 卡片下方信息区: 标题 + 副信息 (年份·分类·⭐评分), 常驻可见 (bilibili/腾讯视频风格) -->
@@ -414,21 +402,6 @@ const scoreText = computed(() => {
   transition: width var(--jc-dur-base) var(--jc-ease-standard);
 }
 
-/* 图下方进度条（继续观看行）：4px 圆角条，贴在海报与标题之间 */
-.jc-film-card__progress-below {
-  height: 4px;
-  margin-top: var(--jc-space-2);
-  border-radius: var(--jc-radius-full);
-  background-color: var(--jc-progress-bg);
-  overflow: hidden;
-}
-.jc-film-card__progress-below > span {
-  display: block;
-  height: 100%;
-  border-radius: var(--jc-radius-full);
-  background-image: var(--jc-progress-fg);
-  transition: width var(--jc-dur-base) var(--jc-ease-standard);
-}
 
 /* 卡片下部剧集信息条 (remarks: 更新至 N 集 等) */
 .jc-film-card__epinfo {

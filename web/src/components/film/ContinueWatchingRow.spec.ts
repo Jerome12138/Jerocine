@@ -22,6 +22,8 @@ describe('ContinueWatchingRow', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear()
+    // cookie 也清（store 从 cookie + localStorage 合并读；localStorage.clear 清不到 cookie）
+    document.cookie = 'filmHistory=; max-age=0; path=/'
   })
 
   it('无观看历史时整块不渲染', () => {
@@ -65,6 +67,37 @@ describe('ContinueWatchingRow', () => {
     }
     const w = mount(ContinueWatchingRow, mountOpts)
     expect(w.findAll('.jc-continue__item').length).toBe(12)
+  })
+
+  it('有 duration 的记录：进度条画在海报内部底部（.jc-film-card__progress），宽度按 currentTime/duration', () => {
+    const store = useHistoryStore()
+    store.record({
+      id: '1',
+      name: '片A',
+      link: '/play?id=1&source=x&episode=0',
+      episode: '第1集',
+      currentTime: 300,
+      duration: 1000
+    })
+    const w = mount(ContinueWatchingRow, mountOpts)
+    const bar = w.find('.jc-film-card__progress')
+    expect(bar.exists()).toBe(true)
+    expect(bar.find('span').attributes('style')).toContain('width: 30%')
+    // 不再有「图下方」进度条
+    expect(w.find('.jc-film-card__progress-below').exists()).toBe(false)
+  })
+
+  it('无 duration 的记录：不画进度条（没有可算的百分比，不造数）', () => {
+    const store = useHistoryStore()
+    store.record({
+      id: '2',
+      name: '片B',
+      link: '/play?id=2&source=x&episode=0',
+      episode: '第1集',
+      currentTime: 300
+    })
+    const w = mount(ContinueWatchingRow, mountOpts)
+    expect(w.find('.jc-film-card__progress').exists()).toBe(false)
   })
 
   it('卡片链接指向 record.link(续播 /play)', () => {

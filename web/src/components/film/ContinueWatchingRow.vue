@@ -67,7 +67,6 @@ function epLabel(rec: HistoryRecord): string {
           :item="recordToCard(rec)"
           :to="buildPlayLink(rec)"
           :progress="pct(rec.currentTime, rec.duration)"
-          :progress-below="true"
           :sub-text="formatRelativeTime(rec.timeStamp)"
         >
           <!-- 左上角"看到第 N 集"角标(样式与位置随 W1d 收敛进 EpisodeBadge); 左下角 remarks 由

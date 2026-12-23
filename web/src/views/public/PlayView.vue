@@ -1099,10 +1099,14 @@ const { flush: flushHistory } = useFilmHistory({
     if (!player.value) {
       return null
     }
-    // #4: 临近片尾(倒数 5 分钟内)不写历史
+    // #4: 临近片尾(倒数 5 分钟内)不写历史。
+    // duration 一并写进历史：此前 web 侧 collect 不带 duration → progressPercent(currentTime, undefined)=0
+    // → 首页「继续观看」的进度条大量不显示（2026-12-19 用户反馈）。
+    let duration = 0
     try {
       const p = player.value
-      const duration = p?.duration ?? 0
+      const raw = Number(p?.duration ?? 0)
+      duration = Number.isFinite(raw) && raw > 0 ? raw : 0
       if (duration > NO_RECORD_TAIL_SEC) {
         const remaining = duration - (p?.currentTime ?? 0)
         if (remaining <= NO_RECORD_TAIL_SEC) return null
@@ -1125,6 +1129,8 @@ const { flush: flushHistory } = useFilmHistory({
       source: currentSourceId.value,
       episodeIndex: currentEpisodeIndex.value,
       currentTime: Math.floor(playerCurrentTime.value),
+      // 视频总时长(秒): 继续观看/历史页的进度条按它算百分比; 拿不到就不写(不造数)
+      ...(duration > 0 ? { duration: Math.floor(duration) } : {}),
       pid: detail.value.pid,
       cid: detail.value.cid,
       // U6（2026-11-11 拍板按 c）：写历史**只上报服务端下发的 epid** —— 端侧不再产出自己那套
