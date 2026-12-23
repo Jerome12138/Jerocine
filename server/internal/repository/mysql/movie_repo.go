@@ -35,6 +35,7 @@ func NewMovieRepository(db *gorm.DB) repository.MovieRepository { return &movieR
 //   - created_at: 首次入库时间, 重采不应把它刷成现在(否则"今日新增"会虚高);
 //   - deleted_at: 软删标记, 若跟着更新, 源站把已删影片再推一次就会自动复活;
 //   - backdrop:   TMDB 横图由后台 worker 下载回填, 源站没有该数据, 跟着更新只会把已回填的抹成空;
+//   - tmdb_id / tmdb_kind: 横图回填命中的 TMDB 身份(000083), 同 backdrop —— 源站没有该数据, 不随采集覆盖;
 //   - hot_rank / hot_rank_at / hot_board / db_id_src:
 //     豆瓣榜单计算 / 回填列, 源站完全没有对应数据, 跟着更新会把算好的榜位抹成 0。
 //
@@ -49,6 +50,7 @@ var movieUpsertCols = []string{
 // movieUpsertExclude 内容列之外的例外列(A 类, 各列理由见 movieUpsertCols 注释)。
 var movieUpsertExclude = map[string]bool{
 	"mid": true, "created_at": true, "deleted_at": true, "backdrop": true,
+	"tmdb_id": true, "tmdb_kind": true,
 	"hot_rank": true, "hot_rank_at": true, "hot_board": true, "db_id_src": true,
 }
 
@@ -303,6 +305,13 @@ func (r *movieRepo) UpdateBackdrop(ctx context.Context, mid int64, url string) (
 		Where("mid = ?", mid).
 		Update("backdrop", bloburl.ToKey(url)) // 列级更新旁路 hook, 显式剥成裸 key
 	return res.RowsAffected > 0, res.Error
+}
+
+// UpdateTmdb 记录影片的 TMDB 身份(横图回填命中时写入; kind = movie / tv)。
+func (r *movieRepo) UpdateTmdb(ctx context.Context, mid, tmdbID int64, kind string) error {
+	return dbFrom(ctx, r.db).Model(&entity.Movie{}).
+		Where("mid = ?", mid).
+		Updates(map[string]any{"tmdb_id": tmdbID, "tmdb_kind": kind}).Error
 }
 
 // ---- 榜单热度(见 ports.go 的说明) ----

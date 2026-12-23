@@ -35,9 +35,18 @@ export const disableByMid = (mid: number, config?: AxiosRequestConfig): Promise<
   http.post<unknown, BannerBoard>('/manage/banners/disable', { mid }, config)
 
 /** POST /manage/backdrop/fill 手动触发单片 TMDB 横图回填。返回 status: already/miss/filled。
- *  silent: 结果按 status 定制文案(silent 关闭拦截器通用「操作成功」), 由调用方自管提示 */
-export const fillBackdrop = (mid: number): Promise<{ mid: number; status: 'already' | 'miss' | 'filled' }> =>
-  http.post<unknown, { mid: number; status: 'already' | 'miss' | 'filled' }>('/manage/backdrop/fill', { mid }, { silent: true })
+ *  silent: 结果按 status 定制文案(silent 关闭拦截器通用「操作成功」), 由调用方自管提示。
+ *  keyword/year 可选：弹窗允许改搜索词重试（给了 keyword 时后端忽略「已有 / 已判 miss」直接重查） */
+export const fillBackdrop = (
+  mid: number,
+  keyword = '',
+  year = 0
+): Promise<{ mid: number; status: 'already' | 'miss' | 'filled' }> =>
+  http.post<unknown, { mid: number; status: 'already' | 'miss' | 'filled' }>(
+    '/manage/backdrop/fill',
+    { mid, keyword, year },
+    { silent: true }
+  )
 
 /** 豆瓣影评搜索链接(按片名) */
 export const doubanSearchUrl = (name: string): string =>

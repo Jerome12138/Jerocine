@@ -15,6 +15,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/deepteams/webp"
@@ -202,31 +203,46 @@ func (s *BackdropService) carouselMids(ctx context.Context) []int64 {
 // (轮播常驻片不会每分钟被重复检索); 网络类错误不写任何标记, 下一轮自然重试。
 // 任何一步失败都不影响主流程(worker 与采集完全解耦)。
 func (s *BackdropService) fillOne(ctx context.Context, m *entity.Movie) {
-	path, err := s.client.SearchBackdrop(ctx, m.Name, m.Year)
+	s.fillOneWithQuery(ctx, m, m.Name, m.Year)
+}
+
+// fillOneWithQuery 检索词可改版本（worker 用片名；后台「回填横图」弹窗允许人工调整搜索词）。
+// 命中后顺带记录 TMDB 身份（tmdb_id/tmdb_kind，000083）；返回是否成功回填了横图。
+func (s *BackdropService) fillOneWithQuery(ctx context.Context, m *entity.Movie, keyword string, year int) bool {
+	match, err := s.client.SearchBackdrop(ctx, keyword, year)
 	if err != nil {
-		log.Printf("[backdrop] search %s(%d) mid=%d: %v", m.Name, m.Year, m.Mid, err)
-		return
+		log.Printf("[backdrop] search %s(%d) mid=%d: %v", keyword, year, m.Mid, err)
+		return false
 	}
-	if path == tmdb.MissMark {
-		if _, err := s.movie.UpdateBackdrop(ctx, m.Mid, tmdb.MissMark); err != nil {
-			log.Printf("[backdrop] mark miss mid=%d: %v", m.Mid, err)
+	if match.ID > 0 {
+		if e := s.movie.UpdateTmdb(ctx, m.Mid, match.ID, match.Kind); e != nil {
+			log.Printf("[backdrop] update tmdb mid=%d: %v", m.Mid, e)
 		}
-		return
 	}
-	imageURL := s.client.ImageURL(path)
+	if match.Path == tmdb.MissMark {
+		// 只在原本没图时写 miss 哨兵；人工改词重试不覆盖已有的好横图
+		if m.Backdrop == "" {
+			if _, err := s.movie.UpdateBackdrop(ctx, m.Mid, tmdb.MissMark); err != nil {
+				log.Printf("[backdrop] mark miss mid=%d: %v", m.Mid, err)
+			}
+		}
+		return false
+	}
+	imageURL := s.client.ImageURL(match.Path)
 	localURL, err := s.saveBackdrop(ctx, m.Mid, imageURL)
 	if err != nil {
 		log.Printf("[backdrop] download mid=%d %s: %v", m.Mid, imageURL, err)
-		return
+		return false
 	}
 	if _, err := s.movie.UpdateBackdrop(ctx, m.Mid, localURL); err != nil {
 		log.Printf("[backdrop] update movie mid=%d: %v", m.Mid, err)
-		return
+		return false
 	}
 	if err := s.search.UpdateBackdrop(ctx, m.Mid, localURL); err != nil {
 		log.Printf("[backdrop] update movie_search mid=%d: %v", m.Mid, err)
 	}
 	log.Printf("[backdrop] mid=%d %s → %s", m.Mid, m.Name, localURL)
+	return true
 }
 
 // FillOne 单片回填横图(后台手动触发): 按 mid 查影片 → TMDB 检索 → 下载 → 双表回填。
@@ -260,6 +276,36 @@ func (s *BackdropService) FillOne(ctx context.Context, mid int64) (string, error
 	default:
 		return "filled", nil
 	}
+}
+
+// FillOneQuery 单片回填横图（后台手动触发，检索词/年份可改 —— 弹窗允许人工调整搜索词重试）。
+// keyword 为空 = 走 FillOne 默认行为（已有/已判 miss 短路）；
+// keyword 非空 = 忽略「已有 / 已判 miss」，直接用给定词重查（人工确认过的检索），
+// 年份 year<=0 时用影片自身年份。
+func (s *BackdropService) FillOneQuery(ctx context.Context, mid int64, keyword string, year int) (string, error) {
+	keyword = strings.TrimSpace(keyword)
+	if keyword == "" {
+		return s.FillOne(ctx, mid)
+	}
+	m, err := s.movie.GetByMid(ctx, mid)
+	if err != nil {
+		return "", err
+	}
+	if year <= 0 {
+		year = m.Year
+	}
+	if s.fillOneWithQuery(ctx, m, keyword, year) {
+		return "filled", nil
+	}
+	mm, err := s.movie.GetByMid(ctx, mid)
+	if err != nil {
+		return "", err
+	}
+	if mm.Backdrop == tmdb.MissMark || mm.Backdrop == "" {
+		return "miss", nil
+	}
+	// 已有横图、本次改词没命中：保持原图不变
+	return "already", nil
 }
 
 // backdropWebpQuality TMDB 横图统一重编码质量。w1280 原图 q100 体积常在

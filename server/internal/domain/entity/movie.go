@@ -30,10 +30,13 @@ type Movie struct {
 	Content  string  `gorm:"column:content" json:"content"`
 	DbId     int64   `gorm:"column:db_id" json:"dbId"`
 	DbScore  float64 `gorm:"column:db_score;type:decimal(3,1)" json:"dbScore"`
-	Hits     int64   `gorm:"column:hits" json:"hits"`
-	State    string  `gorm:"column:state" json:"state"`
-	Remarks  string  `gorm:"column:remarks" json:"remarks"`
-	Cover    string  `gorm:"column:cover" json:"cover"`
+	// TmdbId / TmdbKind 影片的 TMDB 身份（000083）：横图回填(TMDB 检索)命中时记录，0/''=未匹配。
+	TmdbId   int64  `gorm:"column:tmdb_id" json:"tmdbId"`
+	TmdbKind string `gorm:"column:tmdb_kind" json:"tmdbKind"`
+	Hits     int64  `gorm:"column:hits" json:"hits"`
+	State    string `gorm:"column:state" json:"state"`
+	Remarks  string `gorm:"column:remarks" json:"remarks"`
+	Cover    string `gorm:"column:cover" json:"cover"`
 	// Backdrop 横图(16:9, 详情页 hero / 轮播兜底)。由后台 TMDB worker 下载到本地 blob 后回填,
 	// 采集 upsert 不覆盖该列(见 movieUpsertExclude); "-" 为"检索无果"哨兵, 对外 DTO 归一为空串。
 	Backdrop string `gorm:"column:backdrop" json:"backdrop"`

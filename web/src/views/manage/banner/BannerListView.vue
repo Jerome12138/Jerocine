@@ -17,6 +17,7 @@ import { useAsyncAction } from '@/composables/useAsyncAction'
 import { toast } from '@/api/http'
 import BannerFormDialog from './BannerFormDialog.vue'
 import type { BannerFormInitial } from './BannerFormDialog.vue'
+import BackdropFillDialog from './BackdropFillDialog.vue'
 
 /**
  * 首页轮播管理 —— 表格化(ManageTable) + 页签切换(生效位 / 未生效)。
@@ -39,16 +40,39 @@ let pollTimer: number | undefined
 // 写操作统一 useAsyncAction: busy 全局防连点(行内按钮 :disabled)、confirm、失败 toast 单点。
 const { busy, run } = useAsyncAction()
 
-async function fillBackdrop(mid: number): Promise<void> {
+/** 回填横图：先弹窗（2026-12-19 起可改搜索词 / 年份，TMDB 按库内片名常搜不到）→ 再按选择调接口 */
+async function openFillBackdrop(row: unknown): Promise<void> {
+  const r = (row ?? {}) as {
+    mid?: number
+    name?: string
+    title?: string
+    year?: number
+    meta?: { name?: string; year?: number }
+  }
+  const mid = Number(r.mid ?? 0)
+  if (mid <= 0 || fillingMids.value.has(mid)) return
+  const name = r.name || r.meta?.name || r.title || ''
+  const year = Number(r.year ?? r.meta?.year ?? 0) || 0
+  const picked = await openManageDialog<{ keyword: string; year: number }>({
+    title: '回填横图（可调整搜索词）',
+    component: BackdropFillDialog,
+    props: { mid, name, year },
+    width: '520px'
+  })
+  if (!picked) return
+  await fillBackdrop(mid, picked.keyword, picked.year)
+}
+
+async function fillBackdrop(mid: number, keyword = '', year = 0): Promise<void> {
   if (mid <= 0 || fillingMids.value.has(mid)) return
   fillingMids.value.add(mid)
   try {
     await run({
       action: async () => {
-        const r = await manageApi.banner.fillBackdrop(mid) // API 内已 silent
+        const r = await manageApi.banner.fillBackdrop(mid, keyword, year) // API 内已 silent
         const tip =
           r.status === 'already' ? '该片已有横图（刷新后页面直接展示）'
-          : r.status === 'miss' ? 'TMDB 检索无果（已标记未命中），暂不回填'
+          : r.status === 'miss' ? 'TMDB 检索无果（可改搜索词再试），暂不回填'
           : '横图已获取并回填'
         toast(r.status === 'filled' ? 'success' : 'info', `影片 #${mid}：${tip}`)
         await load(true)
@@ -464,7 +488,7 @@ onUnmounted(() => {
             variant="ghost" size="sm"
             :loading="fillingMids.has(row.mid!)"
             title="手动触发 TMDB 检索并回填该片横图"
-            @click="fillBackdrop(row.mid!)"
+            @click="openFillBackdrop(row)"
           >回填横图</ManageButton>
           <ManageButton
             variant="ghost" size="sm" :disabled="!canMoveUp(row, row._index) || busy"
@@ -523,7 +547,7 @@ onUnmounted(() => {
               class="text-xs text-link hover:underline mr-auto"
             >查看详情</RouterLink>
             <span v-else class="text-xs text-secondary truncate mr-auto">{{ row.goText }}</span>
-            <ManageButton v-if="(row.mid ?? 0) > 0" variant="ghost" size="sm" :loading="fillingMids.has(row.mid!)" @click="fillBackdrop(row.mid!)">回填横图</ManageButton>
+            <ManageButton v-if="(row.mid ?? 0) > 0" variant="ghost" size="sm" :loading="fillingMids.has(row.mid!)" @click="openFillBackdrop(row)">回填横图</ManageButton>
             <ManageButton variant="ghost" size="sm" :disabled="!canMoveUp(row, row._index) || busy" @click="move(row._index, 'up')">↑</ManageButton>
             <ManageButton variant="ghost" size="sm" :disabled="!canMoveDown(row, row._index) || busy" @click="move(row._index, 'down')">↓</ManageButton>
             <ManageButton
@@ -595,7 +619,7 @@ onUnmounted(() => {
             v-if="row.mid > 0"
             variant="ghost" size="sm"
             :loading="fillingMids.has(row.mid)"
-            @click="fillBackdrop(row.mid)"
+            @click="openFillBackdrop(row)"
           >回填横图</ManageButton>
           <ManageButton v-if="canEnable(row)" variant="ghost" size="sm" :disabled="busy" @click="toggleState(row)">启用</ManageButton>
           <ManageButton variant="ghost" size="sm" :disabled="busy" @click="openEdit(row)">编辑</ManageButton>
@@ -628,7 +652,7 @@ onUnmounted(() => {
               class="text-xs text-link hover:underline mr-auto"
             >查看详情</RouterLink>
             <span v-else class="text-xs text-secondary truncate mr-auto">{{ row.goText }}</span>
-            <ManageButton v-if="row.mid > 0" variant="ghost" size="sm" :loading="fillingMids.has(row.mid)" @click="fillBackdrop(row.mid)">回填横图</ManageButton>
+            <ManageButton v-if="row.mid > 0" variant="ghost" size="sm" :loading="fillingMids.has(row.mid)" @click="openFillBackdrop(row)">回填横图</ManageButton>
             <ManageButton v-if="canEnable(row)" variant="ghost" size="sm" :disabled="busy" @click="toggleState(row)">启用</ManageButton>
             <ManageButton variant="ghost" size="sm" :disabled="busy" @click="openEdit(row)">编辑</ManageButton>
             <ManageButton variant="danger" size="sm" :disabled="busy" @click="remove(row)">删除</ManageButton>

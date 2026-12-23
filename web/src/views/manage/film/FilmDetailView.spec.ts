@@ -18,7 +18,8 @@ const h = vi.hoisted(() => ({
   list: vi.fn(),
   toast: vi.fn(),
   push: vi.fn(),
-  back: vi.fn()
+  back: vi.fn(),
+  openManageDialog: vi.fn()
 }))
 
 vi.mock('@/api', () => ({
@@ -39,6 +40,8 @@ vi.mock('@/api/manage/film', () => ({
   deleteSourceRow: h.deleteSourceRow
 }))
 vi.mock('@/composables/useConfirm', () => ({ confirm: h.confirm }))
+// 采集弹窗（可改搜索词）：单测里直接返回选择 —— vodId=0 + keyword=片名 = 按词自动采集
+vi.mock('@/composables/useManageDialog', () => ({ openManageDialog: h.openManageDialog }))
 vi.mock('@/api/http', () => ({ toast: h.toast }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: { id: '123' } }),
@@ -139,6 +142,7 @@ describe('FilmDetailView 影片详情', () => {
       source({ id: 'c', name: '源C', grade: 1, state: false })
     ])
     h.collectFilm.mockResolvedValue({ sourceId: 'b', sourceName: '源B', master: false, collected: 0 })
+    h.openManageDialog.mockResolvedValue({ vodId: 0, keyword: '流浪地球' })
   })
 
   it('mergedSources 按 siteId 聚合集数 + 未采集源 + 已删源回退', async () => {
@@ -176,7 +180,8 @@ describe('FilmDetailView 影片详情', () => {
     h.collectFilm.mockResolvedValue({ sourceId: 'b', sourceName: '源B', master: false, collected: 0, error: '上游 403' })
     await rowByName(w, '源B').find('button').trigger('click')
     await flushPromises()
-    expect(h.collectFilm).toHaveBeenCalledWith({ sourceId: 'b', mid: 123 }, { silent: true })
+    expect(h.openManageDialog).toHaveBeenCalledTimes(1)
+    expect(h.collectFilm).toHaveBeenCalledWith({ sourceId: 'b', mid: 123, keyword: '流浪地球' }, { silent: true })
     expect(h.toast).toHaveBeenCalledWith('error', '源B 采集失败: 上游 403')
     expect(h.toast).not.toHaveBeenCalledWith('success', expect.stringContaining('完成'))
   })
@@ -381,5 +386,31 @@ describe('FilmDetailView 影片详情', () => {
     await w.findAll('button').filter((b) => b.text().trim() === '删除')[0].trigger('click')
     await flushPromises()
     expect(h.deleteSourceRow).not.toHaveBeenCalled()
+  })
+})
+
+describe('FilmDetailView 评分 / 豆瓣 ID / TMDB ID 展示', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    h.detail.mockResolvedValue(detailResp({
+      movie: { ...detailResp().movie, dbScore: 8.0, dbId: 123456, tmdbId: 98765, tmdbKind: 'tv' }
+    }))
+    h.list.mockResolvedValue([])
+  })
+
+  it('显示评分、豆瓣 ID 外链、TMDB ID 外链（kind=tv 走 /tv/）', async () => {
+    const w = await mountView()
+    const t = w.text()
+    expect(t).toContain('评分：')
+    expect(t).toContain('8.0')
+    expect(w.find('a[href="https://movie.douban.com/subject/123456/"]').exists()).toBe(true)
+    expect(w.find('a[href="https://www.themoviedb.org/tv/98765"]').exists()).toBe(true)
+  })
+
+  it('没有 id 时显示 —（不渲染外链）', async () => {
+    h.detail.mockResolvedValue(detailResp())
+    const w = await mountView()
+    expect(w.find('a[href^="https://movie.douban.com/"]').exists()).toBe(false)
+    expect(w.find('a[href^="https://www.themoviedb.org/"]').exists()).toBe(false)
   })
 })

@@ -196,8 +196,11 @@ func (h *Handlers) DisableBannerByMid(c *gin.Context) {
 }
 
 // fillBackdropReq POST /manage/backdrop/fill 请求体。
+// keyword/year 可选：后台弹窗允许人工改搜索词重试（空 = 按影片片名/年份，且已有/miss 短路）。
 type fillBackdropReq struct {
-	Mid int64 `json:"mid"`
+	Mid     int64  `json:"mid"`
+	Keyword string `json:"keyword"`
+	Year    int    `json:"year"`
 }
 
 // BackdropFill POST /manage/backdrop/fill 手动触发单片横图回填(TMDB 检索 → 下载 → 双表更新)。
@@ -212,7 +215,7 @@ func (h *Handlers) BackdropFill(c *gin.Context) {
 		dto.Error(c, http.StatusServiceUnavailable, "backdrop worker unavailable")
 		return
 	}
-	status, err := h.Backdrop.FillOne(c.Request.Context(), req.Mid)
+	status, err := h.Backdrop.FillOneQuery(c.Request.Context(), req.Mid, req.Keyword, req.Year)
 	if err != nil {
 		dto.Fail(c, err)
 		return

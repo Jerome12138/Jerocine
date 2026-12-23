@@ -43,6 +43,8 @@ type MovieRepository interface {
 	ListMissingBackdropsByMids(ctx context.Context, mids []int64) ([]entity.Movie, error)
 	// UpdateBackdrop 回填横图(url 可为 tmdb.MissMark 哨兵)。返回是否有行被更新。
 	UpdateBackdrop(ctx context.Context, mid int64, url string) (bool, error)
+	// UpdateTmdb 记录影片的 TMDB 身份(横图回填命中时写入; kind = movie/tv)。
+	UpdateTmdb(ctx context.Context, mid, tmdbID int64, kind string) error
 	// MidsByActor 按演员名精确归集影片 mid(演员影片列表页, 详情页演员名可点进入)。
 	// actor 列按分隔符(半/全角逗号、顿号、斜杠、分号、空白)切分后等值成员匹配,
 	// 避免 "张翰" 误中 "张翰文"。排序与公开列表一致(hot_score → hits → mid),

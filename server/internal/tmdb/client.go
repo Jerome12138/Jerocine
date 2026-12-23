@@ -83,6 +83,7 @@ func isJWTToken(key string) bool {
 // searchResp 拉平 movie/tv 两类结果。
 type searchResp struct {
 	Results []struct {
+		ID           int64   `json:"id"`
 		MediaType    string  `json:"media_type"`
 		BackdropPath *string `json:"backdrop_path"`
 		Title        string  `json:"title"`
@@ -92,33 +93,41 @@ type searchResp struct {
 	} `json:"results"`
 }
 
-// SearchBackdrop 按片名(+年份, 0=不限)检索, 返回第一个带 backdrop 的结果路径。
+// BackdropMatch TMDB 检索命中: 横图路径 + 条目 id + 类型(movie/tv)。
+type BackdropMatch struct {
+	Path string
+	ID   int64
+	Kind string
+}
+
+// SearchBackdrop 按片名(+年份, 0=不限)检索, 返回第一个带 backdrop 的结果（含 TMDB id 与类型）。
 // 先按 movie 搜(年份可精确过滤), 再试 tv, 都没有时再各做一次不带年份的兜底 —— 采集源年份
 // 常见错标, 宽松兜底比精确无果更符合"有横图比没有强"的目标。
-func (c *Client) SearchBackdrop(ctx context.Context, name string, year int) (string, error) {
+// 无命中返回 Path=MissMark。
+func (c *Client) SearchBackdrop(ctx context.Context, name string, year int) (BackdropMatch, error) {
 	if c.key() == "" {
-		return "", fmt.Errorf("tmdb: api key not configured")
+		return BackdropMatch{}, fmt.Errorf("tmdb: api key not configured")
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return "", fmt.Errorf("tmdb: empty query")
+		return BackdropMatch{}, fmt.Errorf("tmdb: empty query")
 	}
 	for _, withYear := range []bool{true, false} {
 		for _, kind := range []string{"movie", "tv"} {
-			path, err := c.searchOne(ctx, kind, name, year, withYear)
+			path, id, err := c.searchOne(ctx, kind, name, year, withYear)
 			if err != nil {
-				return "", err
+				return BackdropMatch{}, err
 			}
 			if path != "" {
-				return path, nil
+				return BackdropMatch{Path: path, ID: id, Kind: kind}, nil
 			}
 		}
 	}
-	return MissMark, nil
+	return BackdropMatch{Path: MissMark}, nil
 }
 
-// searchOne 单类目检索; withYear=false 时忽略年份过滤。无命中/无横图返回 ""。
-func (c *Client) searchOne(ctx context.Context, kind, name string, year int, withYear bool) (string, error) {
+// searchOne 单类目检索; withYear=false 时忽略年份过滤。无命中/无横图返回 ""（id 0）。
+func (c *Client) searchOne(ctx context.Context, kind, name string, year int, withYear bool) (string, int64, error) {
 	key := c.key()
 	q := url.Values{}
 	q.Set("query", name)
@@ -141,7 +150,7 @@ func (c *Client) searchOne(ctx context.Context, kind, name string, year int, wit
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if isJWTToken(key) {
 		req.Header.Set("Authorization", "Bearer "+key)
@@ -150,27 +159,27 @@ func (c *Client) searchOne(ctx context.Context, kind, name string, year int, wit
 
 	resp, err := c.hc.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("tmdb: request %s: %w", kind, err)
+		return "", 0, fmt.Errorf("tmdb: request %s: %w", kind, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusTooManyRequests {
 		// 免费档限流: 交给调用方限速节奏消化, 不当致命错误
 		log.Printf("tmdb: 429 rate limited on %s search", kind)
-		return "", nil
+		return "", 0, nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("tmdb: %s search status %d", kind, resp.StatusCode)
+		return "", 0, fmt.Errorf("tmdb: %s search status %d", kind, resp.StatusCode)
 	}
 	var out searchResp
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return "", fmt.Errorf("tmdb: decode %s: %w", kind, err)
+		return "", 0, fmt.Errorf("tmdb: decode %s: %w", kind, err)
 	}
 	for _, r := range out.Results {
 		if r.BackdropPath != nil && *r.BackdropPath != "" {
-			return *r.BackdropPath, nil
+			return *r.BackdropPath, r.ID, nil
 		}
 	}
-	return "", nil
+	return "", 0, nil
 }
 
 // authResp /authentication 的响应(只关心 success)。

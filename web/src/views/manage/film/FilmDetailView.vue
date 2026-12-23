@@ -24,6 +24,7 @@ import { useAsyncAction } from '@/composables/useAsyncAction'
 import { openManageDialog } from '@/composables/useManageDialog'
 import { confirm } from '@/composables/useConfirm'
 import DoubanMatchDialog from './DoubanMatchDialog.vue'
+import SourceCollectDialog from './SourceCollectDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -50,6 +51,13 @@ const candidateDialog = ref<{
 const candidatePicking = ref(false)
 
 const movie = computed(() => data.value?.movie ?? null)
+
+/** TMDB 外链（kind 缺省按 movie，tv 走 /tv/） */
+const tmdbUrl = computed(() => {
+  const m = movie.value
+  if (!m?.tmdbId) return ''
+  return `https://www.themoviedb.org/${m.tmdbKind === 'tv' ? 'tv' : 'movie'}/${m.tmdbId}`
+})
 const sources = computed(() => data.value?.sources ?? [])
 /** 影片是否在回收站(软删): 公开读路径把已删影片当不存在, 跳转按钮需禁用并提示 */
 const isDeletedMovie = computed(() => (movie.value?.deletedAt ?? 0) > 0)
@@ -245,16 +253,34 @@ async function refreshDouban(): Promise<void> {
   }
 }
 
-/** 采集单源: collectFilm({ sourceId, mid }) → 处理 collected / candidates */
-async function collectOne(row: MergedSource): Promise<void> {
+/** 采集/重采单源（2026-12-19 起先弹窗可改搜索词）：
+ *  弹窗 = 与「获取豆瓣」同款：默认影片名可改，搜候选点一个（vodId 精确采），或「按此搜索词自动采集」。 */
+async function openCollect(row: MergedSource): Promise<void> {
+  if (!mid.value) return
+  const choice = await openManageDialog<{ vodId: number; keyword: string }>({
+    title: row.collected ? `重采 · ${row.siteName}` : `采集 · ${row.siteName}`,
+    component: SourceCollectDialog,
+    props: { sourceId: row.siteId, sourceName: row.siteName, keyword: movie.value?.name ?? '' },
+    width: '620px'
+  })
+  if (!choice) return
+  await collectOne(row, choice)
+}
+
+/** 采集单源: collectFilm({ sourceId, vodId | keyword+mid }) → 处理 collected / candidates */
+async function collectOne(
+  row: MergedSource,
+  choice: { vodId: number; keyword: string }
+): Promise<void> {
   if (!mid.value) return
   collecting.value[row.siteId] = true
   await run({
     action: async () => {
-      const res = await manageApi.film.collectFilm(
-        { sourceId: row.siteId, mid: Number(mid.value) },
-        { silent: true }
-      )
+      const payload =
+        choice.vodId > 0
+          ? { sourceId: row.siteId, vodId: choice.vodId }
+          : { sourceId: row.siteId, mid: Number(mid.value), keyword: choice.keyword }
+      const res = await manageApi.film.collectFilm(payload, { silent: true })
       const hit = pickResult(res, row.siteId)
       await handleCollectResult(hit, row.siteName, row.siteId)
     }
@@ -413,6 +439,38 @@ onMounted(async () => {
               {{ movie.subTitle }}
             </span>
           </h3>
+          <!-- 评分 / 豆瓣 ID / TMDB ID（带外链；豆瓣链接只在 dbId>0 时；TMDB 取横图回填记下的 tmdb_id/tmdb_kind） -->
+          <div class="flex flex-wrap items-center gap-x-[var(--jc-space-4)] gap-y-[var(--jc-space-1)] text-sm text-secondary">
+            <span>
+              <span class="text-muted">评分：</span>
+              <span
+                class="tabular-nums font-[var(--jc-fw-semibold)]"
+                :class="movie.dbScore ? 'text-[var(--jc-warning)]' : 'text-muted'"
+              >{{ movie.dbScore ? movie.dbScore.toFixed(1) : '—' }}</span>
+            </span>
+            <span>
+              <span class="text-muted">豆瓣 ID：</span>
+              <a
+                v-if="movie.dbId"
+                :href="`https://movie.douban.com/subject/${movie.dbId}/`"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-link hover:underline tabular-nums"
+              >{{ movie.dbId }}</a>
+              <span v-else class="text-muted">—</span>
+            </span>
+            <span>
+              <span class="text-muted">TMDB ID：</span>
+              <a
+                v-if="movie.tmdbId"
+                :href="tmdbUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-link hover:underline tabular-nums"
+              >{{ movie.tmdbId }}</a>
+              <span v-else class="text-muted">—</span>
+            </span>
+          </div>
           <div class="flex flex-wrap gap-[var(--jc-space-2)]">
             <BaseTag v-if="isDeletedMovie" variant="danger">回收站</BaseTag>
             <BaseTag v-if="movie.cName" variant="purple">{{ movie.cName }}</BaseTag>
@@ -485,7 +543,7 @@ onMounted(async () => {
                 :loading="collecting[row.siteId]"
                 :disabled="busy"
                 :title="row.disabled ? '该源已停用，仅此处可手动采集' : ''"
-                @click="collectOne(row)"
+                @click="openCollect(row)"
               >
                 <BaseIcon name="magic" size="16px" /> {{ row.collected ? '重采' : '采集' }}
               </ManageButton>

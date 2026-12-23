@@ -247,17 +247,23 @@ describe('BannerListView 轮播管理(生效位 + 候选位)', () => {
     expect(h.toast).toHaveBeenCalledWith('error', expect.stringContaining('上一轮刷新未结束'))
   })
 
-  it('「横图」按钮: 调 fillBackdrop 并按 status toast(filled→success / already→info)', async () => {
+  it('「横图」按钮: 先弹窗（可改搜索词）→ 确认后调 fillBackdrop 并按 status toast', async () => {
     h.fillBackdrop.mockResolvedValue({ mid: 1, status: 'filled' })
     const w = await mountView()
-    const b = btn(w, '回填横图')
-    await b.trigger('click')
+    await btn(w, '回填横图').trigger('click')
     await flushPromises()
-    expect(h.fillBackdrop).toHaveBeenCalledWith(1)
+    // 先出弹窗，不直接调接口
+    expect(h.fillBackdrop).not.toHaveBeenCalled()
+    expect(wh!.text()).toContain('回填横图（可调整搜索词）'.slice(0, 4))
+    await btn(wh!, '按此搜索词回填').trigger('click')
+    await flushPromises()
+    expect(h.fillBackdrop).toHaveBeenCalledWith(1, '片1', 0)
     expect(h.toast).toHaveBeenCalledWith('success', expect.stringContaining('横图已获取'))
 
     h.fillBackdrop.mockResolvedValue({ mid: 1, status: 'already' })
-    await b.trigger('click')
+    await btn(w, '回填横图').trigger('click')
+    await flushPromises()
+    await btn(wh!, '按此搜索词回填').trigger('click')
     await flushPromises()
     expect(h.toast).toHaveBeenCalledWith('info', expect.stringContaining('该片已有横图'))
   })

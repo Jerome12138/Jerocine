@@ -36,6 +36,12 @@ export interface ManageMovie {
   mid: number
   name: string
   cover: string
+  /** 豆瓣评分 / 豆瓣 subject id（后台详情回传整行 movie 时带） */
+  dbScore?: number
+  dbId?: number
+  /** TMDB 身份（000083，横图回填命中时记录；0/'' = 未匹配） */
+  tmdbId?: number
+  tmdbKind?: string
   cName?: string
   year?: number
   area?: string

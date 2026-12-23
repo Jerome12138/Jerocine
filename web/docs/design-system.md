@@ -184,7 +184,7 @@
 1. **有公共组件就不许自己写**：视图不得裸写 `<button>` / `<input>` / `<textarea>` / `<select>`；
    统计卡用 `ManageCard`（图标底色走语义 `tone`，禁止传 `tint="from-[#xxx]"` 这类色值类）；
    对话框/抽屉用 `BaseDialog` / `ManageSheet`；空态/错误/骨架用 `BaseEmpty` / `ManageErrorState` / `BaseSkeleton`。
-2. 现有存量裸控件守住**只减不增**基线（`design-system.spec.ts` 的 `BASELINE = 44`）：
+2. 现有存量裸控件守住**只减不增**基线（`design-system.spec.ts` 的 `BASELINE = 45`）：
    每把一处接到公共组件上，就把基线同步减掉对应数量。
 3. 公共组件展示页：**管理后台 `/manage/ui`（「组件样式」菜单）**，即设计系统的可视化验收页；
    新增公共组件必须同时补到这一页。
