@@ -129,11 +129,16 @@ func (c *Client) SearchBackdrop(ctx context.Context, name string, year int) (Bac
 	if name == "" {
 		return BackdropMatch{}, fmt.Errorf("tmdb: empty query")
 	}
+	rateLimited := false
 	for _, withYear := range []bool{true, false} {
 		for _, kind := range []string{"movie", "tv"} {
-			hits, err := c.searchHits(ctx, kind, name, year, withYear)
+			hits, limited, err := c.searchHits(ctx, kind, name, year, withYear)
 			if err != nil {
 				return BackdropMatch{}, err
+			}
+			if limited {
+				rateLimited = true
+				continue
 			}
 			for _, h := range hits {
 				if h.BackdropPath != nil && *h.BackdropPath != "" {
@@ -141,6 +146,11 @@ func (c *Client) SearchBackdrop(ctx context.Context, name string, year int) (Bac
 				}
 			}
 		}
+	}
+	if rateLimited {
+		// 有尝试被 429 挡下 → 不能判「TMDB 里没有」(MissMark 会落库成永久「无横图」且不再重查),
+		// 返回错误让调用方按失败处理、下一轮/下次点击自然重试。
+		return BackdropMatch{}, fmt.Errorf("tmdb: rate limited (429), 请稍后重试")
 	}
 	return BackdropMatch{Path: MissMark}, nil
 }
@@ -157,9 +167,12 @@ func (c *Client) SearchCandidates(ctx context.Context, name string, year int) ([
 	}
 	out := make([]Candidate, 0, 12)
 	for _, kind := range []string{"movie", "tv"} {
-		hits, err := c.searchHits(ctx, kind, name, year, year > 0)
+		hits, limited, err := c.searchHits(ctx, kind, name, year, year > 0)
 		if err != nil {
 			return nil, err
+		}
+		if limited {
+			return nil, fmt.Errorf("tmdb: rate limited (429), 请稍后重试")
 		}
 		hasBackdrop := false
 		for _, h := range hits {
@@ -169,9 +182,12 @@ func (c *Client) SearchCandidates(ctx context.Context, name string, year int) ([
 			}
 		}
 		if !hasBackdrop && year > 0 {
-			hits, err = c.searchHits(ctx, kind, name, 0, false)
+			hits, limited, err = c.searchHits(ctx, kind, name, 0, false)
 			if err != nil {
 				return nil, err
+			}
+			if limited {
+				return nil, fmt.Errorf("tmdb: rate limited (429), 请稍后重试")
 			}
 		}
 		for _, h := range hits {
@@ -257,8 +273,9 @@ func yearFromDate(dates ...string) int {
 	return 0
 }
 
-// searchHits 单类目检索一次: withYear=false 时忽略年份过滤。429 限流不算致命错(返回空, 交调用方节奏消化)。
-func (c *Client) searchHits(ctx context.Context, kind, name string, year int, withYear bool) ([]tmdbHit, error) {
+// searchHits 单类目检索一次: withYear=false 时忽略年份过滤。
+// 返回 limited=true 表示被 429 限流挡下(非「无命中」) —— 调用方据此决定是报错重试还是判未命中。
+func (c *Client) searchHits(ctx context.Context, kind, name string, year int, withYear bool) (hits []tmdbHit, limited bool, err error) {
 	key := c.key()
 	q := url.Values{}
 	q.Set("query", name)
@@ -281,7 +298,7 @@ func (c *Client) searchHits(ctx context.Context, kind, name string, year int, wi
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if isJWTToken(key) {
 		req.Header.Set("Authorization", "Bearer "+key)
@@ -290,22 +307,22 @@ func (c *Client) searchHits(ctx context.Context, kind, name string, year int, wi
 
 	resp, err := c.hc.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("tmdb: request %s: %w", kind, err)
+		return nil, false, fmt.Errorf("tmdb: request %s: %w", kind, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusTooManyRequests {
-		// 免费档限流: 交给调用方限速节奏消化, 不当致命错误
+		// 免费档限流: 交调用方节奏消化(但绝不能被当成「无命中」写 miss 哨兵)
 		log.Printf("tmdb: 429 rate limited on %s search", kind)
-		return nil, nil
+		return nil, true, nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("tmdb: %s search status %d", kind, resp.StatusCode)
+		return nil, false, fmt.Errorf("tmdb: %s search status %d", kind, resp.StatusCode)
 	}
 	var out searchResp
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return nil, fmt.Errorf("tmdb: decode %s: %w", kind, err)
+		return nil, false, fmt.Errorf("tmdb: decode %s: %w", kind, err)
 	}
-	return out.Results, nil
+	return out.Results, false, nil
 }
 
 // authResp /authentication 的响应(只关心 success)。

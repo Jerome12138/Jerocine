@@ -279,10 +279,13 @@ func mergeSearchHits(a, b []spider.SearchHit) []spider.SearchHit {
 	out := make([]spider.SearchHit, 0, len(a)+len(b))
 	for _, list := range [][]spider.SearchHit{a, b} {
 		for _, h := range list {
-			if _, ok := seen[h.SourceVodID]; ok {
-				continue
+			// 只按非 0 的源站 id 去重: id=0(旧行/解析缺 id)的命中若也按 0 去重会被误折叠成一条
+			if h.SourceVodID != 0 {
+				if _, ok := seen[h.SourceVodID]; ok {
+					continue
+				}
+				seen[h.SourceVodID] = struct{}{}
 			}
-			seen[h.SourceVodID] = struct{}{}
 			out = append(out, h)
 		}
 	}

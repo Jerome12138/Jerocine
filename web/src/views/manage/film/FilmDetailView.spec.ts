@@ -413,4 +413,14 @@ describe('FilmDetailView 评分 / 豆瓣 ID / TMDB ID 展示', () => {
     expect(w.find('a[href^="https://movie.douban.com/"]').exists()).toBe(false)
     expect(w.find('a[href^="https://www.themoviedb.org/"]').exists()).toBe(false)
   })
+
+  it('简介是 HTML 时按纯文本显示（不把 <p> 标签原样渲染出来）', async () => {
+    h.detail.mockResolvedValue(detailResp({
+      movie: { ...detailResp().movie, content: '<p>出发团再度开启全球快乐野游&amp;更多</p>' }
+    }))
+    const w = await mountView()
+    const t = w.text()
+    expect(t).toContain('出发团再度开启全球快乐野游&更多')
+    expect(t).not.toContain('<p>')
+  })
 })

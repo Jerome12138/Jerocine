@@ -41,9 +41,19 @@ func TestCheckSearchRelevance(t *testing.T) {
 	if err := checkSearchRelevance(real1, "现在就出发"); err != nil {
 		t.Fatalf("包含关键字的候选应通过, got %v", err)
 	}
+	// 关键字比候选名长(搜「现在就出发第4季」命中「现在就出发」): 关键字包含候选名 → 算相关
 	real2 := []SearchHit{{Name: "现在就出发"}}
-	if err := checkSearchRelevance(real2, "现在就出发第4季"); err != nil && !strings.Contains(err.Error(), "不按关键字搜索") {
-		t.Fatalf("unexpected err: %v", err)
+	if err := checkSearchRelevance(real2, "现在就出发第4季"); err != nil {
+		t.Fatalf("关键字包含候选名应算相关, got %v", err)
+	}
+	// 别名命中(实测 lz: 搜「Avatar」回「阿凡达2：水之道」，vod_sub 含 Avatar 2) → 也算相关，
+	// 不能因只看片名就误判「该源不按关键字搜索」。
+	aliasHit := []SearchHit{{Name: "阿凡达2：水之道", Alias: "阿凡达2 / 阿凡达2：水之道 / Avatar 2"}}
+	if err := checkSearchRelevance(aliasHit, "Avatar"); err != nil {
+		t.Fatalf("别名命中应算相关, got %v", err)
+	}
+	if err := checkSearchRelevance(aliasHit, "Avatar"); err != nil {
+		t.Fatalf("别名大小写不敏感应算相关, got %v", err)
 	}
 	// 归一化后比较: 「第4季」≈「第四季」
 	real3 := []SearchHit{{Name: "现在就出发第四季"}}

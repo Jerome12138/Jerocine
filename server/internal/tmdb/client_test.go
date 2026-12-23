@@ -139,3 +139,48 @@ func TestBackdropByID(t *testing.T) {
 		t.Fatalf("paths=%v, 期望末次请求 %s", paths, wantLast)
 	}
 }
+
+// 429 限流不能被当成「无命中」: 否则 MissMark 会被落库成永久「无横图」且不再重查。
+func TestSearchBackdrop_RateLimitedIsErrorNotMiss(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	m, err := c.SearchBackdrop(context.Background(), "现在就出发", 2026)
+	if err == nil {
+		t.Fatalf("全被 429 挡下应报错, got %+v", m)
+	}
+	if m.Path == MissMark {
+		t.Fatal("429 不该返回 MissMark(落库后永不重查)")
+	}
+	if !strings.Contains(err.Error(), "429") {
+		t.Fatalf("错误应说明限流: %v", err)
+	}
+}
+
+// 429 只挡下一部分尝试、另一类目有命中 → 仍正常返回命中(不因一次 429 丢掉已有结果)。
+func TestSearchBackdrop_RateLimitedOneKindStillFindsTv(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/search/movie") {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = w.Write([]byte(`{"results":[{"id":55,"name":"现在就出发","first_air_date":"2026-09-01","backdrop_path":"/tv.jpg"}]}`))
+	})
+	m, err := c.SearchBackdrop(context.Background(), "现在就出发", 2026)
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if m.Path != "/tv.jpg" || m.ID != 55 || m.Kind != "tv" {
+		t.Fatalf("movie 被限流时应拿到 tv 命中, got %+v", m)
+	}
+}
+
+// 候选列表: 429 → 报错(弹窗提示稍后重试), 而不是回空列表说「没有带横图的候选」。
+func TestSearchCandidates_RateLimitedIsError(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	if _, err := c.SearchCandidates(context.Background(), "现在就出发", 2026); err == nil {
+		t.Fatal("429 应报错")
+	}
+}

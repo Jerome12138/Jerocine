@@ -10,7 +10,7 @@ import (
 func TestPickExactHits(t *testing.T) {
 	hits := []spider.SearchHit{
 		{SourceVodID: 1, Name: "凡人修仙传"},
-		{SourceVodID: 2, Name: "凡人修仙传 第一季"}, // 季后缀归一化为"凡人修仙传季" → 不等
+		{SourceVodID: 2, Name: "凡人修仙传 第一季"},  // 季后缀归一化为"凡人修仙传季" → 不等
 		{SourceVodID: 3, Name: "凡人修仙传（重制版）"}, // 别名/括号 → 不等
 		{SourceVodID: 4, Name: "凡人修仙传 "},     // 仅尾空格 → 归一化后相等
 	}
@@ -75,5 +75,10 @@ func TestMergeSearchHits(t *testing.T) {
 	}
 	if len(mergeSearchHits(a, nil)) != 2 {
 		t.Fatalf("b 为空应原样返回 a")
+	}
+	// id=0(旧行/解析缺 id) 不能按 0 去重: 否则多条无 id 命中会被误折叠成一条
+	z := []spider.SearchHit{{SourceVodID: 0, Name: "甲"}, {SourceVodID: 0, Name: "乙"}}
+	if n := len(mergeSearchHits(z, nil)); n != 2 {
+		t.Fatalf("id=0 的命中不应被折叠, got %d", n)
 	}
 }

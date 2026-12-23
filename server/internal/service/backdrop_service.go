@@ -206,13 +206,22 @@ func (s *BackdropService) fillOne(ctx context.Context, m *entity.Movie) {
 	s.fillOneWithQuery(ctx, m, m.Name, m.Year)
 }
 
+// 单片回填的三种结局（fillOneWithQuery 返回值）。
+// 分开「未命中」与「失败」是为了让后台提示说准话: 网络/下载/写库失败要报
+// 「回填未生效」, 而不是谎报「TMDB 无横图条目」。
+const (
+	backdropFilled = "filled"
+	backdropMiss   = "miss"
+	backdropFailed = "failed"
+)
+
 // fillOneWithQuery 检索词可改版本（worker 用片名；后台「回填横图」弹窗允许人工调整搜索词）。
-// 命中后顺带记录 TMDB 身份（tmdb_id/tmdb_kind，000083）；返回是否成功回填了横图。
-func (s *BackdropService) fillOneWithQuery(ctx context.Context, m *entity.Movie, keyword string, year int) bool {
+// 命中后顺带记录 TMDB 身份（tmdb_id/tmdb_kind，000083）；返回 backdropFilled / backdropMiss / backdropFailed。
+func (s *BackdropService) fillOneWithQuery(ctx context.Context, m *entity.Movie, keyword string, year int) string {
 	match, err := s.client.SearchBackdrop(ctx, keyword, year)
 	if err != nil {
 		log.Printf("[backdrop] search %s(%d) mid=%d: %v", keyword, year, m.Mid, err)
-		return false
+		return backdropFailed
 	}
 	if match.ID > 0 {
 		if e := s.movie.UpdateTmdb(ctx, m.Mid, match.ID, match.Kind); e != nil {
@@ -226,23 +235,23 @@ func (s *BackdropService) fillOneWithQuery(ctx context.Context, m *entity.Movie,
 				log.Printf("[backdrop] mark miss mid=%d: %v", m.Mid, err)
 			}
 		}
-		return false
+		return backdropMiss
 	}
 	imageURL := s.client.ImageURL(match.Path)
 	localURL, err := s.saveBackdrop(ctx, m.Mid, imageURL)
 	if err != nil {
 		log.Printf("[backdrop] download mid=%d %s: %v", m.Mid, imageURL, err)
-		return false
+		return backdropFailed
 	}
 	if _, err := s.movie.UpdateBackdrop(ctx, m.Mid, localURL); err != nil {
 		log.Printf("[backdrop] update movie mid=%d: %v", m.Mid, err)
-		return false
+		return backdropFailed
 	}
 	if err := s.search.UpdateBackdrop(ctx, m.Mid, localURL); err != nil {
 		log.Printf("[backdrop] update movie_search mid=%d: %v", m.Mid, err)
 	}
 	log.Printf("[backdrop] mid=%d %s → %s", m.Mid, m.Name, localURL)
-	return true
+	return backdropFilled
 }
 
 // FillOne 单片回填横图(后台手动触发): 按 mid 查影片 → TMDB 检索 → 下载 → 双表回填。
@@ -294,8 +303,12 @@ func (s *BackdropService) FillOneQuery(ctx context.Context, mid int64, keyword s
 	if year <= 0 {
 		year = m.Year
 	}
-	if s.fillOneWithQuery(ctx, m, keyword, year) {
+	switch s.fillOneWithQuery(ctx, m, keyword, year) {
+	case backdropFilled:
 		return "filled", nil
+	case backdropFailed:
+		// 与 FillOne 同口径: 失败不谎报 miss(否则管理端会以为「TMDB 里没这部」而不再重试)
+		return "", fmt.Errorf("回填未生效(网络失败或无 TMDB key), 详情见服务端 [backdrop] 日志")
 	}
 	mm, err := s.movie.GetByMid(ctx, mid)
 	if err != nil {

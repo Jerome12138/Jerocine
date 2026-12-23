@@ -543,11 +543,14 @@ func (e *Engine) collectSlavePage(ctx context.Context, src *entity.CollectSource
 type SearchHit struct {
 	SourceVodID int64  `json:"sourceVodId"`
 	Name        string `json:"name"`
-	Year        int    `json:"year"`
-	TypeName    string `json:"typeName"`
-	Remarks     string `json:"remarks"`
-	Cover       string `json:"cover"`
-	Episodes    int    `json:"episodes"` // 该源该片最长线路集数
+	// Alias 别名串(vod_sub，源站「/」分隔的别名表，如「阿凡达2 / 阿凡达2：水之道 / Avatar 2」)。
+	// 相关性判定要一起看它: 源站常按别名命中(搜「Avatar」命中「阿凡达2」)。
+	Alias    string `json:"alias,omitempty"`
+	Year     int    `json:"year"`
+	TypeName string `json:"typeName"`
+	Remarks  string `json:"remarks"`
+	Cover    string `json:"cover"`
+	Episodes int    `json:"episodes"` // 该源该片最长线路集数
 }
 
 // maxSearchPages 按片名采集最多翻几页(搜索结果通常 1 页, 留余量兜底)。
@@ -567,6 +570,9 @@ func (e *Engine) SearchPreview(ctx context.Context, src *entity.CollectSource, w
 				TypeName: v.Type, Remarks: v.Note.Text, Cover: v.Pic, Episodes: xmlEpisodeCount(v),
 			})
 		}
+		if err := checkSearchRelevance(hits, wd); err != nil {
+			return nil, err
+		}
 		return hits, nil
 	}
 	ds, err := e.fetcher.SearchJSONDetails(ctx, src, wd, 1)
@@ -575,7 +581,8 @@ func (e *Engine) SearchPreview(ctx context.Context, src *entity.CollectSource, w
 	}
 	for _, d := range ds {
 		hits = append(hits, SearchHit{
-			SourceVodID: d.VodID, Name: d.VodName, Year: parseYear(d.VodPubDate, string(d.VodYear)),
+			SourceVodID: d.VodID, Name: d.VodName, Alias: d.VodSub,
+			Year:     parseYear(d.VodPubDate, string(d.VodYear)),
 			TypeName: d.TypeName, Remarks: d.VodRemarks, Cover: d.VodPic, Episodes: jsonEpisodeCount(d),
 		})
 	}
@@ -596,17 +603,24 @@ func checkSearchRelevance(hits []SearchHit, keyword string) error {
 
 // anyHitNamesKeyword 候选中是否存在与关键字「相关」的名字(归一化后互相包含, 或完全相等)。
 // 用于识别「源不认 wd、返回最新列表」的假搜索结果: 例如搜「现在就出发」返回 20 部毫不相干的片。
+//
+// ⚠ 别名(vod_sub) 也算相关: 源站按别名命中很常见 —— 实测 lz 搜「Avatar」回的是
+// 「阿凡达2：水之道」(vod_sub = "阿凡达2 / 阿凡达2：水之道 / Avatar 2")，只看片名会把它
+// 误判成「该源不按关键字搜索」(2026-12-23 审查发现)。
 func anyHitNamesKeyword(hits []SearchHit, keyword string) bool {
-	kw := domain.NormalizeName(strings.TrimSpace(keyword))
-	if kw == "" {
+	raw := strings.TrimSpace(keyword)
+	if raw == "" {
 		return true
 	}
+	kw := domain.NormalizeName(raw)
+	kwLower := strings.ToLower(raw)
 	for _, h := range hits {
-		n := domain.NormalizeName(h.Name)
-		if n == "" {
-			continue
+		if n := domain.NormalizeName(h.Name); n != "" {
+			if n == kw || (kw != "" && (strings.Contains(n, kw) || strings.Contains(kw, n))) {
+				return true
+			}
 		}
-		if n == kw || strings.Contains(n, kw) || strings.Contains(kw, n) {
+		if h.Alias != "" && strings.Contains(strings.ToLower(h.Alias), kwLower) {
 			return true
 		}
 	}

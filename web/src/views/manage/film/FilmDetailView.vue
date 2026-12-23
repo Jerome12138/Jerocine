@@ -58,6 +58,22 @@ const tmdbUrl = computed(() => {
   if (!m?.tmdbId) return ''
   return `https://www.themoviedb.org/${m.tmdbKind === 'tv' ? 'tv' : 'movie'}/${m.tmdbId}`
 })
+
+/** 简介纯文本：上游 content 是 HTML（如 `<p>…</p>`），直接插值会把标签原样显示在页面上。
+ *  与公开详情页 cleanContent 同口径（去标签 + 去实体）。 */
+const contentText = computed(() => {
+  const raw = movie.value?.content ?? ''
+  if (!raw) return ''
+  return raw
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+    .trim()
+})
 const sources = computed(() => data.value?.sources ?? [])
 /** 影片是否在回收站(软删): 公开读路径把已删影片当不存在, 跳转按钮需禁用并提示 */
 const isDeletedMovie = computed(() => (movie.value?.deletedAt ?? 0) > 0)
@@ -501,7 +517,7 @@ onMounted(async () => {
             <span class="text-muted">语言：</span>{{ movie.language || '—' }}
           </p>
           <p class="text-sm text-muted whitespace-pre-line max-h-[240px] overflow-auto">
-            {{ movie.content || '暂无简介' }}
+            {{ contentText || '暂无简介' }}
           </p>
         </div>
       </article>

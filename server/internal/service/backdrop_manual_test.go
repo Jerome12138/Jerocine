@@ -156,6 +156,23 @@ func TestBackdropFillByID_Filled(t *testing.T) {
 	}
 }
 
+// FillOneQuery: 改词重查遇网络/上游失败 → 报错(不谎报 miss, 也不写哨兵)。
+func TestBackdropFillOneQuery_NetworkErrorReportsError(t *testing.T) {
+	svc, mr, _ := newBackdropSvc(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "boom", http.StatusInternalServerError)
+	})
+	status, err := svc.FillOneQuery(context.Background(), 7, "现在就出发第四季", 2026)
+	if err == nil {
+		t.Fatalf("上游 500 应报错, got status=%q err=nil", status)
+	}
+	if mr.missMarks != 0 {
+		t.Fatalf("网络失败不该写 miss 哨兵, got %d", mr.missMarks)
+	}
+	if strings.Contains(err.Error(), "没有横图") {
+		t.Fatalf("错误文案不该说「没横图」: %v", err)
+	}
+}
+
 // FillByID: 选定条目没有横图 → 判 miss(写哨兵), 不下载。
 func TestBackdropFillByID_MissingBackdropMarksMiss(t *testing.T) {
 	svc, mr, _ := newBackdropSvc(t, func(w http.ResponseWriter, r *http.Request) {
