@@ -1304,8 +1304,9 @@ func (h *Handlers) CollectFilm(c *gin.Context) {
 		dto.Error(c, http.StatusUnprocessableEntity, "invalid body")
 		return
 	}
-	keyword := req.Keyword
-	if req.Mid > 0 {
+	keyword := strings.TrimSpace(req.Keyword)
+	// 显式给了 keyword 就用它（允许管理员改搜索词重试）；没给才按 mid 的片名派生。
+	if req.Mid > 0 && keyword == "" {
 		m, err := h.Manage.GetFilm(c.Request.Context(), req.Mid)
 		if err != nil {
 			dto.Fail(c, err)

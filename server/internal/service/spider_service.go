@@ -258,6 +258,37 @@ func pickExactHits(hits []spider.SearchHit, keyword string) []spider.SearchHit {
 	return exact
 }
 
+// searchKeywordVariants 搜片名时的关键字变体（原样优先，再补 NormalizeName 归一形态）。
+// 上游站绝大多数写中文序号（第四季），而库内片名有「第4季」写法 —— 直接拿原文 wd 去搜会 0 命中；
+// 归一形态（第4季→第四季、去噪词等）补搜一次才能搜到（2026-12-19 用户反馈「重采经常失败」）。
+func searchKeywordVariants(keyword string) []string {
+	kw := strings.TrimSpace(keyword)
+	out := []string{kw}
+	if norm := domain.NormalizeName(kw); norm != "" && norm != kw {
+		out = append(out, norm)
+	}
+	return out
+}
+
+// mergeSearchHits 合并两批命中（按 SourceVodID 去重，先到的排前；结果顺序稳定）。
+func mergeSearchHits(a, b []spider.SearchHit) []spider.SearchHit {
+	if len(b) == 0 {
+		return a
+	}
+	seen := make(map[int64]struct{}, len(a)+len(b))
+	out := make([]spider.SearchHit, 0, len(a)+len(b))
+	for _, list := range [][]spider.SearchHit{a, b} {
+		for _, h := range list {
+			if _, ok := seen[h.SourceVodID]; ok {
+				continue
+			}
+			seen[h.SourceVodID] = struct{}{}
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 // CollectOneSource 智能采集单个源:
 //   - vodId>0: 直接 engine.CollectByIds(src, [vodId]) 精确采(前端从候选里选定后调), 返回 {Collected}。
 //   - vodId==0: 先 SearchPreview 搜片名 → **精确过滤**(NormalizeName(hit.Name)==NormalizeName(keyword)):
@@ -298,6 +329,15 @@ func (s *SpiderService) CollectOneSource(ctx context.Context, sourceId, keyword 
 	if e != nil {
 		r.Error = e.Error()
 		return r, nil
+	}
+	// 原样关键字没有精确命中 → 用归一形态（第4季→第四季 等）补搜一次并合并候选。
+	for _, kw := range searchKeywordVariants(keyword)[1:] {
+		if len(pickExactHits(hits, keyword)) > 0 {
+			break
+		}
+		if h2, e2 := s.engine.SearchPreview(ctx, src, kw); e2 == nil {
+			hits = mergeSearchHits(hits, h2)
+		}
 	}
 	if len(hits) == 0 {
 		return r, nil // 无命中, Collected=0

@@ -45,3 +45,35 @@ func TestPickExactHits_NoneExact(t *testing.T) {
 		t.Fatalf("无精确命中应为空, got %+v", got)
 	}
 }
+
+// searchKeywordVariants: 阿拉伯→中文序号归一补搜（"现在就出发第4季" → "现在就出发第四季"）。
+func TestSearchKeywordVariants(t *testing.T) {
+	got := searchKeywordVariants(" 现在就出发第4季 ")
+	if len(got) != 2 || got[0] != "现在就出发第4季" || got[1] != "现在就出发第四季" {
+		t.Fatalf("变体不符: %#v", got)
+	}
+	// 已归一（中文序号）→ 不重复补搜
+	if v := searchKeywordVariants("现在就出发第四季"); len(v) != 1 {
+		t.Fatalf("已是归一形态不应再补变体: %#v", v)
+	}
+	// 空串 → 空
+	if v := searchKeywordVariants("   "); len(v) != 1 || v[0] != "" {
+		t.Fatalf("空关键字: %#v", v)
+	}
+}
+
+// mergeSearchHits: 两批合并按 SourceVodID 去重，先到的排前。
+func TestMergeSearchHits(t *testing.T) {
+	a := []spider.SearchHit{{SourceVodID: 1, Name: "A"}, {SourceVodID: 2, Name: "B"}}
+	b := []spider.SearchHit{{SourceVodID: 2, Name: "B2"}, {SourceVodID: 3, Name: "C"}}
+	got := mergeSearchHits(a, b)
+	if len(got) != 3 {
+		t.Fatalf("去重后应 3 条, got %d: %+v", len(got), got)
+	}
+	if got[1].Name != "B" || got[2].SourceVodID != 3 {
+		t.Fatalf("顺序/内容不符: %+v", got)
+	}
+	if len(mergeSearchHits(a, nil)) != 2 {
+		t.Fatalf("b 为空应原样返回 a")
+	}
+}
