@@ -137,6 +137,28 @@ func TestFilmDetail_rowsOnlyForDuplicateGroups(t *testing.T) {
 	}
 }
 
+// 采纳行的源站 vod id 要下发到源级(后台「重采」弹窗可直接按 id 精确采, 不必再按名搜)。
+func TestFilmDetail_sourceVodIdFromChosenRow(t *testing.T) {
+	m := &entity.Movie{Mid: 155858, Name: "现在就出发第4季"}
+	nameKey := domain.GenerateHashKey(m.Name)
+	oldKey := domain.GenerateHashKey("现在就出发第四季")
+	rOld := row(1909192, oldKey, 1, 2, 100)
+	rOld.SourceVodID = 999
+	rNew := row(1995900, nameKey, 0, 92, 200)
+	rNew.SourceVodID = 155858
+	p := &fakePlayRows{rows: []entity.MoviePlaySource{rOld, rNew}}
+	d, err := newManageForRows(m, p).FilmDetail(context.Background(), m.Mid)
+	if err != nil {
+		t.Fatalf("FilmDetail: %v", err)
+	}
+	if len(d.Sources) != 1 {
+		t.Fatalf("应 1 个源, got %d", len(d.Sources))
+	}
+	if d.Sources[0].SourceVodId != 155858 {
+		t.Fatalf("SourceVodId 应取采纳行的 155858, got %d", d.Sources[0].SourceVodId)
+	}
+}
+
 // 删冗余行 → 先删派生行再删源行。
 func TestDeletePlaySourceRow_deletesRedundantRow(t *testing.T) {
 	setupCache(t)

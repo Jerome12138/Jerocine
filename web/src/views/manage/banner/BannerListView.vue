@@ -18,6 +18,7 @@ import { toast } from '@/api/http'
 import BannerFormDialog from './BannerFormDialog.vue'
 import type { BannerFormInitial } from './BannerFormDialog.vue'
 import BackdropFillDialog from './BackdropFillDialog.vue'
+import type { BackdropFillChoice } from '@/api/manage/banner'
 
 /**
  * 首页轮播管理 —— 表格化(ManageTable) + 页签切换(生效位 / 未生效)。
@@ -40,7 +41,7 @@ let pollTimer: number | undefined
 // 写操作统一 useAsyncAction: busy 全局防连点(行内按钮 :disabled)、confirm、失败 toast 单点。
 const { busy, run } = useAsyncAction()
 
-/** 回填横图：先弹窗（2026-12-19 起可改搜索词 / 年份，TMDB 按库内片名常搜不到）→ 再按选择调接口 */
+/** 回填横图：先弹窗列出 TMDB 候选条目（2026-12-19 起可改搜索词/年份，点选哪条回填哪条）→ 再按选择调接口 */
 async function openFillBackdrop(row: unknown): Promise<void> {
   const r = (row ?? {}) as {
     mid?: number
@@ -53,26 +54,26 @@ async function openFillBackdrop(row: unknown): Promise<void> {
   if (mid <= 0 || fillingMids.value.has(mid)) return
   const name = r.name || r.meta?.name || r.title || ''
   const year = Number(r.year ?? r.meta?.year ?? 0) || 0
-  const picked = await openManageDialog<{ keyword: string; year: number }>({
-    title: '回填横图（可调整搜索词）',
+  const picked = await openManageDialog<BackdropFillChoice>({
+    title: '回填横图（先搜候选再选）',
     component: BackdropFillDialog,
     props: { mid, name, year },
-    width: '520px'
+    width: '620px'
   })
   if (!picked) return
-  await fillBackdrop(mid, picked.keyword, picked.year)
+  await fillBackdrop(mid, picked)
 }
 
-async function fillBackdrop(mid: number, keyword = '', year = 0): Promise<void> {
+async function fillBackdrop(mid: number, choice: BackdropFillChoice = {}): Promise<void> {
   if (mid <= 0 || fillingMids.value.has(mid)) return
   fillingMids.value.add(mid)
   try {
     await run({
       action: async () => {
-        const r = await manageApi.banner.fillBackdrop(mid, keyword, year) // API 内已 silent
+        const r = await manageApi.banner.fillBackdrop(mid, choice) // API 内已 silent
         const tip =
           r.status === 'already' ? '该片已有横图（刷新后页面直接展示）'
-          : r.status === 'miss' ? 'TMDB 检索无果（可改搜索词再试），暂不回填'
+          : r.status === 'miss' ? 'TMDB 无横图条目（可改搜索词换候选再试），暂不回填'
           : '横图已获取并回填'
         toast(r.status === 'filled' ? 'success' : 'info', `影片 #${mid}：${tip}`)
         await load(true)

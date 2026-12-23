@@ -26,6 +26,8 @@ export interface ManageFilmSource {
   siteName: string
   playFrom: string
   master: boolean
+  /** 采纳行的源站影片 vod id（0=旧行未知）；后台「重采」弹窗可据此按 id 精确采 */
+  sourceVodId?: number
   episodes: Episode[]
   /** 仅当该 (站点, playFrom) 有多行时下发；顺序 = 采纳行在前、其余按 id 升序 */
   rows?: ManageSourceRow[]
@@ -720,4 +722,19 @@ export interface LoginSessionRow {
 export interface LoginSessionResp {
   list: LoginSessionRow[]
   total: number
+}
+
+/** TMDB 检索候选（GET /manage/films/:mid/tmdb/candidates；后台「回填横图」先看条目再选） */
+export interface TmdbCandidate {
+  id: number
+  kind: string // movie / tv
+  title: string
+  year: number
+  backdropPath: string
+  posterPath: string
+  overview: string
+  /** w780 预览图 */
+  image: string
+  /** w300 小图 */
+  thumb: string
 }

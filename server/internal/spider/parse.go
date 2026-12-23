@@ -23,7 +23,7 @@ func toMovie(d filmDetail) *entity.Movie {
 	return &entity.Movie{
 		Mid: d.VodID, Cid: d.TypeID, Pid: d.TypeID1, Name: d.VodName, SubTitle: d.VodSub,
 		CName: d.TypeName, EnName: d.VodEn, Initial: d.VodLetter, ClassTag: d.VodClass,
-		Area: d.VodArea, Language: d.VodLang, Year: parseYear(d.VodPubDate, d.VodYear),
+		Area: d.VodArea, Language: d.VodLang, Year: parseYear(d.VodPubDate, string(d.VodYear)),
 		PubDate: parsePubDate(d.VodPubDate),
 		Actor:   d.VodActor, Director: d.VodDirector, Writer: d.VodWriter, Content: d.VodContent,
 		DbId: d.VodDouBanID, DbScore: parseScore(d.VodDouBanScore, d.VodScore), Hits: d.VodHits,

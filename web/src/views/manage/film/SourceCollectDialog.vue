@@ -22,8 +22,10 @@ interface Props {
   sourceName: string
   /** 默认搜索词（影片名） */
   keyword?: string
+  /** 该源已有源行记录的源站 vod id（0=没有/未知）：可直接按 id 精确重采，不用按名搜 */
+  sourceVodId?: number
 }
-const props = withDefaults(defineProps<Props>(), { keyword: '' })
+const props = withDefaults(defineProps<Props>(), { keyword: '', sourceVodId: 0 })
 
 const emit = defineEmits<{
   (e: 'confirm', payload: { vodId: number; keyword: string }): void
@@ -75,6 +77,10 @@ function autoCollect(): void {
   }
   emit('confirm', { vodId: 0, keyword: k })
 }
+/** 按该源已记录的 vod id 精确重采（不依赖按名搜索，片名写法不一致也能采到同一部） */
+function collectByRecordedId(): void {
+  emit('confirm', { vodId: props.sourceVodId, keyword: kw.value.trim() })
+}
 
 onMounted(search)
 </script>
@@ -86,6 +92,13 @@ onMounted(search)
         采集源：{{ sourceName }}。可改搜索词重搜（源站片名写法可能与库内不同，如「第四季」/「第4季」），
         点候选即采该版本；或直接「按此词自动采集」（精确唯一命中才采，多义会再弹候选）。
       </p>
+      <div v-if="sourceVodId > 0" class="flex flex-wrap items-center gap-[var(--jc-space-2)] rounded-[var(--jc-radius-md)] border border-default bg-elevated px-[var(--jc-space-3)] py-[var(--jc-space-2)]">
+        <span class="min-w-0 flex-1 text-xs text-secondary">
+          该源已记录影片 ID <span class="font-[var(--jc-fw-medium)]">#{{ sourceVodId }}</span>：按记录的 ID 直接重采最稳（不受片名写法影响）；
+          若怀疑原记录错片，再用下方的按名搜索重选。
+        </span>
+        <ManageButton variant="gradient" @click="collectByRecordedId">按记录 ID 重采 #{{ sourceVodId }}</ManageButton>
+      </div>
       <div class="flex gap-[var(--jc-space-2)]">
         <ManageInput
           v-model="kw"

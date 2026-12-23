@@ -113,7 +113,7 @@ func Register(r *gin.Engine, h *handler.Handlers, us *service.UserService, cfg *
 	mg.Use(middleware.AuthToken(us), middleware.RequireAdmin(), middleware.NoStore())
 	{
 		mg.GET("/dashboard", h.Dashboard)
-		mg.GET("/dashboard/trends", h.DashboardTrends) // 仪表盘按天趋势 + sparkline/delta 数据源(?days=7)
+		mg.GET("/dashboard/trends", h.DashboardTrends)          // 仪表盘按天趋势 + sparkline/delta 数据源(?days=7)
 		mg.GET("/online/overview", h.OnlineOverview)            // 当前在线人数 / 观看中人数(内存, 实时)
 		mg.GET("/online/daily-sessions", h.OnlineDailySessions) // 今日/近7天访问用户明细(?days=1|7)
 		mg.GET("/site-config", h.GetSiteConfig)
@@ -165,6 +165,7 @@ func Register(r *gin.Engine, h *handler.Handlers, us *service.UserService, cfg *
 		mg.POST("/hot/refresh", h.HotRefresh)
 		// TMDB 横图: 手动触发单片回填(轮播管理页「获取横图」)。
 		mg.POST("/backdrop/fill", h.BackdropFill)
+		mg.GET("/films/:mid/tmdb/candidates", h.BackdropCandidates) // 横图候选列表(先看条目再选)
 		// 轮播屏蔽: 幂等禁用影片自动补位(候选位「禁用」按钮)。
 		mg.POST("/banners/disable", h.DisableBannerByMid)
 		// 用户管理: 列表(用户名搜索, /users 已有) / 新增(POST /users 已有) / 编辑(用户名+角色) / 删除 / 禁用启用(踢下线) / 重置密码(踢下线)。

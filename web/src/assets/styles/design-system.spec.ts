@@ -139,8 +139,9 @@ describe('颜色字面量零容忍（唯一允许 hex/rgb 的位置是 theme.css
 describe('组件复用纪律（有公共组件就不许自己写控件）', () => {
   const RAW_CONTROL = /<(button|input|textarea|select)\b/g
   /** 存量基线（2026-12-19）：只减不增。改完一处就顺手把基线调低（见 web/docs/design-system.md）。
-   *  44 → 45：SourceCollectDialog 新增 1 个候选行 <button>（与 DoubanMatchDialog 同款列表行，非裸表单控件） */
-  const BASELINE = 45
+   *  44 → 45：SourceCollectDialog 新增 1 个候选行 <button>（与 DoubanMatchDialog 同款列表行，非裸表单控件）
+   *  45 → 46：BackdropFillDialog 改候选条目列表，同样新增 1 个候选行 <button> */
+  const BASELINE = 46
 
   it('视图里裸写表单/按钮控件的数量不得超过基线（只减不增）', () => {
     let n = 0

@@ -2,7 +2,11 @@
 // 从旧 plugin/spider + model/collect + conver 平移收敛, 出站请求走 safehttp 防 SSRF。
 package spider
 
-import "encoding/xml"
+import (
+	"encoding/json"
+	"encoding/xml"
+	"strings"
+)
 
 // ---- maccms JSON ----
 
@@ -39,37 +43,37 @@ type filmDetailPage struct {
 
 // filmDetail maccms 视频详情(仅保留新架构需要的字段)。
 type filmDetail struct {
-	VodID          int64  `json:"vod_id"`
-	TypeID         int64  `json:"type_id"`
-	TypeID1        int64  `json:"type_id_1"`
-	TypeName       string `json:"type_name"`
-	VodName        string `json:"vod_name"`
-	VodSub         string `json:"vod_sub"`
-	VodEn          string `json:"vod_en"`
-	VodLetter      string `json:"vod_letter"`
-	VodClass       string `json:"vod_class"`
-	VodPic         string `json:"vod_pic"`
-	VodActor       string `json:"vod_actor"`
-	VodDirector    string `json:"vod_director"`
-	VodWriter      string `json:"vod_writer"`
-	VodBlurb       string `json:"vod_blurb"`
-	VodRemarks     string `json:"vod_remarks"`
-	VodPubDate     string `json:"vod_pubdate"`
-	VodArea        string `json:"vod_area"`
-	VodLang        string `json:"vod_lang"`
-	VodYear        string `json:"vod_year"`
-	VodState       string `json:"vod_state"`
-	VodHits        int64  `json:"vod_hits"`
-	VodScore       string `json:"vod_score"`
-	VodTime        string `json:"vod_time"`
-	VodTimeAdd     int64  `json:"vod_time_add"`
-	VodDouBanID    int64  `json:"vod_douban_id"`
-	VodDouBanScore string `json:"vod_douban_score"`
-	VodContent     string `json:"vod_content"`
-	VodPlayFrom    string `json:"vod_play_from"`
-	VodPlayNote    string `json:"vod_play_note"`
-	VodPlayURL     string `json:"vod_play_url"`
-	VodDownFrom    string `json:"vod_down_from"`
+	VodID          int64   `json:"vod_id"`
+	TypeID         int64   `json:"type_id"`
+	TypeID1        int64   `json:"type_id_1"`
+	TypeName       string  `json:"type_name"`
+	VodName        string  `json:"vod_name"`
+	VodSub         string  `json:"vod_sub"`
+	VodEn          string  `json:"vod_en"`
+	VodLetter      string  `json:"vod_letter"`
+	VodClass       string  `json:"vod_class"`
+	VodPic         string  `json:"vod_pic"`
+	VodActor       string  `json:"vod_actor"`
+	VodDirector    string  `json:"vod_director"`
+	VodWriter      string  `json:"vod_writer"`
+	VodBlurb       string  `json:"vod_blurb"`
+	VodRemarks     string  `json:"vod_remarks"`
+	VodPubDate     string  `json:"vod_pubdate"`
+	VodArea        string  `json:"vod_area"`
+	VodLang        string  `json:"vod_lang"`
+	VodYear        flexStr `json:"vod_year"`
+	VodState       string  `json:"vod_state"`
+	VodHits        int64   `json:"vod_hits"`
+	VodScore       string  `json:"vod_score"`
+	VodTime        string  `json:"vod_time"`
+	VodTimeAdd     int64   `json:"vod_time_add"`
+	VodDouBanID    int64   `json:"vod_douban_id"`
+	VodDouBanScore string  `json:"vod_douban_score"`
+	VodContent     string  `json:"vod_content"`
+	VodPlayFrom    string  `json:"vod_play_from"`
+	VodPlayNote    string  `json:"vod_play_note"`
+	VodPlayURL     string  `json:"vod_play_url"`
+	VodDownFrom    string  `json:"vod_down_from"`
 }
 
 // ---- maccms XML ----
@@ -106,4 +110,26 @@ type videoDetail struct {
 			Value string `xml:",cdata"`
 		} `xml:"dd"`
 	} `xml:"dl"`
+}
+
+// flexStr 容错上游把「本该是字符串」的字段发成 JSON number(实测淘片 vod_year: 2025),
+// 或发成字符串 "2025" —— 两种形态都收成字符串, 免得整页解析失败。
+type flexStr string
+
+// UnmarshalJSON 接受 JSON string/number/null。
+func (f *flexStr) UnmarshalJSON(b []byte) error {
+	s := strings.TrimSpace(string(b))
+	switch {
+	case s == "" || s == "null":
+		*f = ""
+	case s[0] == '"':
+		var v string
+		if err := json.Unmarshal(b, &v); err != nil {
+			return err
+		}
+		*f = flexStr(v)
+	default:
+		*f = flexStr(strings.Trim(s, `"`))
+	}
+	return nil
 }

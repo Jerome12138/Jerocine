@@ -80,17 +80,21 @@ func isJWTToken(key string) bool {
 	return len(key) > 100 && strings.Count(key, ".") == 2
 }
 
-// searchResp 拉平 movie/tv 两类结果。
+// searchResp TMDB /search/{kind} 响应（拉平 movie/tv 两类结果）。
 type searchResp struct {
-	Results []struct {
-		ID           int64   `json:"id"`
-		MediaType    string  `json:"media_type"`
-		BackdropPath *string `json:"backdrop_path"`
-		Title        string  `json:"title"`
-		Name         string  `json:"name"`
-		ReleaseDate  string  `json:"release_date"`   // movie: YYYY-MM-DD
-		FirstAirDate string  `json:"first_air_date"` // tv: YYYY-MM-DD
-	} `json:"results"`
+	Results []tmdbHit `json:"results"`
+}
+
+// tmdbHit 一条搜索结果（movie 用 title/release_date；tv 用 name/first_air_date）。
+type tmdbHit struct {
+	ID           int64   `json:"id"`
+	Title        string  `json:"title"`
+	Name         string  `json:"name"`
+	ReleaseDate  string  `json:"release_date"`   // movie: YYYY-MM-DD
+	FirstAirDate string  `json:"first_air_date"` // tv: YYYY-MM-DD
+	BackdropPath *string `json:"backdrop_path"`
+	PosterPath   *string `json:"poster_path"`
+	Overview     string  `json:"overview"`
 }
 
 // BackdropMatch TMDB 检索命中: 横图路径 + 条目 id + 类型(movie/tv)。
@@ -98,6 +102,19 @@ type BackdropMatch struct {
 	Path string
 	ID   int64
 	Kind string
+}
+
+// Candidate 后台「回填横图」候选条目（先列 TMDB 搜到的条目让人挑，再按 id 回填）。
+type Candidate struct {
+	ID           int64  `json:"id"`
+	Kind         string `json:"kind"` // movie / tv
+	Title        string `json:"title"`
+	Year         int    `json:"year"`
+	BackdropPath string `json:"backdropPath"`
+	PosterPath   string `json:"posterPath"`
+	Overview     string `json:"overview"`
+	Image        string `json:"image"` // w780 预览图
+	Thumb        string `json:"thumb"` // w300 小图
 }
 
 // SearchBackdrop 按片名(+年份, 0=不限)检索, 返回第一个带 backdrop 的结果（含 TMDB id 与类型）。
@@ -114,20 +131,134 @@ func (c *Client) SearchBackdrop(ctx context.Context, name string, year int) (Bac
 	}
 	for _, withYear := range []bool{true, false} {
 		for _, kind := range []string{"movie", "tv"} {
-			path, id, err := c.searchOne(ctx, kind, name, year, withYear)
+			hits, err := c.searchHits(ctx, kind, name, year, withYear)
 			if err != nil {
 				return BackdropMatch{}, err
 			}
-			if path != "" {
-				return BackdropMatch{Path: path, ID: id, Kind: kind}, nil
+			for _, h := range hits {
+				if h.BackdropPath != nil && *h.BackdropPath != "" {
+					return BackdropMatch{Path: *h.BackdropPath, ID: h.ID, Kind: kind}, nil
+				}
 			}
 		}
 	}
 	return BackdropMatch{Path: MissMark}, nil
 }
 
-// searchOne 单类目检索; withYear=false 时忽略年份过滤。无命中/无横图返回 ""（id 0）。
-func (c *Client) searchOne(ctx context.Context, kind, name string, year int, withYear bool) (string, int64, error) {
+// SearchCandidates 按片名(+年份)列出 TMDB 候选: movie 与 tv 都搜, 只收带横图的条目
+// (后台「回填横图」弹窗先让人看清条目再点选回填)。带年份搜不到时各做一次不带年份兜底。
+func (c *Client) SearchCandidates(ctx context.Context, name string, year int) ([]Candidate, error) {
+	if c.key() == "" {
+		return nil, fmt.Errorf("tmdb: api key not configured")
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, fmt.Errorf("tmdb: empty query")
+	}
+	out := make([]Candidate, 0, 12)
+	for _, kind := range []string{"movie", "tv"} {
+		hits, err := c.searchHits(ctx, kind, name, year, year > 0)
+		if err != nil {
+			return nil, err
+		}
+		hasBackdrop := false
+		for _, h := range hits {
+			if h.BackdropPath != nil && *h.BackdropPath != "" {
+				hasBackdrop = true
+				break
+			}
+		}
+		if !hasBackdrop && year > 0 {
+			hits, err = c.searchHits(ctx, kind, name, 0, false)
+			if err != nil {
+				return nil, err
+			}
+		}
+		for _, h := range hits {
+			if h.BackdropPath == nil || *h.BackdropPath == "" {
+				continue
+			}
+			title := h.Title
+			if title == "" {
+				title = h.Name
+			}
+			cand := Candidate{
+				ID: h.ID, Kind: kind, Title: title,
+				Year:         yearFromDate(h.ReleaseDate, h.FirstAirDate),
+				BackdropPath: *h.BackdropPath, Overview: h.Overview,
+				Image: c.image + "w780" + *h.BackdropPath,
+				Thumb: c.image + "w300" + *h.BackdropPath,
+			}
+			if h.PosterPath != nil {
+				cand.PosterPath = *h.PosterPath
+			}
+			out = append(out, cand)
+		}
+	}
+	if len(out) > 20 {
+		out = out[:20]
+	}
+	return out, nil
+}
+
+// BackdropByID 按 TMDB 条目 id+类型直接取横图路径（候选中选定某条后回填用）。
+// 该条目没有横图时返回 ""（调用方按 miss 处理）。
+func (c *Client) BackdropByID(ctx context.Context, kind string, id int64) (string, error) {
+	if c.key() == "" {
+		return "", fmt.Errorf("tmdb: api key not configured")
+	}
+	if kind != "tv" {
+		kind = "movie"
+	}
+	key := c.key()
+	q := url.Values{}
+	q.Set("language", c.lang)
+	if !isJWTToken(key) {
+		q.Set("api_key", key)
+	}
+	endpoint := c.baseURL + "/" + kind + "/" + strconv.FormatInt(id, 10) + "?" + q.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return "", err
+	}
+	if isJWTToken(key) {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("tmdb: request %s/%d: %w", kind, id, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("tmdb: %s/%d status %d", kind, id, resp.StatusCode)
+	}
+	var d struct {
+		BackdropPath *string `json:"backdrop_path"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&d); err != nil {
+		return "", fmt.Errorf("tmdb: decode %s/%d: %w", kind, id, err)
+	}
+	if d.BackdropPath == nil {
+		return "", nil
+	}
+	return *d.BackdropPath, nil
+}
+
+// yearFromDate 从 YYYY-MM-DD / YYYY 取年份, 解析不到为 0。
+func yearFromDate(dates ...string) int {
+	for _, d := range dates {
+		if len(d) >= 4 {
+			if y, err := strconv.Atoi(d[:4]); err == nil && y > 0 {
+				return y
+			}
+		}
+	}
+	return 0
+}
+
+// searchHits 单类目检索一次: withYear=false 时忽略年份过滤。429 限流不算致命错(返回空, 交调用方节奏消化)。
+func (c *Client) searchHits(ctx context.Context, kind, name string, year int, withYear bool) ([]tmdbHit, error) {
 	key := c.key()
 	q := url.Values{}
 	q.Set("query", name)
@@ -150,7 +281,7 @@ func (c *Client) searchOne(ctx context.Context, kind, name string, year int, wit
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return "", 0, err
+		return nil, err
 	}
 	if isJWTToken(key) {
 		req.Header.Set("Authorization", "Bearer "+key)
@@ -159,27 +290,22 @@ func (c *Client) searchOne(ctx context.Context, kind, name string, year int, wit
 
 	resp, err := c.hc.Do(req)
 	if err != nil {
-		return "", 0, fmt.Errorf("tmdb: request %s: %w", kind, err)
+		return nil, fmt.Errorf("tmdb: request %s: %w", kind, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusTooManyRequests {
 		// 免费档限流: 交给调用方限速节奏消化, 不当致命错误
 		log.Printf("tmdb: 429 rate limited on %s search", kind)
-		return "", 0, nil
+		return nil, nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", 0, fmt.Errorf("tmdb: %s search status %d", kind, resp.StatusCode)
+		return nil, fmt.Errorf("tmdb: %s search status %d", kind, resp.StatusCode)
 	}
 	var out searchResp
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return "", 0, fmt.Errorf("tmdb: decode %s: %w", kind, err)
+		return nil, fmt.Errorf("tmdb: decode %s: %w", kind, err)
 	}
-	for _, r := range out.Results {
-		if r.BackdropPath != nil && *r.BackdropPath != "" {
-			return *r.BackdropPath, r.ID, nil
-		}
-	}
-	return "", 0, nil
+	return out.Results, nil
 }
 
 // authResp /authentication 的响应(只关心 success)。

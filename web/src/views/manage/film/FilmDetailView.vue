@@ -81,6 +81,8 @@ interface MergedSource {
   episodes: number
   collected: boolean
   disabled: boolean
+  /** 该源采纳行记录的源站 vod id（0=未知）：重采弹窗可直接按 id 精确采 */
+  sourceVodId: number
   /** 该站下存在多行源的组（按 playFrom 分组；空 = 无重复，正常态） */
   dupGroups: DupGroup[]
 }
@@ -89,7 +91,7 @@ const mergedSources = computed<MergedSource[]>(() => {
   // 1) 按 siteId 聚合详情里各源的集数；同时收集「多行组」（同一 playFrom 有多条源行）
   const detailBySite = new Map<
     string,
-    { name: string; master: boolean; episodes: number; dupGroups: DupGroup[] }
+    { name: string; master: boolean; episodes: number; sourceVodId: number; dupGroups: DupGroup[] }
   >()
   for (const s of sources.value) {
     const prev = detailBySite.get(s.siteId)
@@ -98,10 +100,14 @@ const mergedSources = computed<MergedSource[]>(() => {
     if (s.rows && s.rows.length > 1) {
       dupGroups.push({ playFrom: s.playFrom, rows: s.rows })
     }
+    // 采纳行的 sourceVodId（rows 只在多行组下发，单行走服务端下发的 sourceVodId）
+    const chosenVodId =
+      s.rows?.find((r) => r.chosen)?.sourceVodId ?? s.sourceVodId ?? 0
     detailBySite.set(s.siteId, {
       name: prev?.name || s.siteName,
       master: prev?.master || s.master,
       episodes: eps,
+      sourceVodId: prev?.sourceVodId || chosenVodId || 0,
       dupGroups
     })
   }
@@ -120,6 +126,7 @@ const mergedSources = computed<MergedSource[]>(() => {
       episodes: d?.episodes ?? 0,
       collected: (d?.episodes ?? 0) > 0,
       disabled: !c.state,
+      sourceVodId: d?.sourceVodId ?? 0,
       dupGroups: d?.dupGroups ?? []
     })
   }
@@ -134,6 +141,7 @@ const mergedSources = computed<MergedSource[]>(() => {
       episodes: d.episodes,
       collected: d.episodes > 0,
       disabled: false,
+      sourceVodId: d.sourceVodId,
       dupGroups: d.dupGroups
     })
   }
@@ -260,7 +268,12 @@ async function openCollect(row: MergedSource): Promise<void> {
   const choice = await openManageDialog<{ vodId: number; keyword: string }>({
     title: row.collected ? `重采 · ${row.siteName}` : `采集 · ${row.siteName}`,
     component: SourceCollectDialog,
-    props: { sourceId: row.siteId, sourceName: row.siteName, keyword: movie.value?.name ?? '' },
+    props: {
+      sourceId: row.siteId,
+      sourceName: row.siteName,
+      keyword: movie.value?.name ?? '',
+      sourceVodId: row.sourceVodId
+    },
     width: '620px'
   })
   if (!choice) return

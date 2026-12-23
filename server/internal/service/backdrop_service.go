@@ -308,6 +308,75 @@ func (s *BackdropService) FillOneQuery(ctx context.Context, mid int64, keyword s
 	return "already", nil
 }
 
+// Candidates 后台「回填横图」候选列表: 按关键字(+年份)在 TMDB 检索 movie/tv 两类带横图的条目。
+// keyword 空 = 用影片片名; year<=0 = 用影片年份。先列候选让人挑(同「获取豆瓣」交互), 点选后走 FillByID。
+func (s *BackdropService) Candidates(ctx context.Context, mid int64, keyword string, year int) ([]tmdb.Candidate, error) {
+	key := s.currentKey(ctx)
+	if key == "" {
+		return nil, fmt.Errorf("未配置 TMDB API Key（系统设置 → TMDB）")
+	}
+	s.client.SetKey(key)
+	keyword = strings.TrimSpace(keyword)
+	if mid > 0 {
+		m, err := s.movie.GetByMid(ctx, mid)
+		if err != nil {
+			return nil, err
+		}
+		if keyword == "" {
+			keyword = m.Name
+		}
+		if year <= 0 {
+			year = m.Year
+		}
+	}
+	return s.client.SearchCandidates(ctx, keyword, year)
+}
+
+// FillByID 按候选中选定的 TMDB 条目(id+类型)直接取该条目的横图回填
+// (不再拿片名重搜: 人已确认条目, 避免又搜回别的片)。顺带记录 TMDB 身份(tmdb_id/tmdb_kind)。
+func (s *BackdropService) FillByID(ctx context.Context, mid, tmdbID int64, kind string) (string, error) {
+	key := s.currentKey(ctx)
+	if key == "" {
+		return "", fmt.Errorf("未配置 TMDB API Key（系统设置 → TMDB）")
+	}
+	s.client.SetKey(key)
+	m, err := s.movie.GetByMid(ctx, mid)
+	if err != nil {
+		return "", err
+	}
+	if kind != "tv" {
+		kind = "movie"
+	}
+	path, err := s.client.BackdropByID(ctx, kind, tmdbID)
+	if err != nil {
+		return "", err
+	}
+	if e := s.movie.UpdateTmdb(ctx, mid, tmdbID, kind); e != nil {
+		log.Printf("[backdrop] update tmdb mid=%d: %v", mid, e)
+	}
+	if path == "" {
+		if m.Backdrop == "" {
+			if _, err := s.movie.UpdateBackdrop(ctx, mid, tmdb.MissMark); err != nil {
+				log.Printf("[backdrop] mark miss mid=%d: %v", mid, err)
+			}
+		}
+		return "miss", nil
+	}
+	localURL, err := s.saveBackdrop(ctx, mid, s.client.ImageURL(path))
+	if err != nil {
+		log.Printf("[backdrop] download mid=%d path=%s: %v", mid, path, err)
+		return "", fmt.Errorf("横图下载失败: %v", err)
+	}
+	if _, err := s.movie.UpdateBackdrop(ctx, mid, localURL); err != nil {
+		return "", err
+	}
+	if err := s.search.UpdateBackdrop(ctx, mid, localURL); err != nil {
+		log.Printf("[backdrop] update movie_search mid=%d: %v", mid, err)
+	}
+	log.Printf("[backdrop] mid=%d %s → %s (tmdb %s/%d)", mid, m.Name, localURL, kind, tmdbID)
+	return "filled", nil
+}
+
 // backdropWebpQuality TMDB 横图统一重编码质量。w1280 原图 q100 体积常在
 // 300KB-1.5MB; webp(有损)在同等观感下比 jpeg 再小 40-60%, 首页/详情下发与存储同步变轻。
 const backdropWebpQuality float32 = 82

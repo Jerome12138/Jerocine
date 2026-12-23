@@ -201,6 +201,9 @@ type fillBackdropReq struct {
 	Mid     int64  `json:"mid"`
 	Keyword string `json:"keyword"`
 	Year    int    `json:"year"`
+	// TmdbId/TmdbKind: 弹窗从候选列表里选定某条 TMDB 条目后按 id 直接回填（不再按片名重搜）。
+	TmdbId   int64  `json:"tmdbId"`
+	TmdbKind string `json:"tmdbKind"`
 }
 
 // BackdropFill POST /manage/backdrop/fill 手动触发单片横图回填(TMDB 检索 → 下载 → 双表更新)。
@@ -215,10 +218,40 @@ func (h *Handlers) BackdropFill(c *gin.Context) {
 		dto.Error(c, http.StatusServiceUnavailable, "backdrop worker unavailable")
 		return
 	}
-	status, err := h.Backdrop.FillOneQuery(c.Request.Context(), req.Mid, req.Keyword, req.Year)
+	var (
+		status string
+		err    error
+	)
+	if req.TmdbId > 0 {
+		status, err = h.Backdrop.FillByID(c.Request.Context(), req.Mid, req.TmdbId, req.TmdbKind)
+	} else {
+		status, err = h.Backdrop.FillOneQuery(c.Request.Context(), req.Mid, req.Keyword, req.Year)
+	}
 	if err != nil {
 		dto.Fail(c, err)
 		return
 	}
 	dto.OK(c, gin.H{"mid": req.Mid, "status": status})
+}
+
+// BackdropCandidates GET /manage/films/:mid/tmdb/candidates?keyword=&year=
+// 后台「回填横图」弹窗: 先列出 TMDB 搜到的候选条目(movie/tv, 带 w300 小图/年份/简介), 点选后走 /manage/backdrop/fill {mid, tmdbId, tmdbKind}。
+// keyword 空 = 用影片片名; year<=0 = 用影片年份。
+func (h *Handlers) BackdropCandidates(c *gin.Context) {
+	mid, ok := pathInt64(c, "mid")
+	if !ok {
+		dto.Error(c, http.StatusBadRequest, "invalid mid")
+		return
+	}
+	if h.Backdrop == nil {
+		dto.Error(c, http.StatusServiceUnavailable, "backdrop worker unavailable")
+		return
+	}
+	year, _ := strconv.Atoi(c.Query("year"))
+	cands, err := h.Backdrop.Candidates(c.Request.Context(), mid, c.Query("keyword"), year)
+	if err != nil {
+		dto.Fail(c, err)
+		return
+	}
+	dto.OK(c, gin.H{"candidates": cands})
 }

@@ -46,9 +46,20 @@ func badJSONBody(body []byte, op string) error {
 		return fmt.Errorf("%s失败: 源返回为空(源站故障或被反爬)", op)
 	}
 	if b[0] != '{' && b[0] != '[' {
-		return fmt.Errorf("%s失败: 源未返回可解析数据(该源可能不支持此操作)", op)
+		// 带上源站回的那句话(如「暂不支持搜索」), 管理端提示能直接说明是源站限制而非网络故障。
+		return fmt.Errorf("%s失败: 源未返回可解析数据(该源可能不支持此操作): %s", op, bodySnippet(b))
 	}
 	return nil
+}
+
+// bodySnippet 源返回体的可读摘要(去空白控制符 + 截断到 40 字), 用于错误文案。
+func bodySnippet(b []byte) string {
+	r := []rune(strings.Join(strings.Fields(string(b)), " "))
+	if len(r) > 40 {
+		r = r[:40]
+		r = append(r, []rune("…")...)
+	}
+	return string(r)
 }
 
 func badXMLBody(body []byte, op string) error {
@@ -268,7 +279,9 @@ func (f *Fetcher) SearchJSONDetails(ctx context.Context, src *entity.CollectSour
 	}
 	var dp filmDetailPage
 	if err := json.Unmarshal(body, &dp); err != nil {
-		return nil, err
+		// 上游字段类型飘(如淘片 vod_year 发 number): 给出「哪一步/什么字段」的可读错误,
+		// 不把 Go 的 json 语法细节原样抛给管理端。
+		return nil, fmt.Errorf("按名搜索失败: 源返回结构异常(%v)", err)
 	}
 	return dp.List, nil
 }

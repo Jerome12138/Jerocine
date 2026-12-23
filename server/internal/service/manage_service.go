@@ -134,9 +134,11 @@ func (s *ManageService) UploadImage(ctx context.Context, fileName string, data [
 // 任意文件都能传的话，一个 `.html` 就能在同域被浏览器当网页渲染（存储型 XSS：可以读 cookie
 // 里的 token），`.svg` 同理。这里两道闸：
 // <ol>
-//   <li>后缀只认 `.apk`（大小写不敏感）；</li>
-//   <li>内容必须是 zip 容器（APK 是 zip），校验前 4 字节 `PK` —— 只查后缀挡不住
-//       "把 .html 改名成 .apk"。</li>
+//
+//	<li>后缀只认 `.apk`（大小写不敏感）；</li>
+//	<li>内容必须是 zip 容器（APK 是 zip），校验前 4 字节 `PK` —— 只查后缀挡不住
+//	    "把 .html 改名成 .apk"。</li>
+//
 // </ol>
 func (s *ManageService) UploadApk(ctx context.Context, fileName string, data []byte) (string, error) {
 	base := path.Base(strings.ReplaceAll(fileName, "\\", "/"))
@@ -1060,6 +1062,7 @@ func (s *ManageService) DeleteFile(ctx context.Context, id int64) error {
 func (s *ManageService) ListVersions(ctx context.Context, page repository.Page) ([]entity.AppVersion, int64, error) {
 	return s.versions.List(ctx, page.Normalize(20))
 }
+
 // CreateVersion 新建一条 APK 版本记录。
 //
 // <p>**必须校验**：客户端只按 `versionCode` 比大小、只认非空 `apkUrl`，一条坏记录会静默失效 ——
@@ -1218,11 +1221,14 @@ type ManageSourceRow struct {
 }
 
 type ManageFilmSource struct {
-	SiteId   string           `json:"siteId"`
-	SiteName string           `json:"siteName"` // 采集源维护名(缺省回退 siteId)
-	PlayFrom string           `json:"playFrom"`
-	Master   bool             `json:"master"` // 该源是否主站
-	Episodes []entity.Episode `json:"episodes"`
+	SiteId   string `json:"siteId"`
+	SiteName string `json:"siteName"` // 采集源维护名(缺省回退 siteId)
+	PlayFrom string `json:"playFrom"`
+	Master   bool   `json:"master"` // 该源是否主站
+	// SourceVodId 采纳行的源站影片 id(0=旧行未知)。后台「重采」弹窗可直接按它精确采,
+	// 不必再按片名重搜(片名写法与源站不一致时按名搜常搜不到)。
+	SourceVodId int64            `json:"sourceVodId"`
+	Episodes    []entity.Episode `json:"episodes"`
 	// Rows 仅在**该 (站点, playFrom) 有多行**时下发（单行不占体积）；
 	// 顺序按「采纳行在前，其余按 id 升序」，前端据此渲染「重复源行」区块。
 	Rows []ManageSourceRow `json:"rows,omitempty"`
@@ -1303,7 +1309,8 @@ func (s *ManageService) FilmDetail(ctx context.Context, mid int64) (*ManageFilmD
 			master = meta.Grade == entity.GradeMaster
 		}
 		src := ManageFilmSource{
-			SiteId: ps.SiteId, SiteName: name, PlayFrom: ps.PlayFrom, Master: master, Episodes: ps.Episodes,
+			SiteId: ps.SiteId, SiteName: name, PlayFrom: ps.PlayFrom, Master: master,
+			SourceVodId: ps.SourceVodID, Episodes: ps.Episodes,
 		}
 		if len(g) > 1 {
 			// 多行才带明细：采纳行排最前，其余按 id 升序（id 升序 = 库里"先到"的自然顺序，便于对照现象）。

@@ -575,11 +575,42 @@ func (e *Engine) SearchPreview(ctx context.Context, src *entity.CollectSource, w
 	}
 	for _, d := range ds {
 		hits = append(hits, SearchHit{
-			SourceVodID: d.VodID, Name: d.VodName, Year: parseYear(d.VodPubDate, d.VodYear),
+			SourceVodID: d.VodID, Name: d.VodName, Year: parseYear(d.VodPubDate, string(d.VodYear)),
 			TypeName: d.TypeName, Remarks: d.VodRemarks, Cover: d.VodPic, Episodes: jsonEpisodeCount(d),
 		})
 	}
+	if err := checkSearchRelevance(hits, wd); err != nil {
+		return nil, err
+	}
 	return hits, nil
+}
+
+// checkSearchRelevance 有的源(如最大源 api.zuidapi.com)忽略 wd 参数, 无论搜什么词都回
+// 「最新更新」第一页。若返回的候选里没有一个名字与关键字沾边, 就不把它当搜索结果展示/采集。
+func checkSearchRelevance(hits []SearchHit, keyword string) error {
+	if len(hits) == 0 || anyHitNamesKeyword(hits, keyword) {
+		return nil
+	}
+	return fmt.Errorf("按名搜索失败: 该源不按关键字搜索（返回的是最新更新列表，不支持按名采集）")
+}
+
+// anyHitNamesKeyword 候选中是否存在与关键字「相关」的名字(归一化后互相包含, 或完全相等)。
+// 用于识别「源不认 wd、返回最新列表」的假搜索结果: 例如搜「现在就出发」返回 20 部毫不相干的片。
+func anyHitNamesKeyword(hits []SearchHit, keyword string) bool {
+	kw := domain.NormalizeName(strings.TrimSpace(keyword))
+	if kw == "" {
+		return true
+	}
+	for _, h := range hits {
+		n := domain.NormalizeName(h.Name)
+		if n == "" {
+			continue
+		}
+		if n == kw || strings.Contains(n, kw) || strings.Contains(kw, n) {
+			return true
+		}
+	}
+	return false
 }
 
 // CollectByName 按片名采集单个源: 主站建/更新影片(非影子表, 增量式), 补充源按 match_key 挂源。

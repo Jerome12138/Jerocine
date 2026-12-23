@@ -43,6 +43,22 @@ describe('SourceCollectDialog 按源采集弹窗（可改搜索词）', () => {
     expect(w.emitted('confirm')![0]).toEqual([{ vodId: 0, keyword: '现在就出发第四季' }])
   })
 
+  it('有记录的源 vod id → 顶部「按记录 ID 重采」按钮直接 confirm 该 vodId（不用按名搜）', async () => {
+    const w = mount(SourceCollectDialog, {
+      props: { sourceId: 'src_lz', sourceName: '量子', keyword: '现在就出发第4季', sourceVodId: 155858 }
+    })
+    await flushPromises()
+    expect(w.text()).toContain('#155858')
+    await w.findAll('button').find((b) => b.text().includes('按记录 ID 重采'))!.trigger('click')
+    expect(w.emitted('confirm')![0]).toEqual([{ vodId: 155858, keyword: '现在就出发第4季' }])
+  })
+
+  it('没有记录 id（0）时不出「按记录 ID 重采」按钮', async () => {
+    const w = mount(SourceCollectDialog, { props: { sourceId: 'src_lz', sourceName: '量子', keyword: 'x' } })
+    await flushPromises()
+    expect(w.findAll('button').some((b) => b.text().includes('按记录 ID 重采'))).toBe(false)
+  })
+
   it('无候选 → 提示换词', async () => {
     h.searchSources.mockResolvedValue([{ sourceId: 's', sourceName: 's', master: false, collected: 0, hits: [] }])
     const w = mount(SourceCollectDialog, { props: { sourceId: 's', sourceName: 's', keyword: '不存在' } })

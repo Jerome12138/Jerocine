@@ -1,6 +1,6 @@
 import { http } from '../http'
 import type { AxiosRequestConfig } from 'axios'
-import type { Banner, BannerBoard, HotRefreshReport } from '@/types/manage'
+import type { Banner, BannerBoard, HotRefreshReport, TmdbCandidate } from '@/types/manage'
 
 const enc = encodeURIComponent
 
@@ -34,17 +34,42 @@ export const remove = (id: number, config?: AxiosRequestConfig): Promise<void> =
 export const disableByMid = (mid: number, config?: AxiosRequestConfig): Promise<BannerBoard> =>
   http.post<unknown, BannerBoard>('/manage/banners/disable', { mid }, config)
 
-/** POST /manage/backdrop/fill 手动触发单片 TMDB 横图回填。返回 status: already/miss/filled。
- *  silent: 结果按 status 定制文案(silent 关闭拦截器通用「操作成功」), 由调用方自管提示。
- *  keyword/year 可选：弹窗允许改搜索词重试（给了 keyword 时后端忽略「已有 / 已判 miss」直接重查） */
-export const fillBackdrop = (
+/** GET /manage/films/:mid/tmdb/candidates 横图候选列表（弹窗先列 TMDB 搜到的条目再选）
+ *  keyword 空 = 用影片片名；year 0 = 用影片年份 */
+export const backdropCandidates = (
   mid: number,
   keyword = '',
   year = 0
+): Promise<{ candidates: TmdbCandidate[] }> =>
+  http.get<unknown, { candidates: TmdbCandidate[] }>(
+    `/manage/films/${enc(mid)}/tmdb/candidates`,
+    { params: { keyword, year: year > 0 ? year : undefined }, silent: true }
+  )
+
+/** 回填横图的选择：选定候选条目（tmdbId+kind）或按搜索词自动取首个命中（tmdbId=0） */
+export interface BackdropFillChoice {
+  tmdbId?: number
+  tmdbKind?: string
+  keyword?: string
+  year?: number
+}
+
+/** POST /manage/backdrop/fill 手动触发单片 TMDB 横图回填。返回 status: already/miss/filled。
+ *  silent: 结果按 status 定制文案(silent 关闭拦截器通用「操作成功」), 由调用方自管提示。
+ *  tmdbId>0 = 按候选中选定的条目回填；否则 keyword/year（给了 keyword 时后端忽略「已有 / 已判 miss」直接重查） */
+export const fillBackdrop = (
+  mid: number,
+  choice: BackdropFillChoice = {}
 ): Promise<{ mid: number; status: 'already' | 'miss' | 'filled' }> =>
   http.post<unknown, { mid: number; status: 'already' | 'miss' | 'filled' }>(
     '/manage/backdrop/fill',
-    { mid, keyword, year },
+    {
+      mid,
+      keyword: choice.keyword ?? '',
+      year: choice.year ?? 0,
+      tmdbId: choice.tmdbId ?? 0,
+      tmdbKind: choice.tmdbKind ?? ''
+    },
     { silent: true }
   )
 
