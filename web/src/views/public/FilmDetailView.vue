@@ -911,11 +911,11 @@ function handleToggleFavorite(): void {
 
 /* ============= Cast (演职人员) ============= */
 .jc-detail__cast {
-  padding-block: var(--jc-space-8);
+  padding-block: var(--jc-space-6);
 }
 .jc-detail__cast-scroll {
   display: flex;
-  gap: var(--jc-space-4);
+  gap: var(--jc-space-3);
   overflow-x: auto;
   padding-block: var(--jc-space-2);
   margin-inline: calc(-1 * var(--jc-gutter-mobile));
@@ -945,7 +945,7 @@ function handleToggleFavorite(): void {
   .jc-detail__cast-scroll {
     margin-inline: calc(-1 * var(--jc-gutter-tablet));
     padding-inline: var(--jc-gutter-tablet);
-    gap: var(--jc-space-5);
+    gap: var(--jc-space-4);
   }
 }
 @media (min-width: 1024px) {
@@ -960,8 +960,8 @@ function handleToggleFavorite(): void {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  width: 72px;
+  gap: 2px;
+  width: 64px;
   text-align: center;
 }
 /* 演员名可点(→ /filmActor 列表页): 去链接默认色/下划线, hover 名字变链接色提示可进 */
@@ -979,7 +979,7 @@ function handleToggleFavorite(): void {
 }
 @media (min-width: 768px) {
   .jc-detail__person {
-    width: 84px;
+    width: 72px;
   }
 }
 
@@ -987,11 +987,11 @@ function handleToggleFavorite(): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 56px;
-  height: 56px;
+  width: 46px;
+  height: 46px;
   border-radius: 9999px;
   /* 圈内最多 4 字, 排 2×2(一行2字): 限制内容盒宽 ≈ 2 字, word-break 自然换到第二行 */
-  font-size: 14px;
+  font-size: 12px;
   line-height: 1.15;
   letter-spacing: 0;
   text-align: center;
@@ -1011,21 +1011,21 @@ function handleToggleFavorite(): void {
 }
 @media (min-width: 768px) {
   .jc-detail__person-avatar {
-    width: 68px;
-    height: 68px;
-    font-size: 16px;
+    width: 56px;
+    height: 56px;
+    font-size: 13px;
   }
 }
 
 .jc-detail__person-name {
-  font-size: var(--jc-fs-xs);
+  font-size: var(--jc-fs-badge);
   color: var(--jc-text-primary);
   font-weight: var(--jc-fw-medium);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  margin-top: 6px;
+  margin-top: 3px;
 }
 .jc-detail__person-role {
   font-size: 10px;

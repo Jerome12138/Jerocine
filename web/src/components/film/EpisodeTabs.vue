@@ -280,11 +280,11 @@ const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.sp
 <template>
   <section class="jc-episodes flex flex-col gap-[var(--jc-space-4)]">
     <!-- 播放源 Tab(每个 tab 右上角已带该源集数徽标, 不再单独显示"共 N 集")
-         源条保留 border-b 作层级分隔(方案 §C6 #5): 源=导航层(带底线), 集/分段=内容层(纯胶囊无线)。
+         源条不再画底线（2026-12-19 用户要求去掉按钮行下面的横线；原方案 §C6 #5 的 border-b 已撤）。
          内层横滚容器不再重复 v-if(单源时整条不渲染, 方案 §C6 #9 合并重复判断)。 -->
     <div
       v-if="sources.length > 1"
-      class="jc-source-bar flex items-center gap-[var(--jc-space-2)] border-b border-default"
+      class="jc-source-bar flex items-center gap-[var(--jc-space-2)]"
     >
       <!-- 翻页箭头(2026-11-06): 鼠标点着翻一排, 同时作为「还能左右滑」的提示;
            到两端时对应箭头禁用; 无溢出时整对不渲染 -->
