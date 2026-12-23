@@ -991,8 +991,8 @@ function handleToggleFavorite(): void {
   height: 46px;
   border-radius: 9999px;
   /* 圈内最多 4 字, 排 2×2(一行2字): 限制内容盒宽 ≈ 2 字, word-break 自然换到第二行 */
-  font-size: 12px;
-  line-height: 1.15;
+  font-size: 15px;
+  line-height: 1.08;
   letter-spacing: 0;
   text-align: center;
   word-break: break-all;
@@ -1013,12 +1013,12 @@ function handleToggleFavorite(): void {
   .jc-detail__person-avatar {
     width: 56px;
     height: 56px;
-    font-size: 13px;
+    font-size: 17px;
   }
 }
 
 .jc-detail__person-name {
-  font-size: var(--jc-fs-badge);
+  font-size: var(--jc-fs-xs);
   color: var(--jc-text-primary);
   font-weight: var(--jc-fw-medium);
   max-width: 100%;
@@ -1028,9 +1028,17 @@ function handleToggleFavorite(): void {
   margin-top: 3px;
 }
 .jc-detail__person-role {
-  font-size: 10px;
+  font-size: var(--jc-fs-badge);
   color: var(--jc-text-muted);
-  line-height: 1;
+  line-height: 1.1;
+}
+@media (min-width: 768px) {
+  .jc-detail__person-name {
+    font-size: var(--jc-fs-caption);
+  }
+  .jc-detail__person-role {
+    font-size: var(--jc-fs-xs);
+  }
 }
 
 /* ============= Episodes / Relate ============= */
