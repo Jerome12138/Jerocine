@@ -37,6 +37,9 @@ vi.mock('@/api/manage/film', () => ({
   // 与真实实现同构: 单个/数组归一为数组
   normalizeCollectResult: (res: SourceFilmResult | SourceFilmResult[]) =>
     Array.isArray(res) ? res : [res],
+  // 与真实实现同构: 有 episodes 说集数, 否则退回影片条数(collected→「部」)
+  collectAmountLabel: (r: SourceFilmResult) =>
+    r.episodes && r.episodes > 0 ? `${r.episodes} 集` : `${r.collected ?? 0} 部`,
   deleteSourceRow: h.deleteSourceRow
 }))
 vi.mock('@/composables/useConfirm', () => ({ confirm: h.confirm }))
@@ -188,7 +191,7 @@ describe('FilmDetailView 影片详情', () => {
 
   it('单源采集四态 ②collected>0 → toast 完成 + 重载详情', async () => {
     const w = await mountView()
-    h.collectFilm.mockResolvedValue({ sourceId: 'b', sourceName: '源B', master: false, collected: 12 })
+    h.collectFilm.mockResolvedValue({ sourceId: 'b', sourceName: '源B', master: false, collected: 1, episodes: 12 })
     await rowByName(w, '源B').find('button').trigger('click')
     await flushPromises()
     expect(h.toast).toHaveBeenCalledWith('success', '源B 采集完成, 入库 12 集')
@@ -224,12 +227,13 @@ describe('FilmDetailView 影片详情', () => {
     await rowByName(w, '源B').find('button').trigger('click')
     await flushPromises()
     // 用户选定候选 → 精确采集成功
+    // 后端没回 episodes(旧/未知) → 退回影片条数, 单位「部」而不是「集」
     h.collectFilm.mockResolvedValue({ sourceId: 'b', sourceName: '源B', master: false, collected: 3 })
     w.findComponent(CandidateStub).vm.$emit('pick', hit)
     await flushPromises()
     expect(h.collectFilm).toHaveBeenLastCalledWith({ sourceId: 'b', vodId: 7 }, { silent: true })
     expect(w.findComponent(CandidateStub).props('visible')).toBe(false)
-    expect(h.toast).toHaveBeenCalledWith('success', '源B 采集完成, 入库 3 集')
+    expect(h.toast).toHaveBeenCalledWith('success', '源B 采集完成, 入库 3 部')
     expect(h.detail).toHaveBeenCalledTimes(2)
   })
 

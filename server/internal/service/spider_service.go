@@ -189,7 +189,8 @@ type SourceFilmResult struct {
 	SourceName string             `json:"sourceName"`
 	Master     bool               `json:"master"`
 	Hits       []spider.SearchHit `json:"hits,omitempty"`       // 搜索预览结果(SearchSources 用)
-	Collected  int                `json:"collected"`            // 采集落库条数
+	Collected  int                `json:"collected"`            // 采集落库的影片条数(单源单片恒为 1)
+	Episodes   int                `json:"episodes,omitempty"`   // 采集到的集数合计(每部按最长线路计; 0=未知)
 	Picked     *spider.SearchHit  `json:"picked,omitempty"`     // 智能采集精确命中并采下的那部(供前端提示采了哪部)
 	Candidates []spider.SearchHit `json:"candidates,omitempty"` // 多义未采: 全部命中作候选交前端选(见 CollectOneSource 契约)
 	Error      string             `json:"error,omitempty"`      // 该源失败原因(不阻断其它源)
@@ -314,13 +315,14 @@ func (s *SpiderService) CollectOneSource(ctx context.Context, sourceId, keyword 
 	r := SourceFilmResult{SourceId: src.Id, SourceName: src.Name, Master: src.Grade == entity.GradeMaster}
 
 	if vodId > 0 { // 前端已选定: 精确采该 vodId
-		n, e := s.engine.CollectByIds(ctx, src, []int64{vodId})
+		n, eps, e := s.engine.CollectByIds(ctx, src, []int64{vodId})
 		if e != nil {
 			r.Error = e.Error()
 		} else {
 			safeNotify("spider", s.OnSettled)
 		}
 		r.Collected = n
+		r.Episodes = eps
 		return r, nil
 	}
 
@@ -348,13 +350,14 @@ func (s *SpiderService) CollectOneSource(ctx context.Context, sourceId, keyword 
 	exact := pickExactHits(hits, keyword)
 	if len(exact) == 1 { // 唯一精确命中 → 直接采
 		picked := exact[0]
-		n, ce := s.engine.CollectByIds(ctx, src, []int64{picked.SourceVodID})
+		n, eps, ce := s.engine.CollectByIds(ctx, src, []int64{picked.SourceVodID})
 		if ce != nil {
 			r.Error = ce.Error()
 			return r, nil
 		}
 		safeNotify("spider", s.OnSettled)
 		r.Collected = n
+		r.Episodes = eps
 		r.Picked = &picked
 		return r, nil
 	}
@@ -415,6 +418,7 @@ type CollectIdsResult struct {
 	Requested  int      `json:"requested"` // 去除非正数后的 id 数
 	Batches    int      `json:"batches"`   // 实际发起的批数
 	Collected  int      `json:"collected"` // 引擎累计返回的影片条数
+	Episodes   int      `json:"episodes"`  // 集数合计(每部按最长线路计)
 	Errors     []string `json:"errors"`    // 逐批错误（单批失败不阻断后续批）
 }
 
@@ -574,12 +578,13 @@ func (s *SpiderService) CollectIds(ctx context.Context, sourceId string, ids []i
 		Requested: countPositive(ids), Batches: len(chunks), Errors: []string{},
 	}
 	for _, ch := range chunks {
-		n, e := s.engine.CollectByIds(ctx, src, ch)
+		n, eps, e := s.engine.CollectByIds(ctx, src, ch)
 		if e != nil {
 			r.Errors = append(r.Errors, e.Error())
 			continue
 		}
 		r.Collected += n
+		r.Episodes += eps
 		safeNotify("spider", s.OnSettled)
 	}
 	return r, nil

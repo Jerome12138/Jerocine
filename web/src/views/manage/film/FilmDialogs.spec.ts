@@ -41,12 +41,17 @@ vi.mock('@/api/manage/film', () => ({
   // 与真实实现同构: 单个/数组归一为数组
   normalizeCollectResult: (res: SourceFilmResult | SourceFilmResult[]) =>
     Array.isArray(res) ? res : [res],
+  // 与真实实现同构: 集数优先(episodes), 拿不到退回影片条数(collected→「部」)
+  collectAmountLabel: (r: SourceFilmResult) =>
+    r.episodes && r.episodes > 0 ? `${r.episodes} 集` : `${r.collected ?? 0} 部`,
   // 与真实实现同构: 按源汇总 toast(测试经由 h.toast 断言)
   reportCollectResults: (res: SourceFilmResult[]) => {
     const oks = res.filter((r) => !r.error)
     const errs = res.filter((r) => r.error)
-    const total = oks.reduce((s, r) => s + (r.collected ?? 0), 0)
-    if (oks.length) h.toast('success', `采集完成, 共入库 ${total} 集`)
+    const totalEps = oks.reduce((s, r) => s + (r.episodes ?? 0), 0)
+    const totalFilms = oks.reduce((s, r) => s + (r.collected ?? 0), 0)
+    const amount = totalEps > 0 ? `${totalEps} 集` : `${totalFilms} 部`
+    if (oks.length) h.toast('success', `采集完成, 共入库 ${amount}`)
     if (errs.length) h.toast('error', `${errs.length} 个源采集失败`)
     if (!oks.length && !errs.length) h.toast('error', '未采集到任何内容')
   }
@@ -148,7 +153,7 @@ describe('FilmCollectDialog 采集新片', () => {
     const w = await mountCollect()
     await w.find('input[placeholder*="影片名关键字"]').setValue('流浪地球')
     h.collectFilm.mockResolvedValue([
-      { sourceId: 'a', sourceName: '源A', master: true, collected: 2 },
+      { sourceId: 'a', sourceName: '源A', master: true, collected: 1, episodes: 12 },
       { sourceId: 'b', sourceName: '源B', master: false, collected: 0, error: '上游超时' }
     ])
     await w.findAll('button').find((b) => b.text().includes('采集全部源'))!.trigger('click')
@@ -157,7 +162,7 @@ describe('FilmCollectDialog 采集新片', () => {
       { keyword: '流浪地球', sources: [] },
       { silent: true }
     )
-    expect(h.toast).toHaveBeenCalledWith('success', expect.stringContaining('采集完成, 共入库 2 集'))
+    expect(h.toast).toHaveBeenCalledWith('success', expect.stringContaining('采集完成, 共入库 12 集'))
     expect(h.toast).toHaveBeenCalledWith('error', expect.stringContaining('1 个源采集失败'))
     expect(w.text()).toContain('采集失败：上游超时')
     expect(w.emitted('saved')).toBeTruthy()
@@ -171,11 +176,11 @@ describe('FilmCollectDialog 采集新片', () => {
     await w.find('input[placeholder*="影片名关键字"]').setValue('流浪地球')
     await w.findAll('button').find((b) => b.text().includes('搜索'))!.trigger('click')
     await flushPromises()
-    h.collectFilm.mockResolvedValue({ sourceId: 'a', sourceName: '源A', master: true, collected: 3 })
+    h.collectFilm.mockResolvedValue({ sourceId: 'a', sourceName: '源A', master: true, collected: 1, episodes: 36 })
     await w.findAll('button').find((b) => b.text().trim() === '采集')!.trigger('click')
     await flushPromises()
     expect(h.collectFilm).toHaveBeenCalledWith({ sourceId: 'a', vodId: 7 }, { silent: true })
-    expect(h.toast).toHaveBeenCalledWith('success', expect.stringContaining('入库 3 集'))
+    expect(h.toast).toHaveBeenCalledWith('success', expect.stringContaining('入库 36 集'))
     expect(w.emitted('saved')).toBeTruthy()
   })
 
@@ -191,7 +196,7 @@ describe('FilmCollectDialog 采集新片', () => {
     await w.findAll('button').find((b) => b.text().includes('选择版本'))!.trigger('click')
     const dlg = w.findComponent(CandidateStub)
     expect(dlg.props('visible')).toBe(true)
-    h.collectFilm.mockResolvedValue({ sourceId: 'a', sourceName: '源A', master: true, collected: 5 })
+    h.collectFilm.mockResolvedValue({ sourceId: 'a', sourceName: '源A', master: true, collected: 1, episodes: 5 })
     dlg.vm.$emit('pick', hit)
     await flushPromises()
     expect(h.collectFilm).toHaveBeenLastCalledWith({ sourceId: 'a', vodId: 7 }, { silent: true })

@@ -81,7 +81,10 @@ export interface SourceFilmResult {
   sourceName: string
   master: boolean
   hits?: SourceSearchHit[]
+  /** 采集落库的影片条数（单源单片恒为 1；要展示「入库多少集」请看 episodes） */
   collected: number
+  /** 采集到的集数合计（后端按最长线路计；0/缺省=未知） */
+  episodes?: number
   error?: string
   /**
    * 同名多版本候选: 单源精确采集(sourceId+mid/keyword)时, 若该源搜到多个同名影片

@@ -132,6 +132,12 @@ export const normalizeCollectResult = (
   res: SourceFilmResult | SourceFilmResult[]
 ): SourceFilmResult[] => (Array.isArray(res) ? res : [res])
 
+/** 一条采集结果「采了多少」的文案: 优先说集数(后端 episodes, 每部按最长线路计),
+ *  拿不到才退回影片条数(collected, 单位「部」—— 它是影片条数, 不是集数)。 */
+export const collectAmountLabel = (
+  r: Pick<SourceFilmResult, 'collected' | 'episodes'>
+): string => (r.episodes && r.episodes > 0 ? `${r.episodes} 集` : `${r.collected ?? 0} 部`)
+
 /**
  * 汇总各源采集/补采结果并 toast —— 采集新片弹窗与影片列表行内「补源」共用。
  * 业务成败在 HTTP 200 的 error/collected 字段里, 由这里单点汇报(配合 silent 请求, 避免
@@ -140,10 +146,12 @@ export const normalizeCollectResult = (
 export const reportCollectResults = (res: SourceFilmResult[], ctx = ''): void => {
   const oks = res.filter((r) => !r.error)
   const errs = res.filter((r) => r.error)
-  const total = oks.reduce((sum, r) => sum + (r.collected ?? 0), 0)
-  const parts = oks.map((r) => `${r.sourceName} ${r.collected}`).join('、')
+  const totalEps = oks.reduce((sum, r) => sum + (r.episodes ?? 0), 0)
+  const totalFilms = oks.reduce((sum, r) => sum + (r.collected ?? 0), 0)
+  const amount = totalEps > 0 ? `${totalEps} 集` : `${totalFilms} 部`
+  const parts = oks.map((r) => `${r.sourceName} ${collectAmountLabel(r)}`).join('、')
   if (oks.length) {
-    toast('success', `${ctx}采集完成, 共入库 ${total} 集` + (parts ? `（${parts}）` : ''))
+    toast('success', `${ctx}采集完成, 共入库 ${amount}` + (parts ? `（${parts}）` : ''))
   }
   if (errs.length) {
     toast('error', `${errs.length} 个源采集失败: ${errs.map((r) => r.sourceName).join('、')}`)

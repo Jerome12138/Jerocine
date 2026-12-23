@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { manageApi } from '@/api'
 import { toast } from '@/api/http'
-import { deleteSourceRow, normalizeCollectResult } from '@/api/manage/film'
+import { collectAmountLabel, deleteSourceRow, normalizeCollectResult } from '@/api/manage/film'
 import type {
   CollectSource,
   ManageFilmDetailResp,
@@ -341,7 +341,7 @@ async function handleCollectResult(
     return
   }
   if (hit.collected > 0) {
-    toast('success', `${sourceName} 采集完成, 入库 ${hit.collected} 集`)
+    toast('success', `${sourceName} 采集完成, 入库 ${collectAmountLabel(hit)}`)
     await load()
     return
   }
@@ -371,7 +371,7 @@ async function onPickCandidate(h: SourceSearchHit): Promise<void> {
       )
       const hit = pickResult(res, sourceId)
       if (hit && !hit.error && hit.collected > 0) {
-        toast('success', `${sourceName} 采集完成, 入库 ${hit.collected} 集`)
+        toast('success', `${sourceName} 采集完成, 入库 ${collectAmountLabel(hit)}`)
         candidateDialog.value.visible = false
         await load()
       } else if (hit?.error) {

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { manageApi } from '@/api'
 import { toast } from '@/api/http'
-import { normalizeCollectResult, reportCollectResults } from '@/api/manage/film'
+import { collectAmountLabel, normalizeCollectResult, reportCollectResults } from '@/api/manage/film'
 import type { CollectSource, SourceFilmResult, SourceSearchHit } from '@/types/manage'
 import ManageSheet from '@/components/manage/ManageSheet.vue'
 import ManageInput from '@/components/manage/ManageInput.vue'
@@ -150,7 +150,7 @@ async function collectHit(sourceId: string, sourceName: string, h: SourceSearchH
       if (hit?.error) {
         toast('error', `${sourceName} 采集失败: ${hit.error}`)
       } else if (hit && hit.collected > 0) {
-        toast('success', `${sourceName} · ${h.name} 采集完成, 入库 ${hit.collected} 集`)
+        toast('success', `${sourceName} · ${h.name} 采集完成, 入库 ${collectAmountLabel(hit)}`)
         emit('saved')
       } else {
         toast('error', `${sourceName} · ${h.name} 采集未入库`)
@@ -184,7 +184,7 @@ async function onPickCandidate(h: SourceSearchHit): Promise<void> {
       if (hit?.error) {
         toast('error', `${sourceName} 采集失败: ${hit.error}`)
       } else if (hit && hit.collected > 0) {
-        toast('success', `${sourceName} · ${h.name} 采集完成, 入库 ${hit.collected} 集`)
+        toast('success', `${sourceName} · ${h.name} 采集完成, 入库 ${collectAmountLabel(hit)}`)
         candidateDialog.value.visible = false
         emit('saved')
       } else {
@@ -291,7 +291,7 @@ watch(
           <div class="flex items-center gap-[var(--jc-space-2)] flex-wrap mb-[var(--jc-space-2)]">
             <span class="font-[var(--jc-fw-medium)] text-primary">{{ r.sourceName }}</span>
             <BaseTag v-if="r.master" variant="brand" size="xs">主站</BaseTag>
-            <BaseTag v-if="r.collected > 0" variant="success" size="xs">已采 {{ r.collected }} 集</BaseTag>
+            <BaseTag v-if="r.collected > 0" variant="success" size="xs">已采 {{ collectAmountLabel(r) }}</BaseTag>
             <span v-if="r.error" class="text-xs text-[var(--jc-danger)]">采集失败：{{ r.error }}</span>
             <span v-else-if="r.hits && r.hits.length" class="text-xs text-muted">
               命中 {{ r.hits.length }} 部

@@ -664,7 +664,8 @@ func joinIds(ids []int64) string {
 
 // CollectByIds 按 vodId 精确采集单个源指定影片(解决同名多版本: 名搜出候选后锁定具体那部)。
 // 主站走 upsertMaster(full=false, 建/更新影片并挂源), 补充源仅 play.UpsertBatch(按 match_key 挂源)。
-// 返回采集到的影片条数; 采到内容后失效内容缓存让前台即时可见。
+// 返回采集到的影片条数 + 集数合计(每部按其最长线路的集数计, 与 SearchHit.Episodes 同口径);
+// 采到内容后失效内容缓存让前台即时可见。
 // PlayIDsBySite 取该源源行 id + 最大 id（删除上界，防"删完又重采"竞态）。
 func (e *Engine) PlayIDsBySite(ctx context.Context, siteId string) ([]int64, int64, error) {
 	return e.play.PlayIDsBySite(ctx, siteId)
@@ -680,40 +681,41 @@ func (e *Engine) DeleteEpidByRowIDs(ctx context.Context, rowIDs []int64) (int64,
 	return e.play.DeleteEpidByRowIDs(ctx, rowIDs)
 }
 
-func (e *Engine) CollectByIds(ctx context.Context, src *entity.CollectSource, ids []int64) (int, error) {
+func (e *Engine) CollectByIds(ctx context.Context, src *entity.CollectSource, ids []int64) (films int, episodes int, err error) {
 	idsStr := joinIds(ids)
 	if idsStr == "" {
-		return 0, nil
+		return 0, 0, nil
 	}
 	master := src.Grade == entity.GradeMaster
-	n := 0
 	if master {
 		movies := make([]entity.Movie, 0, len(ids))
 		var plays []entity.MoviePlaySource
 		if src.ResultModel == entity.ResultXML {
 			vs, err := e.fetcher.IdsXMLDetails(ctx, src, idsStr)
 			if err != nil {
-				return 0, err
+				return 0, 0, err
 			}
 			for _, v := range vs {
 				m := xmlToMovie(v)
 				movies = append(movies, *m)
 				plays = append(plays, xmlPlaySources(v, src.Id, &m.Mid)...)
+				episodes += xmlEpisodeCount(v)
 			}
 		} else {
 			ds, err := e.fetcher.IdsJSONDetails(ctx, src, idsStr)
 			if err != nil {
-				return 0, err
+				return 0, 0, err
 			}
 			for _, d := range ds {
 				m := toMovie(d)
 				movies = append(movies, *m)
 				plays = append(plays, buildPlaySources(d, src.Id, &m.Mid)...)
+				episodes += jsonEpisodeCount(d)
 			}
 		}
-		n = len(movies)
+		films = len(movies)
 		if err := e.upsertMaster(ctx, src, movies, plays, false); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 	} else {
 		// 补充源: 仅按 match_key 挂播放源(挂到已存在的影片上)
@@ -721,32 +723,34 @@ func (e *Engine) CollectByIds(ctx context.Context, src *entity.CollectSource, id
 		if src.ResultModel == entity.ResultXML {
 			vs, err := e.fetcher.IdsXMLDetails(ctx, src, idsStr)
 			if err != nil {
-				return 0, err
+				return 0, 0, err
 			}
-			n = len(vs)
+			films = len(vs)
 			for _, v := range vs {
 				plays = append(plays, xmlPlaySources(v, src.Id, nil)...)
+				episodes += xmlEpisodeCount(v)
 			}
 		} else {
 			ds, err := e.fetcher.IdsJSONDetails(ctx, src, idsStr)
 			if err != nil {
-				return 0, err
+				return 0, 0, err
 			}
-			n = len(ds)
+			films = len(ds)
 			for _, d := range ds {
 				plays = append(plays, buildPlaySources(d, src.Id, nil)...)
+				episodes += jsonEpisodeCount(d)
 			}
 		}
 		if len(plays) > 0 {
 			if err := e.play.UpsertBatch(ctx, plays); err != nil {
-				return 0, err
+				return 0, 0, err
 			}
 		}
 	}
-	if n > 0 {
+	if films > 0 {
 		cache.InvalidateAfterCollect(finCtx(ctx))
 	}
-	return n, nil
+	return films, episodes, nil
 }
 
 // collectNamePage 按片名采集一页(主站建影片+挂源; 补充源仅按 match_key 挂源), 返回该页影片数。
