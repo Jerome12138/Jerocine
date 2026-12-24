@@ -121,9 +121,9 @@ services:
   danmu_api:
     container_name: jerocine_danmu_api
     # 聚合弹幕 API(danmu_api, dandanplay v2 兼容): 未修改官方镜像自部署(AGPL 合规)。
-    # 定位: 第三方播放器端点/兜底源 —— 不参与主链路(Go 网关只连 jerocine_danmu)。
-    # 常驻实例的意义: 弹幕正文缓存(进程内存 + .cache 文件)跨请求生效, EdgeOne
-    # serverless 上无此效果(实测每次整集重拉 33s); 详见 Harness docs/danmu_api-EdgeOne部署指南。
+    # 定位: 现网唯一的弹幕数据链路 —— Go 网关只连它(旧的 danmu-service 分段链路已下线)。
+    # 常驻实例的意义: 弹幕正文缓存(进程内存 + .cache 文件)跨请求生效(无 serverless 实例时
+    # 每次整集都会重拉上游, 实测 ~33s)。
     image: logvar/danmu-api:latest
     restart: unless-stopped
     environment:
