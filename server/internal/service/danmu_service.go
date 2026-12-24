@@ -48,18 +48,13 @@ func NewDanmuService(movie repository.MovieRepository, dandan *danmu.DandanClien
 	}
 }
 
-// danmuProviderAll 后台可选的弹幕平台全集（须与 danmu-service 壳 ID_PREFIX 同步：
-// 平台要可用，两边都要启用 —— 壳白名单决定上游能否拉，这里决定 Go/前端是否开放）。
-var danmuProviderAll = []string{"bilibili", "tencent", "iqiyi", "youku"}
-
 // danmuCfgSnapshot 弹幕启用配置快照（进程内 30s TTL）：
 //   - 热路径（danmuMasterEnabled 每请求调用）不再每请求打 MySQL；
 //   - 瞬时 DB 故障时沿用旧快照（无旧快照才上抛），不再把错误误判成"未启用"毒化负缓存 2h
 //     （P1: site_config 查询出错曾被当 nil 处理，负缓存语义污染）。
 //   - 后台改配置最长 30s 延迟生效（弹幕开关类变更可接受；如需立即生效可在保存路径加失效钩子）。
 type danmuCfgSnapshot struct {
-	masterOn  bool
-	providers []string // nil = 总开关关（未启用）
+	masterOn bool
 }
 
 const danmuCfgCacheTTL = 30 * time.Second
@@ -80,17 +75,6 @@ func (s *DanmuService) danmuCfgSnapshot(ctx context.Context) (danmuCfgSnapshot, 
 		return danmuCfgSnapshot{}, err
 	}
 	snap := danmuCfgSnapshot{masterOn: cfg.DanmuEnabled == 1}
-	if snap.masterOn && len(cfg.DanmuProviders) > 0 {
-		allowed := make(map[string]bool, len(danmuProviderAll))
-		for _, p := range danmuProviderAll {
-			allowed[p] = true
-		}
-		for _, p := range cfg.DanmuProviders {
-			if allowed[p] {
-				snap.providers = append(snap.providers, p)
-			}
-		}
-	}
 	s.cfgSnap = &snap
 	s.cfgAt = time.Now()
 	return snap, nil

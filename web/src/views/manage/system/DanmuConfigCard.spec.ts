@@ -19,10 +19,8 @@ vi.mock('@/api', () => ({
 
 vi.mock('@/api/http', () => ({ toast: h.toast }))
 
-const ALL = ['bilibili', 'tencent', 'iqiyi', 'youku']
-
-function resp(enabled: number, providers: string[]) {
-  return { enabled, providers, all: ALL }
+function resp(enabled: number) {
+  return { enabled }
 }
 
 async function mountCard() {
@@ -36,15 +34,18 @@ describe('DanmuConfigCard 弹幕服务卡', () => {
     h.getDanmuConfig.mockReset()
     h.saveDanmuConfig.mockReset()
     h.toast.mockReset()
-    h.getDanmuConfig.mockResolvedValue(resp(0, []))
+    h.getDanmuConfig.mockResolvedValue(resp(0))
   })
 
-  it('默认不启用: 总开关文案 + 平台勾选区不出现; 旧"分段点播"失实文案不再出现', async () => {
+  it('默认不启用: 总开关文案; 只有总开关(无平台白名单勾选项); 旧「分段点播」失实文案不再出现', async () => {
     const w = await mountCard()
     const text = w.text()
     expect(text).toContain('未启用（默认）')
     expect(text).not.toContain('分段点播')
+    // 平台白名单已删除（无效设置项）: 卡片内不再有 checkbox / 平台码
     expect(w.findAll('input[type="checkbox"]').length).toBe(0)
+    expect(text).not.toContain('bilibili')
+    expect(text).not.toContain('开放平台')
   })
 
   it('GET 失败: 不渲染可编辑表单(防误存默认值全局关停), 重试成功后恢复', async () => {
@@ -60,27 +61,22 @@ describe('DanmuConfigCard 弹幕服务卡', () => {
     expect(w.find('button[role="switch"]').exists()).toBe(true)
   })
 
-  it('保存成功: payload 带勾选平台, 响应回填 + success toast', async () => {
-    h.getDanmuConfig.mockResolvedValue(resp(0, []))
-    h.saveDanmuConfig.mockResolvedValue(resp(1, ['bilibili']))
+  it('开启后保存: payload 只有 enabled=1, 响应回填 + success toast', async () => {
+    h.saveDanmuConfig.mockResolvedValue(resp(1))
     const w = await mountCard()
     await w.find('button[role="switch"]').trigger('click')
-    await w.findAll('input[type="checkbox"]')[0].setValue(true) // bilibili
     await w.findAll('button').find((b) => b.text() === '保存')!.trigger('click')
     await new Promise((r) => setTimeout(r, 10))
-    expect(h.saveDanmuConfig).toHaveBeenCalledWith({ enabled: 1, providers: ['bilibili'] }, { silent: true })
+    expect(h.saveDanmuConfig).toHaveBeenCalledWith({ enabled: 1 }, { silent: true })
     expect(h.toast).toHaveBeenCalledWith('success', expect.stringContaining('已保存'))
-    // 响应回填: 勾选状态与开关一致
-    expect(w.findAll('input[type="checkbox"]')[0].element as HTMLInputElement).toBeTruthy()
-    expect((w.findAll('input[type="checkbox"]')[0].element as HTMLInputElement).checked).toBe(true)
+    // 回填后开关为开
+    expect(w.find('button[role="switch"]').attributes('aria-checked')).toBe('true')
   })
 
   it('保存失败: error toast 且 submitting 复位(按钮不再 loading)', async () => {
-    h.getDanmuConfig.mockResolvedValue(resp(0, []))
     h.saveDanmuConfig.mockRejectedValueOnce(new Error('db down'))
     const w = await mountCard()
     await w.find('button[role="switch"]').trigger('click')
-    await w.findAll('input[type="checkbox"]')[0].setValue(true)
     await w.findAll('button').find((b) => b.text() === '保存')!.trigger('click')
     await new Promise((r) => setTimeout(r, 10))
     expect(h.toast).toHaveBeenCalledWith('error', 'db down')
@@ -88,27 +84,12 @@ describe('DanmuConfigCard 弹幕服务卡', () => {
     expect(save.attributes('disabled')).toBeUndefined()
   })
 
-  it('总开关关闭时保存 enabled:0 直接放行(不需要勾选平台)', async () => {
-    h.saveDanmuConfig.mockResolvedValue(resp(0, []))
+  it('默认关闭时保存 enabled:0 直接放行', async () => {
+    h.saveDanmuConfig.mockResolvedValue(resp(0))
     const w = await mountCard()
     await w.findAll('button').find((b) => b.text() === '保存')!.trigger('click')
     await new Promise((r) => setTimeout(r, 10))
-    expect(h.saveDanmuConfig).toHaveBeenCalledWith({ enabled: 0, providers: [] }, { silent: true })
-    expect(h.toast).not.toHaveBeenCalledWith('error', expect.stringContaining('至少勾选'))
-  })
-
-  it('反向 toggle: 已勾选平台可取消勾选, payload 保持 all 顺序', async () => {
-    h.getDanmuConfig.mockResolvedValue(resp(1, ['bilibili', 'tencent']))
-    h.saveDanmuConfig.mockResolvedValue(resp(1, ['bilibili']))
-    const w = await mountCard()
-    const boxes = w.findAll('input[type="checkbox"]')
-    // bilibili / tencent 已勾选
-    expect((boxes[0].element as HTMLInputElement).checked).toBe(true)
-    expect((boxes[1].element as HTMLInputElement).checked).toBe(true)
-    await boxes[1].setValue(false) // 取消 tencent
-    await w.findAll('button').find((b) => b.text() === '保存')!.trigger('click')
-    await new Promise((r) => setTimeout(r, 10))
-    expect(h.saveDanmuConfig).toHaveBeenCalledWith({ enabled: 1, providers: ['bilibili'] }, { silent: true })
+    expect(h.saveDanmuConfig).toHaveBeenCalledWith({ enabled: 0 }, { silent: true })
   })
 
   it('重置: 只重拉本卡配置(getDanmuConfig), 不发保存请求', async () => {

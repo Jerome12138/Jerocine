@@ -89,11 +89,7 @@ describe('SiteConfigView 系统设置（卡片式）', () => {
       smtpPassSet: true,
       presets: []
     })
-    h.getDanmuConfig.mockResolvedValue({
-      enabled: 0,
-      providers: [],
-      all: ['bilibili', 'tencent', 'iqiyi', 'youku']
-    })
+    h.getDanmuConfig.mockResolvedValue({ enabled: 0 })
   })
 
   it('一个页面内展示全部卡片（站点 / 注册与邮件 / TMDB / 账号与安全 / 采集性能 / 弹幕服务）', async () => {
@@ -104,31 +100,19 @@ describe('SiteConfigView 系统设置（卡片式）', () => {
     }
   })
 
-  it('弹幕卡: 默认不启用, 开启且勾选平台后保存', async () => {
-    h.saveDanmuConfig.mockImplementation(async (d) => ({ enabled: d.enabled, providers: d.providers, all: ['bilibili', 'tencent', 'iqiyi', 'youku'] }))
+  it('弹幕卡: 默认不启用, 开启总开关后保存(只有 enabled, 无平台白名单)', async () => {
+    h.saveDanmuConfig.mockImplementation(async (d) => ({ enabled: d.enabled }))
     const w = await mountView()
     expect(h.getDanmuConfig).toHaveBeenCalled()
     const card = cardOf(w, '弹幕服务')
     expect(card.text()).toContain('未启用（默认）')
+    // 平台白名单已删除: 卡片内没有 checkbox
+    expect(card.findAll('input[type="checkbox"]').length).toBe(0)
     // 开启总开关(ManageSwitch 是 button[role=switch])
     await card.find('button[role="switch"]').trigger('click')
-    // 勾选两个平台(全页卡片里 4 个 checkbox 都在弹幕卡; 但保险起见按卡片内查)
-    const boxes = card.findAll('input[type="checkbox"]')
-    await boxes[0].setValue(true) // bilibili
-    await boxes[2].setValue(true) // iqiyi
     await card.findAll('button').at(-1)!.trigger('click')
     await new Promise((r) => setTimeout(r, 10))
-    expect(h.saveDanmuConfig).toHaveBeenCalledWith({ enabled: 1, providers: ['bilibili', 'iqiyi'] }, { silent: true })
-  })
-
-  it('弹幕卡: 开启但未勾选任何平台时前端拦下', async () => {
-    const w = await mountView()
-    const card = cardOf(w, '弹幕服务')
-    await card.find('button[role="switch"]').trigger('click')
-    await card.findAll('button').at(-1)!.trigger('click')
-    await new Promise((r) => setTimeout(r, 10))
-    expect(h.saveDanmuConfig).not.toHaveBeenCalled()
-    expect(h.toast).toHaveBeenCalledWith('error', expect.stringContaining('至少勾选'))
+    expect(h.saveDanmuConfig).toHaveBeenCalledWith({ enabled: 1 }, { silent: true })
   })
 
   it('运行参数从 /manage/settings 读入并回填', async () => {
@@ -233,11 +217,7 @@ describe('SiteConfigView 采集性能卡（三个上限可配）', () => {
       smtpUser: '', smtpFromName: '', mailDailyQuota: 50,
       smtpPassMasked: '', smtpPassSet: false, presets: []
     })
-    h.getDanmuConfig.mockResolvedValue({
-      enabled: 0,
-      providers: [],
-      all: ['bilibili', 'tencent', 'iqiyi', 'youku']
-    })
+    h.getDanmuConfig.mockResolvedValue({ enabled: 0 })
     h.getRuntimeSettings.mockResolvedValue({
       authTokenTtlHours: 168,
       maxDeviceLogin: 5,
@@ -294,11 +274,7 @@ it('保存「采集性能」后, 「账号与安全」里未保存的草稿原�
     smtpUser: '', smtpFromName: '', mailDailyQuota: 50,
     smtpPassMasked: '', smtpPassSet: false, presets: []
   })
-  h.getDanmuConfig.mockResolvedValue({
-    enabled: 0,
-    providers: [],
-    all: ['bilibili', 'tencent', 'iqiyi', 'youku']
-  })
+  h.getDanmuConfig.mockResolvedValue({ enabled: 0 })
   h.getRuntimeSettings.mockResolvedValue({
     authTokenTtlHours: 168,
     maxDeviceLogin: 5,
@@ -360,9 +336,7 @@ describe('SiteConfigView 站点信息 / TMDB / load 失败态', () => {
       spiderMaxGoroutine: 32, spiderMasterMaxWorkers: 12, spiderSlaveMaxWorkers: 8
     })
     h.getMailConfig.mockResolvedValue(baseMail())
-    h.getDanmuConfig.mockResolvedValue({
-      enabled: 0, providers: [], all: ['bilibili', 'tencent', 'iqiyi', 'youku']
-    })
+    h.getDanmuConfig.mockResolvedValue({ enabled: 0 })
   })
 
   it('站点信息保存: 提交全字段 payload + 更新共享 store + success toast', async () => {
@@ -495,9 +469,7 @@ describe('SiteConfigView 邮件卡（注册与邮件通道不变量）', () => {
       spiderMaxGoroutine: 32, spiderMasterMaxWorkers: 12, spiderSlaveMaxWorkers: 8
     })
     h.getMailConfig.mockResolvedValue(baseMail())
-    h.getDanmuConfig.mockResolvedValue({
-      enabled: 0, providers: [], all: ['bilibili', 'tencent', 'iqiyi', 'youku']
-    })
+    h.getDanmuConfig.mockResolvedValue({ enabled: 0 })
   })
 
   /** 邮件卡内输入顺序: host / 端口(number) / 账号 / 授权码(password) / 显示名 / 配额(number) / 测试邮箱 */

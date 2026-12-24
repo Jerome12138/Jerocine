@@ -182,9 +182,6 @@ type SiteConfig struct {
 	// DanmuEnabled 弹幕总开关: 0 关闭(默认) / 1 启用。json:"-" 硬隔离:
 	// 公开 /config/site 不带; 管理端读走独立 DTO(GET /manage/danmu-config), 写走独立端点。
 	DanmuEnabled int `gorm:"column:danmu_enabled" json:"-"`
-	// DanmuProviders 启用的弹幕平台白名单(JSON 数组, 可选 bilibili/tencent/iqiyi/youku):
-	// 空 = 未开放任何平台; 与壳 ID_PREFIX(启用平台) 保持一致 —— 平台要可用两边都要开。
-	DanmuProviders StringSlice `gorm:"column:danmu_providers;type:json" json:"-"`
 	// LiveNavEnabled 直播顶栏入口开关(000038): 有启用直播源的前提下, web/TV 顶栏导航
 	// 是否显示"直播"。非敏感展示开关, 随公开 GET /config/site 直接下发(侧边栏/抽屉
 	// 固定显示不消费此列; 无源时前端按 /live/sources 空列表隐藏一切入口)。

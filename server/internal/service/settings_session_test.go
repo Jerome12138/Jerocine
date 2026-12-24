@@ -168,7 +168,7 @@ func TestSaveSitePreservesIndependentColumns(t *testing.T) {
 		SmtpUser: "bot@qq.com", SmtpPass: "code", SmtpFromName: "J", MailDailyQuota: 7,
 		AuthTokenTTLHours: 720, MaxDeviceLogin: 10, SpiderMaxGoroutine: 8,
 		SpiderMasterMaxWorkers: 9, SpiderSlaveMaxWorkers: 5,
-		DanmuEnabled: 1, DanmuProviders: entity.StringSlice{"bilibili", "tencent", "iqiyi"},
+		DanmuEnabled: 1,
 	}
 	m := &ManageService{siteCfg: &fakeSiteCfg{cfg: site}}
 
@@ -189,9 +189,6 @@ func TestSaveSitePreservesIndependentColumns(t *testing.T) {
 	}
 	if site.DanmuEnabled != 1 {
 		t.Fatalf("弹幕总开关被清零: %+v", site)
-	}
-	if strings.Join([]string(site.DanmuProviders), ",") != "bilibili,tencent,iqiyi" {
-		t.Fatalf("弹幕平台白名单被清零: %+v", site)
 	}
 }
 

@@ -352,7 +352,6 @@ func (s *ManageService) SaveSite(ctx context.Context, c *entity.SiteConfig) erro
 	c.SpiderMasterMaxWorkers = cur.SpiderMasterMaxWorkers
 	c.SpiderSlaveMaxWorkers = cur.SpiderSlaveMaxWorkers
 	c.DanmuEnabled = cur.DanmuEnabled
-	c.DanmuProviders = cur.DanmuProviders
 	// live_nav_enabled 不在「站点信息」表单里(updateBasic 是显式字段列表), 走独立
 	// /manage/live-nav 端点维护; 这里回填防 UpdateAll 清零。
 	c.LiveNavEnabled = cur.LiveNavEnabled
@@ -398,17 +397,14 @@ func (s *ManageService) SaveLiveNav(ctx context.Context, enabled bool) error {
 
 // ---- 弹幕服务后台配置（独立 DTO 端点，仿 MailConfig 范式：site_config 两列 json:"-" 硬隔离）----
 
-// DanmuConfigView GET /manage/danmu-config: 弹幕总开关 + 开放平台白名单 + 平台全集。
+// DanmuConfigView GET /manage/danmu-config: 弹幕总开关（聚合弹幕按标题匹配, 不开放平台维度）。
 type DanmuConfigView struct {
-	Enabled   int                `json:"enabled"`   // 0 关(默认) / 1 开
-	Providers entity.StringSlice `json:"providers"` // 开放平台, 空 = 全关
-	All       []string           `json:"all"`       // 平台全集(前端展示可选, 与壳 ID_PREFIX 同步)
+	Enabled int `json:"enabled"` // 0 关(默认) / 1 开
 }
 
-// DanmuConfigInput PUT /manage/danmu-config: enabled 0/1; providers 白名单(未知平台拒绝)。
+// DanmuConfigInput PUT /manage/danmu-config: enabled 0/1。
 type DanmuConfigInput struct {
-	Enabled   int      `json:"enabled"`
-	Providers []string `json:"providers"`
+	Enabled int `json:"enabled"`
 }
 
 // GetDanmuConfig 读弹幕后台配置。
@@ -417,41 +413,14 @@ func (s *ManageService) GetDanmuConfig(ctx context.Context) (DanmuConfigView, er
 	if err != nil {
 		return DanmuConfigView{}, err
 	}
-	providers := c.DanmuProviders
-	if providers == nil {
-		providers = entity.StringSlice{}
-	}
-	return DanmuConfigView{
-		Enabled:   c.DanmuEnabled,
-		Providers: providers,
-		All:       append([]string(nil), danmuProviderAll...),
-	}, nil
+	return DanmuConfigView{Enabled: c.DanmuEnabled}, nil
 }
 
-// SaveDanmuConfig 写弹幕后台配置: enabled 0/1; providers 只收平台全集内值(去重保序)。
-// enabled=1 但白名单空 → ErrInvalidArgument（开了总开关却没开放平台，前端出不了弹幕）。
+// SaveDanmuConfig 写弹幕后台配置: enabled 仅 0/1。
 // 保存后失效配置缓存; 弹幕服务按进程内 30s 配置快照生效（最长 30s 延迟, 见 danmu_service.go
 // danmuCfgSnapshot —— 如需立即生效可在保存路径加快照失效钩子）。
 func (s *ManageService) SaveDanmuConfig(ctx context.Context, in DanmuConfigInput) error {
 	if in.Enabled != 0 && in.Enabled != 1 {
-		return domain.ErrInvalidArgument
-	}
-	allowed := make(map[string]bool, len(danmuProviderAll))
-	for _, p := range danmuProviderAll {
-		allowed[p] = true
-	}
-	seen := make(map[string]bool, len(in.Providers))
-	providers := entity.StringSlice{}
-	for _, p := range in.Providers {
-		if !allowed[p] {
-			return domain.ErrInvalidArgument
-		}
-		if !seen[p] {
-			seen[p] = true
-			providers = append(providers, p)
-		}
-	}
-	if in.Enabled == 1 && len(providers) == 0 {
 		return domain.ErrInvalidArgument
 	}
 	c, err := s.siteCfg.Get(ctx)
@@ -459,7 +428,6 @@ func (s *ManageService) SaveDanmuConfig(ctx context.Context, in DanmuConfigInput
 		return err
 	}
 	c.DanmuEnabled = in.Enabled
-	c.DanmuProviders = providers
 	if err := s.siteCfg.Save(ctx, c); err != nil {
 		return err
 	}

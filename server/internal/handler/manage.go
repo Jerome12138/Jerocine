@@ -345,7 +345,7 @@ func (h *Handlers) SaveLiveNav(c *gin.Context) {
 	dto.OK(c, gin.H{"liveNavEnabled": req.LiveNavEnabled})
 }
 
-// GetDanmuConfig GET /manage/danmu-config — 弹幕总开关 + 开放平台白名单 + 平台全集。
+// GetDanmuConfig GET /manage/danmu-config — 弹幕总开关。
 func (h *Handlers) GetDanmuConfig(c *gin.Context) {
 	v, err := h.Manage.GetDanmuConfig(c.Request.Context())
 	if err != nil {
@@ -355,7 +355,7 @@ func (h *Handlers) GetDanmuConfig(c *gin.Context) {
 	dto.OK(c, v)
 }
 
-// SaveDanmuConfig PUT /manage/danmu-config {enabled, providers} — 保存后清弹幕来源缓存, 切换立即生效。
+// SaveDanmuConfig PUT /manage/danmu-config {enabled} — 保存后清配置缓存, 弹幕开关最长 30s 生效。
 func (h *Handlers) SaveDanmuConfig(c *gin.Context) {
 	var req service.DanmuConfigInput
 	if err := c.ShouldBindJSON(&req); err != nil {
