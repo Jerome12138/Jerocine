@@ -8,7 +8,8 @@ Jerocine影视 Web 客户端（用户端 + 管理端），面向**桌面 / 移�
 - Vue 3.5 + Vite 5 + TypeScript 5
 - Pinia 2 + Vue Router 4
 - UnoCSS（preset-uno + attributify + icons）
-- axios + @vueuse/core + video.js
+- axios + @vueuse/core + ArtPlayer 5.4 + hls.js + mpegts.js（直播）
+- 弹幕渲染 artplayer-plugin-danmuku（danmaku-lite）、二维码 qrcode（扫码登录）
 
 ## 开发
 
@@ -30,7 +31,9 @@ pnpm build        # 产物输出 dist/（含 vue-tsc 严格类型门禁，CI/部
 - `src/types/`   DTO / 接口类型
 - `src/utils/`   通用工具
 
-视觉与交互规范见仓库根 `docs/design/`（design-tokens / components-spec / ux-design-v2）。
+视觉与交互规范见仓库根 `docs/design/`（design-tokens / components-spec / ux-design-v2）；
+设计系统口径（令牌 / 亮暗主题 / 公共组件 / 守卫）见 `web/docs/design-system.md`，样式层叠约定见 `web/docs/css-architecture.md`。
+管理端公共组件展示页：`/manage/ui`（「组件样式」菜单）。
 
 ## 三套视图模式
 

@@ -56,7 +56,7 @@ Windows 用 Git Bash 执行 `bash scripts/build-android.sh all ...`（PowerShell
 ```bash
 export ANDROID_HOME=~/Android/Sdk
 export JAVA_HOME=/path/to/jdk-17
-cd tv
+cd android
 echo "sdk.dir=$ANDROID_HOME" > local.properties   # 或用 Android Studio 打开
 ./gradlew :app:assembleDebug                      # 编出 :tvshell 的 aar（不产 APK）
 ```
@@ -80,10 +80,10 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties   # 或用 Android Studio 打开
 > 旧的真机冒烟脚本 `tv/scripts/smoke-nano.sh` 属合并前产物，已在开头加硬拦截（装错包/起错组件直接拒跑）；
 > 需要真机冒烟时按单包口径（`art.jerocine.app` / `.EntryRouterActivity` / 宿主 APK 路径）重写。当前日常不做真机测试。
 
-## 后端改动
+## 设备码登录接口（后端）
 
-`server/controller/TvAuthController.go` + `server/router/router.go`：
-新增 `POST /tv/code`、`GET /tv/token`、`POST /tv/approve`（设备码登录，Redis 短时效配对）。
+`POST /api/v1/auth/device/code`（出码）、`POST /api/v1/auth/device/poll`（轮询换 token，Redis 短时效配对）、
+`POST /api/v1/me/auth/device/confirm`（手机端 Web 授权确认页 `/tv-auth` 调用）。
 
 ## 已完成
 
