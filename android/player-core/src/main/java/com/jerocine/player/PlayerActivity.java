@@ -2049,7 +2049,18 @@ private static String failedRequestUrl(Throwable error) {
             SourceProbeThrottle.processWide().recordRound(
                     android.os.SystemClock.elapsedRealtime(), anySuccess);
             if (dialogHelper != null) dialogHelper.onSourcesUpdated();
+            // 测速结果上报(2026-12-25): 每轮一批样本 → 服务端 30 天滚动 + 采集源管理 P90。
+            reportSourceSpeeds(sources, results);
         });
+    }
+
+    /** 一轮源测速结果上报服务端(source_speed_sample; 采集源管理页 P90 延时用); 失败静默。 */
+    private void reportSourceSpeeds(List<PlayerSession.SourceData> sources,
+                                    List<SourceSpeedRanker.Result> results) {
+        String apiBase = getIntent().getStringExtra(EXTRA_API_BASE);
+        if (apiBase == null || apiBase.trim().isEmpty() || results == null || results.isEmpty()) return;
+        SourceSpeedReporter.reportAsync(apiBase, sources, results,
+                mediaHttp != null ? mediaHttp : buildMediaHttp());
     }
 
     /** 测速结果按源 id 建映射（弹窗显示用）：results 与 sources 同序同长。 */
@@ -2107,7 +2118,10 @@ private static String failedRequestUrl(Throwable error) {
         // probe() 立即返回(整批在后台编排线程 jc-source-probe 上跑, 终审修复):
         // 主线程此处不做任何网络等待; 完成回调 post 回主线程(onSourceProbeDone)。
         SourceProbeHelper.probe(sources, curEp, session.sourceList.get(session.currentSourceIndex).titles,
-                results -> onSourceProbeDone(probedFilmId, results));
+                results -> {
+                    onSourceProbeDone(probedFilmId, results);
+                    reportSourceSpeeds(sources, results);
+                });
     }
 
     /**
