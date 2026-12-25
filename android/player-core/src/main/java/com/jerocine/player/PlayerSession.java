@@ -61,6 +61,12 @@ public class PlayerSession {
         /** 切换弹幕开关(2026-12-25 M1, 底栏"弹幕"按钮): 开=拉取/渲染聚合弹幕. */
         void toggleDanmu();
 
+        /** 底栏"弹幕"按钮点击分流(2026-12-25 M3): 关→开; 开→弹设置面板(面板内含关闭弹幕)。 */
+        void onDanmuButtonClicked();
+
+        /** 设置面板改档(2026-12-25 M3): key=PlayerActivity.PREF_DANMU_*, value 为原始存值。 */
+        void onDanmuSettingChanged(String key, int value);
+
         /** 刷新底栏"弹幕"按钮左上角状态点(开=绿点/关=灰点). 文案恒定不变色. */
         void renderDanmuSwitch(boolean on);
 

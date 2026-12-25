@@ -102,10 +102,25 @@ public class PlayerDialogHelper {
             source.setVisibility(multi ? View.VISIBLE : View.GONE);
             source.setOnClickListener(b -> showSourceDialog());
         }
-        if (skip != null) skip.setOnClickListener(b -> showSkipSettingsDialog());
+        if (skip != null) skip.setOnClickListener(b -> {
+            // 与弹幕按钮同款交互(2026-12-25): 关→一下就开; 开→弹设置面板(面板内 Switch 可关)
+            if (!session.skipEnabled) {
+                if (session.skipIntroMs <= 0 && session.skipOutroMs <= 0) {
+                    // 没配置过秒数就落默认值, 避免"开着却 0/0 不跳"
+                    session.skipIntroMs = PlayerSkipHelper.DEFAULT_SKIP_INTRO_MS;
+                    session.skipOutroMs = PlayerSkipHelper.DEFAULT_SKIP_OUTRO_MS;
+                }
+                session.skipEnabled = true;
+                session.host().renderSkipDot(true);
+                session.host().showCenterToast("跳过已开启", 1000);
+                emitSkipChanged();
+            } else {
+                showSkipSettingsDialog();
+            }
+        });
         if (adFilter != null) adFilter.setOnClickListener(b -> session.host().toggleAdFilter());
         if (localToggle != null) localToggle.setOnClickListener(b -> session.host().toggleLocalOnline());
-        if (danmu != null) danmu.setOnClickListener(b -> session.host().toggleDanmu());
+        if (danmu != null) danmu.setOnClickListener(b -> session.host().onDanmuButtonClicked());
         close.setOnClickListener(b -> session.host().finishPlayer());
         ctlBtnsBound = true;
     }
@@ -410,6 +425,134 @@ public class PlayerDialogHelper {
                 .title("跳过片头 / 片尾")
                 .content(ll)
                 .show();
+    }
+
+    // ============================ 弹幕设置面板（2026-12-25 M3） ============================
+
+    /**
+     * 弹幕设置面板 —— 透明度/字号/显示区域/速度 档位行(‹ › 循环) + 关闭弹幕。
+     * 即改即存(SharedPreferences + Host.onDanmuSettingChanged 应用到 DFM), 无"保存"按钮。
+     */
+    void showDanmuSettingsDialog() {
+        LinearLayout ll = new LinearLayout(ctx());
+        ll.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (16 * ctx().getResources().getDisplayMetrics().density);
+        int padX = com.jerocine.player.ui.JcDialog.contentPaddingX(ctx());
+        ll.setPadding(padX, pad, padX, 0);
+
+        android.content.SharedPreferences prefs = ctx().getSharedPreferences(
+                PlayerActivity.PLAYER_PREFS_FILE, android.content.Context.MODE_PRIVATE);
+        final int[] opacityIdx = {DanmuSettingsPresets.opacityIndex(prefs.getInt(
+                PlayerActivity.PREF_DANMU_OPACITY, DanmuSettingsPresets.OPACITY_DEFAULT))};
+        final int[] fontIdx = {DanmuSettingsPresets.fontIndex(prefs.getInt(
+                PlayerActivity.PREF_DANMU_FONT, DanmuSettingsPresets.FONT_MILLI_DEFAULT))};
+        final int[] areaIdx = {DanmuSettingsPresets.areaIndex(prefs.getInt(
+                PlayerActivity.PREF_DANMU_AREA, DanmuSettingsPresets.AREA_BOTTOM_PCT_DEFAULT))};
+        final int[] speedIdx = {DanmuSettingsPresets.speedIndex(prefs.getInt(
+                PlayerActivity.PREF_DANMU_SPEED, DanmuSettingsPresets.SPEED_MILLI_DEFAULT))};
+
+        TextView opacityLabel = presetLabel("透明度: "
+                + DanmuSettingsPresets.OPACITY[opacityIdx[0]] + "%");
+        ll.addView(opacityLabel);
+        ll.addView(makeCycleRow(pad, opacityLabel, dir -> {
+            opacityIdx[0] = DanmuSettingsPresets.step(opacityIdx[0], dir,
+                    DanmuSettingsPresets.OPACITY.length);
+            int v = DanmuSettingsPresets.OPACITY[opacityIdx[0]];
+            opacityLabel.setText("透明度: " + v + "%");
+            session.host().onDanmuSettingChanged(PlayerActivity.PREF_DANMU_OPACITY, v);
+        }));
+
+        TextView fontLabel = presetLabel("字号: "
+                + DanmuSettingsPresets.FONT_LABELS[fontIdx[0]]);
+        ll.addView(makeCycleRow(pad, fontLabel, dir -> {
+            fontIdx[0] = DanmuSettingsPresets.step(fontIdx[0], dir,
+                    DanmuSettingsPresets.FONT_MILLI.length);
+            int v = DanmuSettingsPresets.FONT_MILLI[fontIdx[0]];
+            fontLabel.setText("字号: " + DanmuSettingsPresets.FONT_LABELS[fontIdx[0]]);
+            session.host().onDanmuSettingChanged(PlayerActivity.PREF_DANMU_FONT, v);
+        }));
+
+        TextView areaLabel = presetLabel("显示区域: "
+                + DanmuSettingsPresets.AREA_LABELS[areaIdx[0]]);
+        ll.addView(makeCycleRow(pad, areaLabel, dir -> {
+            areaIdx[0] = DanmuSettingsPresets.step(areaIdx[0], dir,
+                    DanmuSettingsPresets.AREA_BOTTOM_PCT.length);
+            int v = DanmuSettingsPresets.AREA_BOTTOM_PCT[areaIdx[0]];
+            areaLabel.setText("显示区域: " + DanmuSettingsPresets.AREA_LABELS[areaIdx[0]]);
+            session.host().onDanmuSettingChanged(PlayerActivity.PREF_DANMU_AREA, v);
+        }));
+
+        TextView speedLabel = presetLabel("速度: "
+                + DanmuSettingsPresets.SPEED_LABELS[speedIdx[0]]);
+        ll.addView(makeCycleRow(pad, speedLabel, dir -> {
+            speedIdx[0] = DanmuSettingsPresets.step(speedIdx[0], dir,
+                    DanmuSettingsPresets.SPEED_MILLI.length);
+            int v = DanmuSettingsPresets.SPEED_MILLI[speedIdx[0]];
+            speedLabel.setText("速度: " + DanmuSettingsPresets.SPEED_LABELS[speedIdx[0]]);
+            session.host().onDanmuSettingChanged(PlayerActivity.PREF_DANMU_SPEED, v);
+        }));
+
+        Button closeDanmu = new Button(ctx());
+        closeDanmu.setText("关闭弹幕");
+        closeDanmu.setAllCaps(false);
+        closeDanmu.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        closeDanmu.setBackgroundResource(R.drawable.jc_step_btn_bg);
+        closeDanmu.setTextColor(ctx().getResources().getColorStateList(R.color.jc_step_btn_text));
+        closeDanmu.setOnClickListener(b -> session.host().toggleDanmu()); // on→off + toast
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        closeLp.topMargin = pad;
+        ll.addView(closeDanmu, closeLp);
+
+        com.jerocine.player.ui.JcDialog.custom(ctx())
+                .title("弹幕设置")
+                .content(ll)
+                .show();
+    }
+
+    /** 设置档位行的中部文字(名称+当前值)。 */
+    private TextView presetLabel(String text) {
+        TextView tv = new TextView(ctx());
+        tv.setText(text);
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        tv.setTextColor(com.jerocine.player.ui.JcUi.col(ctx(), R.color.jc_text));
+        tv.setGravity(android.view.Gravity.CENTER);
+        return tv;
+    }
+
+    /** 弹幕设置档位行: [‹] label [›], 左右循环, 样式对齐 makeStepperRow(2026-12-25 M3)。 */
+    private LinearLayout makeCycleRow(int pad, TextView label, IntConsumer onStep) {
+        LinearLayout row = new LinearLayout(ctx());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, pad / 2, 0, 0);
+        int gap = (int) (4 * ctx().getResources().getDisplayMetrics().density);
+        int[] steps = {-1, 1};
+        for (int i = 0; i < steps.length; i++) {
+            final int s = steps[i];
+            Button b = new Button(ctx());
+            b.setText(s < 0 ? "‹" : "›");
+            b.setAllCaps(false);
+            b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+            b.setFocusable(true);
+            b.setBackgroundResource(R.drawable.jc_step_btn_bg);
+            b.setTextColor(ctx().getResources().getColorStateList(R.color.jc_step_btn_text));
+            b.setOnFocusChangeListener((v, hasFocus) ->
+                    v.animate().scaleX(hasFocus ? 1.12f : 1f).scaleY(hasFocus ? 1.12f : 1f)
+                            .setDuration(120).start());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins(gap, 0, gap, 0);
+            b.setLayoutParams(lp);
+            b.setOnClickListener(v -> onStep.accept(s));
+            row.addView(b);
+            if (i == 0) { // label 夹在 ‹ 与 › 中间
+                LinearLayout.LayoutParams midLp = new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 2f);
+                label.setLayoutParams(midLp);
+                row.addView(label);
+            }
+        }
+        return row;
     }
 
     private void setRowEnabled(LinearLayout row, boolean on) {

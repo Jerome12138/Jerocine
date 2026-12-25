@@ -134,10 +134,17 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
      * "buffer_parallel_enabled"(boolean, 默认 false = 顺序写保底)。本类是该键唯一读写方,
      * 键名只在此定义一次 —— 禁止第三处硬编码(对齐 ShellPrefs「键名只在此定义一次」口吻)。
      */
-    private static final String PLAYER_PREFS_FILE = "jerocine";
+    // 包内可见: PlayerDialogHelper 的弹幕设置面板同文件读写(2026-12-25 M3)
+    static final String PLAYER_PREFS_FILE = "jerocine";
     private static final String PREF_BUFFER_PARALLEL = "buffer_parallel_enabled";
     /** 弹幕开关持久化(2026-12-25 M1): 默认开(对齐 web jc-danmaku 默认值), 键名只在此定义一次。 */
-    private static final String PREF_DANMU_ENABLED = "danmu_enabled";
+    static final String PREF_DANMU_ENABLED = "danmu_enabled";
+    // 弹幕设置面板持久化(M3, 2026-12-25): 包内可见 —— PlayerDialogHelper 的设置弹窗同文件读写
+    /** 透明度(%); 字号/速度存千分位(scale×1000); 显示区域存「底部预留 %」。 */
+    static final String PREF_DANMU_OPACITY = "danmu_opacity";
+    static final String PREF_DANMU_FONT = "danmu_font";
+    static final String PREF_DANMU_AREA = "danmu_area";
+    static final String PREF_DANMU_SPEED = "danmu_speed";
 
     /** 进程内单例, 避免重开时 "Another SimpleCache instance" 报错 — 进程级资源, 必须静态. */
     private static SimpleCache sCache;
@@ -216,6 +223,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
     private PlayerDanmuHelper danmuHelper;
     /** 用户级总开关（SharedPreferences "jerocine"/danmu_enabled, 默认开对齐 web）。 */
     private boolean danmuEnabled = true;
+    /** 当前集是否确认有弹幕: null=未知(拉取中/未拉), false=确认无(弱化按钮+点击提示), true=有。 */
+    private Boolean danmuAvailableForCurrent;
+    /** 底栏「弹幕」按钮（弱化渲染用, PlayerView 控制视图懒加载现取）。 */
+    private Button btnDanmuView;
     /** 弹幕时钟校准轮询 — onDestroy 与其它 handler 一并清理。 */
     private final Handler danmuClockHandler = new Handler(Looper.getMainLooper());
     private final Runnable danmuTick = new Runnable() {
@@ -368,6 +379,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                     renderAdFilterSwitch(session.adFilterOn);
                     renderSpeedDot(isSpeedOn());
                     renderSkipDot(session.skipEnabled);
+                    // 弹幕状态点每次面板显隐都重渲染(2026-12-25 修): 此前只在首次 toggle 后才渲染,
+                    // 重新打开影片时 dot 还是布局默认灰点 —— 实际开着却显示关
+                    renderDanmuSwitch(danmuEnabled);
                 }
                 bindMoreMenu(); // 在线与本地模式都要(本地=选择本地文件/诊断)
                 bindBottomFocusMemory(); // 底部按钮行焦点记忆(进度条 ↓ 恢复上次选中)
@@ -1441,6 +1455,9 @@ private static String failedRequestUrl(Throwable error) {
         // 弹幕重拉钩子(2026-12-25 M1): 装载/切集/切源都汇到本方法 —— 池键命中直接复用,
         // 未命中后台拉取; 本地播放/单 URL 在 helper 内静默跳过。
         // 总开关关闭时不拉(2026-12-25 审查, 对齐 web 关=不拉, 省接口不白拉)。
+        // 新集可用性归零(拉取结果回来重新判定弱化, 2026-12-25)
+        danmuAvailableForCurrent = null;
+        renderDanmuWeak(true);
         if (danmuEnabled && danmuHelper != null) danmuHelper.requestForCurrent();
     }
 
@@ -1472,9 +1489,39 @@ private static String failedRequestUrl(Throwable error) {
     }
 
     @Override
+    public void onDanmuButtonClicked() {
+        if (!danmuEnabled) {
+            // 确认无弹幕的片: 点击只提示不开启(2026-12-25 口径, 按钮此时也是弱化的)
+            if (Boolean.FALSE.equals(danmuAvailableForCurrent)) {
+                showCenterToast("本片暂无弹幕", 1500);
+                return;
+            }
+            toggleDanmu(); // 关→开(原 M1 行为)
+            return;
+        }
+        dialogHelper.showDanmuSettingsDialog(); // 开→设置面板(内含关闭弹幕)
+    }
+
+    @Override
+    public void onDanmuSettingChanged(String key, int value) {
+        getSharedPreferences(PLAYER_PREFS_FILE, MODE_PRIVATE).edit().putInt(key, value).apply();
+        applyDanmuPrefsToOverlay();
+    }
+
+    @Override
     public void renderDanmuSwitch(boolean on) {
         // 底栏"弹幕"按钮状态点是 PlayerView 控制视图里懒加载的, 每次刷新时现取
         renderStatusDot(playerView != null ? playerView.findViewById(R.id.dot_danmu) : null, on);
+    }
+
+    /** 无弹幕时弱化底栏"弹幕"按钮(2026-12-25): alpha 0.4 提示不可用; 有弹幕/未知恢复全亮。 */
+    private void renderDanmuWeak(boolean available) {
+        if (btnDanmuView == null && playerView != null) {
+            btnDanmuView = playerView.findViewById(R.id.btn_danmu);
+        }
+        if (btnDanmuView != null) {
+            btnDanmuView.setAlpha(available ? 1f : 0.4f);
+        }
     }
 
     /** 弹幕装配(2026-12-25 M1): 弹幕图层在 activity 布局(非控制条懒加载), onCreate 可直接取。 */
@@ -1484,8 +1531,24 @@ private static String failedRequestUrl(Throwable error) {
         danmuEnabled = getSharedPreferences(PLAYER_PREFS_FILE, MODE_PRIVATE)
                 .getBoolean(PREF_DANMU_ENABLED, true);
         danmuOverlay.setEnabled(danmuEnabled);
+        applyDanmuPrefsToOverlay();
         danmuHelper = createDanmuHelper();
         danmuClockHandler.postDelayed(danmuTick, 500);
+    }
+
+    /** 把持久化的弹幕设置(透明度/字号/区域/速度)应用到 DFM —— onCreate 与设置面板改动共用。 */
+    private void applyDanmuPrefsToOverlay() {
+        if (danmuOverlay == null) return;
+        android.content.SharedPreferences p = getSharedPreferences(PLAYER_PREFS_FILE, MODE_PRIVATE);
+        int opacity = p.getInt(PREF_DANMU_OPACITY, DanmuSettingsPresets.OPACITY_DEFAULT);
+        int font = p.getInt(PREF_DANMU_FONT, DanmuSettingsPresets.FONT_MILLI_DEFAULT);
+        int area = p.getInt(PREF_DANMU_AREA, DanmuSettingsPresets.AREA_BOTTOM_PCT_DEFAULT);
+        int speed = p.getInt(PREF_DANMU_SPEED, DanmuSettingsPresets.SPEED_MILLI_DEFAULT);
+        danmuOverlay.setOpacity(opacity / 100f);
+        danmuOverlay.setTextScale(font / 1000f);
+        int screenH = getResources().getDisplayMetrics().heightPixels;
+        danmuOverlay.setBottomMarginPx(Math.round(screenH * (area / 100f)));
+        danmuOverlay.setSpeedFactor(speed / 1000f);
     }
 
     /** 按当前 Intent 的影片上下文构造数据助手 —— onCreate 与 onNewIntent(换片)都要重跑(见 onNewIntent 注释)。 */
@@ -1497,7 +1560,10 @@ private static String failedRequestUrl(Throwable error) {
                 filmId(),
                 (key, items) -> {
                     if (isFinishing() || isDestroyed()) return;
-                    if (danmuOverlay != null && session.player != null) {
+                    // 空/失败也算结果: 弱化按钮 + 点击提示「无弹幕」(2026-12-25)
+                    danmuAvailableForCurrent = !items.isEmpty();
+                    renderDanmuWeak(!items.isEmpty());
+                    if (!items.isEmpty() && danmuOverlay != null && session.player != null) {
                         danmuOverlay.setEpisode(items, session.player.getCurrentPosition());
                     }
                 });
@@ -2207,8 +2273,9 @@ private static String failedRequestUrl(Throwable error) {
     private void armStallWatchdog() {
         stallHandler.removeCallbacksAndMessages(null);
         stallSince = android.os.SystemClock.elapsedRealtime();
-        // 记录「确实进入过卡顿计时」——探源路径据此判断是否允许主动换源（见 lastStallDetectedAt）
-        lastStallDetectedAt = stallSince;
+        // ⚠️ 不在这里记 lastStallDetectedAt（2026-12-25 审查）：一进缓冲就记会把「1-2s 的正常缓冲」
+        // 也点亮 120s 证据窗口，探针在窗口内完成就主动切源 —— 用户口径「播得好好的也被切」。
+        // 证据只在真正越过 STALL_THRESHOLD_MS(12s) 时记录，见 onStallFire。
         stallHandler.postDelayed(this::onStallFire, StallFailoverPolicy.STALL_THRESHOLD_MS);
     }
 
@@ -2232,6 +2299,9 @@ private static String failedRequestUrl(Throwable error) {
         if (session.player == null || isFinishing() || isDestroyed()) return;
         ExoPlayer p = session.player;
         long now = android.os.SystemClock.elapsedRealtime();
+        // 走到这一步 = 连续缓冲已越过 STALL_THRESHOLD_MS(12s), 是「真卡过」—— 记录证据,
+        // 探针路径的 120s 窗口据此放行主动切源(2026-12-25 起只在越线时记, 见 armStallWatchdog)
+        lastStallDetectedAt = stallSince;
         boolean ok = StallFailoverPolicy.shouldFailover(
                 now - stallSince,
                 lastStallFailoverAt == 0 ? Long.MAX_VALUE : now - lastStallFailoverAt,

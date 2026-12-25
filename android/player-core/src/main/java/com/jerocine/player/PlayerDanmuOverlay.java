@@ -97,6 +97,32 @@ public final class PlayerDanmuOverlay {
         }
     }
 
+    // ==================== 设置面板应用接口（2026-12-25 M3） ====================
+
+    /** 透明度（0-1）—— 即时生效。 */
+    public void setOpacity(float alpha01) {
+        if (ctx == null) return;
+        ctx.setDanmakuTransparency(alpha01);
+    }
+
+    /** 字号缩放（1.0 = 基准 28dp）—— 即时生效。 */
+    public void setTextScale(float scale) {
+        if (ctx == null) return;
+        ctx.setScaleTextSize(scale);
+    }
+
+    /** 显示区域 —— 底部预留像素（0 = 满屏）。 */
+    public void setBottomMarginPx(int px) {
+        if (ctx == null) return;
+        ctx.setDanmakuMargin(px);
+    }
+
+    /** 滚动速度系数（&lt;1 慢 / &gt;1 快）。 */
+    public void setSpeedFactor(float factor) {
+        if (ctx == null) return;
+        ctx.setScrollSpeedFactor(factor);
+    }
+
     /** 倍速变化：只重锚点, 漂移交给下一轮 tick 校准。 */
     public void rebase() {
         forceRebase = true;

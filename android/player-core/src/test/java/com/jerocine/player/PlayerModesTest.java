@@ -42,6 +42,8 @@ public class PlayerModesTest {
         @Override public void renderAdFilterSwitch(boolean on) { }
         @Override public void toggleDanmu() { }
         @Override public void renderDanmuSwitch(boolean on) { }
+        @Override public void onDanmuButtonClicked() { }
+        @Override public void onDanmuSettingChanged(String key, int value) { }
         @Override public void toggleLocalOnline() { }
         @Override public void onPlaylistReloaded() { }
         @Override public androidx.media3.ui.PlayerView playerView() { return null; }

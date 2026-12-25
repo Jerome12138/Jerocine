@@ -71,4 +71,29 @@ public class PlayerDanmuHelperGuardsTest {
                 s.contains("curKey.triggered() && curKey.num <= 0"));
         assertTrue("免收集必须传空池", s.contains("? collectAllTitles() : new String[0]"));
     }
+
+    @Test
+    public void helper_aggregateTimeoutMatchesServerWorstCase() throws Exception {
+        // 2026-12-25 修复: 服务端聚合冷路径 6-10s+（自身超时 30s）, 客户端 10s 读超时必挂
+        // ⇒ 所有影片都「无弹幕」。对齐 30s。
+        String s = src("src/main/java/com/jerocine/player/PlayerDanmuHelper.java");
+        assertTrue("callTimeout 必须 30s", s.contains("callTimeout(30, java.util.concurrent.TimeUnit.SECONDS)"));
+        assertTrue("readTimeout 必须 25s", s.contains("readTimeout(25, java.util.concurrent.TimeUnit.SECONDS)"));
+    }
+
+    @Test
+    public void activity_danmuButtonRoutesViaHostAndDotRendersOnInit() throws Exception {
+        String helper = src("src/main/java/com/jerocine/player/PlayerDialogHelper.java");
+        String activity = src("src/main/java/com/jerocine/player/PlayerActivity.java");
+        // 弹幕按钮分流(关→开 / 开→设置面板)经 Host.onDanmuButtonClicked
+        assertTrue("弹幕按钮必须走 onDanmuButtonClicked 分流",
+                helper.contains("danmu.setOnClickListener(b -> session.host().onDanmuButtonClicked())"));
+        // 状态点初始渲染修复: 控制条显隐时重渲染弹幕状态点, 重开影片不再显示成关
+        assertTrue("控制条显隐必须重渲染弹幕状态点",
+                activity.contains("renderDanmuSwitch(danmuEnabled)"));
+        // 空结果也回调(弱化按钮依赖)
+        assertTrue("helper 空结果必须也回调(弱化提示依赖)",
+                src("src/main/java/com/jerocine/player/PlayerDanmuHelper.java")
+                        .contains("callback.onDanmu(keyFinal, items);"));
+    }
 }
