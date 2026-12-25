@@ -170,6 +170,28 @@
                     android:background="@drawable/jc_status_dot_off" />
             </FrameLayout>
 
+            <!-- 弹幕开关(2026-12-25 M1): 开=拉取/渲染聚合弹幕, 状态点绿/灰; 本地播放整组隐藏,
+                 见 PlayerActivity.toggleDanmu / hideOnlineControls. -->
+            <FrameLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content">
+
+                <Button
+                    android:id="@+id/btn_danmu"
+                    style="@style/JcPlayerCtlBtn"
+                    android:drawableTop="@drawable/ic_danmu"
+                    android:text="弹幕" />
+
+                <View
+                    android:id="@+id/dot_danmu"
+                    android:layout_width="8dp"
+                    android:layout_height="8dp"
+                    android:layout_gravity="top|start"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginTop="7dp"
+                    android:background="@drawable/jc_status_dot_off" />
+            </FrameLayout>
+
             <!-- 切本地/切在线: 仅当前源本集有本地副本(且存在在线替代)时可见, 文案随当前态翻转
                  ("切在线"=正在播本地 / "切本地"=正在播在线), 见 PlayerActivity.updateLocalOnlineUi.
                  无状态点 —— 按钮文案本身即当前态的"目标态", 无需再叠开关语义。 -->

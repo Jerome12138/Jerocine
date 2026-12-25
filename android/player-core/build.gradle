@@ -78,6 +78,10 @@ android {
 dependencies {
     implementation 'androidx.core:core:1.17.0'
 
+    // 弹幕渲染引擎（2026-12-25 M1, 选型见 Harness docs/07-弹幕 调研）: 纯 Java 软渲染核心,
+    // 不引 ndkbitmap（无 arm64 .so, TV 盒全走软渲染）; jitpack 坐标（pom 已实测可达）。
+    implementation 'com.github.bilibili:DanmakuFlameMaster:0.9.25'
+
     // M2 Task 13: 三个纯类（EpisodeKey / EpisodeSegments / ShellPrefs）已下沉到 shell-core。
     // 用 api 让 :tvshell 与 :app 经现有传递链也能拿到（它们同时显式声明依赖，两条路都通）。
     api project(':shell-core')

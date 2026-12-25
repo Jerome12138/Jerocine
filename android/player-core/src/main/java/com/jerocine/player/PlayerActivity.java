@@ -90,6 +90,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
     public static final String EXTRA_AUTO_NEXT = "auto_next";
     public static final String EXTRA_FILM_ID = "film_id";
     public static final String EXTRA_FILM_NAME = "film_name";
+    /** 影片年份（弹幕聚合接口 title 匹配用, 2026-12-25 弹幕 M1; 缺省 0 = 不传）。 */
+    public static final String EXTRA_FILM_YEAR = "film_year";
     public static final String EXTRA_SOURCES_JSON = "sources_json";
     /** 接口根（到 /api/v1，无尾斜杠）：直播指南列按需拉 EPG 用；影片不读。 */
     public static final String EXTRA_API_BASE = "extra_api_base";
@@ -134,6 +136,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
      */
     private static final String PLAYER_PREFS_FILE = "jerocine";
     private static final String PREF_BUFFER_PARALLEL = "buffer_parallel_enabled";
+    /** 弹幕开关持久化(2026-12-25 M1): 默认开(对齐 web jc-danmaku 默认值), 键名只在此定义一次。 */
+    private static final String PREF_DANMU_ENABLED = "danmu_enabled";
 
     /** 进程内单例, 避免重开时 "Another SimpleCache instance" 报错 — 进程级资源, 必须静态. */
     private static SimpleCache sCache;
@@ -205,6 +209,24 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
     private String sourcesRefreshInFlightFilm;
     /** 手动「测速」在途标志 */
     private boolean manualProbeInFlight;
+    // ============================ 弹幕(2026-12-25 M1) ============================
+    /** 弹幕渲染封装（DFM 收口, 见 PlayerDanmuOverlay）; 本地/无网络入口时为空壳。 */
+    private PlayerDanmuOverlay danmuOverlay;
+    /** 弹幕数据助手（聚合接口拉取 + 池缓存, 见 PlayerDanmuHelper）。 */
+    private PlayerDanmuHelper danmuHelper;
+    /** 用户级总开关（SharedPreferences "jerocine"/danmu_enabled, 默认开对齐 web）。 */
+    private boolean danmuEnabled = true;
+    /** 弹幕时钟校准轮询 — onDestroy 与其它 handler 一并清理。 */
+    private final Handler danmuClockHandler = new Handler(Looper.getMainLooper());
+    private final Runnable danmuTick = new Runnable() {
+        @Override
+        public void run() {
+            if (danmuOverlay != null && session != null && session.player != null) {
+                danmuOverlay.sync(session.player.getCurrentPosition(), session.player.isPlaying());
+            }
+            danmuClockHandler.postDelayed(this, 500);
+        }
+    };
     /** 看门狗定时器 — onDestroy 与其它 handler 一并清理 */
     private final Handler stallHandler = new Handler(Looper.getMainLooper());
     /** 本轮 STATE_BUFFERING 起点(elapsedRealtime); 0=未在计时 */
@@ -295,6 +317,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
         gestureHelper = new PlayerGestureHelper(session);
         dialogHelper = new PlayerDialogHelper(session);
         keyEventHelper = new PlayerKeyEventHelper(session);
+        initDanmu();
 
         // AndroidX OnBackPressedDispatcher 接管返回(predictive back / 系统左滑手势 /
         // 导航栏返回都走这里), 必须注册 callback —— 否则左滑手势返回会被 dispatcher
@@ -569,6 +592,18 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
                 } else {
                     showCenterIcon(R.drawable.ic_play, 600);
                 }
+            }
+
+            /** 弹幕暂停跟随(2026-12-25 M1): DFM 内部时钟独立于播放器, 播放态变化即同步暂停/恢复。 */
+            @Override
+            public void onIsPlayingChanged(boolean isPlaying) {
+                if (danmuOverlay != null) danmuOverlay.onPlayingChanged(isPlaying);
+            }
+
+            /** 倍速变化: DFM 按真实时间走, 只重锚点, 漂移交给下一轮 danmuTick 校准(不清屏)。 */
+            @Override
+            public void onPlaybackParametersChanged(PlaybackParameters playbackParameters) {
+                if (danmuOverlay != null) danmuOverlay.rebase();
             }
 
             /**
@@ -1202,6 +1237,9 @@ private static String failedRequestUrl(Throwable error) {
         iconHandler.removeCallbacksAndMessages(null);
         progressHandler.removeCallbacksAndMessages(null);
         probeHandler.removeCallbacksAndMessages(null); // 待发的源测速延时任务一并撤(D⑦)
+        danmuClockHandler.removeCallbacksAndMessages(null); // 弹幕时钟校准一并撤(2026-12-25 M1)
+        if (danmuHelper != null) danmuHelper.shutdown();
+        if (danmuOverlay != null) danmuOverlay.release();
         stallHandler.removeCallbacksAndMessages(null); // 看门狗计时一并撤(P3)
         final ExoPlayer player = session.player;
         boolean playbackEnded = player != null && lastPlayerState == Player.STATE_ENDED;
@@ -1259,6 +1297,10 @@ private static String failedRequestUrl(Throwable error) {
         disarmStallWatchdog();
         session.sourceManuallyPicked = false;
         sourceHelper.startFromIntent(intent);
+        // 弹幕上下文随片重置(2026-12-25 审查): helper 持有 onCreate 时 Intent 的片名/年份/片 id,
+        // 换片(singleTop onNewIntent)不重建会拿旧片名拉旧片弹幕灌进新片 —— 宁错, 必须重建。
+        if (danmuHelper != null) danmuHelper.shutdown();
+        danmuHelper = createDanmuHelper();
         // 换片/重进：同样补全全量源（进程内存缓存 → 向服务器动态刷新，2026-12-18）
         maybeBootstrapSources();
         // 后台源测速排程(P2b, D⑦): onNewIntent 与 onCreate 均可为「首次」(hasProbed 去重)
@@ -1396,6 +1438,10 @@ private static String failedRequestUrl(Throwable error) {
                 episodesCount.setVisibility(View.GONE);
             }
         }
+        // 弹幕重拉钩子(2026-12-25 M1): 装载/切集/切源都汇到本方法 —— 池键命中直接复用,
+        // 未命中后台拉取; 本地播放/单 URL 在 helper 内静默跳过。
+        // 总开关关闭时不拉(2026-12-25 审查, 对齐 web 关=不拉, 省接口不白拉)。
+        if (danmuEnabled && danmuHelper != null) danmuHelper.requestForCurrent();
     }
 
     @Override
@@ -1412,6 +1458,49 @@ private static String failedRequestUrl(Throwable error) {
     @Override
     public void toggleAdFilter() {
         adFilterHelper.toggleAdFilter();
+    }
+
+    @Override
+    public void toggleDanmu() {
+        danmuEnabled = !danmuEnabled;
+        getSharedPreferences(PLAYER_PREFS_FILE, MODE_PRIVATE).edit()
+                .putBoolean(PREF_DANMU_ENABLED, danmuEnabled).apply();
+        renderDanmuSwitch(danmuEnabled);
+        if (danmuOverlay != null) danmuOverlay.setEnabled(danmuEnabled);
+        if (danmuEnabled && danmuHelper != null) danmuHelper.requestForCurrent();
+        showCenterToast(danmuEnabled ? "弹幕已开启" : "弹幕已关闭", 1200);
+    }
+
+    @Override
+    public void renderDanmuSwitch(boolean on) {
+        // 底栏"弹幕"按钮状态点是 PlayerView 控制视图里懒加载的, 每次刷新时现取
+        renderStatusDot(playerView != null ? playerView.findViewById(R.id.dot_danmu) : null, on);
+    }
+
+    /** 弹幕装配(2026-12-25 M1): 弹幕图层在 activity 布局(非控制条懒加载), onCreate 可直接取。 */
+    private void initDanmu() {
+        master.flame.danmaku.ui.widget.DanmakuView dv = findViewById(R.id.jc_danmaku_view);
+        danmuOverlay = new PlayerDanmuOverlay(dv);
+        danmuEnabled = getSharedPreferences(PLAYER_PREFS_FILE, MODE_PRIVATE)
+                .getBoolean(PREF_DANMU_ENABLED, true);
+        danmuOverlay.setEnabled(danmuEnabled);
+        danmuHelper = createDanmuHelper();
+        danmuClockHandler.postDelayed(danmuTick, 500);
+    }
+
+    /** 按当前 Intent 的影片上下文构造数据助手 —— onCreate 与 onNewIntent(换片)都要重跑(见 onNewIntent 注释)。 */
+    private PlayerDanmuHelper createDanmuHelper() {
+        return new PlayerDanmuHelper(session,
+                getIntent().getStringExtra(EXTRA_API_BASE),
+                getIntent().getStringExtra(EXTRA_FILM_NAME),
+                getIntent().getIntExtra(EXTRA_FILM_YEAR, 0),
+                filmId(),
+                (key, items) -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (danmuOverlay != null && session.player != null) {
+                        danmuOverlay.setEpisode(items, session.player.getCurrentPosition());
+                    }
+                });
     }
 
     @Override
@@ -1461,7 +1550,7 @@ private static String failedRequestUrl(Throwable error) {
     private void hideOnlineControls() {
         int[] inPlayerView = {R.id.btn_ad_filter, R.id.dot_ad_filter, R.id.btn_source,
                 R.id.btn_episodes, R.id.btn_prev, R.id.btn_next, R.id.btn_skip, R.id.dot_skip,
-                R.id.btn_local_toggle};
+                R.id.btn_danmu, R.id.dot_danmu, R.id.btn_local_toggle};
         for (int id : inPlayerView) {
             View v = playerView != null ? playerView.findViewById(id) : null;
             if (v != null) v.setVisibility(View.GONE);

@@ -58,6 +58,12 @@ public class PlayerSession {
         /** 刷新底栏"过滤"按钮左上角状态点(开=绿点/关=灰点). 文案恒定不变色. */
         void renderAdFilterSwitch(boolean on);
 
+        /** 切换弹幕开关(2026-12-25 M1, 底栏"弹幕"按钮): 开=拉取/渲染聚合弹幕. */
+        void toggleDanmu();
+
+        /** 刷新底栏"弹幕"按钮左上角状态点(开=绿点/关=灰点). 文案恒定不变色. */
+        void renderDanmuSwitch(boolean on);
+
         /** 切换当前集 本地 ⇄ 在线(底栏"切本地/切在线"按钮调用; 无本地副本时为 no-op). */
         void toggleLocalOnline();
 

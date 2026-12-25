@@ -14,6 +14,8 @@ data class NativePlayerPayload(
     val skipOutroMs: Long,
     val filmId: String,
     val filmName: String,
+    /** 影片年份（弹幕聚合接口 title 匹配用, 2026-12-25 弹幕 M1）; 0 = 未知. */
+    val year: Int = 0,
     /** 直播标志(Q③): 直播载荷必须 true → 播放器隐藏进度行/屏蔽 ±10s seek/短路预取; 影片缺省 false。 */
     val isLive: Boolean = false,
     /**
@@ -98,5 +100,6 @@ fun buildNativePlayerPayload(
         skipOutroMs = skipOutroSec.coerceAtLeast(0) * 1000L,
         filmId = info.detail.mid.toString(),
         filmName = info.detail.name,
+        year = info.detail.year,
     )
 }

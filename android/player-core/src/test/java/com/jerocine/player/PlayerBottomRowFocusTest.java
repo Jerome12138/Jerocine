@@ -27,10 +27,10 @@ public class PlayerBottomRowFocusTest {
 
     @Test
     public void rowIds_coversWholeBottomRow_inLeftToRightOrder() {
-        // 行序 = 布局从左到右: 上/下集翻页 → 选集 → 换源 → 倍速 → 跳过 → 过滤 → 切本地 → 更多 → 关闭
+        // 行序 = 布局从左到右: 上/下集翻页 → 选集 → 换源 → 倍速 → 跳过 → 过滤 → 弹幕 → 切本地 → 更多 → 关闭
         assertArrayEquals(new int[]{
                 R.id.btn_prev, R.id.btn_next, R.id.btn_episodes, R.id.btn_source,
-                R.id.btn_speed, R.id.btn_skip, R.id.btn_ad_filter,
+                R.id.btn_speed, R.id.btn_skip, R.id.btn_ad_filter, R.id.btn_danmu,
                 R.id.btn_local_toggle, R.id.btn_more, R.id.btn_close
         }, PlayerBottomRowFocus.ROW_IDS);
     }

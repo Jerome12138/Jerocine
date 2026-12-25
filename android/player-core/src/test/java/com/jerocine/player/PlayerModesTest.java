@@ -40,6 +40,8 @@ public class PlayerModesTest {
         @Override public String filmId() { return ""; }
         @Override public void toggleAdFilter() { }
         @Override public void renderAdFilterSwitch(boolean on) { }
+        @Override public void toggleDanmu() { }
+        @Override public void renderDanmuSwitch(boolean on) { }
         @Override public void toggleLocalOnline() { }
         @Override public void onPlaylistReloaded() { }
         @Override public androidx.media3.ui.PlayerView playerView() { return null; }

@@ -35,6 +35,8 @@ allprojects {
         maven { url 'https://maven.aliyun.com/repository/google' }
         maven { url 'https://maven.aliyun.com/repository/public' }
         maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+        // DFM 弹幕引擎（player-core 2026-12-25 弹幕 M1）：mavenCentral 无此构件，jitpack 有现成构建产物
+        maven { url 'https://jitpack.io' }
         google()
         mavenCentral()
     }

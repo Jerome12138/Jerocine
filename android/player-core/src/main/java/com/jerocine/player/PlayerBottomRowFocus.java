@@ -15,7 +15,7 @@ final class PlayerBottomRowFocus {
     /** 底部按钮行从左到右的 id 序(= "第一个按钮"的判定顺序)。 */
     static final int[] ROW_IDS = {
             R.id.btn_prev, R.id.btn_next, R.id.btn_episodes, R.id.btn_source,
-            R.id.btn_speed, R.id.btn_skip, R.id.btn_ad_filter,
+            R.id.btn_speed, R.id.btn_skip, R.id.btn_ad_filter, R.id.btn_danmu,
             R.id.btn_local_toggle, R.id.btn_more, R.id.btn_close
     };
 

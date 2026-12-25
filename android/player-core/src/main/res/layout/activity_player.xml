@@ -25,6 +25,16 @@
         android:focusable="false"
         android:focusableInTouchMode="false" />
 
+    <!-- 弹幕层(2026-12-25 M1): DFM 渲染面, 在视频之上/控制条之下; 默认 GONE,
+         开关态由 PlayerActivity 按用户偏好(SharedPreferences "jerocine"/danmu_enabled)控制 -->
+    <master.flame.danmaku.ui.widget.DanmakuView
+        android:id="@+id/jc_danmaku_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:focusable="false"
+        android:focusableInTouchMode="false"
+        android:visibility="gone" />
+
     <!-- 中央缓冲指示 -->
     <ProgressBar
         android:id="@+id/buffer_spinner"

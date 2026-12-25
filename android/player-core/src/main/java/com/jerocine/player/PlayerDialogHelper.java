@@ -79,6 +79,7 @@ public class PlayerDialogHelper {
         Button close = pv.findViewById(R.id.btn_close);
         Button adFilter = pv.findViewById(R.id.btn_ad_filter);
         Button localToggle = pv.findViewById(R.id.btn_local_toggle);
+        Button danmu = pv.findViewById(R.id.btn_danmu);
         if (close == null) return;
 
         boolean multi = session.sourceList.size() >= 2;
@@ -104,6 +105,7 @@ public class PlayerDialogHelper {
         if (skip != null) skip.setOnClickListener(b -> showSkipSettingsDialog());
         if (adFilter != null) adFilter.setOnClickListener(b -> session.host().toggleAdFilter());
         if (localToggle != null) localToggle.setOnClickListener(b -> session.host().toggleLocalOnline());
+        if (danmu != null) danmu.setOnClickListener(b -> session.host().toggleDanmu());
         close.setOnClickListener(b -> session.host().finishPlayer());
         ctlBtnsBound = true;
     }

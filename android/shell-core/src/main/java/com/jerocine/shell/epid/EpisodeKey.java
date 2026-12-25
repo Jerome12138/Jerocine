@@ -412,4 +412,93 @@ public final class EpisodeKey {
         }
         return 0;
     }
+
+    // ==================== epk 传输串 / 期号派生（弹幕 M2, 2026-12-25; 与 web utils/episodeKey.ts 同规同签名） ====================
+
+    /**
+     * v1 版本化传输串（web {@code EPKEY_VERSION='v1'}; 服务端 {@code ParseEpisodeKey} 消费此格式）。
+     * ordinal 当前恒 0（web 实际调用同）; {@code from} = 期号来源 self|bridge|anchor|none（P1-3,
+     * 供服务端落库统计, **不参与身份判定**）。
+     */
+    public static String serializeEpisodeKey(EpisodeKey k, int ordinal, String from) {
+        return "v1|d=" + k.date
+                + "|n=" + (k.num > 0 ? k.num : 0)
+                + "|e=" + (k.eNum > 0 ? k.eNum : 0)
+                + "|p=" + k.part
+                + "|v=" + k.variant
+                + "|vn=" + (k.variantNum > 0 ? k.variantNum : 0)
+                + "|s=" + k.series
+                + "|o=" + (ordinal > 0 ? ordinal : 0)
+                + "|from=" + (from == null || from.isEmpty() ? "none" : from);
+    }
+
+    /**
+     * 当前集的传输串。**只有触发的集才发**（未触发返回 ""，与 {@link #epidFor} 同口径）——
+     * 否则裸集名也会多带一份冗余身份。num&gt;0 覆盖期号（桥接/锚点归一值）。
+     */
+    public static String epKeyString(String title, int num, int ordinal, String from) {
+        EpisodeKey k = parse(title);
+        if (!k.triggered()) return "";
+        if (num > 0) k = k.withNum(num);
+        return serializeEpisodeKey(k, ordinal, from);
+    }
+
+    /**
+     * 锚点期号（**单源片专用兜底**）—— 期号 = 本片同栏目组「正片『上』」日期集合中**不晚于本集日期**的个数。
+     * 口径对齐 web {@code anchorNumFor}：只数同 series 组的「上」（复合 part「上中」也算）、日期去重；
+     * 「上」不足 2 个不猜（返回 0）；本集无日期 / 有变体 ⇒ 0。
+     */
+    public static int anchorNumFor(String title, String[] allTitles) {
+        EpisodeKey k = parse(title);
+        if (k.date.isEmpty() || !k.variant.isEmpty()) return 0;
+        java.util.TreeSet<String> dates = new java.util.TreeSet<>();
+        if (allTitles != null) {
+            for (String t : allTitles) {
+                if (t == null) continue;
+                EpisodeKey o = parse(t);
+                // ⚠️ 只数**同一栏目组**的「上」：正片组 series=''；衍生栏目各数各的（web 2026-11-09 扩展口径）
+                if (!o.series.equals(k.series) || !o.variant.isEmpty()) continue;
+                if (!o.part.startsWith("上")) continue;
+                if (!o.date.isEmpty()) dates.add(o.date);
+            }
+        }
+        if (dates.size() < 2) return 0;
+        int n = 0;
+        for (String d : dates) {
+            if (d.compareTo(k.date) <= 0) n++;
+        }
+        return n;
+    }
+
+    /** A2 现算期号（传聚合接口 epNum）: 自带期号直接用 → 他源桥接 → **锚点兑底**；都不行返回 0（web derivedNumFor 同规）。 */
+    public static int derivedNumFor(String title, String[] allTitles) {
+        EpisodeKey k = parse(title);
+        if (!k.triggered()) return 0;
+        if (k.num > 0) return k.num;
+        if (k.date.isEmpty()) return 0;
+        int bridged = bridgeNum(k, parseAll(allTitles));
+        if (bridged > 0) return bridged;
+        return anchorNumFor(title, allTitles);
+    }
+
+    /** 期号来源（P1-3）: self|bridge|anchor|none —— 与 {@link #derivedNumFor} **严格同一降级顺序**，只做标注（web derivedNumSourceFor 同规）。 */
+    public static String derivedNumSourceFor(String title, String[] allTitles) {
+        EpisodeKey k = parse(title);
+        if (!k.triggered()) return "none";
+        if (k.num > 0) return "self";
+        if (k.date.isEmpty()) return "none";
+        if (bridgeNum(k, parseAll(allTitles)) > 0) return "bridge";
+        if (anchorNumFor(title, allTitles) > 0) return "anchor";
+        return "none";
+    }
+
+    /** 批量解析（桥接/锚点池）；null/空串产 EMPTY 键，数组内无 null。 */
+    private static EpisodeKey[] parseAll(String[] titles) {
+        if (titles == null) return new EpisodeKey[0];
+        EpisodeKey[] out = new EpisodeKey[titles.length];
+        for (int i = 0; i < titles.length; i++) {
+            out[i] = titles[i] == null ? EMPTY : parse(titles[i]);
+        }
+        return out;
+    }
 }

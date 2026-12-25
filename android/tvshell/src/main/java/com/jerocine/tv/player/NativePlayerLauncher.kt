@@ -44,6 +44,8 @@ fun launchNativePlayer(context: Context, payload: NativePlayerPayload) {
         )
         putExtra(PlayerActivity.EXTRA_FILM_ID, payload.filmId)
         putExtra(PlayerActivity.EXTRA_FILM_NAME, payload.filmName)
+        // 弹幕聚合接口的 year 参数（2026-12-25 弹幕 M1）
+        putExtra(PlayerActivity.EXTRA_FILM_YEAR, payload.year)
         putExtra(PlayerActivity.EXTRA_IS_LIVE, payload.isLive)
         // 接口根：影片也要传 —— 播放器自己拿它拉全量源（/films/{mid}/play）+ 咪咕签名配置。
         // payload.apiBase 缺省空（buildNativePlayerPayload 不填）→ 用壳层装配的 effectiveApiBase 兜底。

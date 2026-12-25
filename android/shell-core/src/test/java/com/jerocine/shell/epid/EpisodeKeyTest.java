@@ -254,4 +254,74 @@ public class EpisodeKeyTest {
         assertEquals("20240101", k3.date);
         assertEquals("", k3.part);
     }
+
+    // ==================== epk 传输串 / 期号派生（弹幕 M2, 与 web episodeAnchor.spec 同组黄金用例） ====================
+
+    /** 与 web episodeAnchor.spec XD9 同一标题池 */
+    private static final String[] XD9 = {
+            "20260731先导片上",
+            "20260803上", "20260803中", "20260804下",
+            "20260810上", "20260810中", "20260811下",
+            "20260817上", "20260818中（下）", "20260818下",
+            "20260928上", "20260928中", "20260929下",
+            "20261005心动的旅行上", "20261005心动的旅行中", "20261006心动的旅行下",
+            "20261012心动的周末上", "20261013心动的周末下",
+            "20260803上纯享", "20260806加更上"
+    };
+
+    @Test
+    public void anchorNum_sameAsWebGolden() {
+        assertEquals(1, EpisodeKey.anchorNumFor("20260803上", XD9));
+        assertEquals(1, EpisodeKey.anchorNumFor("20260803中", XD9));
+        assertEquals(1, EpisodeKey.anchorNumFor("20260804下", XD9));
+        assertEquals(2, EpisodeKey.anchorNumFor("20260810上", XD9));
+        assertEquals(2, EpisodeKey.anchorNumFor("20260811下", XD9));
+        assertEquals(3, EpisodeKey.anchorNumFor("20260817上", XD9));
+        assertEquals(4, EpisodeKey.anchorNumFor("20260929下", XD9)); // 「上":0803/0810/0817/0928 ⇒ 4
+        // 衍生栏目/变体不参与计数, 也不把正片序带偏
+        assertEquals(0, EpisodeKey.anchorNumFor("20261005心动的旅行上", XD9));
+        assertEquals(0, EpisodeKey.anchorNumFor("20261012心动的周末上", XD9));
+        assertEquals(0, EpisodeKey.anchorNumFor("20260803上纯享", XD9));
+        assertEquals(2, EpisodeKey.anchorNumFor("20260810中", XD9));
+        // 保守条件: 正片「上」不足 2 个 ⇒ 0（不猜）; 空池 ⇒ 0
+        assertEquals(0, EpisodeKey.anchorNumFor("20260803上", new String[]{"20260803上", "20260803中"}));
+        assertEquals(0, EpisodeKey.anchorNumFor("20260803上", new String[0]));
+    }
+
+    @Test
+    public void derivedNum_prioritySelfBridgeAnchor() {
+        // 自带期号
+        assertEquals(3, EpisodeKey.derivedNumFor("第3期20260803", XD9));
+        // 无期号经他源桥接
+        assertEquals(3, EpisodeKey.derivedNumFor("20260803上", new String[]{"第3期20260803上"}));
+        // 无源可借 → 锚点
+        assertEquals(4, EpisodeKey.derivedNumFor("20260929下", XD9));
+        // 纯序号型（第N集）已触发且自带期号 ⇒ self（web 同口径, 放宽门槛 2026-11）
+        assertEquals(3, EpisodeKey.derivedNumFor("第3集", XD9));
+        // 未触发（无可提取段） ⇒ 0
+        assertEquals(0, EpisodeKey.derivedNumFor("正片", XD9));
+    }
+
+    @Test
+    public void derivedNumSource_sameFallbackOrder() {
+        assertEquals("self", EpisodeKey.derivedNumSourceFor("第3期20260803", XD9));
+        assertEquals("bridge", EpisodeKey.derivedNumSourceFor("20260803上", new String[]{"第3期20260803上"}));
+        assertEquals("anchor", EpisodeKey.derivedNumSourceFor("20260929下", XD9));
+        assertEquals("none", EpisodeKey.derivedNumSourceFor("正片", XD9));
+    }
+
+    @Test
+    public void epKeyString_v1Serial_andTriggerGate() {
+        // 触发集: v1 串 + 期号覆盖 + from 标注
+        assertEquals("v1|d=20260929|n=4|e=0|p=下|v=|vn=0|s=|o=0|from=anchor",
+                EpisodeKey.epKeyString("20260929下", 4, 0, "anchor"));
+        // num=0 时 n 段写 0（web 同口径）
+        assertEquals("v1|d=20260803|n=0|e=0|p=上|v=|vn=0|s=|o=0|from=none",
+                EpisodeKey.epKeyString("20260803上", 0, 0, null));
+        // 纯序号型（第N集/期）已放宽触发（与 web/Go 同规）
+        assertEquals("v1|d=|n=3|e=0|p=|v=|vn=0|s=|o=0|from=self",
+                EpisodeKey.epKeyString("第3集", 3, 0, "self"));
+        // 真·裸集名（无任何可提取段）⇒ 不发
+        assertEquals("", EpisodeKey.epKeyString("正片", 0, 0, "none"));
+    }
 }
