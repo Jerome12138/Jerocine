@@ -31,6 +31,8 @@ private data class NativeSource(
     val name: String,
     /** 采集源质量档位（2026-12-25）：随 sources_json 透传给 player-core（未评=""）。 */
     val tier: String = "",
+    /** 主分辨率（2026-12-25）：随 sources_json 透传（未知=""）。 */
+    val resolution: String = "",
     val episodes: List<NativeEpisode>,
 )
 
@@ -67,6 +69,7 @@ fun buildNativePlayerPayload(
                 id = source.id,
                 name = source.name,
                 tier = source.tier,
+                resolution = source.resolution,
                 episodes = source.episodes
                     .filter { it.link.isNotBlank() }
                     .map { episode ->

@@ -19,7 +19,7 @@ public class PlayerSourcesRemoteTest {
 
     private static final String PLAY_JSON = "{"
             + "\"detail\":{\"mid\":155858,\"name\":\"两京十五日\",\"sources\":["
-            + "{\"id\":\"src_lz:lzm3u8\",\"name\":\"lz\",\"tier\":\"preferred\",\"episodes\":["
+            + "{\"id\":\"src_lz:lzm3u8\",\"name\":\"lz\",\"tier\":\"preferred\",\"resolution\":\"1920x1080\",\"episodes\":["
             + "{\"episode\":\"第1集\",\"link\":\"https://v.example.com/1.m3u8\",\"epid\":\"e-1\"},"
             + "{\"episode\":\"第2集\",\"link\":\"\",\"epid\":\"\"},"
             + "{\"episode\":\"第3集\",\"link\":\"https://v.example.com/3.m3u8\",\"epid\":\"e-3\"}"
@@ -50,6 +50,9 @@ public class PlayerSourcesRemoteTest {
         // 2026-12-25 质量档位透传; 第二源没带 tier 字段 → 空串(未评)
         assertEquals("preferred", lz.tier);
         assertEquals("", out.get(1).tier);
+        // 2026-12-25 主分辨率透传; 第二源没带 → 空串
+        assertEquals("1920x1080", lz.resolution);
+        assertEquals("", out.get(1).resolution);
 
         assertEquals("src_md:modum3u8", out.get(1).id);
         assertEquals(1, out.get(1).urls.size());

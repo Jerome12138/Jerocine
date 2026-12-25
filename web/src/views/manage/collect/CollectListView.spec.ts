@@ -459,4 +459,18 @@ describe('CollectListView 表单校验', () => {
     expect(trA.text()).toContain('优选')
     w.unmount()
   })
+
+  it('测速列显示主分辨率标签（有才渲染, 空不占位）', async () => {
+    h.health.mockResolvedValue([
+      healthRow({ dominantResolution: '1920x1080', tier: 'preferred' }),
+      healthRow({ id: 'src_b', name: '源B', dominantResolution: '', tier: 'unknown' })
+    ])
+    h.list.mockResolvedValue([row(), row({ id: 'src_b', name: '源B' })])
+    const w = await mountView()
+    const trA = w.findAll('tbody tr').find((tr) => tr.text().includes('源A'))!
+    const trB = w.findAll('tbody tr').find((tr) => tr.text().includes('源B'))!
+    expect(trA.text()).toContain('1920x1080')
+    expect(trB.text()).not.toContain('1920x1080')
+    w.unmount()
+  })
 })

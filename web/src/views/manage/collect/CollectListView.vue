@@ -354,9 +354,13 @@ const columns: Column<CollectSource>[] = [
     render: (row) => {
       const tier = tierInfo(row.id)
       const p90 = p90LatInfo(row.id)
+      const res = resInfo(row.id)
       const children = [
         ...(tier
           ? [h(BaseTag, { variant: tier.variant, size: 'xs', title: tier.title }, () => tier.text)]
+          : []),
+        ...(res
+          ? [h(BaseTag, { variant: 'default', size: 'xs', title: res.title }, () => res.text)]
           : []),
         h(
           BaseTag,
@@ -450,6 +454,13 @@ const TIER_INFO: Record<string, { label: string; variant: LatVariant; desc: stri
   normal: { label: '普通', variant: 'default', desc: '普通' },
   poor: { label: '较差', variant: 'danger', desc: '较差' },
   unknown: { label: '未评', variant: 'default', desc: '未评（播放侧样本不足 5 条）' }
+}
+
+// 「分辨率」标记（2026-12-25 用户要求: 源列表也显示分辨率）: 近30天 app 测速的主分辨率; 空不占位
+function resInfo(id: string): { text: string; title: string } | null {
+  const h = health[id]
+  if (!h || !h.dominantResolution) return null
+  return { text: h.dominantResolution, title: `主分辨率（近30天测速样本里出现最多）· ${h.dominantResolution}` }
 }
 
 // 「档位」标记: 近30天播放侧 P90 + 主分辨率评定（服务端 sourceTierOf）; 无 tier 字段/空 → 不占位

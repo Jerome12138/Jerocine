@@ -366,7 +366,7 @@ func (h *Handlers) Detail(c *gin.Context) {
 		related = (<-relateCh).cards
 	}
 	detail := dto.ToFilmDetail(d)
-	h.applySourceTiers(ctx, detail.Sources)
+	h.applySourceMeta(ctx, detail.Sources)
 	dto.WriteCached(c, dto.FilmDetailResp{Detail: detail, Related: dto.ToCards(related)}, 300)
 }
 
@@ -412,7 +412,7 @@ func (h *Handlers) Play(c *gin.Context) {
 		return
 	}
 	detail := dto.ToFilmDetail(d)
-	h.applySourceTiers(ctx, detail.Sources)
+	h.applySourceMeta(ctx, detail.Sources)
 	source := c.Query("source")
 	episode := queryInt(c, "episode", 0)
 	if source == "" && len(detail.Sources) > 0 {
@@ -434,15 +434,15 @@ func (h *Handlers) Play(c *gin.Context) {
 	}, 120)
 }
 
-// applySourceTiers 给 sources[] 挂采集源质量档位（2026-12-25）。
-// sources[].id 形如「采集源id:playFrom」（见 dto.toSources），按 ':' 前段去 SourceTierMap 查。
-// Manage 缺失 / 无样本 → 全部不挂（Tier 空 = 未评，客户端不收紧）。
-func (h *Handlers) applySourceTiers(ctx context.Context, sources []dto.PlaySource) {
+// applySourceMeta 给 sources[] 挂采集源质量画像（2026-12-25）：tier（质量档位）+ resolution（主分辨率）。
+// sources[].id 形如「采集源id:playFrom」（见 dto.toSources），按 ':' 前段去 SourceMetaMap 查。
+// Manage 缺失 / 无样本 → 全部不挂（Tier 空 = 未评，Resolution 空 = 未知，客户端不收紧）。
+func (h *Handlers) applySourceMeta(ctx context.Context, sources []dto.PlaySource) {
 	if h.Manage == nil || len(sources) == 0 {
 		return
 	}
-	tiers := h.Manage.SourceTierMap(ctx)
-	if len(tiers) == 0 {
+	meta := h.Manage.SourceMetaMap(ctx)
+	if len(meta) == 0 {
 		return
 	}
 	for i := range sources {
@@ -450,8 +450,9 @@ func (h *Handlers) applySourceTiers(ctx context.Context, sources []dto.PlaySourc
 		if k := strings.IndexByte(sid, ':'); k > 0 {
 			sid = sid[:k]
 		}
-		if t, ok := tiers[sid]; ok {
-			sources[i].Tier = t
+		if m, ok := meta[sid]; ok {
+			sources[i].Tier = m.Tier
+			sources[i].Resolution = m.Resolution
 		}
 	}
 }

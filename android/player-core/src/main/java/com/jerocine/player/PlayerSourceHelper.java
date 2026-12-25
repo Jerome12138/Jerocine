@@ -86,6 +86,7 @@ public class PlayerSourceHelper {
                 sd.id = src.optString("id", "");
                 sd.name = src.optString("name", "源 " + (i + 1));
                 sd.tier = src.optString("tier", ""); // 质量档位（2026-12-25，老载荷不带 → ""）
+                sd.resolution = src.optString("resolution", ""); // 主分辨率（2026-12-25）
                 JSONArray eps = src.optJSONArray("episodes");
                 if (eps != null) {
                     for (int j = 0; j < eps.length(); j++) {

@@ -214,6 +214,10 @@ public class PlayerDialogHelper {
     private String sourceRowText(PlayerSession.SourceData s) {
         StringBuilder sb = new StringBuilder();
         sb.append(s.name).append(" (").append(s.urls.size()).append(" 集)");
+        // 主分辨率（2026-12-25 用户要求：源列表也显示分辨率）——服务端下发的主分辨率, 未知不占位
+        if (s.resolution != null && !s.resolution.isEmpty()) {
+            sb.append("  · ").append(s.resolution);
+        }
         java.util.Map<String, SourceSpeedRanker.Result> byId = session.speedById;
         SourceSpeedRanker.Result r = byId == null ? null : byId.get(s.id);
         if (r == null) {

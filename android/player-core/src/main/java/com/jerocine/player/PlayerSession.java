@@ -126,6 +126,11 @@ public class PlayerSession {
          * （preferred 优选 / normal / poor / 空=未评）；见 {@link SourceTier}。
          */
         public String tier = "";
+        /**
+         * 主分辨率（2026-12-25）：服务端 sources[].resolution 原样透传
+         * （近 30 天 app 测速样本里出现最多的分辨率，如 1920x1080；空=无样本/未知）。
+         */
+        public String resolution = "";
     }
 
     private final Host host;

@@ -275,6 +275,14 @@ const allEpisodeNamesShort = computed(() => {
 /** 源 tab 的**展示顺序**(用户 2026-11-09): 测速后按实测延时由快到慢; 未测/失败排最后且保持原相对序。
  *  仅影响渲染顺序 —— 选中/播放都按 source id 传递(见 selectSource/emit), 重排不动语义。 */
 const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.speeds))
+
+/** 源 tab 的 hover 提示（2026-12-25）：源名 + 优选 + 主分辨率（服务端下发, 空不写）。 */
+function sourceTabTitle(s: PlaySource): string {
+  const parts = [s.name]
+  if (s.tier === 'preferred') parts.push('优选')
+  if (s.resolution) parts.push(s.resolution)
+  return parts.join(' · ')
+}
 </script>
 
 <template>
@@ -314,6 +322,7 @@ const displaySources = computed(() => sortSourcesBySpeed(props.sources, props.sp
           data-focusable="true"
           tabindex="0"
           :aria-selected="s.id === activeSourceId"
+          :title="sourceTabTitle(s)"
           @click="selectSource(s.id)"
         >
           <!-- ▶ 正在播放的源(方案 §C6 #3): 仅当播放源 ≠ 当前浏览(active)源时出标;

@@ -268,3 +268,16 @@ describe('EpisodeTabs 选源角标选中态（回归：不得再过透明）', (
     expect(m![0]).not.toContain('--jc-on-media-active')
   })
 })
+
+describe('EpisodeTabs 源 tab 提示（2026-12-25: 优选/主分辨率进 title）', () => {
+  it('title 带优选与主分辨率; 无数据只写源名', () => {
+    const a = { ...makeSource('s1', 5), tier: 'preferred', resolution: '1920x1080' }
+    const b = makeSource('s2', 5)
+    const wrapper = mount(EpisodeTabs, { props: { sources: [a, b] } })
+    const tabs = wrapper.findAll('.jc-source-tab')
+    const t1 = tabs.find((t) => t.text().includes('s1'))!
+    expect(t1.attributes('title')).toBe('s1 · 优选 · 1920x1080')
+    const t2 = tabs.find((t) => t.text().includes('s2'))!
+    expect(t2.attributes('title')).toBe('s2')
+  })
+})

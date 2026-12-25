@@ -67,7 +67,9 @@ data class PlaySource(
     val name: String = "",
     val episodes: List<Episode> = emptyList(),
     /** 采集源质量档位（2026-12-25, 服务端评定）：preferred 优选 / normal / poor / 空=未评。 */
-    val tier: String = ""
+    val tier: String = "",
+    /** 主分辨率（2026-12-25, 服务端评定）：如 1920x1080; 空=无样本/未知。 */
+    val resolution: String = ""
 )
 
 @Serializable

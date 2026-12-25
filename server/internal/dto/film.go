@@ -108,6 +108,9 @@ type PlaySource struct {
 	// Tier 采集源质量档位(2026-12-25, 只读标记): preferred 优选 / normal 普通 / poor 较差;
 	// 空/缺省 = 未评（无足够样本）。客户端用它做「优选源永远排前 + 自动切源只在优选源」。
 	Tier string `json:"tier,omitempty"`
+	// Resolution 主分辨率(2026-12-25): 近 30 天 app 测速样本里出现最多的分辨率(如 1920x1080);
+	// 空/缺省 = 无样本/未解析到（源列表展示用）。
+	Resolution string `json:"resolution,omitempty"`
 }
 
 func toEpisodes(eps []entity.Episode, epids []string) []Episode {

@@ -105,6 +105,8 @@ export interface PlaySource {
   episodes: Episode[]
   /** 采集源质量档位（2026-12-25, 服务端评定）: preferred 优选 / normal / poor / 缺省=未评 */
   tier?: string
+  /** 主分辨率（2026-12-25, 服务端评定, 近30天测速样本里出现最多的分辨率, 如 1920x1080） */
+  resolution?: string
 }
 
 /** 影片详情(字段扁平 + 多源) */

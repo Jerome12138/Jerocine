@@ -96,13 +96,14 @@ func TestSourceTierOf(t *testing.T) {
 		{"样本不足(4) → 未评", 800, 4, "1920x1080", SourceTierUnknown},
 		{"P90<=2500 且 1080p → 优选", 1800, 5, "1920x1080", SourceTierPreferred},
 		{"优选界限: 2500 刚好算优选", 2500, 8, "1920x1080", SourceTierPreferred},
-		{"P90 快但分辨率只有 720p → 普通", 1200, 6, "1280x720", SourceTierNormal},
+		{"720p 也算优选(2026-12-25 用户口径: 720 以上就算)", 1200, 6, "1280x720", SourceTierPreferred},
+		{"720p 但 P90 不够快 → 普通", 3000, 6, "1280x720", SourceTierNormal},
 		{"分辨率未知 → 不评优选(普通)", 1200, 6, "", SourceTierNormal},
 		{"P90 偏慢 → 普通", 3500, 10, "1920x1080", SourceTierNormal},
 		{"P90>6000 → 较差", 7000, 10, "1920x1080", SourceTierPoor},
 		{"分辨率<480p → 较差", 900, 10, "640x360", SourceTierPoor},
 		{"实测 1080x608 → 普通(不低于480)", 900, 10, "1080x608", SourceTierNormal},
-		{"720p → 普通(不评优选)", 900, 10, "1280x720", SourceTierNormal},
+
 		{"p90<=0 → 未评", 0, 10, "1920x1080", SourceTierUnknown},
 	}
 	for _, c := range cases {
@@ -147,10 +148,13 @@ func TestListHealthFillsTierAndResolution(t *testing.T) {
 	if views[1].Tier != SourceTierUnknown || views[1].DominantResolution != "" {
 		t.Fatalf("src_b unknown: tier=%q res=%q", views[1].Tier, views[1].DominantResolution)
 	}
-	// SourceTierMap 同口径
-	m := svc.SourceTierMap(context.Background())
-	if m["src_a"] != SourceTierPreferred {
-		t.Fatalf("tier map src_a=%q", m["src_a"])
+	// SourceMetaMap 同口径（tier + 主分辨率）
+	m := svc.SourceMetaMap(context.Background())
+	if m["src_a"].Tier != SourceTierPreferred {
+		t.Fatalf("meta map src_a tier=%q", m["src_a"].Tier)
+	}
+	if m["src_a"].Resolution != "1920x1080" {
+		t.Fatalf("meta map src_a resolution=%q", m["src_a"].Resolution)
 	}
 }
 

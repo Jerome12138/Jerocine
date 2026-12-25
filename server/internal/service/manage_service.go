@@ -717,7 +717,7 @@ const (
 
 	sourceTierMinSamples      = 5
 	sourceTierPreferredP90Ms  = 2500
-	sourceTierPreferredHeight = 1080
+	sourceTierPreferredHeight = 720
 	sourceTierPoorP90Ms       = 6000
 	sourceTierPoorHeight      = 480
 )
@@ -787,13 +787,22 @@ func (s *ManageService) speedSummary(ctx context.Context) sourceSpeedSummary {
 	return out
 }
 
-// SourceTierMap 采集源 id → 质量档位（近 30 天播放侧样本；未评的源不出现在表里）。
-// 供公开接口给每部片子的 sources[] 挂 tier（web/安卓统一消费）。
-func (s *ManageService) SourceTierMap(ctx context.Context) map[string]string {
+// SourceMeta 单源质量画像（2026-12-25）：公开接口 sources[] 用（tier + 主分辨率）。
+type SourceMeta struct {
+	Tier       string
+	Resolution string
+}
+
+// SourceMetaMap 采集源 id → 质量画像（近 30 天播放侧样本；没有样本的源不出现在表里）。
+// 供公开接口给每部片子的 sources[] 挂 tier / resolution（web/安卓统一消费）。
+func (s *ManageService) SourceMetaMap(ctx context.Context) map[string]SourceMeta {
 	sum := s.speedSummary(ctx)
-	out := make(map[string]string, len(sum.p90))
+	out := make(map[string]SourceMeta, len(sum.p90))
 	for id, p90 := range sum.p90 {
-		out[id] = sourceTierOf(p90, sum.samples[id], sum.domRes[id])
+		out[id] = SourceMeta{
+			Tier:       sourceTierOf(p90, sum.samples[id], sum.domRes[id]),
+			Resolution: sum.domRes[id],
+		}
 	}
 	return out
 }
