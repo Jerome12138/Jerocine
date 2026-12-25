@@ -277,6 +277,14 @@ type SourceHealthRepository interface {
 	Upsert(ctx context.Context, h *entity.SourceHealth) error
 }
 
+// SourceSpeedSampleRepository 采集源测速样本 (每次测速一条, P90 与 30 天滚动保留用)。
+type SourceSpeedSampleRepository interface {
+	Insert(ctx context.Context, samples []entity.SourceSpeedSample) error
+	// P90Since 近窗口(sinceMs 起)每源「成功且延时>0」样本的 P90 延时与样本数(SQL 窗口函数算, 不全量拉明细)。
+	P90Since(ctx context.Context, sinceMs int64) ([]entity.SourceSpeedP90, error)
+	DeleteBefore(ctx context.Context, beforeMs int64) (int64, error)
+}
+
 // CronTaskRepository 定时任务。
 type CronTaskRepository interface {
 	List(ctx context.Context) ([]entity.CronTask, error)

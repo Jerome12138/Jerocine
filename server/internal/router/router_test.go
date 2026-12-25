@@ -21,12 +21,12 @@ func TestRegisterNoConflict(t *testing.T) {
 	Register(r, &handler.Handlers{}, nil, &config.Config{})
 
 	want := map[string]bool{
-		"GET /api/v1/home":              false,
-		"GET /api/v1/films/classify":    false,
-		"GET /api/v1/films/:mid":        false,
-		"GET /api/v1/films/:mid/play":   false,
-		"POST /api/v1/auth/login":       false,
-		"DELETE /api/v1/me/histories":   false,
+		"GET /api/v1/home":                 false,
+		"GET /api/v1/films/classify":       false,
+		"GET /api/v1/films/:mid":           false,
+		"GET /api/v1/films/:mid/play":      false,
+		"POST /api/v1/auth/login":          false,
+		"DELETE /api/v1/me/histories":      false,
 		"POST /api/v1/manage/spider/reset": false,
 		// 全量测速静态段与单源 :id 测速参数段同级共存, 不得冲突
 		"POST /api/v1/manage/collect-sources/test":     false,
@@ -36,7 +36,9 @@ func TestRegisterNoConflict(t *testing.T) {
 		"GET /api/v1/manage/collect-sources/:id":    false,
 		// 弹幕: 聚合链路(旧分段/source 端点已下线)
 		"GET /api/v1/danmu/aggregate": false,
-		"GET /api/v1/manage/live-channels": false,
+		// 安卓播放器源测速样本上报(采集源管理页 P90 用)
+		"POST /api/v1/source-speed/samples": false,
+		"GET /api/v1/manage/live-channels":  false,
 	}
 	for _, ri := range r.Routes() {
 		key := ri.Method + " " + ri.Path

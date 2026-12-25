@@ -130,6 +130,27 @@ type SourceHealth struct {
 
 func (SourceHealth) TableName() string { return "source_health" }
 
+// SourceSpeedSample 采集源测速样本 (table: source_speed_sample) — 每次测速一条, 滚动保留 30 天。
+// Kind: api=服务端测采集 / play=浏览器端测播放 / app=安卓播放器源测速。
+// 用途: 每源延时 P90(采集源管理页标记); 旧样本由健康巡检验时清理。
+type SourceSpeedSample struct {
+	Id        int64  `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
+	SourceId  string `gorm:"column:source_id" json:"sourceId"`
+	Kind      string `gorm:"column:kind" json:"kind"`
+	Ok        bool   `gorm:"column:ok" json:"ok"`
+	LatencyMs int64  `gorm:"column:latency_ms" json:"latencyMs"`
+	CreatedAt int64  `gorm:"column:created_at" json:"createdAt"`
+}
+
+func (SourceSpeedSample) TableName() string { return "source_speed_sample" }
+
+// SourceSpeedP90 单源近窗口样本的 P90 延时与样本数(聚合查询结果, 非表实体)。
+type SourceSpeedP90 struct {
+	SourceId string `gorm:"column:source_id" json:"sourceId"`
+	P90Ms    int64  `gorm:"column:p90_ms" json:"p90Ms"`
+	Samples  int    `gorm:"column:samples" json:"samples"`
+}
+
 // SiteConfig 站点基础配置 (table: site_config) — 单行, id 固定 1。
 type SiteConfig struct {
 	Id          int8   `gorm:"column:id;primaryKey" json:"id"`

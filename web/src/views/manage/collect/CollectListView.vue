@@ -59,6 +59,7 @@ const badges = computed<Record<string, Badge>>(() => {
       `已采集 ${h.collected} / 目录 ${h.total} 片`,
       `采集 ${h.latencyMs > 0 ? `${h.latencyMs}ms` : '未测'}`,
       `播放 ${h.playLatencyWeb > 0 ? `${h.playLatencyWeb}ms` : '未测'}`,
+      ...(h.p90Samples > 0 && h.p90Ms > 0 ? [`P90 ${h.p90Ms}ms（近30天 ${h.p90Samples} 次）`] : []),
       `成功 ${h.okCount}/${h.probes}`,
       when
     ].join(' · ')
@@ -347,9 +348,10 @@ const columns: Column<CollectSource>[] = [
   {
     key: 'health',
     label: '测速',
-    width: '240px',
-    render: (row) =>
-      h('div', { class: 'flex items-center gap-[var(--jc-space-1)] flex-wrap' }, [
+    width: '300px',
+    render: (row) => {
+      const p90 = p90LatInfo(row.id)
+      const children = [
         h(
           BaseTag,
           { variant: apiLatInfo(row.id).variant, size: 'xs', title: apiLatInfo(row.id).title },
@@ -360,7 +362,14 @@ const columns: Column<CollectSource>[] = [
           { variant: playLatInfo(row.id).variant, size: 'xs', title: playLatInfo(row.id).title },
           () => playLatInfo(row.id).text
         )
-      ])
+      ]
+      if (p90) {
+        children.push(
+          h(BaseTag, { variant: p90.variant, size: 'xs', title: p90.title }, () => p90.text)
+        )
+      }
+      return h('div', { class: 'flex items-center gap-[var(--jc-space-1)] flex-wrap' }, children)
+    }
   },
   {
     key: 'state',
@@ -414,6 +423,18 @@ function playLatInfo(id: string): { text: string; variant: LatVariant; title: st
     text: `▶${h.playLatencyWeb}ms`,
     variant: h.playLatencyWeb < 1500 ? 'success' : 'warning',
     title: `浏览器端视频加载延时 · ${when}`
+  }
+}
+
+// 「P90」标记: 近 30 天测速样本(采集 API / 浏览器测播放 / 安卓播放器源测速)的延时 P90。
+// 无样本不渲染(不占位假 0); 阈值同播放延时: <1500 正常(绿) 否则警告。
+function p90LatInfo(id: string): { text: string; variant: LatVariant; title: string } | null {
+  const h = health[id]
+  if (!h || !(h.p90Samples > 0) || !(h.p90Ms > 0)) return null
+  return {
+    text: `P90 ${h.p90Ms}ms`,
+    variant: h.p90Ms < 1500 ? 'success' : 'warning',
+    title: `近30天 ${h.p90Samples} 次成功测速的延时 P90（采集/播放/播放器）`
   }
 }
 

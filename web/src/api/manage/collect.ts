@@ -128,6 +128,9 @@ export interface SourceHealthRow {
   playCheckedAt: number
   /** 样本 m3u8(端侧播放测速用) */
   sampleM3u8: string
+  /** 近 30 天测速样本的 P90 延时(ms) 与样本数(0 = 无样本) */
+  p90Ms: number
+  p90Samples: number
 }
 
 /** GET /manage/collect-sources/health 健康度面板 */

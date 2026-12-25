@@ -89,6 +89,8 @@ function healthRow(over: Partial<SourceHealthRow> = {}): SourceHealthRow {
     playLatencyWeb: 0,
     playCheckedAt: 0,
     sampleM3u8: '',
+    p90Ms: 0,
+    p90Samples: 0,
     ...over
   }
 }
@@ -417,6 +419,20 @@ describe('CollectListView 表单校验', () => {
     await flushPromises()
     expect(h.resetSpider).toHaveBeenCalledWith('key-1', { silent: true })
     expect(h.toast).toHaveBeenCalledWith('success', expect.stringContaining('已重置'))
+    w.unmount()
+  })
+
+  it('测速列标记 P90 延时: 有样本才渲染, 无样本不占位', async () => {
+    h.health.mockResolvedValue([
+      healthRow({ p90Ms: 980, p90Samples: 12 }),
+      healthRow({ id: 'src_b', name: '源B', p90Ms: 0, p90Samples: 0 })
+    ])
+    h.list.mockResolvedValue([row(), row({ id: 'src_b', name: '源B' })])
+    const w = await mountView()
+    expect(w.text()).toContain('P90 980ms')
+    // 源B 无样本 → 无 P90 标签
+    const trB = w.findAll('tbody tr').find((tr) => tr.text().includes('源B'))!
+    expect(trB.text()).not.toContain('P90')
     w.unmount()
   })
 })

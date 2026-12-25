@@ -228,6 +228,7 @@ func buildApp(cfg *config.Config) (*App, error) {
 	webSettingRepo := repomysql.NewWebSettingRepository(gdb)
 	telemetryRepo := repomysql.NewTelemetryRepository(gdb)
 	healthRepo := repomysql.NewSourceHealthRepository(gdb)
+	speedSampleRepo := repomysql.NewSourceSpeedSampleRepository(gdb)
 	failureRepo := repomysql.NewCollectFailureRepository(gdb)
 	bannerRepo := repomysql.NewBannerRepository(gdb)
 
@@ -258,7 +259,7 @@ func buildApp(cfg *config.Config) (*App, error) {
 	telemetrySvc := service.NewTelemetryService(telemetryRepo, searchRepo, favoriteRepo, nil, configSvc)
 	// TMDB 客户端: key 只认后台(保存/清除即热替换, 无 env 兜底); 语言与反代地址是"基本不会改"的部署项。
 	tmdbClient := tmdb.New("", cfg.TMDB.Lang, cfg.TMDB.APIBase, cfg.TMDB.ImageBase)
-	manageSvc := service.NewManageService(sourceRepo, cronRepo, siteRepo, versionRepo, fileRepo, categoryRepo, searchRepo, movieRepo, playRepo, healthRepo, tx, userSvc, blob, tmdbClient)
+	manageSvc := service.NewManageService(sourceRepo, cronRepo, siteRepo, versionRepo, fileRepo, categoryRepo, searchRepo, movieRepo, playRepo, healthRepo, speedSampleRepo, tx, userSvc, blob, tmdbClient)
 	engine := spider.NewEngine(movieRepo, searchRepo, playRepo, categoryRepo, fileRepo, tx, blob, failureRepo, service.DefaultSpiderMaxGoroutine)
 	// 采集并发三个上限(总/主站/从站)读 site_config(后台「系统设置 → 采集性能」), 下一轮采集生效。
 	engine.SetLimitsProvider(func() spider.Limits {

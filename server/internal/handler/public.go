@@ -471,3 +471,21 @@ func (h *Handlers) TelemetryIngest(c *gin.Context) {
 	}
 	dto.NoContent(c)
 }
+
+// SourceSpeedReport POST /source-speed/samples (公开, 限流) —— 安卓播放器源测速结果上报。
+// 每次「测速」一轮一批(每源一条样本); 落库 source_speed_sample(30 天滚动保留),
+// 供采集源管理页的 P90 延时标记。只认已知采集源 id(服务层过滤)。
+func (h *Handlers) SourceSpeedReport(c *gin.Context) {
+	var body struct {
+		Samples []service.PlayerSpeedItem `json:"samples"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil || len(body.Samples) == 0 || len(body.Samples) > 200 {
+		dto.Error(c, http.StatusBadRequest, "invalid body")
+		return
+	}
+	if err := h.Manage.RecordPlayerSpeeds(c.Request.Context(), body.Samples); err != nil {
+		dto.Fail(c, err)
+		return
+	}
+	dto.NoContent(c)
+}

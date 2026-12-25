@@ -50,6 +50,8 @@ func Register(r *gin.Engine, h *handler.Handlers, us *service.UserService, cfg *
 	// APK 版本协商：可选鉴权 —— 带了有效 token 才可能命中灰度白名单，没带照常返回稳定版。
 	v1.GET("/app/version/latest", middleware.OptionalAuthToken(us), h.VersionLatest)
 	v1.POST("/telemetry/events", middleware.RateLimit("telemetry", 60, 20), h.TelemetryIngest)
+	// 采集源测速样本上报(公开, 限流): 安卓播放器每轮源测速一批 → 采集源管理页 P90 延时。
+	v1.POST("/source-speed/samples", middleware.RateLimit("srcspeed", 60, 20), h.SourceSpeedReport)
 	// 在线心跳上报(公开, 限流): 播放器/页面每 30s 上报一次 {sid, watching}, 供后台在线统计。
 	v1.POST("/online/heartbeat", middleware.RateLimit("onlinehb", 60, 30), h.OnlineHeartbeat)
 

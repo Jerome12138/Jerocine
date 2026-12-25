@@ -33,21 +33,22 @@ var siteURLRe = regexp.MustCompile(`^https?://\S+$`)
 // ManageService 后台 CRUD 编排(瘦层: 委派仓储 + 缓存失效)。
 // 注: cron 实际调度注册、采集源深度校验、手动加片的多源补全 与采集引擎耦合, 留待引擎里程碑接入。
 type ManageService struct {
-	sources  repository.CollectSourceRepository
-	crons    repository.CronTaskRepository
-	siteCfg  repository.SiteConfigRepository
-	versions repository.AppVersionRepository
-	files    repository.FileRepository
-	category repository.CategoryRepository
-	search   repository.SearchRepository
-	movie    repository.MovieRepository
-	play     repository.PlaySourceRepository
-	tx       repository.TxManager
-	users    *UserService
-	blob     blobstore.BlobStore
-	health   repository.SourceHealthRepository
-	prober   *spider.Fetcher
-	tmdb     *tmdb.Client // TMDB key 保存前验真
+	sources      repository.CollectSourceRepository
+	crons        repository.CronTaskRepository
+	siteCfg      repository.SiteConfigRepository
+	versions     repository.AppVersionRepository
+	files        repository.FileRepository
+	category     repository.CategoryRepository
+	search       repository.SearchRepository
+	movie        repository.MovieRepository
+	play         repository.PlaySourceRepository
+	tx           repository.TxManager
+	users        *UserService
+	blob         blobstore.BlobStore
+	health       repository.SourceHealthRepository
+	speedSamples repository.SourceSpeedSampleRepository // 测速样本(P90/30天保留)
+	prober       *spider.Fetcher
+	tmdb         *tmdb.Client // TMDB key 保存前验真
 	// OnTMDBKeyChange key 保存/清除后的回调(组合根接 backdropSvc.Kick): 新 key 立即参与下一轮回填。
 	OnTMDBKeyChange func()
 
@@ -64,13 +65,14 @@ func NewManageService(
 	search repository.SearchRepository, movie repository.MovieRepository,
 	play repository.PlaySourceRepository,
 	health repository.SourceHealthRepository,
+	speedSamples repository.SourceSpeedSampleRepository,
 	tx repository.TxManager, users *UserService, blob blobstore.BlobStore,
 	tmdbc *tmdb.Client,
 ) *ManageService {
 	return &ManageService{
 		sources: sources, crons: crons, siteCfg: siteCfg, versions: versions,
 		files: files, category: category, search: search, movie: movie, play: play,
-		health: health, tx: tx, users: users, blob: blob, tmdb: tmdbc,
+		health: health, speedSamples: speedSamples, tx: tx, users: users, blob: blob, tmdb: tmdbc,
 		prober: spider.NewFetcherWithTimeout(probeTimeout),
 	}
 }
@@ -107,6 +109,13 @@ const (
 	healthFailThreshold = 3                // 连续失败达此次数 → 自动停采
 	healthCheckInterval = time.Hour        // 定时健康检查间隔(代码默认 1h)
 	healthInitialDelay  = 90 * time.Second // 启动后首次检查延迟(避免冷启动抖动)
+
+	// 测速样本(2026-12-25): 每次测速存一条, 用于每源 P90 延时; 滚动保留 30 天。
+	// kind: api=服务端测采集 / play=浏览器端测播放 / app=安卓播放器源测速
+	speedSampleRetention = 30 * 24 * time.Hour
+	SpeedKindAPI         = "api"
+	SpeedKindPlay        = "play"
+	SpeedKindApp         = "app"
 )
 
 // UploadImage 保存上传图片到 BlobStore + files 元数据, 返回记录。
@@ -681,6 +690,9 @@ type SourceHealthView struct {
 	PlayLatencyWeb int64  `json:"playLatencyWeb"`
 	PlayCheckedAt  int64  `json:"playCheckedAt"`
 	SampleM3u8     string `json:"sampleM3u8"` // 样本 m3u8(端侧播放测速用)
+	// 测速样本 P90(2026-12-25): 近 30 天「成功且延时>0」样本的 P90 延时与样本数(0=无样本)。
+	P90Ms      int64 `json:"p90Ms"`
+	P90Samples int   `json:"p90Samples"`
 }
 
 // ListHealth 健康度面板: 全部采集源左连健康快照(无快照 → unknown)。
@@ -702,12 +714,27 @@ func (s *ManageService) ListHealth(ctx context.Context) ([]SourceHealthView, err
 	if s.play != nil {
 		collected = s.siteCollected(ctx)
 	}
+	// 测速样本 P90: 近 30 天各源成功样本的延时 P90 + 样本数(SQL 窗口函数聚合, 仓储缺失/失败 → 空 map)。
+	p90s, p90cnt := map[string]int64{}, map[string]int{}
+	if s.speedSamples != nil {
+		if rows, e := s.speedSamples.P90Since(ctx, time.Now().Add(-speedSampleRetention).UnixMilli()); e == nil {
+			for _, row := range rows {
+				if row.SourceId == "" {
+					continue
+				}
+				p90s[row.SourceId] = row.P90Ms
+				p90cnt[row.SourceId] = row.Samples
+			}
+		} else {
+			log.Printf("speed p90 query: %v", e)
+		}
+	}
 	out := make([]SourceHealthView, 0, len(srcs))
 	for _, src := range srcs {
 		v := SourceHealthView{
 			Id: src.Id, Name: src.Name, State: src.State == entity.StateEnabled,
 			Grade: src.Grade, IsMaster: src.Grade == entity.GradeMaster, Status: entity.HealthUnknown,
-			Collected: collected[src.Id],
+			Collected: collected[src.Id], P90Ms: p90s[src.Id], P90Samples: p90cnt[src.Id],
 		}
 		if h, ok := hm[src.Id]; ok {
 			if h.Status != "" {
@@ -736,15 +763,71 @@ func (s *ManageService) ListHealth(ctx context.Context) ([]SourceHealthView, err
 
 // recordHealth 把一次探测结果合并进健康度并持久化(健康设施故障只记日志, 不影响测速)。
 func (s *ManageService) recordHealth(ctx context.Context, id string, res CollectTestResult) {
+	now := time.Now().UnixMilli()
 	if s.health == nil {
 		return
 	}
 	prev, _ := s.health.Get(ctx, id) // 未命中 prev=nil
-	h := applyHealth(prev, res, healthFailThreshold, time.Now().UnixMilli())
+	h := applyHealth(prev, res, healthFailThreshold, now)
 	h.SourceId = id
 	if err := s.health.Upsert(ctx, h); err != nil {
 		log.Printf("recordHealth %s: %v", id, err)
 	}
+	// 每次测采集也存一条样本(2026-12-25): 供 P90 延时统计(30 天滚动)。
+	s.appendSpeedSamples(ctx, []entity.SourceSpeedSample{{
+		SourceId: id, Kind: SpeedKindAPI, Ok: res.Ok, LatencyMs: res.LatencyMs, CreatedAt: now,
+	}})
+}
+
+// appendSpeedSamples 写入测速样本(失败只记日志, 不影响主流程)。
+func (s *ManageService) appendSpeedSamples(ctx context.Context, samples []entity.SourceSpeedSample) {
+	if s.speedSamples == nil || len(samples) == 0 {
+		return
+	}
+	if err := s.speedSamples.Insert(ctx, samples); err != nil {
+		log.Printf("recordSpeedSamples: %v", err)
+	}
+}
+
+// PlayerSpeedItem 安卓播放器一次测速的单个源结果(上报口径)。
+type PlayerSpeedItem struct {
+	SourceId  string `json:"sourceId"`
+	Ok        bool   `json:"ok"`
+	ElapsedMs int64  `json:"elapsedMs"`
+}
+
+// RecordPlayerSpeeds 存安卓播放器一轮源测速的结果(每次测速一批, 每源一条样本)。
+// 只收已知采集源的 source_id(源表不存在的 tid 直接丢弃, 不让脏 id 堆进样本表)。
+func (s *ManageService) RecordPlayerSpeeds(ctx context.Context, items []PlayerSpeedItem) error {
+	if s.speedSamples == nil || len(items) == 0 {
+		return nil
+	}
+	srcs, err := s.sources.List(ctx, false)
+	if err != nil {
+		return err
+	}
+	known := make(map[string]struct{}, len(srcs))
+	for _, src := range srcs {
+		known[src.Id] = struct{}{}
+	}
+	now := time.Now().UnixMilli()
+	out := make([]entity.SourceSpeedSample, 0, len(items))
+	for _, it := range items {
+		if it.SourceId == "" || it.ElapsedMs < 0 || it.ElapsedMs > 600_000 {
+			continue
+		}
+		if _, ok := known[it.SourceId]; !ok {
+			continue
+		}
+		out = append(out, entity.SourceSpeedSample{
+			SourceId: it.SourceId, Kind: SpeedKindApp, Ok: it.Ok,
+			LatencyMs: it.ElapsedMs, CreatedAt: now,
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return s.speedSamples.Insert(ctx, out)
 }
 
 // applyHealth 纯函数: 把本次探测结果合并进上次健康快照(便于单测)。
@@ -836,6 +919,10 @@ func (s *ManageService) RecordPlayLatency(ctx context.Context, id string, ms int
 	if err := s.health.Upsert(ctx, h); err != nil {
 		return err
 	}
+	// 每次测播放也存一条样本(2026-12-25, P90 统计用)。
+	s.appendSpeedSamples(ctx, []entity.SourceSpeedSample{{
+		SourceId: id, Kind: SpeedKindPlay, Ok: ms > 0, LatencyMs: ms, CreatedAt: now,
+	}})
 	return nil
 }
 
@@ -879,6 +966,14 @@ func (s *ManageService) runHealthCheck(ctx context.Context) {
 	if err != nil {
 		log.Printf("scheduled health check: %v", err)
 		return
+	}
+	// 测速样本滚动保留 30 天: 每轮巡检顺带清理过期样本(2026-12-25)。
+	if s.speedSamples != nil {
+		if n, e := s.speedSamples.DeleteBefore(ctx, time.Now().Add(-speedSampleRetention).UnixMilli()); e != nil {
+			log.Printf("speed samples cleanup: %v", e)
+		} else if n > 0 {
+			log.Printf("speed samples cleanup: removed %d expired rows", n)
+		}
 	}
 	okN := 0
 	for _, r := range res {

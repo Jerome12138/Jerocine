@@ -90,7 +90,7 @@ func (f *fakeSourcesEmpty) List(context.Context, bool) ([]entity.CollectSource, 
 
 func newManageForRows(m *entity.Movie, p *fakePlayRows) *ManageService {
 	return NewManageService(&fakeSourcesEmpty{}, nil, nil, nil, nil, nil, nil,
-		&fakeMovieRows{m: m}, p, nil, nil, nil, nil, nil)
+		&fakeMovieRows{m: m}, p, nil, nil, nil, nil, nil, nil)
 }
 
 func row(id int64, key string, dup int8, n int, upd int64) entity.MoviePlaySource {
