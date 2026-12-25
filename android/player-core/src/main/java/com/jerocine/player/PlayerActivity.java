@@ -137,13 +137,14 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
     // 包内可见: PlayerDialogHelper 的弹幕设置面板同文件读写(2026-12-25 M3)
     static final String PLAYER_PREFS_FILE = "jerocine";
     private static final String PREF_BUFFER_PARALLEL = "buffer_parallel_enabled";
-    /** 弹幕开关持久化(2026-12-25 M1): 默认开(对齐 web jc-danmaku 默认值), 键名只在此定义一次。 */
+    /** 弹幕开关持久化(2026-12-25 M1): 键名只在此定义一次。默认**关**（对齐 web jc-danmaku: 2026-10-26 起默认关）。 */
     static final String PREF_DANMU_ENABLED = "danmu_enabled";
     // 弹幕设置面板持久化(M3, 2026-12-25): 包内可见 —— PlayerDialogHelper 的设置弹窗同文件读写
-    /** 透明度(%); 字号/速度存千分位(scale×1000); 显示区域存「底部预留 %」。 */
+    /** 透明度(%); 字号/速度存千分位(scale×1000); 显示区域存「占屏高 %」(2026-12-25 改语义)。 */
     static final String PREF_DANMU_OPACITY = "danmu_opacity";
     static final String PREF_DANMU_FONT = "danmu_font";
-    static final String PREF_DANMU_AREA = "danmu_area";
+    /** ⚠️ 新 key：旧 "danmu_area" 存的是「底部预留%」(0=满屏…)，语义不同 —— 不读旧 key，默认半屏。 */
+    static final String PREF_DANMU_AREA = "danmu_area_pct";
     static final String PREF_DANMU_SPEED = "danmu_speed";
 
     /** 进程内单例, 避免重开时 "Another SimpleCache instance" 报错 — 进程级资源, 必须静态. */
@@ -221,8 +222,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
     private PlayerDanmuOverlay danmuOverlay;
     /** 弹幕数据助手（聚合接口拉取 + 池缓存, 见 PlayerDanmuHelper）。 */
     private PlayerDanmuHelper danmuHelper;
-    /** 用户级总开关（SharedPreferences "jerocine"/danmu_enabled, 默认开对齐 web）。 */
-    private boolean danmuEnabled = true;
+    /** 用户级总开关（SharedPreferences "jerocine"/danmu_enabled, 默认关对齐 web）。 */
+    private boolean danmuEnabled = false;
     /** 当前集是否确认有弹幕: null=未知(拉取中/未拉), false=确认无(弱化按钮+点击提示), true=有。 */
     private Boolean danmuAvailableForCurrent;
     /** 底栏「弹幕」按钮（弱化渲染用, PlayerView 控制视图懒加载现取）。 */
@@ -1534,7 +1535,7 @@ private static String failedRequestUrl(Throwable error) {
         master.flame.danmaku.ui.widget.DanmakuView dv = findViewById(R.id.jc_danmaku_view);
         danmuOverlay = new PlayerDanmuOverlay(dv);
         danmuEnabled = getSharedPreferences(PLAYER_PREFS_FILE, MODE_PRIVATE)
-                .getBoolean(PREF_DANMU_ENABLED, true);
+                .getBoolean(PREF_DANMU_ENABLED, false); // 默认关（对齐 web jc-danmaku 默认 false）
         danmuOverlay.setEnabled(danmuEnabled);
         applyDanmuPrefsToOverlay();
         danmuHelper = createDanmuHelper();
@@ -1547,12 +1548,11 @@ private static String failedRequestUrl(Throwable error) {
         android.content.SharedPreferences p = getSharedPreferences(PLAYER_PREFS_FILE, MODE_PRIVATE);
         int opacity = p.getInt(PREF_DANMU_OPACITY, DanmuSettingsPresets.OPACITY_DEFAULT);
         int font = p.getInt(PREF_DANMU_FONT, DanmuSettingsPresets.FONT_MILLI_DEFAULT);
-        int area = p.getInt(PREF_DANMU_AREA, DanmuSettingsPresets.AREA_BOTTOM_PCT_DEFAULT);
+        int area = p.getInt(PREF_DANMU_AREA, DanmuSettingsPresets.AREA_PCT_DEFAULT);
         int speed = p.getInt(PREF_DANMU_SPEED, DanmuSettingsPresets.SPEED_MILLI_DEFAULT);
         danmuOverlay.setOpacity(opacity / 100f);
         danmuOverlay.setTextScale(font / 1000f);
-        int screenH = getResources().getDisplayMetrics().heightPixels;
-        danmuOverlay.setBottomMarginPx(Math.round(screenH * (area / 100f)));
+        danmuOverlay.setAreaPercent(area);
         danmuOverlay.setSpeedFactor(speed / 1000f);
     }
 
@@ -1572,7 +1572,9 @@ private static String failedRequestUrl(Throwable error) {
                     // 空/失败也算结果: 弱化按钮 + 点击提示「无弹幕」(2026-12-25)
                     danmuAvailableForCurrent = !items.isEmpty();
                     renderDanmuWeak(!items.isEmpty());
-                    if (!items.isEmpty() && danmuOverlay != null && session.player != null) {
+                    // 空列表也要灌（2026-12-25 审查）: 切到无弹幕的集/拉取失败时清掉上一集残留的
+                    // drawTask 弹幕; 原只认 !isEmpty → 旧集弹幕会继续在新集时间轴上画。
+                    if (danmuOverlay != null && session.player != null) {
                         danmuOverlay.setEpisode(items, session.player.getCurrentPosition());
                     }
                 });

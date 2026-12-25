@@ -140,4 +140,28 @@ public class PlayerDanmuHelperGuardsTest {
         assertTrue("必须逐条赋唯一 index（否则同时间戳被 TreeSet 当重复丢弃）",
                 s.contains("d.index = seq++"));
     }
+
+    @Test
+    public void overlay_alwaysPreventsOverlapping_noConfig() throws Exception {
+        // 2026-12-25 用户口径: 防重叠固定开、不做配置项（不加设置行/偏好键）
+        String s = src("src/main/java/com/jerocine/player/PlayerDanmuOverlay.java");
+        assertTrue("必须调用 ctx.setOverlapping(map)（DFM 防重叠配置）", s.contains("ctx.setOverlapping(preventOverlap)"));
+        assertTrue("四类都要开防重叠（SCROLL_RL/LR + FIX_TOP/BOTTOM）",
+                s.contains("preventOverlap.put(BaseDanmaku.TYPE_SCROLL_RL, true)")
+                        && s.contains("preventOverlap.put(BaseDanmaku.TYPE_SCROLL_LR, true)")
+                        && s.contains("preventOverlap.put(BaseDanmaku.TYPE_FIX_TOP, true)")
+                        && s.contains("preventOverlap.put(BaseDanmaku.TYPE_FIX_BOTTOM, true)"));
+        String a = src("src/main/java/com/jerocine/player/PlayerActivity.java");
+        String d = src("src/main/java/com/jerocine/player/PlayerDialogHelper.java");
+        assertFalse("防重叠不得有偏好键配置项", a.contains("PREF_DANMU_OVERLAP") || a.contains("danmu_overlap_guard"));
+        assertFalse("防重叠不得有设置面板行", d.contains("防重叠"));
+    }
+
+    @Test
+    public void activity_danmuDefaultOff_likeWeb() throws Exception {
+        // 2026-12-25 用户口径: 新用户初始关闭（对齐 web jc-danmaku 默认 false）
+        String a = src("src/main/java/com/jerocine/player/PlayerActivity.java");
+        assertTrue("PREF_DANMU_ENABLED 缺省值必须为 false(新用户默认关)",
+                a.contains("getBoolean(PREF_DANMU_ENABLED, false)"));
+    }
 }

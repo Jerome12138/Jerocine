@@ -450,7 +450,7 @@ public class PlayerDialogHelper {
         int fontIdx = DanmuSettingsPresets.fontIndex(prefs.getInt(
                 PlayerActivity.PREF_DANMU_FONT, DanmuSettingsPresets.FONT_MILLI_DEFAULT));
         int areaIdx = DanmuSettingsPresets.areaIndex(prefs.getInt(
-                PlayerActivity.PREF_DANMU_AREA, DanmuSettingsPresets.AREA_BOTTOM_PCT_DEFAULT));
+                PlayerActivity.PREF_DANMU_AREA, DanmuSettingsPresets.AREA_PCT_DEFAULT));
         int speedIdx = DanmuSettingsPresets.speedIndex(prefs.getInt(
                 PlayerActivity.PREF_DANMU_SPEED, DanmuSettingsPresets.SPEED_MILLI_DEFAULT));
 
@@ -500,7 +500,7 @@ public class PlayerDialogHelper {
         ll.addView(presetRow2);
         LinearLayout presetRow3 = makePresetRow(pad, "显示区域", DanmuSettingsPresets.AREA_LABELS, areaIdx, idx -> {
             session.host().onDanmuSettingChanged(PlayerActivity.PREF_DANMU_AREA,
-                    DanmuSettingsPresets.AREA_BOTTOM_PCT[idx]);
+                    DanmuSettingsPresets.AREA_PCT[idx]);
         });
         danmuRows.add(presetRow3);
         ll.addView(presetRow3);

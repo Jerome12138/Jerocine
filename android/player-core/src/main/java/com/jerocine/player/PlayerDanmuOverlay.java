@@ -53,12 +53,25 @@ public final class PlayerDanmuOverlay {
         float density = view.getResources().getDisplayMetrics().density;
         ctx.setDanmakuStyle(IDisplayer.DANMAKU_STYLE_STROKEN, 2.5f * density)
                 .setDuplicateMergingEnabled(false);
-        // 同屏密度上限（低配投影仪软渲染画像, 见调研文档 §5）: 滚动 18 行, 顶部/底部各 6 行
+        // 同屏密度上限（低配投影仪软渲染画像, 见调研文档 §5）——注意 DFM 的 maximumLines 实为
+        // 「同屏条数上限」(RetainerState.lines 是遍历到的同屏弹幕条数, 不是行号): 滚动 18 条, 顶/底各 6 条
         java.util.Map<Integer, Integer> maxLines = new java.util.HashMap<>();
         maxLines.put(BaseDanmaku.TYPE_SCROLL_RL, 18);
         maxLines.put(BaseDanmaku.TYPE_FIX_TOP, 6);
         maxLines.put(BaseDanmaku.TYPE_FIX_BOTTOM, 6);
         ctx.setMaximumLines(maxLines);
+        // 行间距(DFM setDanmakuMargin 的**真实语义**: next 行 top = 上一行 bottom + margin)。
+        // 2026-12-25 真机教训: 曾把「显示区域」按屏高% 当 margin 传 → 3/4屏=270px 行距只装得下 4 行,
+        // 超界又回落 topPos=allMarginTop 叠画 → 「从头到底四行 + 每行重叠」。区域改用 setAreaPercent 裁图层高。
+        // 防重叠（2026-12-25）：固定开、不做配置项 —— 调慢速度后同屏时长变长，跑道排满时 DFM 会回落
+        // 顶部叠画（用户报「很多弹幕会重叠」）。setOverlapping 注册 1019_Filter：willHit 的就直接不画。
+        java.util.Map<Integer, Boolean> preventOverlap = new java.util.HashMap<>();
+        preventOverlap.put(BaseDanmaku.TYPE_SCROLL_RL, true);
+        preventOverlap.put(BaseDanmaku.TYPE_SCROLL_LR, true);
+        preventOverlap.put(BaseDanmaku.TYPE_FIX_TOP, true);
+        preventOverlap.put(BaseDanmaku.TYPE_FIX_BOTTOM, true);
+        ctx.setOverlapping(preventOverlap); // 等价 preventOverlapping(map)
+        ctx.setDanmakuMargin(Math.round(4 * density));
         // 关掉 DFM 的位图绘制缓存（2026-12-25，低配投影仪内存防线）:
         // DFM 默认给每条滚动弹幕建 ARGB_8888 位图缓存, 整集几千条 × 数十 KB 就是数百 MB 峰值。
         // 注：同日「点弹幕闪退」的真因是设置面板双 parent(见 PlayerDialogHelper 透明度行), 已修;
@@ -173,16 +186,30 @@ public final class PlayerDanmuOverlay {
         ctx.setDanmakuTransparency(alpha01);
     }
 
-    /** 字号缩放（1.0 = 基准 28dp）—— 即时生效。 */
+    /** 字号缩放（1.0 = 基准 20dp，2026-12-25 用户口径标准稍小）—— 即时生效。 */
     public void setTextScale(float scale) {
         if (ctx == null) return;
         ctx.setScaleTextSize(scale);
     }
 
-    /** 显示区域 —— 底部预留像素（0 = 满屏）。 */
-    public void setBottomMarginPx(int px) {
-        if (ctx == null) return;
-        ctx.setDanmakuMargin(px);
+    /**
+     * 显示区域（占屏高 %，顶对齐）：**裁 DanmakuView 高度**实现。
+     *
+     * <p>DFM 的 setDanmakuMargin 是行间距不是区域（见构造器注释）；给它传 screenH*% 会把行距
+     * 撑大 → 只装 4 行 + 超界叠画。裁高后 DFM 的 disp.height 变小（onLayout → notifyDispSizeChanged
+     * → setSize），行数按现实高度自动排，且都在上部。
+     */
+    public void setAreaPercent(int pct) {
+        if (view == null) return;
+        int p = Math.max(10, Math.min(100, pct));
+        android.view.ViewGroup.LayoutParams lp = view.getLayoutParams();
+        if (lp == null) return;
+        int screenH = view.getResources().getDisplayMetrics().heightPixels;
+        int target = Math.max(1, Math.round(screenH * (p / 100f)));
+        if (lp.height != target) {
+            lp.height = target;
+            view.setLayoutParams(lp);
+        }
     }
 
     /** 滚动速度系数（&lt;1 慢 / &gt;1 快）。 */
@@ -237,7 +264,7 @@ public final class PlayerDanmuOverlay {
 
     private BaseDanmakuParser buildParser(List<PlayerDanmuHelper.DanmuItem> items) {
         final float density = view.getResources().getDisplayMetrics().density;
-        final float textSizePx = 28f * density; // ≈28dp, TV 1080p 下约占屏高 5%
+        final float textSizePx = 20f * density; // 基准 20dp（2026-12-25 用户口径：标准稍小，原 22dp）
         return new BaseDanmakuParser() {
             @Override
             protected IDanmakus parse() {
