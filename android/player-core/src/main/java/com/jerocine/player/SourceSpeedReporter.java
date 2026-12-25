@@ -17,15 +17,18 @@ import okhttp3.Response;
  * 供「采集源管理」页标记每源近 30 天延时 P90。
  *
  * <p>fire-and-forget：独立守护线程发一次请求，任何失败静默（测速主流程不受影响）。
- * 只带 sourceId（源表 id = 采集源 site id，如 src_lz）+ ok + elapsedMs；不带 URL。
+ * 带 sourceId（**采集源 id**，如 src_lz —— sources[].id 是「采集源id:playFrom」复合键，
+ * 这里取 ':' 前段归一，否则服务端按采集源 id 校不中会整批丢弃）+ ok + elapsedMs
+ * + resolution（探测解析到的分辨率，空不传）；不带 URL。
  */
 public final class SourceSpeedReporter {
 
     private SourceSpeedReporter() {}
 
     /**
-     * 构建上报 JSON：{@code {"samples":[{"sourceId":"src_lz","ok":true,"elapsedMs":123}]}}。
+     * 构建上报 JSON：{@code {"samples":[{"sourceId":"src_lz","ok":true,"elapsedMs":123,"resolution":"1920x1080"}]}}。
      * results 与 sources 同序同长；越界/空 id 跳过；负耗时夹到 0（超时兜底值 -1）。
+     * sourceId 取复合键 ':' 前段（采集源 id）；resolution 空串不写该字段。
      */
     static String buildJson(List<PlayerSession.SourceData> sources,
                             List<SourceSpeedRanker.Result> results) {
@@ -34,18 +37,28 @@ public final class SourceSpeedReporter {
             for (SourceSpeedRanker.Result r : results) {
                 if (r == null || r.sourceIndex < 0 || r.sourceIndex >= sources.size()) continue;
                 PlayerSession.SourceData sd = sources.get(r.sourceIndex);
-                String id = sd == null ? null : sd.id;
+                String id = canonicalSourceId(sd == null ? null : sd.id);
                 if (id == null || id.isEmpty()) continue;
                 JsonObject o = new JsonObject();
                 o.addProperty("sourceId", id);
                 o.addProperty("ok", r.ok);
                 o.addProperty("elapsedMs", Math.max(0L, r.elapsedMs));
+                if (r.resolution != null && !r.resolution.isEmpty()) {
+                    o.addProperty("resolution", r.resolution);
+                }
                 arr.add(o);
             }
         }
         JsonObject root = new JsonObject();
         root.add("samples", arr);
         return root.toString();
+    }
+
+    /** 视频源 id 复合键（采集源id:playFrom）→ 采集源 id（':' 前段）；无 ':' 原样返回。 */
+    static String canonicalSourceId(String id) {
+        if (id == null) return null;
+        int i = id.indexOf(':');
+        return i > 0 ? id.substring(0, i) : id;
     }
 
     /** 异步上报（一轮测速一条请求）；失败/无样本静默。 */

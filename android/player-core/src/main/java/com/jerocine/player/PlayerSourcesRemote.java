@@ -98,6 +98,7 @@ public final class PlayerSourcesRemote {
                 sd.id = asStr(src, "id");
                 String nm = asStr(src, "name");
                 sd.name = nm.isEmpty() ? ("源 " + (i + 1)) : nm;
+                sd.tier = asStr(src, "tier"); // 质量档位（2026-12-25，未评 = ""）
                 JsonElement epsEl = src.get("episodes");
                 if (epsEl != null && epsEl.isJsonArray()) {
                     JsonArray eps = epsEl.getAsJsonArray();

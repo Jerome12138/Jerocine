@@ -195,4 +195,30 @@ public class PlayerUrlsTest {
         // base 连 scheme 都没有 + ref 带非法字符(java.net.URI 拒绝, 手工兜底也找不到 "://")
         assertNull(PlayerUrls.absolutize("a b.m3u8", "not-a-url"));
     }
+
+    // ---- maxResolution（2026-12-25，源测速记分辨率）----
+
+    @Test
+    public void maxResolution_picksHighestVariant() {
+        String master = "#EXTM3U\n"
+                + "#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=1280x720,CODECS=\"avc1.4d401f\"\n"
+                + "720p/index.m3u8\n"
+                + "#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1920x1080,CODECS=\"avc1.640028\"\n"
+                + "1080p/index.m3u8\n"
+                + "#EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=640x360\n"
+                + "360p/index.m3u8\n";
+        assertEquals("1920x1080", PlayerUrls.maxResolution(master.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    public void maxResolution_missingOrMediaList_returnsEmpty() {
+        // 媒体级清单（只有 #EXTINF，没有 RESOLUTION 属性）→ ""
+        String media = "#EXTM3U\n#EXTINF:9.0,\nseg-1.ts\n";
+        assertEquals("", PlayerUrls.maxResolution(media.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertEquals("", PlayerUrls.maxResolution(null));
+        assertEquals("", PlayerUrls.maxResolution(new byte[0]));
+        // 有 STREAM-INF 但没有 RESOLUTION 属性 → ""
+        String noRes = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nlow.m3u8\n";
+        assertEquals("", PlayerUrls.maxResolution(noRes.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
 }

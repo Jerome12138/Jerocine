@@ -38,11 +38,18 @@ public final class SourceSpeedRanker {
         public final int sourceIndex;
         public final boolean ok;
         public final long elapsedMs;
+        /** 探测时从 master 清单读到的最高分辨率（如 1920x1080）；无/未解析到 → ""（2026-12-25）。 */
+        public final String resolution;
 
         public Result(int sourceIndex, boolean ok, long elapsedMs) {
+            this(sourceIndex, ok, elapsedMs, "");
+        }
+
+        public Result(int sourceIndex, boolean ok, long elapsedMs, String resolution) {
             this.sourceIndex = sourceIndex;
             this.ok = ok;
             this.elapsedMs = elapsedMs;
+            this.resolution = resolution == null ? "" : resolution;
         }
     }
 

@@ -46,8 +46,6 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.PlayerView;
 
 import com.jerocine.player.download.DownloadEngine;
-import com.jerocine.player.ui.JcVisual;
-import com.jerocine.shell.motion.VisualTier;
 
 import org.json.JSONObject;
 
@@ -508,10 +506,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
      */
     private LoadControl buildLoadControl(String mode) {
         boolean peak = PeakWindow.isPeak(System.currentTimeMillis(), TimeZone.getDefault());
-        // 低配档(LITE, 2026-12-25): 堆内存优先 —— 缓冲参数压一档、不吃高峰放大。
-        boolean lite = JcVisual.currentTier() == VisualTier.LITE;
-        PlayerLoadControlPolicy p = PlayerLoadControlPolicy.resolve("local".equals(mode), peak, lite);
-        android.util.Log.i("JcLoadControl", "mode=" + mode + " peak=" + peak + " lite=" + lite
+        // 缓冲参数不按设备档位区分（2026-12-25 用户口径：不要为 LITE 降缓冲，会影响播放体验）。
+        PlayerLoadControlPolicy p = PlayerLoadControlPolicy.resolve("local".equals(mode), peak);
+        android.util.Log.i("JcLoadControl", "mode=" + mode + " peak=" + peak
                 + " buffer=" + p.minBufferMs() + "/" + p.maxBufferMs() + "/"
                 + p.bufferForPlaybackMs() + "/" + p.bufferForPlaybackAfterRebufferMs()
                 + " back=" + p.backBufferMs());
@@ -2172,6 +2169,9 @@ private static String failedRequestUrl(Throwable error) {
                 continue;
             }
             PlayerSession.SourceData tgt = sources.get(r.sourceIndex);
+            // 自动切源只在优选源（2026-12-25 用户口径）: tier 非 preferred 的源不进候选
+            // （未评/普通/较差一律不进；当前源的结果上方已保留，供 pickBest 的 margin 比较）。
+            if (!SourceTier.isPreferred(tgt.tier)) continue;
             if (AlignGate.canAutoSwitch(curEp, cur.epids, cur.titles, tgt.epids, tgt.titles)) {
                 out.add(r);
                 alignable++;

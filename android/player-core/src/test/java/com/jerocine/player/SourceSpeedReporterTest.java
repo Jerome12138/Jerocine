@@ -26,21 +26,25 @@ public class SourceSpeedReporterTest {
 
     @Test
     public void buildJson_pairsByIndex_andIncludesAllFields() {
-        List<PlayerSession.SourceData> sources = Arrays.asList(src("src_lz"), src("src_bf"));
+        List<PlayerSession.SourceData> sources = Arrays.asList(src("src_lz:lzm3u8"), src("src_bf"));
         List<SourceSpeedRanker.Result> results = Arrays.asList(
-                new SourceSpeedRanker.Result(0, true, 456L),
+                new SourceSpeedRanker.Result(0, true, 456L, "1920x1080"),
                 new SourceSpeedRanker.Result(1, false, 6000L));
         JsonObject root = JsonParser.parseString(
                 SourceSpeedReporter.buildJson(sources, results)).getAsJsonObject();
         JsonArray arr = root.getAsJsonArray("samples");
         assertEquals(2, arr.size());
         JsonObject a = arr.get(0).getAsJsonObject();
+        // 复合键 src_lz:lzm3u8 → 采集源 id src_lz（服务端按采集源 id 校验）
         assertEquals("src_lz", a.get("sourceId").getAsString());
         assertTrue(a.get("ok").getAsBoolean());
         assertEquals(456L, a.get("elapsedMs").getAsLong());
+        assertEquals("1920x1080", a.get("resolution").getAsString());
         JsonObject b = arr.get(1).getAsJsonObject();
         assertEquals("src_bf", b.get("sourceId").getAsString());
         assertEquals(6000L, b.get("elapsedMs").getAsLong());
+        // 无分辨率 → 不写 resolution 字段
+        assertTrue(!b.has("resolution"));
     }
 
     @Test

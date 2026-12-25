@@ -61,4 +61,38 @@ public class SourceDisplayOrderTest {
         assertEquals(0, SourceDisplayOrder.displayIndexOf(new int[]{1, 2}, 9));
         assertEquals(0, SourceDisplayOrder.displayIndexOf(null, 0));
     }
+
+    // ---- 优选源永远显示在前面（2026-12-25）----
+
+    @Test
+    public void preferredSourcesAlwaysFirst_evenIfSlowerOrFailed() {
+        String[] ids = {"a", "b", "c", "d"};
+        Map<String, SourceSpeedRanker.Result> byId = new HashMap<>();
+        byId.put("a", ok(0, 100));      // 最快但非优选
+        byId.put("b", ok(1, 900));      // 优选（较慢）
+        byId.put("c", fail(2));         // 优选（测速失败）—— 仍排在非优选前
+        byId.put("d", ok(3, 200));      // 非优选
+        java.util.Set<String> preferred = new java.util.HashSet<>(java.util.Arrays.asList("b", "c"));
+        int[] order = SourceDisplayOrder.order(ids, byId, preferred);
+        // 优选组（c 失败在 b 后? 组内仍按测速规则: 成功 b(900) → 失败 c）→ 非优选组: a(100) → d(200)
+        assertArrayEquals(new int[]{1, 2, 0, 3}, order);
+    }
+
+    @Test
+    public void preferredSources_withoutSpeedData_stillFirst() {
+        String[] ids = {"s0", "s1", "s2"};
+        int[] order = SourceDisplayOrder.order(ids, null,
+                new java.util.HashSet<>(java.util.Arrays.asList("s2")));
+        assertArrayEquals(new int[]{2, 0, 1}, order);
+    }
+
+    @Test
+    public void nullPreferred_keepsLegacyOrdering() {
+        String[] ids = {"a", "b"};
+        Map<String, SourceSpeedRanker.Result> byId = new HashMap<>();
+        byId.put("a", ok(0, 900));
+        byId.put("b", ok(1, 100));
+        // 无优选信息 → 旧规则（快者在前）
+        assertArrayEquals(new int[]{1, 0}, SourceDisplayOrder.order(ids, byId, null));
+    }
 }

@@ -121,6 +121,11 @@ public class PlayerSession {
          * 老调用方不带该字段时为全空串（长度与 urls 对齐）⇒ 行为与改动前一致。
          */
         public final ArrayList<String> epids = new ArrayList<>();
+        /**
+         * 采集源质量档位（2026-12-25）：服务端 sources[].tier 原样透传
+         * （preferred 优选 / normal / poor / 空=未评）；见 {@link SourceTier}。
+         */
+        public String tier = "";
     }
 
     private final Host host;

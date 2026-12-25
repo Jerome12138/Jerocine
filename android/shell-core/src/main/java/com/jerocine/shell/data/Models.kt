@@ -65,7 +65,9 @@ data class Episode(
 data class PlaySource(
     val id: String = "",
     val name: String = "",
-    val episodes: List<Episode> = emptyList()
+    val episodes: List<Episode> = emptyList(),
+    /** 采集源质量档位（2026-12-25, 服务端评定）：preferred 优选 / normal / poor / 空=未评。 */
+    val tier: String = ""
 )
 
 @Serializable

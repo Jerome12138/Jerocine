@@ -190,8 +190,13 @@ public class PlayerDialogHelper {
     private java.util.List<com.jerocine.player.ui.JcDialogItem> buildSourceRows(int curEp) {
         int n = session.sourceList.size();
         String[] ids = new String[n];
-        for (int i = 0; i < n; i++) ids[i] = session.sourceList.get(i).id;
-        sourceDisplayOrder = SourceDisplayOrder.order(ids, session.speedById);
+        java.util.Set<String> preferred = new java.util.HashSet<>();
+        for (int i = 0; i < n; i++) {
+            ids[i] = session.sourceList.get(i).id;
+            if (SourceTier.isPreferred(session.sourceList.get(i).tier)) preferred.add(ids[i]);
+        }
+        // 优选源永远显示在前面（2026-12-25）
+        sourceDisplayOrder = SourceDisplayOrder.order(ids, session.speedById, preferred);
         java.util.List<com.jerocine.player.ui.JcDialogItem> rows = new java.util.ArrayList<>(n);
         for (int pos = 0; pos < n; pos++) {
             int srcIdx = sourceDisplayOrder[pos];

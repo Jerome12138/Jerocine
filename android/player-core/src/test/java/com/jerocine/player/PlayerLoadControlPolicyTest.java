@@ -66,27 +66,4 @@ public class PlayerLoadControlPolicyTest {
         assertEquals(30_000, PlayerLoadControlPolicy.resolve(true, false).backBufferMs());
         assertEquals(30_000, PlayerLoadControlPolicy.resolve(true, true).backBufferMs());
     }
-
-    // ---- LITE 低配档(2026-12-25): 缓冲压一档 + 不吃高峰放大 + 回看 15s ----
-
-    @Test
-    public void liteTier_compressesBuffers() {
-        PlayerLoadControlPolicy p = PlayerLoadControlPolicy.resolve(false, false, true);
-        assertEquals(15_000, p.minBufferMs());
-        assertEquals(60_000, p.maxBufferMs());
-        assertEquals(1_500, p.bufferForPlaybackMs());
-        assertEquals(3_000, p.bufferForPlaybackAfterRebufferMs());
-        assertEquals(15_000, p.backBufferMs());
-    }
-
-    @Test
-    public void liteTier_ignoresPeakAndLocalMode() {
-        PlayerLoadControlPolicy peak = PlayerLoadControlPolicy.resolve(false, true, true);
-        PlayerLoadControlPolicy local = PlayerLoadControlPolicy.resolve(true, false, true);
-        for (PlayerLoadControlPolicy p : new PlayerLoadControlPolicy[]{peak, local}) {
-            assertEquals(60_000, p.maxBufferMs());
-            assertEquals(15_000, p.minBufferMs());
-            assertEquals(15_000, p.backBufferMs());
-        }
-    }
 }

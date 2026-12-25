@@ -66,6 +66,44 @@ public static boolean isM3u8(String rawUrl) {
         return false;
     }
 
+    /**
+     * master 清单里声明的最高分辨率（2026-12-25，源测速记「分辨率」用）。
+     *
+     * <p>只认 {@code #EXT-X-STREAM-INF} 行的 {@code RESOLUTION=WxH} 属性，按像素数取最大；
+     * 媒体级清单/没有 RESOLUTION 属性/字段解析不了 → {@code ""}（宁缺勿错，不猜）。
+     * 典型属性串形如 {@code #EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1920x1080,CODECS="..."}。
+     */
+    public static String maxResolution(byte[] data) {
+        if (data == null || data.length == 0) return "";
+        String text = new String(data, java.nio.charset.StandardCharsets.UTF_8);
+        int bestW = 0, bestH = 0;
+        for (String rawLine : text.split("\r?\n")) {
+            String line = rawLine.trim().toUpperCase(Locale.US);
+            if (!line.startsWith("#EXT-X-STREAM-INF")) continue;
+            int idx = line.indexOf("RESOLUTION=");
+            if (idx < 0) continue;
+            int start = idx + "RESOLUTION=".length();
+            int end = start;
+            while (end < line.length()) {
+                char c = line.charAt(end);
+                if ((c < '0' || c > '9') && c != 'X') break;
+                end++;
+            }
+            String token = line.substring(start, end);
+            int x = token.indexOf('X');
+            if (x <= 0 || x >= token.length() - 1) continue;
+            try {
+                int w = Integer.parseInt(token.substring(0, x));
+                int h = Integer.parseInt(token.substring(x + 1));
+                if (w > 0 && h > 0 && (long) w * h > (long) bestW * bestH) {
+                    bestW = w; bestH = h;
+                }
+            } catch (NumberFormatException ignore) {
+            }
+        }
+        return bestW > 0 ? (bestW + "x" + bestH) : "";
+    }
+
     /** byte[] 版本，与上面的 String 版本判据完全一致。 */
     public static boolean hasMediaSegments(byte[] data) {
         if (data == null || data.length == 0) return false;

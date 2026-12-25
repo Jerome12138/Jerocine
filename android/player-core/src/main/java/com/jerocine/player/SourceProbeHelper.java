@@ -165,6 +165,7 @@ final class SourceProbeHelper {
         long startNanos = System.nanoTime();
         String reason = "";
         boolean ok = false;
+        String probedResolution = "";
         try {
             if (src == null || src.urls == null || src.urls.isEmpty()) {
                 throw new IOException("该源无集 URL");
@@ -180,16 +181,22 @@ final class SourceProbeHelper {
             // master 下钻 ≤2 层(D⑦): 初始 GET + 至多两次 firstVariantUrl 下钻,
             // 全程锁单源 6s 预算(每次 GET 的 callTimeout = 剩余预算)
             byte[] body = httpGet(client, url, deadlineNanos);
+            // 分辨率（2026-12-25）：master 清单 #EXT-X-STREAM-INF 的 RESOLUTION=WxH，取最高一档。
+            // 每跳都看一眼（多层 master 时更高档可能在下一层）；媒体级清单/无属性 → ""。
+            String resolution = PlayerUrls.maxResolution(body);
             for (int hop = 0; hop < 2 && !PlayerUrls.hasMediaSegments(body); hop++) {
                 String child = DownloadEngine.firstVariantUrl(body, url);
                 if (child == null) throw new IOException("master 清单无子表");
                 url = child;
                 body = httpGet(client, url, deadlineNanos);
+                String hopRes = PlayerUrls.maxResolution(body);
+                if (!hopRes.isEmpty()) resolution = higherResolution(resolution, hopRes);
             }
             if (!PlayerUrls.hasMediaSegments(body)) {
                 throw new IOException("下钻 2 层仍非媒体清单");
             }
             ok = true;
+            probedResolution = resolution;
         } catch (Exception e) {
             reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         }
@@ -200,7 +207,7 @@ final class SourceProbeHelper {
                 + " name=" + (src != null ? src.name : "?")
                 + " ok=" + ok + " elapsedMs=" + elapsedMs
                 + (ok ? "" : " reason=" + reason));
-        return new SourceSpeedRanker.Result(sourceIndex, ok, elapsedMs);
+        return new SourceSpeedRanker.Result(sourceIndex, ok, elapsedMs, ok ? probedResolution : "");
     }
 
     /**
@@ -269,5 +276,26 @@ final class SourceProbeHelper {
 
     private static void postToMain(Callback callback, List<SourceSpeedRanker.Result> results) {
         new Handler(Looper.getMainLooper()).post(() -> callback.onProbeDone(results));
+    }
+
+    /** 两个「宽x高」分辨率串取像素更多的那个（解析不了的视为无效；并列保留 a）。 */
+    static String higherResolution(String a, String b) {
+        long pa = resolutionPixels(a);
+        long pb = resolutionPixels(b);
+        return pb > pa ? b : a;
+    }
+
+    /** 「宽x高」→ 像素数；解析不了返回 0。 */
+    static long resolutionPixels(String res) {
+        if (res == null) return 0;
+        int x = res.indexOf('x');
+        if (x <= 0 || x >= res.length() - 1) return 0;
+        try {
+            long w = Long.parseLong(res.substring(0, x));
+            long h = Long.parseLong(res.substring(x + 1));
+            return (w > 0 && h > 0) ? w * h : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 }
