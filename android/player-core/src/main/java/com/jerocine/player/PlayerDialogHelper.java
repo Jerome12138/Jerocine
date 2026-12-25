@@ -203,21 +203,21 @@ public class PlayerDialogHelper {
             PlayerSession.SourceData s = session.sourceList.get(srcIdx);
             // 当前集在该源有已下载副本 → 右侧灰色标签(当前源看本地副本表, 别源看 otherSource 表);
             // tag 传 null = 不显示不占位(JcDialog 统一行自管)
-            rows.add(new com.jerocine.player.ui.JcDialogItem(sourceRowText(s),
-                    session.isEpisodeDownloadedOnSource(curEp, srcIdx)
-                            ? PlayerModes.downloadedSourceTag() : null));
+            // 右侧 tag：主分辨率（2026-12-25 用户要求放行的右侧，别混进主文字里让一行变乱）；
+            // 已下载本集时再拼上已下载标记（两者都有才拼）
+            String res = (s.resolution == null || s.resolution.isEmpty()) ? null : s.resolution;
+            String dl = session.isEpisodeDownloadedOnSource(curEp, srcIdx)
+                    ? PlayerModes.downloadedSourceTag() : null;
+            String rightTag = res == null ? dl : (dl == null ? res : dl + " · " + res);
+            rows.add(new com.jerocine.player.ui.JcDialogItem(sourceRowText(s), rightTag));
         }
         return rows;
     }
 
-    /** 一行源的文案：名称(集数) + 测速结果（未测/已测/失败）. */
+    /** 一行源的文案：名称(集数) + 测速结果（未测/已测/失败）；分辨率在右侧 tag 里(见 buildSourceRows)。 */
     private String sourceRowText(PlayerSession.SourceData s) {
         StringBuilder sb = new StringBuilder();
         sb.append(s.name).append(" (").append(s.urls.size()).append(" 集)");
-        // 主分辨率（2026-12-25 用户要求：源列表也显示分辨率）——服务端下发的主分辨率, 未知不占位
-        if (s.resolution != null && !s.resolution.isEmpty()) {
-            sb.append("  · ").append(s.resolution);
-        }
         java.util.Map<String, SourceSpeedRanker.Result> byId = session.speedById;
         SourceSpeedRanker.Result r = byId == null ? null : byId.get(s.id);
         if (r == null) {

@@ -70,8 +70,12 @@ public final class PlayerDanmuHelper {
         void onDanmu(String poolKey, List<DanmuItem> items);
     }
 
-    /** 进程内池上限（部）：换片/长追剧内存封顶，超出淘汰最旧。 */
-    private static final int CACHE_MAX = 8;
+    /**
+     * 进程内池上限（集）：换片/长追剧内存封顶，超出淘汰最旧。
+     * 2026-12-25 由 8 降到 3 —— 1.9GB 设备上 Java 堆逼近上限（100MB 上限时实测 84~95MB 在用，
+     * 切集后 GC 频繁）；每集弹幕列表是整集 DanmuItem（~1.7 万条字符串）约 2~3MB，8 集就是 20MB+。
+     */
+    private static final int CACHE_MAX = 3;
 
     private final PlayerSession session;
     private final String apiBase;
