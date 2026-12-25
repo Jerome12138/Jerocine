@@ -438,7 +438,6 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
     private fun startPlayback(view: View) {
         val value = detail ?: return
         val play = view.findViewById<Button>(R.id.detail_play)
-        val loading = view.findViewById<ProgressBar>(R.id.detail_play_progress)
         val error = view.findViewById<TextView>(R.id.detail_play_error)
         val source = selection.sourceId.ifBlank { value.sources.firstOrNull()?.id.orEmpty() }
         val episode = selection.episodeIndex
@@ -451,7 +450,8 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
         if (playInFlight) return
         playInFlight = true
         val startedAt = android.os.SystemClock.elapsedRealtime()
-        loading.isVisible = true
+        // 加载态: 按钮左侧播放图标换成旋转 loading（2026-12-25 用户口径, 原右侧转圈已删）
+        setPlaySpinner(play, true)
         error.isVisible = false
         viewLifecycleOwner.lifecycleScope.launch {
             val skip = if (ServiceLocator.isLoggedIn) {
@@ -505,8 +505,27 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
                 error.text = throwable.message ?: "播放失败"
                 error.isVisible = true
             }
-            loading.isVisible = false
+            setPlaySpinner(play, false)
             playInFlight = false
+        }
+    }
+
+    /**
+     * 播放按钮左侧图标切换（2026-12-25）：加载时换成旋转 loading（[R.drawable.jc_ic_loading]），
+     * 结束换回播放图标。转圈动画由 animated-rotate 的 scheduleSelf 驱动（Drawable.Container 回调
+     * 到按钮 invalidate），使用完必须 [android.graphics.drawable.Animatable.stop]。
+     */
+    private fun setPlaySpinner(play: Button, loading: Boolean) {
+        val current = play.compoundDrawablesRelative.firstOrNull()
+        if (current is android.graphics.drawable.Animatable) current.stop()
+        if (loading) {
+            // ⚠️ 必须先挂上 drawable 再 start（2026-12-25 真机实锤不转）:
+            // compound drawable 的 invalidateSelf 回调（Callback）在 setCompoundDrawables
+            // 那一刻才由 View 挂上 —— 先 start 的话旋转帧 invalidate 无人接收, 永不重绘 = 永不转
+            play.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.jc_ic_loading, 0, 0, 0)
+            (play.compoundDrawablesRelative.firstOrNull() as? android.graphics.drawable.Animatable)?.start()
+        } else {
+            play.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.jc_ic_play, 0, 0, 0)
         }
     }
 

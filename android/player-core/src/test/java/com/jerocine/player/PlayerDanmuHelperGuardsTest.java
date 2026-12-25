@@ -1,5 +1,6 @@
 package com.jerocine.player;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -95,5 +96,16 @@ public class PlayerDanmuHelperGuardsTest {
         assertTrue("helper 空结果必须也回调(弱化提示依赖)",
                 src("src/main/java/com/jerocine/player/PlayerDanmuHelper.java")
                         .contains("callback.onDanmu(keyFinal, items);"));
+    }
+@Test
+    public void panel_labelMustNotBeAddedToTwoParents() throws Exception {
+        // 2026-12-25 真机实锤(am_crash): 透明度 label 先 ll.addView 再 row.addView ⇒
+        // IllegalStateException(child already has a parent), 点弹幕按钮必闪退。
+        // 防回潮: ll.addView(opacityLabel) 不得再次出现 —— label 只经 makeCycleRow 挂进 row。
+        String s = src("src/main/java/com/jerocine/player/PlayerDialogHelper.java");
+        assertFalse("透明度 label 不得预挂 ll(双 parent 崩溃回潮)",
+                s.contains("ll.addView(opacityLabel)"));
+        // 修复后 show() 返回 AlertDialog 供「关闭弹幕」收起面板
+        assertTrue("面板关闭按钮需要 panelRef 句柄", s.contains("panelRef[0] = com.jerocine.player.ui.JcDialog"));
     }
 }

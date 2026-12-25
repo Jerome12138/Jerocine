@@ -453,7 +453,9 @@ public class PlayerDialogHelper {
 
         TextView opacityLabel = presetLabel("透明度: "
                 + DanmuSettingsPresets.OPACITY[opacityIdx[0]] + "%");
-        ll.addView(opacityLabel);
+        // ⚠️ opacityLabel 只由 makeCycleRow 挂进 row（与其它三行同构）—— 2026-12-25 真机实锤:
+        // 此前先 ll.addView(label) 再 row.addView(label), 同一 View 两个 parent →
+        // IllegalStateException(child already has a parent), 点弹幕按钮必闪退(am_crash 2026-12-25 11:14)
         ll.addView(makeCycleRow(pad, opacityLabel, dir -> {
             opacityIdx[0] = DanmuSettingsPresets.step(opacityIdx[0], dir,
                     DanmuSettingsPresets.OPACITY.length);
@@ -498,13 +500,18 @@ public class PlayerDialogHelper {
         closeDanmu.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
         closeDanmu.setBackgroundResource(R.drawable.jc_step_btn_bg);
         closeDanmu.setTextColor(ctx().getResources().getColorStateList(R.color.jc_step_btn_text));
-        closeDanmu.setOnClickListener(b -> session.host().toggleDanmu()); // on→off + toast
+        // 关闭弹幕同时收起面板（toggleDanmu 已 toast 状态）；panelRef 在 show() 后回填
+        final android.app.AlertDialog[] panelRef = new android.app.AlertDialog[1];
+        closeDanmu.setOnClickListener(b -> {
+            session.host().toggleDanmu(); // on→off + toast
+            if (panelRef[0] != null && panelRef[0].isShowing()) panelRef[0].dismiss();
+        });
         LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         closeLp.topMargin = pad;
         ll.addView(closeDanmu, closeLp);
 
-        com.jerocine.player.ui.JcDialog.custom(ctx())
+        panelRef[0] = com.jerocine.player.ui.JcDialog.custom(ctx())
                 .title("弹幕设置")
                 .content(ll)
                 .show();

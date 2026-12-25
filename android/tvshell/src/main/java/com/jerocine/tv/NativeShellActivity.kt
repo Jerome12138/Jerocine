@@ -600,6 +600,14 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         GlassToast.show(this, msg)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // 从播放器/后台回到首页时清掉未决的退出窗口(2026-12-25)：退出闸门只统计「落在首页」的连按 ——
+        // 之前在首页按过一次(已提示) → 进播放器看片 → 返回回来，不 reset 的话首页第一次返回就退出应用,
+        // 连点返回跨页累计正是用户报的「连点返回直接退出」
+        exitGate.reset()
+    }
+
     override fun onDestroy() {
         JerocinePlayer.config().setCallback(null)
         super.onDestroy()

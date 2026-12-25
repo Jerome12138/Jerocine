@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  详情页「播放」按钮加载态图标（2026-12-25）: 270° 圆环自转。
+  作为 compound drawable 时动画由 animated-rotate 的 scheduleSelf 驱动
+  （Drawable.Container 回调到宿主 View invalidate, 使用处需调 Animatable.start()）。
+  framesCount/duration 为私有属性不可显式声明, 用框架默认（12 帧/400ms 一圈）。
+-->
+<animated-rotate xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/jc_ic_loading_ring"
+    android:pivotX="50%"
+    android:pivotY="50%" />

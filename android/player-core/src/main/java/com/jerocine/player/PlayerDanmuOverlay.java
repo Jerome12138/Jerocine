@@ -55,6 +55,12 @@ public final class PlayerDanmuOverlay {
         maxLines.put(BaseDanmaku.TYPE_FIX_TOP, 6);
         maxLines.put(BaseDanmaku.TYPE_FIX_BOTTOM, 6);
         ctx.setMaximumLines(maxLines);
+        // 关掉 DFM 的位图绘制缓存（2026-12-25，低配投影仪内存防线）:
+        // DFM 默认给每条滚动弹幕建 ARGB_8888 位图缓存, 整集几千条 × 数十 KB 就是数百 MB 峰值。
+        // 注：同日「点弹幕闪退」的真因是设置面板双 parent(见 PlayerDialogHelper 透明度行), 已修;
+        // 当时归因为 LMK 是误判（dropbox 被系统禁用 + 进程死后 meminfo 查不到造成），本项保留
+        // 但定性为内存防线——软渲染直接画文本, 关缓存对帧率影响远小于数百 MB 内存峰值。
+        view.enableDanmakuDrawingCache(false);
         view.setVisibility(View.GONE); // 装配期隐藏, 开关态由 setEnabled 决定
     }
 
@@ -74,8 +80,19 @@ public final class PlayerDanmuOverlay {
     /** 整集灌入（换集/切源后重拉回调）：prepare 覆盖旧 task = 清屏; startPos 换算 DFM 时间轴。 */
     public void setEpisode(List<PlayerDanmuHelper.DanmuItem> items, long startPosMs) {
         if (view == null) return;
+        // 内存防线（2026-12-25, 1.9GB 投影仪 LMK 实锤后的第二道保险）:
+        // 超大集（>12000 条）按均匀采样裁剪 —— BaseDanmaku 对象图 + 解析临时对象在极端集上
+        // 会叠加播放器自身缓冲挤占内存; 均匀采样观感无差异（密度减半）。
+        List<PlayerDanmuHelper.DanmuItem> feed = items;
+        if (items != null && items.size() > 12000) {
+            feed = new java.util.ArrayList<>(12000);
+            double step = (double) items.size() / 12000;
+            for (double i = 0; i < items.size(); i += step) {
+                feed.add(items.get((int) i));
+            }
+        }
         try {
-            view.prepare(buildParser(items), ctx);
+            view.prepare(buildParser(feed), ctx);
             prepared = true;
         } catch (Exception e) {
             android.util.Log.w("PlayerDanmu", "danmaku prepare failed", e);
