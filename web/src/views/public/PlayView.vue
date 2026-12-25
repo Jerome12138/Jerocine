@@ -2212,6 +2212,8 @@ async function onStallFire(): Promise<void> {
   const allIds = (detail.value?.sources ?? []).map((s) => s.id)
   const candidates = (detail.value?.sources ?? [])
     .filter((s) => s.id !== currentSourceId.value)
+    // 自动切源只在优选源（2026-12-25 用户口径）: 服务端下发 tier !== 'preferred' 的源不进候选
+    .filter((s) => s.tier === 'preferred')
     .filter((s) => {
       const tier = alignEpisode(
         currentEpisodeIndex.value,
@@ -2346,17 +2348,19 @@ function fallbackSwitchSource(): void {
     videoErrorMsg.value = '播放失败，请稍后重试或更换播放源（右上角「更多」）'
     return
   }
-  // 全部源都轮换过一轮 → 停止自动切换给终态(视频区点击/重试入口可手动再试)
-  if (fallbackRounds >= sources.length) {
+  // 自动切源只在优选源（2026-12-25 用户口径）: 错误轮换也只在 tier === 'preferred' 的源里轮
+  const preferred = sources.filter((s) => s.tier === 'preferred')
+  // 没有可切的优选源（含「只有当前源是优选源」）/ 全部优选源都轮换过一轮 → 停止自动切换给终态
+  const hasOtherPreferred = preferred.some((s) => s.id !== currentSourceId.value)
+  if (!hasOtherPreferred || fallbackRounds >= preferred.length) {
     videoErrorMsg.value = '所有播放源均不可用，请稍后点击画面重试'
     return
   }
   fallbackRounds += 1
   videoErrorMsg.value = '当前播放源不可用，正在尝试切换…'
-  const nextIdx = (curIdx + 1) % sources.length
-  if (nextIdx === curIdx) return
-  const targetSource = sources[nextIdx]
-  if (!targetSource) return
+  const curPrefIdx = preferred.findIndex((s) => s.id === currentSourceId.value)
+  const targetSource = preferred[(curPrefIdx + 1) % preferred.length]
+  if (!targetSource || targetSource.id === currentSourceId.value) return
   // 换源统一走 changeSource（含跨源集对齐）；error 路径已"播不了"，用 loose 放行兜底档
   changeSource(targetSource.id, { auto: 'loose' })
 }

@@ -91,6 +91,8 @@ function healthRow(over: Partial<SourceHealthRow> = {}): SourceHealthRow {
     sampleM3u8: '',
     p90Ms: 0,
     p90Samples: 0,
+    dominantResolution: '',
+    tier: 'unknown',
     ...over
   }
 }
@@ -433,6 +435,28 @@ describe('CollectListView 表单校验', () => {
     // 源B 无样本 → 无 P90 标签
     const trB = w.findAll('tbody tr').find((tr) => tr.text().includes('源B'))!
     expect(trB.text()).not.toContain('P90')
+    w.unmount()
+  })
+
+  it('测速列标记质量档位: 优选/较差渲染标签, 无 tier 不占位', async () => {
+    h.health.mockResolvedValue([
+      healthRow({ tier: 'preferred', p90Ms: 900, p90Samples: 12, dominantResolution: '1920x1080' }),
+      healthRow({ id: 'src_b', name: '源B', tier: 'poor', p90Ms: 7000, p90Samples: 6 }),
+      healthRow({ id: 'src_c', name: '源C', tier: '' })
+    ])
+    h.list.mockResolvedValue([
+      row(),
+      row({ id: 'src_b', name: '源B' }),
+      row({ id: 'src_c', name: '源C' })
+    ])
+    const w = await mountView()
+    const trA = w.findAll('tbody tr').find((tr) => tr.text().includes('源A'))!
+    expect(w.text()).toContain('优选')
+    expect(w.text()).toContain('较差')
+    const trC = w.findAll('tbody tr').find((tr) => tr.text().includes('源C'))!
+    expect(trC.text()).not.toContain('优选')
+    expect(trC.text()).not.toContain('较差')
+    expect(trA.text()).toContain('优选')
     w.unmount()
   })
 })

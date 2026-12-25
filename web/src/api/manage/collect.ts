@@ -128,9 +128,13 @@ export interface SourceHealthRow {
   playCheckedAt: number
   /** 样本 m3u8(端侧播放测速用) */
   sampleM3u8: string
-  /** 近 30 天测速样本的 P90 延时(ms) 与样本数(0 = 无样本) */
+  /** 近 30 天播放侧测速样本的 P90 延时(ms) 与样本数(0 = 无样本) */
   p90Ms: number
   p90Samples: number
+  /** 主要分辨率（app 测速样本里出现最多的分辨率, 如 1920x1080; 空 = 无样本/未解析） */
+  dominantResolution: string
+  /** 质量档位（服务端评定）: preferred 优选 / normal 普通 / poor 较差 / unknown 未评 */
+  tier: string
 }
 
 /** GET /manage/collect-sources/health 健康度面板 */

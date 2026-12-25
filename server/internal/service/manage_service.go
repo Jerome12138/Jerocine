@@ -690,9 +690,112 @@ type SourceHealthView struct {
 	PlayLatencyWeb int64  `json:"playLatencyWeb"`
 	PlayCheckedAt  int64  `json:"playCheckedAt"`
 	SampleM3u8     string `json:"sampleM3u8"` // 样本 m3u8(端侧播放测速用)
-	// 测速样本 P90(2026-12-25): 近 30 天「成功且延时>0」样本的 P90 延时与样本数(0=无样本)。
+	// 测速样本 P90(2026-12-25): 近 30 天「播放侧(app/play)成功」样本的 P90 延时与样本数(0=无样本)。
 	P90Ms      int64 `json:"p90Ms"`
 	P90Samples int   `json:"p90Samples"`
+	// DominantResolution 主要分辨率(2026-12-25): app 测速样本里出现最多的分辨率(如 1920x1080); 空=无样本。
+	DominantResolution string `json:"dominantResolution"`
+	// Tier 采集源质量档位(2026-12-25): preferred 优选 / normal 普通 / poor 较差 / unknown 未评。
+	Tier string `json:"tier"`
+}
+
+// ---- 采集源质量档位（2026-12-25）----
+//
+// 依据近 30 天「播放侧」测速样本的 P90 延时 + 主要分辨率给采集源分档：
+//
+//	preferred 优选：样本充足 且 P90 <= 2500ms 且 主分辨率 >= 1080p
+//	poor      较差：P90 > 6000ms 或 主分辨率 < 720p
+//	normal    普通：其余（含分辨率未知）
+//	unknown   未评：播放侧成功样本 < 5（样本极少时 P90 等于最大值，不足以代表常态）
+//
+// 消费方：「自动切源只在优选源」「优选源永远显示在前面」(web/安卓统一读 sources[].tier)。
+const (
+	SourceTierPreferred = "preferred"
+	SourceTierNormal    = "normal"
+	SourceTierPoor      = "poor"
+	SourceTierUnknown   = "unknown"
+
+	sourceTierMinSamples      = 5
+	sourceTierPreferredP90Ms  = 2500
+	sourceTierPreferredHeight = 1080
+	sourceTierPoorP90Ms       = 6000
+	sourceTierPoorHeight      = 480
+)
+
+// sourceTierOf 纯函数：按播放侧 P90 延时 + 样本数 + 主分辨率算档位（便于单测）。
+func sourceTierOf(p90Ms int64, samples int, resolution string) string {
+	if samples < sourceTierMinSamples || p90Ms <= 0 {
+		return SourceTierUnknown
+	}
+	h := resolutionHeight(resolution)
+	if (h > 0 && h < sourceTierPoorHeight) || p90Ms > sourceTierPoorP90Ms {
+		return SourceTierPoor
+	}
+	if p90Ms <= sourceTierPreferredP90Ms && h >= sourceTierPreferredHeight {
+		return SourceTierPreferred
+	}
+	return SourceTierNormal
+}
+
+// resolutionHeight 「宽x高」字符串的像素高（如 1920x1080 → 1080）；解析不了返回 0。
+func resolutionHeight(res string) int {
+	i := strings.IndexByte(res, 'x')
+	if i <= 0 || i >= len(res)-1 {
+		return 0
+	}
+	h, err := strconv.Atoi(res[i+1:])
+	if err != nil || h <= 0 {
+		return 0
+	}
+	return h
+}
+
+// sourceSpeedSummary 近 30 天播放侧测速样本的三张表（P90 / 样本数 / 主要分辨率）。
+type sourceSpeedSummary struct {
+	p90     map[string]int64
+	samples map[string]int
+	domRes  map[string]string
+}
+
+// speedSummary 查近 30 天播放侧样本摘要；仓储缺失/查询失败 → 空表（不阻断调用方）。
+func (s *ManageService) speedSummary(ctx context.Context) sourceSpeedSummary {
+	out := sourceSpeedSummary{p90: map[string]int64{}, samples: map[string]int{}, domRes: map[string]string{}}
+	if s.speedSamples == nil {
+		return out
+	}
+	since := time.Now().Add(-speedSampleRetention).UnixMilli()
+	if rows, e := s.speedSamples.P90Since(ctx, since); e == nil {
+		for _, row := range rows {
+			if row.SourceId == "" {
+				continue
+			}
+			out.p90[row.SourceId] = row.P90Ms
+			out.samples[row.SourceId] = row.Samples
+		}
+	} else {
+		log.Printf("speed p90 query: %v", e)
+	}
+	if rows, e := s.speedSamples.DominantResolutionSince(ctx, since); e == nil {
+		for _, row := range rows {
+			if row.SourceId != "" && row.Resolution != "" {
+				out.domRes[row.SourceId] = row.Resolution
+			}
+		}
+	} else {
+		log.Printf("speed resolution query: %v", e)
+	}
+	return out
+}
+
+// SourceTierMap 采集源 id → 质量档位（近 30 天播放侧样本；未评的源不出现在表里）。
+// 供公开接口给每部片子的 sources[] 挂 tier（web/安卓统一消费）。
+func (s *ManageService) SourceTierMap(ctx context.Context) map[string]string {
+	sum := s.speedSummary(ctx)
+	out := make(map[string]string, len(sum.p90))
+	for id, p90 := range sum.p90 {
+		out[id] = sourceTierOf(p90, sum.samples[id], sum.domRes[id])
+	}
+	return out
 }
 
 // ListHealth 健康度面板: 全部采集源左连健康快照(无快照 → unknown)。
@@ -714,27 +817,17 @@ func (s *ManageService) ListHealth(ctx context.Context) ([]SourceHealthView, err
 	if s.play != nil {
 		collected = s.siteCollected(ctx)
 	}
-	// 测速样本 P90: 近 30 天各源成功样本的延时 P90 + 样本数(SQL 窗口函数聚合, 仓储缺失/失败 → 空 map)。
-	p90s, p90cnt := map[string]int64{}, map[string]int{}
-	if s.speedSamples != nil {
-		if rows, e := s.speedSamples.P90Since(ctx, time.Now().Add(-speedSampleRetention).UnixMilli()); e == nil {
-			for _, row := range rows {
-				if row.SourceId == "" {
-					continue
-				}
-				p90s[row.SourceId] = row.P90Ms
-				p90cnt[row.SourceId] = row.Samples
-			}
-		} else {
-			log.Printf("speed p90 query: %v", e)
-		}
-	}
+	// 测速样本摘要(2026-12-25): 播放侧 P90 + 样本数 + 主要分辨率(仓储缺失/失败 → 空 map, 不阻断健康度)。
+	sp := s.speedSummary(ctx)
+	p90s, p90cnt, domRes := sp.p90, sp.samples, sp.domRes
 	out := make([]SourceHealthView, 0, len(srcs))
 	for _, src := range srcs {
 		v := SourceHealthView{
 			Id: src.Id, Name: src.Name, State: src.State == entity.StateEnabled,
 			Grade: src.Grade, IsMaster: src.Grade == entity.GradeMaster, Status: entity.HealthUnknown,
 			Collected: collected[src.Id], P90Ms: p90s[src.Id], P90Samples: p90cnt[src.Id],
+			DominantResolution: domRes[src.Id],
+			Tier:               sourceTierOf(p90s[src.Id], p90cnt[src.Id], domRes[src.Id]),
 		}
 		if h, ok := hm[src.Id]; ok {
 			if h.Status != "" {
@@ -794,6 +887,21 @@ type PlayerSpeedItem struct {
 	SourceId  string `json:"sourceId"`
 	Ok        bool   `json:"ok"`
 	ElapsedMs int64  `json:"elapsedMs"`
+	// Resolution 探测到的分辨率（m3u8 master 的 RESOLUTION，如 1920x1080）；无/非法 → 空串。
+	Resolution string `json:"resolution"`
+}
+
+// resolutionRe 合法的「宽x高」分辨率串（如 1920x1080）；不合法的记空串（宁缺勿错）。
+var resolutionRe = regexp.MustCompile(`^[0-9]{2,5}x[0-9]{2,5}$`)
+
+// canonicalCollectSourceId 把客户端源 id 归一成采集源 id(测速样本按采集源聚合):
+// 安卓 sources[].id 是「采集源id:playFrom」复合键（如 src_lz:lzm3u8）→ 取 ':' 前段;
+// 已经是裸采集源 id 的原样返回。
+func canonicalCollectSourceId(id string) string {
+	if i := strings.IndexByte(id, ':'); i > 0 {
+		return id[:i]
+	}
+	return id
 }
 
 // RecordPlayerSpeeds 存安卓播放器一轮源测速的结果(每次测速一批, 每源一条样本)。
@@ -813,15 +921,22 @@ func (s *ManageService) RecordPlayerSpeeds(ctx context.Context, items []PlayerSp
 	now := time.Now().UnixMilli()
 	out := make([]entity.SourceSpeedSample, 0, len(items))
 	for _, it := range items {
-		if it.SourceId == "" || it.ElapsedMs < 0 || it.ElapsedMs > 600_000 {
+		// 安卓侧源 id 是复合键「采集源id:playFrom」（如 src_lz:lzm3u8）→ 归一成采集源 id 再落样本；
+		// 否则 known 查不到会整批静默丢弃（2026-12-25 审查发现的口径 bug：之前按裸 id 直接比）。
+		sid := canonicalCollectSourceId(it.SourceId)
+		if sid == "" || it.ElapsedMs < 0 || it.ElapsedMs > 600_000 {
 			continue
 		}
-		if _, ok := known[it.SourceId]; !ok {
+		if _, ok := known[sid]; !ok {
 			continue
+		}
+		res := ""
+		if resolutionRe.MatchString(it.Resolution) {
+			res = it.Resolution
 		}
 		out = append(out, entity.SourceSpeedSample{
-			SourceId: it.SourceId, Kind: SpeedKindApp, Ok: it.Ok,
-			LatencyMs: it.ElapsedMs, CreatedAt: now,
+			SourceId: sid, Kind: SpeedKindApp, Ok: it.Ok,
+			LatencyMs: it.ElapsedMs, Resolution: res, CreatedAt: now,
 		})
 	}
 	if len(out) == 0 {

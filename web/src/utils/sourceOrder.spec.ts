@@ -40,3 +40,24 @@ describe('sortSourcesBySpeed', () => {
     expect(list.map((s) => s.id)).toEqual(['a', 'b'])
   })
 })
+
+describe('sortSourcesBySpeed · 优选源永远在前（2026-12-25）', () => {
+  const srcT = (id: string, tier?: string) => ({ id, name: id, tier })
+
+  it('优选源排最前，即便测速更慢', () => {
+    const list = [srcT('a'), srcT('b', 'preferred'), srcT('c'), srcT('d', 'preferred')]
+    const speeds = { a: 100, b: 2000, c: 300, d: 900 }
+    // 优选组内按测速: d(900) → b(2000)；非优选组: a(100) → c(300)
+    expect(sortSourcesBySpeed(list, speeds).map((s) => s.id)).toEqual(['d', 'b', 'a', 'c'])
+  })
+
+  it('无测速数据时优选源也在前，组内保原序', () => {
+    const list = [srcT('a'), srcT('b', 'preferred'), srcT('c', 'normal'), srcT('d', 'preferred')]
+    expect(sortSourcesBySpeed(list, {}).map((s) => s.id)).toEqual(['b', 'd', 'a', 'c'])
+  })
+
+  it('无 tier 数据时与旧行为一致', () => {
+    const list = [srcT('a'), srcT('b'), srcT('c')]
+    expect(sortSourcesBySpeed(list, { a: 900, b: 100 }).map((s) => s.id)).toEqual(['b', 'a', 'c'])
+  })
+})

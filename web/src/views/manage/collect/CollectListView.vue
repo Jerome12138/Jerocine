@@ -60,6 +60,8 @@ const badges = computed<Record<string, Badge>>(() => {
       `采集 ${h.latencyMs > 0 ? `${h.latencyMs}ms` : '未测'}`,
       `播放 ${h.playLatencyWeb > 0 ? `${h.playLatencyWeb}ms` : '未测'}`,
       ...(h.p90Samples > 0 && h.p90Ms > 0 ? [`P90 ${h.p90Ms}ms（近30天 ${h.p90Samples} 次）`] : []),
+      ...(h.dominantResolution ? [`主分辨率 ${h.dominantResolution}`] : []),
+      ...(h.tier && TIER_INFO[h.tier] ? [`档位 ${TIER_INFO[h.tier]!.label}`] : []),
       `成功 ${h.okCount}/${h.probes}`,
       when
     ].join(' · ')
@@ -350,8 +352,12 @@ const columns: Column<CollectSource>[] = [
     label: '测速',
     width: '300px',
     render: (row) => {
+      const tier = tierInfo(row.id)
       const p90 = p90LatInfo(row.id)
       const children = [
+        ...(tier
+          ? [h(BaseTag, { variant: tier.variant, size: 'xs', title: tier.title }, () => tier.text)]
+          : []),
         h(
           BaseTag,
           { variant: apiLatInfo(row.id).variant, size: 'xs', title: apiLatInfo(row.id).title },
@@ -431,10 +437,31 @@ function playLatInfo(id: string): { text: string; variant: LatVariant; title: st
 function p90LatInfo(id: string): { text: string; variant: LatVariant; title: string } | null {
   const h = health[id]
   if (!h || !(h.p90Samples > 0) || !(h.p90Ms > 0)) return null
+  const res = h.dominantResolution ? ` · 主分辨率 ${h.dominantResolution}` : ''
   return {
     text: `P90 ${h.p90Ms}ms`,
-    variant: h.p90Ms < 1500 ? 'success' : 'warning',
-    title: `近30天 ${h.p90Samples} 次成功测速的延时 P90（采集/播放/播放器）`
+    variant: h.p90Ms < 2500 ? 'success' : 'warning',
+    title: `近30天 ${h.p90Samples} 次播放侧测速的延时 P90（播放/播放器）${res}`
+  }
+}
+
+const TIER_INFO: Record<string, { label: string; variant: LatVariant; desc: string }> = {
+  preferred: { label: '优选', variant: 'success', desc: '优选（自动切源只在优选源）' },
+  normal: { label: '普通', variant: 'default', desc: '普通' },
+  poor: { label: '较差', variant: 'danger', desc: '较差' },
+  unknown: { label: '未评', variant: 'default', desc: '未评（播放侧样本不足 5 条）' }
+}
+
+// 「档位」标记: 近30天播放侧 P90 + 主分辨率评定（服务端 sourceTierOf）; 无 tier 字段/空 → 不占位
+function tierInfo(id: string): { text: string; variant: LatVariant; title: string } | null {
+  const h = health[id]
+  if (!h || !h.tier) return null
+  const t = TIER_INFO[h.tier]
+  if (!t) return null
+  return {
+    text: t.label,
+    variant: t.variant,
+    title: `${t.desc} · P90 ${h.p90Ms || 0}ms · 主分辨率 ${h.dominantResolution || '未知'} · 样本 ${h.p90Samples}`
   }
 }
 

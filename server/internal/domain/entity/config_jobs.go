@@ -139,7 +139,9 @@ type SourceSpeedSample struct {
 	Kind      string `gorm:"column:kind" json:"kind"`
 	Ok        bool   `gorm:"column:ok" json:"ok"`
 	LatencyMs int64  `gorm:"column:latency_ms" json:"latencyMs"`
-	CreatedAt int64  `gorm:"column:created_at" json:"createdAt"`
+	// Resolution 该次测速看到的分辨率(如 1920x1080); 仅 app kind 从 m3u8 master 的 RESOLUTION 解析, 其余空串。
+	Resolution string `gorm:"column:resolution" json:"resolution"`
+	CreatedAt  int64  `gorm:"column:created_at" json:"createdAt"`
 }
 
 func (SourceSpeedSample) TableName() string { return "source_speed_sample" }
@@ -149,6 +151,12 @@ type SourceSpeedP90 struct {
 	SourceId string `gorm:"column:source_id" json:"sourceId"`
 	P90Ms    int64  `gorm:"column:p90_ms" json:"p90Ms"`
 	Samples  int    `gorm:"column:samples" json:"samples"`
+}
+
+// SourceSpeedResolution 单源近窗口样本的「主要分辨率」(出现次数最多的非空分辨率; 聚合查询结果)。
+type SourceSpeedResolution struct {
+	SourceId   string `gorm:"column:source_id" json:"sourceId"`
+	Resolution string `gorm:"column:resolution" json:"resolution"`
 }
 
 // SiteConfig 站点基础配置 (table: site_config) — 单行, id 固定 1。

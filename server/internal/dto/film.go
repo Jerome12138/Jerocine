@@ -105,6 +105,9 @@ type PlaySource struct {
 	Id       string    `json:"id"`
 	Name     string    `json:"name"`
 	Episodes []Episode `json:"episodes"`
+	// Tier 采集源质量档位(2026-12-25, 只读标记): preferred 优选 / normal 普通 / poor 较差;
+	// 空/缺省 = 未评（无足够样本）。客户端用它做「优选源永远排前 + 自动切源只在优选源」。
+	Tier string `json:"tier,omitempty"`
 }
 
 func toEpisodes(eps []entity.Episode, epids []string) []Episode {

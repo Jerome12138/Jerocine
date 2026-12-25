@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -364,7 +365,9 @@ func (h *Handlers) Detail(c *gin.Context) {
 	if wantRelated {
 		related = (<-relateCh).cards
 	}
-	dto.WriteCached(c, dto.FilmDetailResp{Detail: dto.ToFilmDetail(d), Related: dto.ToCards(related)}, 300)
+	detail := dto.ToFilmDetail(d)
+	h.applySourceTiers(ctx, detail.Sources)
+	dto.WriteCached(c, dto.FilmDetailResp{Detail: detail, Related: dto.ToCards(related)}, 300)
 }
 
 // wantsRelated 判定是否计算相关推荐。
@@ -409,6 +412,7 @@ func (h *Handlers) Play(c *gin.Context) {
 		return
 	}
 	detail := dto.ToFilmDetail(d)
+	h.applySourceTiers(ctx, detail.Sources)
 	source := c.Query("source")
 	episode := queryInt(c, "episode", 0)
 	if source == "" && len(detail.Sources) > 0 {
@@ -428,6 +432,28 @@ func (h *Handlers) Play(c *gin.Context) {
 		Detail: detail, Current: current, CurrentSource: source, CurrentEpisode: episode,
 		Related: dto.ToCards(related),
 	}, 120)
+}
+
+// applySourceTiers 给 sources[] 挂采集源质量档位（2026-12-25）。
+// sources[].id 形如「采集源id:playFrom」（见 dto.toSources），按 ':' 前段去 SourceTierMap 查。
+// Manage 缺失 / 无样本 → 全部不挂（Tier 空 = 未评，客户端不收紧）。
+func (h *Handlers) applySourceTiers(ctx context.Context, sources []dto.PlaySource) {
+	if h.Manage == nil || len(sources) == 0 {
+		return
+	}
+	tiers := h.Manage.SourceTierMap(ctx)
+	if len(tiers) == 0 {
+		return
+	}
+	for i := range sources {
+		sid := sources[i].Id
+		if k := strings.IndexByte(sid, ':'); k > 0 {
+			sid = sid[:k]
+		}
+		if t, ok := tiers[sid]; ok {
+			sources[i].Tier = t
+		}
+	}
 }
 
 // SiteConfig GET /config/site
