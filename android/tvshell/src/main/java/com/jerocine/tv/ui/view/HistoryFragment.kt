@@ -270,7 +270,8 @@ class HistoryFragment : Fragment(R.layout.fragment_history) {
                     resumeSec = history.resumeSeconds(),
                 ) ?: error("播放地址为空")
             }.onSuccess { payload ->
-                if (!ServiceLocator.isLoggedIn) {
+                // 2026-12-25: 无论是否登录都写本地历史（冷启动继续观看弹窗读本地记录）
+                run {
                     val card = history.previewCard()
                     ServiceLocator.tokenStore.upsertLocalHistory(
                         LocalHistoryRecord(

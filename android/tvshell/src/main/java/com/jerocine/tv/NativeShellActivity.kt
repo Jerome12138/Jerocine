@@ -642,17 +642,18 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         val duration = payload.optDouble("duration", 0.0).toInt().coerceAtLeast(0)
         // P0-3c: 集身份（原生播放器按当前源集名算出）—— 供服务端续播定位；空串不会覆盖已存身份
         val epid = payload.optString("epid", "")
-        if (!ServiceLocator.isLoggedIn) {
-            ServiceLocator.tokenStore.updateLocalHistory(
-                mid = mid,
-                source = source,
-                episodeIndex = episode,
-                progress = progress.toDouble(),
-                duration = duration.toDouble(),
-                epid = epid,
-            )
-            return
-        }
+        // 本地历史无论是否登录都同步刷新(2026-12-25 修): 此前登录态只上报远端,
+        // 本地记录的 episodeIndex 停在起播那一集 → 冷启动「继续观看」弹窗念出旧集号
+        // (用户实际看到第 7 集，弹窗却说「第 1 集」)。
+        ServiceLocator.tokenStore.updateLocalHistory(
+            mid = mid,
+            source = source,
+            episodeIndex = episode,
+            progress = progress.toDouble(),
+            duration = duration.toDouble(),
+            epid = epid,
+        )
+        if (!ServiceLocator.isLoggedIn) return
         lifecycleScope.launch(Dispatchers.IO) {
             ServiceLocator.userRepository.upsertHistory(
                 HistoryReq(

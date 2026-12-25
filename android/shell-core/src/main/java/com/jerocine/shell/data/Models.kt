@@ -265,10 +265,16 @@ data class HistoryItem(
         val label = (episode as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
         if (label.isEmpty()) return "第 ${episodeNumber() + 1} 集"
         val allDigits = label.all { it.isDigit() }
-        // "0" 是"还没看到某集"的占位（服务端会下发 0），显示成「第 0 集」没有意义，
-        // 这时退回用 episodeIndex 推出来的集号（至少是 1 起的真实序号）。
-        if (allDigits && label.toIntOrNull() == 0) return "第 ${episodeNumber() + 1} 集"
-        return if (allDigits) "第 $label 集" else label
+        // 服务端 user_history.episode 存的是 **0 基集下标**（POST 的 episodeIndex）:
+        // 纯数字要 +1 才是显示集号（对齐 web episodeLabel 口径；2026-12-25 真机反馈:
+        // 实际看到第 8 集，近期历史显示「第 7 集」）。「0」自然得「第 1 集」。
+        if (allDigits) {
+            val n = label.toIntOrNull() ?: 0
+            // "0" 兼作「还未看到某集」占位: episodeIndex 有值时优先用它推算
+            if (n == 0 && episodeIndex > 0) return "第 ${episodeIndex + 1} 集"
+            return "第 ${n + 1} 集"
+        }
+        return label
     }
 
     fun progressFraction(): Float =

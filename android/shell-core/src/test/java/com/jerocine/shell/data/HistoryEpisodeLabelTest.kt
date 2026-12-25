@@ -20,9 +20,12 @@ class HistoryEpisodeLabelTest {
     )
 
     @Test
-    fun `裸序号补成 第 N 集`() {
-        assertEquals("第 3 集", item("3").episodeLabel())
-        assertEquals("第 41 集", item("41").episodeLabel())
+    fun `裸序号是 0 基下标 显示要 +1`() {
+        // 2026-12-25 真机: 看到第 8 集(下标 7) 近期历史却显示「第 7 集」——
+        // 服务端 episode 存的是 POST 的 episodeIndex（0 基），对齐 web episodeLabel
+        assertEquals("第 4 集", item("3").episodeLabel())
+        assertEquals("第 42 集", item("41").episodeLabel())
+        assertEquals("第 8 集", item("7").episodeLabel())
     }
 
     @Test

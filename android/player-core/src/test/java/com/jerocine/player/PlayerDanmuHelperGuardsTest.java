@@ -120,4 +120,24 @@ public class PlayerDanmuHelperGuardsTest {
         assertTrue("紧凑按钮必须聚焦抬 Z", s.contains("setTranslationZ(hasFocus ? 8f : 0f)"));
         assertTrue("面板容器必须关闭裁剪", s.contains("ll.setClipChildren(false)"));
     }
+
+    @Test
+    public void overlay_createDanmakuMustPassContext() throws Exception {
+        // 2026-12-25 真机实锤(parse built n=0): 单参 createDanmaku(int) 用静态 sLastConfig(null)
+        // 每条返回 null -> 全屏无弹幕。必须走带 mContext 的重载。
+        String s = src("src/main/java/com/jerocine/player/PlayerDanmuOverlay.java");
+        assertTrue("必须用双参 createDanmaku(type, mContext)",
+                s.contains(".createDanmaku(PlayerDanmuLogic.dfmTypeOf(it.mode), mContext)"));
+    }
+
+    @Test
+    public void overlay_parserMustSetTimerAndUniqueIndex() throws Exception {
+        // 2026-12-25 真机实锤(visibleN 恒 0 / danmakuShown 从未回调): BaseDanmaku.isTimeOut() 在
+        // mTimer == null 时直接返回 true → 渲染器消费第一条就 recycle+CONTINUE, 一条也画不出来。
+        String s = src("src/main/java/com/jerocine/player/PlayerDanmuOverlay.java");
+        assertTrue("parser 必须 d.setTimer(mTimer)（否则 isTimeOut 恒 true 全部被跳过）",
+                s.contains("d.setTimer(mTimer)"));
+        assertTrue("必须逐条赋唯一 index（否则同时间戳被 TreeSet 当重复丢弃）",
+                s.contains("d.index = seq++"));
+    }
 }

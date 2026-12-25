@@ -38,6 +38,10 @@ public final class PlayerDanmuOverlay {
     private boolean enabled = true;
     private boolean prepared;
     private boolean forceRebase;
+    /** prepared() 回调里 start 用的位置(0 起播时也要 start(0) 拉循环)。 */
+    private long pendingStartPos;
+    /** danmakuShown 回调计数(诊断: 第一条真实上屏?)。 */
+    private int shownCount;
 
     public PlayerDanmuOverlay(DanmakuView view) {
         this.view = view;
@@ -61,6 +65,32 @@ public final class PlayerDanmuOverlay {
         // 当时归因为 LMK 是误判（dropbox 被系统禁用 + 进程死后 meminfo 查不到造成），本项保留
         // 但定性为内存防线——软渲染直接画文本, 关缓存对帧率影响远小于数百 MB 内存峰值。
         view.enableDanmakuDrawingCache(false);
+        // 关键修复(2026-12-25 实机日志看得): 从未 setCallback —— DFM 的正式启动姿势是
+        // prepared() 回调里 view.start(pos)。此前只靠 show()/seekTo 碰巧拉起循环:
+        // 而 show()→showDanmakus 在 handler.mDanmakusVisible==true 时直接 return(新 handler 从
+        // DanmakuView 继承了 mDanmakuVisible=true ⇒ show 永远 no-op) ⇒ 缓冲一暂停就再起不来。
+        view.setCallback(new master.flame.danmaku.controller.DrawHandler.Callback() {
+            @Override
+            public void prepared() {
+                android.util.Log.i("PlayerDanmu", "DFM prepared -> start(" + pendingStartPos + ")");
+                view.start(pendingStartPos);
+            }
+
+            @Override
+            public void updateTimer(master.flame.danmaku.danmaku.model.DanmakuTimer timer) {
+            }
+
+            @Override
+            public void danmakuShown(master.flame.danmaku.danmaku.model.BaseDanmaku danmaku) {
+                if (shownCount++ == 0) {
+                    android.util.Log.i("PlayerDanmu", "first danmaku shown: " + danmaku.text);
+                }
+            }
+
+            @Override
+            public void drawingFinished() {
+            }
+        });
         view.setVisibility(View.GONE); // 装配期隐藏, 开关态由 setEnabled 决定
     }
 
@@ -91,6 +121,15 @@ public final class PlayerDanmuOverlay {
                 feed.add(items.get((int) i));
             }
         }
+        // 重载（切集/换源/二次 setEpisode）必须 stop() 让 DFM 重建 handler/drawTask（2026-12-25 实测）:
+        // prepare(Runnable) 在 drawTask != null 时直接跳过创建 —— 不重新 loadDanmakus,
+        // 新 parser 永远不被 parse（日志实证：第二次 setEpisode 无 parse built）。
+        // stopDraw() 会把 handler 置空 + quit，下次 prepare 会重建整套并重新 parse。
+        pendingStartPos = Math.max(0L, startPosMs);
+        if (prepared) {
+            view.stop();
+            prepared = false;
+        }
         try {
             view.prepare(buildParser(feed), ctx);
             prepared = true;
@@ -98,17 +137,29 @@ public final class PlayerDanmuOverlay {
             android.util.Log.w("PlayerDanmu", "danmaku prepare failed", e);
             return;
         }
-        if (startPosMs > 0) view.seekTo(startPosMs);
+        // 诊断(2026-12-25 真机无弹幕排查): 记录 prepare 后 DFM 状态 + 可见窗口时长
+        android.util.Log.i("PlayerDanmu", "overlay setEpisode items="
+                + (feed == null ? -1 : feed.size()) + " startPos=" + startPosMs
+                + " enabled=" + enabled + " vis=" + view.getVisibility() + " shown=" + view.isShown()
+                + " size=" + view.getWidth() + "x" + view.getHeight()
+                + " isPrepared=" + view.isPrepared() + " paused=" + view.isPaused()
+                + " maxDur=" + (ctx == null ? -1 : ctx.mDanmakuFactory.MAX_DANMAKU_DURATION));
+        // 定位与启动交给 Callback.prepared() → view.start(pendingStartPos)；
+        // 不再在这里 seekTo（start() 会清空旧消息，SEEK_POS 会被丢掉，还留 mInSeekingAction=true）
         clock.reset(startPosMs, SystemClock.elapsedRealtime());
         forceRebase = false;
         if (enabled) view.show();
+        android.util.Log.i("PlayerDanmu", "overlay after show: isPaused=" + view.isPaused()
+                + " t=" + view.getCurrentTime() + " isPrepared=" + view.isPrepared());
     }
 
     /** 播放器播放状态变化 → DFM 暂停/恢复跟随。 */
     public void onPlayingChanged(boolean playing) {
         if (view == null || !prepared) return;
         if (playing) {
-            if (enabled) view.showAndResumeDrawTask(null);
+            // 修正(2026-12-25): 此前调 showAndResumeDrawTask(null) → handler.mDanmakusVisible 已 true →
+            // no-op ⇒ 缓冲暂停后 DFM 永远停在 paused(dfmT 冻结 50s 日志实锤)。resume() 才是解暂停。
+            if (enabled) view.resume();
         } else {
             view.pause();
         }
@@ -154,8 +205,24 @@ public final class PlayerDanmuOverlay {
             clock.reset(playerPosMs, now);
             return;
         }
-        if (clock.needsSeek(playerPosMs, playing, now)) view.seekTo(playerPosMs);
+        if (clock.needsSeek(playerPosMs, playing, now)) {
+            view.seekTo(playerPosMs);
+            android.util.Log.i("PlayerDanmu", "sync seekTo " + playerPosMs + " playing=" + playing);
+        }
+        // 诊断: 每 5s 打一行 DFM 状态(排查无弹幕/时间轴错位用)
+        if ((tickCount++ % 10) == 0) {
+            IDanmakus vis = view.getCurrentVisibleDanmakus();
+            android.util.Log.i("PlayerDanmu", "tick pos=" + playerPosMs + " playing=" + playing
+                    + " dfmT=" + view.getCurrentTime() + " paused=" + view.isPaused()
+                    + " isPrepared=" + view.isPrepared() + " vis=" + view.getVisibility()
+                    + " shown=" + view.isShown()
+                    + " visibleN=" + (vis == null ? -1 : vis.size())
+                    + " maxDur=" + (ctx == null ? -1 : ctx.mDanmakuFactory.MAX_DANMAKU_DURATION));
+        }
     }
+
+    /** 诊断用: sync 调用计数(每 10 次=5s 打一行状态日志)。 */
+    private int tickCount;
 
     /** Activity 销毁。 */
     public void release() {
@@ -176,9 +243,13 @@ public final class PlayerDanmuOverlay {
             protected IDanmakus parse() {
                 IDanmakus list = new Danmakus();
                 if (items == null) return list;
+                int seq = 0;
                 for (PlayerDanmuHelper.DanmuItem it : items) {
+                    // ⚠️ 必须用带 mContext 的重载（2026-12-25 真机日志实捶: parse built n=0）——
+                    // 单参 createDanmaku(int) 用静态 sLastConfig（没人调过 → null）⇒ 每条都返回 null
+                    // ⇒ parse 出 0 条 ⇒ 画面永远无弹幕。
                     BaseDanmaku d = mContext.mDanmakuFactory
-                            .createDanmaku(PlayerDanmuLogic.dfmTypeOf(it.mode));
+                            .createDanmaku(PlayerDanmuLogic.dfmTypeOf(it.mode), mContext);
                     if (d == null) continue;
                     d.setTime(it.timeMs);
                     d.text = it.text;
@@ -186,8 +257,17 @@ public final class PlayerDanmuOverlay {
                     d.textColor = it.color;
                     d.textShadowColor = 0xFF000000;
                     d.flags = mContext.mGlobalFlagValues;
+                    // ⚠️ 必须 setTimer（2026-12-25 真机日志实锤：visibleN 恒 0、danmakuShown 从未回调）:
+                    // BaseDanmaku.isTimeOut() 在 mTimer == null 时直接返回 true → 渲染器消费者
+                    // 第一条就 recycle + ACTION_CONTINUE，一条也画不出来。官方示例 parser 同此做法。
+                    d.setTimer(mTimer);
+                    // TreeSet 比较器 DanmakuUtils.compare 同 time → 比 index → 再比 hashCode(DFM 自带 bug,
+                    // a.hashCode()-a.hashCode() 恒 0) —— index 都为 0 时同时间弹幕被当重复全部丢弃
+                    // （实测 12001 条 → 只剩 2764 = 去重后时间戳数）。逐条赋唯一 index 保住密度。
+                    d.index = seq++;
                     list.addItem(d);
                 }
+                android.util.Log.i("PlayerDanmu", "parse built n=" + list.size());
                 return list;
             }
         };

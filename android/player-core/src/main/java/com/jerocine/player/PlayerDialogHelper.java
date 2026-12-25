@@ -459,7 +459,13 @@ public class PlayerDialogHelper {
         Switch danmuSw = new Switch(ctx());
         danmuSw.setChecked(session.host().danmuEnabled());
         danmuSw.setText(danmuSw.isChecked() ? "启用弹幕" : "弹幕已关 (点击开启)");
-        danmuSw.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        // 与下方档位行统一行高/行距(2026-12-25 用户反馈": 太紧凑、行高不一致):
+        // 去掉 Switch 默认最小高(48dp), 字号对齐档位行标签(14sp), 上下内边距与档位按钮一致(5dp)
+        danmuSw.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+        danmuSw.setMinHeight(0);
+        danmuSw.setMinimumHeight(0);
+        int swPv = (int) (5 * ctx().getResources().getDisplayMetrics().density);
+        danmuSw.setPadding(0, swPv, 0, swPv);
         danmuSw.setTextColor(com.jerocine.player.ui.JcUi.col(ctx(), R.color.jc_text));
         final java.util.List<View> danmuRows = new java.util.ArrayList<>();
         final Runnable applyDanmuRowsEnabled = () -> {
@@ -474,7 +480,10 @@ public class PlayerDialogHelper {
             if (checked != session.host().danmuEnabled()) session.host().toggleDanmu();
             applyDanmuRowsEnabled.run();
         });
-        ll.addView(danmuSw);
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        swLp.bottomMargin = pad; // 与首行档位行间距 = pad（同档位行间距）
+        ll.addView(danmuSw, swLp);
 
         // 档位平铺(2026-12-25 用户口径): 全档直接显示, 点击即选即存即应用
         LinearLayout presetRow1 = makePresetRow(0, "透明度", DanmuSettingsPresets.OPACITY_LABELS, opacityIdx, idx -> {

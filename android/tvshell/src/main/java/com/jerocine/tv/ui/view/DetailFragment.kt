@@ -469,7 +469,9 @@ class DetailFragment : Fragment(R.layout.fragment_detail) {
                     skipOutroSec = skip?.outro ?: if (isSeries) SkipDefaults.OUTRO else 0,
                 )
             }.onSuccess { payload ->
-                if (!ServiceLocator.isLoggedIn) {
+                // 2026-12-25: 无论是否登录都写本地历史 —— 冷启动「继续观看」弹窗读本地记录
+                // (登录态此前不写 ⇒ 本地记录缺失/陈旧, 弹窗集号错)
+                run {
                     // U6（2026-11-11 拍板按 c）：匿名态写本地历史也**只写服务端下发的 epid**（端侧不再自算，
                     // 避免与落库口径并存两种变体）。下标口径与 `buildNativePlayerPayload` 对齐
                     // （**过滤空 link 后**的位置）；服务端未派生 ⇒ 空串（不产错值，端侧自然回退下标）。

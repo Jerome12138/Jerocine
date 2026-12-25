@@ -1565,6 +1565,10 @@ private static String failedRequestUrl(Throwable error) {
                 filmId(),
                 (key, items) -> {
                     if (isFinishing() || isDestroyed()) return;
+                    // 诊断(2026-12-25 真机无弹幕排查): 回调是否到达
+                    android.util.Log.i("PlayerDanmu", "ui callback key=" + key + " n=" + items.size()
+                            + " overlay=" + (danmuOverlay != null)
+                            + " player=" + (session.player != null));
                     // 空/失败也算结果: 弱化按钮 + 点击提示「无弹幕」(2026-12-25)
                     danmuAvailableForCurrent = !items.isEmpty();
                     renderDanmuWeak(!items.isEmpty());
