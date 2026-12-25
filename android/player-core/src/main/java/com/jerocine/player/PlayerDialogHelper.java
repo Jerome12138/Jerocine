@@ -436,128 +436,144 @@ public class PlayerDialogHelper {
     void showDanmuSettingsDialog() {
         LinearLayout ll = new LinearLayout(ctx());
         ll.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (16 * ctx().getResources().getDisplayMetrics().density);
+        int pad = (int) (10 * ctx().getResources().getDisplayMetrics().density);
         int padX = com.jerocine.player.ui.JcDialog.contentPaddingX(ctx());
         ll.setPadding(padX, pad, padX, 0);
+        // 焦点放大可越界绘制(2026-12-25: 外部边框聚焦时不得被相邻按钮/容器裁剪)
+        ll.setClipChildren(false);
+        ll.setClipToPadding(false);
 
         android.content.SharedPreferences prefs = ctx().getSharedPreferences(
                 PlayerActivity.PLAYER_PREFS_FILE, android.content.Context.MODE_PRIVATE);
-        final int[] opacityIdx = {DanmuSettingsPresets.opacityIndex(prefs.getInt(
-                PlayerActivity.PREF_DANMU_OPACITY, DanmuSettingsPresets.OPACITY_DEFAULT))};
-        final int[] fontIdx = {DanmuSettingsPresets.fontIndex(prefs.getInt(
-                PlayerActivity.PREF_DANMU_FONT, DanmuSettingsPresets.FONT_MILLI_DEFAULT))};
-        final int[] areaIdx = {DanmuSettingsPresets.areaIndex(prefs.getInt(
-                PlayerActivity.PREF_DANMU_AREA, DanmuSettingsPresets.AREA_BOTTOM_PCT_DEFAULT))};
-        final int[] speedIdx = {DanmuSettingsPresets.speedIndex(prefs.getInt(
-                PlayerActivity.PREF_DANMU_SPEED, DanmuSettingsPresets.SPEED_MILLI_DEFAULT))};
+        int opacityIdx = DanmuSettingsPresets.opacityIndex(prefs.getInt(
+                PlayerActivity.PREF_DANMU_OPACITY, DanmuSettingsPresets.OPACITY_DEFAULT));
+        int fontIdx = DanmuSettingsPresets.fontIndex(prefs.getInt(
+                PlayerActivity.PREF_DANMU_FONT, DanmuSettingsPresets.FONT_MILLI_DEFAULT));
+        int areaIdx = DanmuSettingsPresets.areaIndex(prefs.getInt(
+                PlayerActivity.PREF_DANMU_AREA, DanmuSettingsPresets.AREA_BOTTOM_PCT_DEFAULT));
+        int speedIdx = DanmuSettingsPresets.speedIndex(prefs.getInt(
+                PlayerActivity.PREF_DANMU_SPEED, DanmuSettingsPresets.SPEED_MILLI_DEFAULT));
 
-        TextView opacityLabel = presetLabel("透明度: "
-                + DanmuSettingsPresets.OPACITY[opacityIdx[0]] + "%");
-        // ⚠️ opacityLabel 只由 makeCycleRow 挂进 row（与其它三行同构）—— 2026-12-25 真机实锤:
-        // 此前先 ll.addView(label) 再 row.addView(label), 同一 View 两个 parent →
-        // IllegalStateException(child already has a parent), 点弹幕按钮必闪退(am_crash 2026-12-25 11:14)
-        ll.addView(makeCycleRow(pad, opacityLabel, dir -> {
-            opacityIdx[0] = DanmuSettingsPresets.step(opacityIdx[0], dir,
-                    DanmuSettingsPresets.OPACITY.length);
-            int v = DanmuSettingsPresets.OPACITY[opacityIdx[0]];
-            opacityLabel.setText("透明度: " + v + "%");
-            session.host().onDanmuSettingChanged(PlayerActivity.PREF_DANMU_OPACITY, v);
-        }));
-
-        TextView fontLabel = presetLabel("字号: "
-                + DanmuSettingsPresets.FONT_LABELS[fontIdx[0]]);
-        ll.addView(makeCycleRow(pad, fontLabel, dir -> {
-            fontIdx[0] = DanmuSettingsPresets.step(fontIdx[0], dir,
-                    DanmuSettingsPresets.FONT_MILLI.length);
-            int v = DanmuSettingsPresets.FONT_MILLI[fontIdx[0]];
-            fontLabel.setText("字号: " + DanmuSettingsPresets.FONT_LABELS[fontIdx[0]]);
-            session.host().onDanmuSettingChanged(PlayerActivity.PREF_DANMU_FONT, v);
-        }));
-
-        TextView areaLabel = presetLabel("显示区域: "
-                + DanmuSettingsPresets.AREA_LABELS[areaIdx[0]]);
-        ll.addView(makeCycleRow(pad, areaLabel, dir -> {
-            areaIdx[0] = DanmuSettingsPresets.step(areaIdx[0], dir,
-                    DanmuSettingsPresets.AREA_BOTTOM_PCT.length);
-            int v = DanmuSettingsPresets.AREA_BOTTOM_PCT[areaIdx[0]];
-            areaLabel.setText("显示区域: " + DanmuSettingsPresets.AREA_LABELS[areaIdx[0]]);
-            session.host().onDanmuSettingChanged(PlayerActivity.PREF_DANMU_AREA, v);
-        }));
-
-        TextView speedLabel = presetLabel("速度: "
-                + DanmuSettingsPresets.SPEED_LABELS[speedIdx[0]]);
-        ll.addView(makeCycleRow(pad, speedLabel, dir -> {
-            speedIdx[0] = DanmuSettingsPresets.step(speedIdx[0], dir,
-                    DanmuSettingsPresets.SPEED_MILLI.length);
-            int v = DanmuSettingsPresets.SPEED_MILLI[speedIdx[0]];
-            speedLabel.setText("速度: " + DanmuSettingsPresets.SPEED_LABELS[speedIdx[0]]);
-            session.host().onDanmuSettingChanged(PlayerActivity.PREF_DANMU_SPEED, v);
-        }));
-
-        Button closeDanmu = new Button(ctx());
-        closeDanmu.setText("关闭弹幕");
-        closeDanmu.setAllCaps(false);
-        closeDanmu.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
-        closeDanmu.setBackgroundResource(R.drawable.jc_step_btn_bg);
-        closeDanmu.setTextColor(ctx().getResources().getColorStateList(R.color.jc_step_btn_text));
-        // 关闭弹幕同时收起面板（toggleDanmu 已 toast 状态）；panelRef 在 show() 后回填
-        final android.app.AlertDialog[] panelRef = new android.app.AlertDialog[1];
-        closeDanmu.setOnClickListener(b -> {
-            session.host().toggleDanmu(); // on→off + toast
-            if (panelRef[0] != null && panelRef[0].isShowing()) panelRef[0].dismiss();
+        // 弹幕开关行(2026-12-25, 与跳过设置同款 Switch 行): 顶部一整行, 切换即开/关弹幕;
+        // 开关关闭时下方档位行同步置灰(setRowEnabled + alpha, 对齐跳过弹窗 applyEnabled)
+        Switch danmuSw = new Switch(ctx());
+        danmuSw.setChecked(session.host().danmuEnabled());
+        danmuSw.setText(danmuSw.isChecked() ? "启用弹幕" : "弹幕已关 (点击开启)");
+        danmuSw.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        danmuSw.setTextColor(com.jerocine.player.ui.JcUi.col(ctx(), R.color.jc_text));
+        final java.util.List<View> danmuRows = new java.util.ArrayList<>();
+        final Runnable applyDanmuRowsEnabled = () -> {
+            boolean on = session.host().danmuEnabled();
+            for (View r : danmuRows) {
+                setRowEnabled((LinearLayout) r, on);
+                r.setAlpha(on ? 1f : 0.4f);
+            }
+            danmuSw.setText(on ? "启用弹幕" : "弹幕已关 (点击开启)");
+        };
+        danmuSw.setOnCheckedChangeListener((b, checked) -> {
+            if (checked != session.host().danmuEnabled()) session.host().toggleDanmu();
+            applyDanmuRowsEnabled.run();
         });
-        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        closeLp.topMargin = pad;
-        ll.addView(closeDanmu, closeLp);
+        ll.addView(danmuSw);
 
-        panelRef[0] = com.jerocine.player.ui.JcDialog.custom(ctx())
+        // 档位平铺(2026-12-25 用户口径): 全档直接显示, 点击即选即存即应用
+        LinearLayout presetRow1 = makePresetRow(0, "透明度", DanmuSettingsPresets.OPACITY_LABELS, opacityIdx, idx -> {
+            int v = DanmuSettingsPresets.OPACITY[idx];
+            session.host().onDanmuSettingChanged(PlayerActivity.PREF_DANMU_OPACITY, v);
+        });
+        danmuRows.add(presetRow1);
+        ll.addView(presetRow1);
+        LinearLayout presetRow2 = makePresetRow(pad, "字号", DanmuSettingsPresets.FONT_LABELS, fontIdx, idx -> {
+            session.host().onDanmuSettingChanged(PlayerActivity.PREF_DANMU_FONT,
+                    DanmuSettingsPresets.FONT_MILLI[idx]);
+        });
+        danmuRows.add(presetRow2);
+        ll.addView(presetRow2);
+        LinearLayout presetRow3 = makePresetRow(pad, "显示区域", DanmuSettingsPresets.AREA_LABELS, areaIdx, idx -> {
+            session.host().onDanmuSettingChanged(PlayerActivity.PREF_DANMU_AREA,
+                    DanmuSettingsPresets.AREA_BOTTOM_PCT[idx]);
+        });
+        danmuRows.add(presetRow3);
+        ll.addView(presetRow3);
+        LinearLayout presetRow4 = makePresetRow(pad, "速度", DanmuSettingsPresets.SPEED_LABELS, speedIdx, idx -> {
+            session.host().onDanmuSettingChanged(PlayerActivity.PREF_DANMU_SPEED,
+                    DanmuSettingsPresets.SPEED_MILLI[idx]);
+        });
+        danmuRows.add(presetRow4);
+        ll.addView(presetRow4);
+
+        applyDanmuRowsEnabled.run();
+        com.jerocine.player.ui.JcDialog.custom(ctx())
                 .title("弹幕设置")
                 .content(ll)
                 .show();
     }
 
-    /** 设置档位行的中部文字(名称+当前值)。 */
-    private TextView presetLabel(String text) {
-        TextView tv = new TextView(ctx());
-        tv.setText(text);
-        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
-        tv.setTextColor(com.jerocine.player.ui.JcUi.col(ctx(), R.color.jc_text));
-        tv.setGravity(android.view.Gravity.CENTER);
-        return tv;
+    /** 弹窗内紧凑按钮统一口径(2026-12-25): 无默认最小尺寸, 小字小留白, 聚焦放大+抬 Z 防相邻按钮压住焦点框。 */
+    private Button styleCompactButton(Button b) {
+        b.setAllCaps(false);
+        b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
+        b.setFocusable(true);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        int ph = (int) (10 * ctx().getResources().getDisplayMetrics().density);
+        int pv = (int) (5 * ctx().getResources().getDisplayMetrics().density);
+        b.setPadding(ph, pv, ph, pv);
+        // 聚焦态: 放大 + translationZ 抬升 —— 放大越界部分画在相邻按钮之上, 焦点框不被遮挡
+        b.setOnFocusChangeListener((v, hasFocus) -> {
+            v.animate().scaleX(hasFocus ? 1.06f : 1f).scaleY(hasFocus ? 1.06f : 1f)
+                    .setDuration(120).start();
+            v.setTranslationZ(hasFocus ? 8f : 0f);
+        });
+        return b;
     }
 
-    /** 弹幕设置档位行: [‹] label [›], 左右循环, 样式对齐 makeStepperRow(2026-12-25 M3)。 */
-    private LinearLayout makeCycleRow(int pad, TextView label, IntConsumer onStep) {
+    /**
+     * 档位平铺行(2026-12-25 用户口径: 直接显示全部档位, 不用 ‹› 增减):
+     * [标签] [档1][档2]..., 当前档 selected 高亮(jc_preset_btn_bg), 点击即选即应用。
+     */
+    private LinearLayout makePresetRow(int padTop, String label, String[] labels, int checked,
+                                       IntConsumer onPick) {
         LinearLayout row = new LinearLayout(ctx());
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, pad / 2, 0, 0);
-        int gap = (int) (4 * ctx().getResources().getDisplayMetrics().density);
-        int[] steps = {-1, 1};
-        for (int i = 0; i < steps.length; i++) {
-            final int s = steps[i];
-            Button b = new Button(ctx());
-            b.setText(s < 0 ? "‹" : "›");
-            b.setAllCaps(false);
-            b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
-            b.setFocusable(true);
-            b.setBackgroundResource(R.drawable.jc_step_btn_bg);
-            b.setTextColor(ctx().getResources().getColorStateList(R.color.jc_step_btn_text));
-            b.setOnFocusChangeListener((v, hasFocus) ->
-                    v.animate().scaleX(hasFocus ? 1.12f : 1f).scaleY(hasFocus ? 1.12f : 1f)
-                            .setDuration(120).start());
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(gap, 0, gap, 0);
-            b.setLayoutParams(lp);
-            b.setOnClickListener(v -> onStep.accept(s));
-            row.addView(b);
-            if (i == 0) { // label 夹在 ‹ 与 › 中间
-                LinearLayout.LayoutParams midLp = new LinearLayout.LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT, 2f);
-                label.setLayoutParams(midLp);
-                row.addView(label);
-            }
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(0, padTop, 0, 0);
+        // 放大/聚焦框可越界绘制(默认 clip 会裁掉相邻放大的焦点框边缘)
+        row.setClipChildren(false);
+        row.setClipToPadding(false);
+
+        TextView tv = new TextView(ctx());
+        tv.setText(label);
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+        tv.setTextColor(com.jerocine.player.ui.JcUi.col(ctx(), R.color.jc_text));
+        tv.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.rightMargin = (int) (8 * ctx().getResources().getDisplayMetrics().density);
+        row.addView(tv, tlp);
+
+        int gap = (int) (6 * ctx().getResources().getDisplayMetrics().density);
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            Button b = styleCompactButton(new Button(ctx()));
+            b.setText(labels[i]);
+            b.setBackgroundResource(R.drawable.jc_preset_btn_bg);
+            b.setTextColor(ctx().getResources().getColorStateList(R.color.jc_preset_btn_text));
+            b.setSelected(idx == checked);
+            b.setOnClickListener(v -> {
+                // -1 = 标签占第 0 位, 档位从第 1 个子 View 起
+                for (int j = 1; j < row.getChildCount(); j++) {
+                    row.getChildAt(j).setSelected(j - 1 == idx);
+                }
+                onPick.accept(idx);
+            });
+            // 一行占满(2026-12-25 用户口径): 档位按钮等分剩余宽度
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.rightMargin = gap;
+            row.addView(b, lp);
         }
         return row;
     }
@@ -577,23 +593,20 @@ public class PlayerDialogHelper {
         LinearLayout row = new LinearLayout(ctx());
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, pad / 2, 0, 0);
+        row.setClipChildren(false);
+        row.setClipToPadding(false);
         int[] steps = {s1, s2, s3, s4};
         for (int step : steps) {
             final int s = step;
-            Button b = new Button(ctx());
+            Button b = styleCompactButton(new Button(ctx()));
             b.setText((s > 0 ? "+" : "") + s + "s");
-            b.setAllCaps(false);
-            b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
-            b.setFocusable(true);
-            b.setBackgroundResource(R.drawable.jc_step_btn_bg);
-            b.setTextColor(ctx().getResources().getColorStateList(R.color.jc_step_btn_text));
-            b.setOnFocusChangeListener((v, hasFocus) ->
-                    v.animate().scaleX(hasFocus ? 1.12f : 1f).scaleY(hasFocus ? 1.12f : 1f)
-                            .setDuration(120).start());
+            // 2026-12-25 用户口径: 跳过弹窗按钮与弹幕设置页同款(背景/文字色统一)
+            b.setBackgroundResource(R.drawable.jc_preset_btn_bg);
+            b.setTextColor(ctx().getResources().getColorStateList(R.color.jc_preset_btn_text));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            int gap = (int) (4 * ctx().getResources().getDisplayMetrics().density);
-            lp.setMargins(gap, 0, gap, 0);
+            lp.setMargins((int) (6 * ctx().getResources().getDisplayMetrics().density), 0,
+                    (int) (6 * ctx().getResources().getDisplayMetrics().density), 0);
             b.setLayoutParams(lp);
             b.setOnClickListener(v -> onStep.accept(s));
             row.addView(b);

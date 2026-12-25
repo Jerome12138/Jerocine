@@ -43,6 +43,7 @@ public class PlayerSessionPrefetchTest {
             @Override public void toggleAdFilter() { }
             @Override public void renderAdFilterSwitch(boolean on) { }
             @Override public void toggleDanmu() { }
+            @Override public boolean danmuEnabled() { return true; }
             @Override public void renderDanmuSwitch(boolean on) { }
             @Override public void onDanmuButtonClicked() { }
             @Override public void onDanmuSettingChanged(String key, int value) { }

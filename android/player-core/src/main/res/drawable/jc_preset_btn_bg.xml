@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  弹窗档位平铺按钮背景(玻璃风, 2026-12-25): selected = 主色描边 + 暗青底(选中档常驻高亮);
+  focused = 亮青实底 + 白描边(强对比焦点, 同 jc_step_btn_bg); pressed = 深青; 默认半透明白玻璃.
+  ⚠️ state_focused 必须排在 state_selected 之前 —— 档位按钮选中态与焦点态并存时焦点优先.
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/jc_accent_dim">
+    <item>
+        <selector>
+            <item android:state_focused="true">
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/jc_accent" />
+                    <stroke android:width="2dp" android:color="@color/jc_text" />
+                    <corners android:radius="6dp" />
+                </shape>
+            </item>
+            <item android:state_pressed="true">
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/jc_step_btn_press" />
+                    <corners android:radius="6dp" />
+                </shape>
+            </item>
+            <item android:state_selected="true">
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/jc_accent_dim" />
+                    <stroke android:width="1.5dp" android:color="@color/jc_accent" />
+                    <corners android:radius="6dp" />
+                </shape>
+            </item>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/jc_glass_soft" />
+                    <stroke android:width="1dp" android:color="@color/jc_stroke" />
+                    <corners android:radius="6dp" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

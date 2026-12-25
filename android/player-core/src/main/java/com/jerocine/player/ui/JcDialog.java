@@ -413,6 +413,10 @@ public final class JcDialog {
             throw new IllegalStateException("JcDialog: content view 已有 parent, 请先从旧容器移除");
         }
         ScrollView sc = new ScrollView(ctx);
+        // 焦点放大可越界绘制(2026-12-25): 内容容器这层此前没关裁剪 —— 底行/行首按钮的
+        // 焦点框被 ScrollView 裁掉(用户实测「底部/左右被遮挡」)。全链 clip=false 才放得出来。
+        sc.setClipChildren(false);
+        sc.setClipToPadding(false);
         sc.addView(body, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return sc;

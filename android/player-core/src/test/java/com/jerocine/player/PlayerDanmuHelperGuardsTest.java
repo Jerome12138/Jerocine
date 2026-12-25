@@ -101,11 +101,23 @@ public class PlayerDanmuHelperGuardsTest {
     public void panel_labelMustNotBeAddedToTwoParents() throws Exception {
         // 2026-12-25 真机实锤(am_crash): 透明度 label 先 ll.addView 再 row.addView ⇒
         // IllegalStateException(child already has a parent), 点弹幕按钮必闪退。
-        // 防回潮: ll.addView(opacityLabel) 不得再次出现 —— label 只经 makeCycleRow 挂进 row。
+        // 防回潮: 任何「同一 View 被 addView 两次」的结构不得重现 —— 现面板已改档位平铺
+        // (label 并入行内, 无独立 label 预挂), 断言双 parent 反模式与「关闭弹幕」旧按钮均不得回潮。
         String s = src("src/main/java/com/jerocine/player/PlayerDialogHelper.java");
         assertFalse("透明度 label 不得预挂 ll(双 parent 崩溃回潮)",
                 s.contains("ll.addView(opacityLabel)"));
-        // 修复后 show() 返回 AlertDialog 供「关闭弹幕」收起面板
-        assertTrue("面板关闭按钮需要 panelRef 句柄", s.contains("panelRef[0] = com.jerocine.player.ui.JcDialog"));
+        assertFalse("closeDanmu 旧按钮已改 Switch 行, 不得回潮", s.contains("closeDanmu"));
+        // 弹幕开关用跳过同款 Switch 行(2026-12-25 用户口径)
+        assertTrue("弹幕面板缺少 Switch 开关行", s.contains("Switch danmuSw"));
+    }
+@Test
+    public void panel_presetRowsFlatNotCycler() throws Exception {
+        // 2026-12-25 用户口径: 档位直接平铺显示, 不用 ‹› 增减按钮 —— makeCycleRow 不得回潮
+        String s = src("src/main/java/com/jerocine/player/PlayerDialogHelper.java");
+        assertFalse("增减按钮行(makeCycleRow)已删, 回潮即违口径", s.contains("makeCycleRow"));
+        assertTrue("档位平铺组件缺失", s.contains("private LinearLayout makePresetRow"));
+        // 焦点框不被遮挡: 紧凑口径必须抬 Z(translationZ) 且行/面板容器不裁剪
+        assertTrue("紧凑按钮必须聚焦抬 Z", s.contains("setTranslationZ(hasFocus ? 8f : 0f)"));
+        assertTrue("面板容器必须关闭裁剪", s.contains("ll.setClipChildren(false)"));
     }
 }

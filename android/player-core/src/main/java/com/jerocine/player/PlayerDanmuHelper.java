@@ -100,12 +100,27 @@ public final class PlayerDanmuHelper {
     /** 按「当前集」请求弹幕：命中缓存立即回调；在途去重；缺上下文（本地/单 URL/无 apiBase）静默跳过。 */
     public void requestForCurrent() {
         int epIdx = session.player != null ? session.player.getCurrentMediaItemIndex() : -1;
-        if (epIdx < 0 || session.localPlayback || session.isSingleLocalPlaylist()) return;
-        if (apiBase == null || apiBase.trim().isEmpty()) return;
-        if (filmName == null || filmName.trim().isEmpty()) return;
+        if (epIdx < 0 || session.localPlayback || session.isSingleLocalPlaylist()) {
+            android.util.Log.i(TAG, "danmu skip: epIdx/local/single-local (epIdx=" + epIdx + ")");
+            return;
+        }
+        if (apiBase == null || apiBase.trim().isEmpty()) {
+            android.util.Log.i(TAG, "danmu skip: apiBase empty");
+            return;
+        }
+        if (filmName == null || filmName.trim().isEmpty()) {
+            android.util.Log.i(TAG, "danmu skip: filmName empty");
+            return;
+        }
         if (session.sourceList.isEmpty()
                 || session.currentSourceIndex < 0
-                || session.currentSourceIndex >= session.sourceList.size()) return;
+                || session.currentSourceIndex >= session.sourceList.size()) {
+            android.util.Log.i(TAG, "danmu skip: sourceList unbound (n="
+                    + session.sourceList.size() + ", idx=" + session.currentSourceIndex + ")");
+            return;
+        }
+        android.util.Log.i(TAG, "danmu request: film=" + filmName + " ep=" + epIdx
+                + " year=" + year + " apiBase=" + apiBase);
 
         PlayerSession.SourceData src = session.sourceList.get(session.currentSourceIndex);
         String epid = (src.epids != null && epIdx < src.epids.size()) ? src.epids.get(epIdx) : "";
@@ -132,6 +147,7 @@ public final class PlayerDanmuHelper {
             PlayerDanmuLogic.Identity id = PlayerDanmuLogic.deriveIdentity(epTitle, allTitles);
             Map<String, String> query = PlayerDanmuLogic.query(filmName, epIdx, year, epid, epTitle, id.epNum, id.epk);
             List<DanmuItem> items = fetch(query);
+            android.util.Log.i(TAG, "danmu fetched: n=" + (items == null ? -1 : items.size()) + " key=" + keyFinal);
             main.post(() -> {
                 if (keyFinal.equals(inFlightKey)) inFlightKey = null;
                 if (!items.isEmpty()) {
@@ -144,7 +160,10 @@ public final class PlayerDanmuHelper {
                 }
                 // 已切走: 只进池不回调(2026-12-25 审查) —— 切回该集时池命中自然复用,
                 // 不拦会把旧集弹幕灌进新集画面(旧集响应晚到时还会覆盖新集结果)。
-                if (!keyFinal.equals(currentKey)) return;
+                if (!keyFinal.equals(currentKey)) {
+                    android.util.Log.i(TAG, "danmu drop stale: key=" + keyFinal);
+                    return;
+                }
                 // 空/失败也回调(2026-12-25): 调用方据此把按钮弱化 + 点击提示「无弹幕」
                 callback.onDanmu(keyFinal, items);
             });

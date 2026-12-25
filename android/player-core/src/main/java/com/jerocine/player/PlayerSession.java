@@ -61,6 +61,9 @@ public class PlayerSession {
         /** 切换弹幕开关(2026-12-25 M1, 底栏"弹幕"按钮): 开=拉取/渲染聚合弹幕. */
         void toggleDanmu();
 
+        /** 当前弹幕总开关值(弹幕设置面板的 Switch 行读写用, 2026-12-25 M3)。 */
+        boolean danmuEnabled();
+
         /** 底栏"弹幕"按钮点击分流(2026-12-25 M3): 关→开; 开→弹设置面板(面板内含关闭弹幕)。 */
         void onDanmuButtonClicked();
 

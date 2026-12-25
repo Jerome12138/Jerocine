@@ -1478,6 +1478,11 @@ private static String failedRequestUrl(Throwable error) {
     }
 
     @Override
+    public boolean danmuEnabled() {
+        return danmuEnabled;
+    }
+
+    @Override
     public void toggleDanmu() {
         danmuEnabled = !danmuEnabled;
         getSharedPreferences(PLAYER_PREFS_FILE, MODE_PRIVATE).edit()

@@ -15,6 +15,8 @@ public final class DanmuSettingsPresets {
     /** 透明度档（%）—— 与 web 插件 opacity 档位对齐。 */
     public static final int[] OPACITY = {25, 40, 55, 70, 85, 100};
     public static final int OPACITY_DEFAULT = 100;
+    /** 档位平铺显示标签(与 OPACITY 一一对应, 2026-12-25)。 */
+    public static final String[] OPACITY_LABELS = {"25%", "40%", "55%", "70%", "85%", "100%"};
 
     /** 字号档（缩放系数 ×1000 存取）—— 基准 28dp。 */
     public static final int[] FONT_MILLI = {800, 1000, 1250};

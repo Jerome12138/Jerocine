@@ -19,16 +19,16 @@
 
     <!-- JcDialog 按钮区文字按钮: 15sp(与主文字同档), 焦点/按压底复用 stepper 同款(下载页/跳过面板已验证)。 -->
     <style name="JcDialogBtn" parent="android:Widget.Material.Button.Borderless">
-        <item name="android:textSize">15sp</item>
+        <item name="android:textSize">14sp</item>
         <item name="android:textColor">@color/jc_step_btn_text</item>
         <item name="android:background">@drawable/jc_step_btn_bg</item>
         <item name="android:textAllCaps">false</item>
-        <item name="android:minWidth">72dp</item>
+        <item name="android:minWidth">56dp</item>
         <item name="android:minHeight">0dp</item>
-        <item name="android:paddingLeft">16dp</item>
-        <item name="android:paddingRight">16dp</item>
-        <item name="android:paddingTop">6dp</item>
-        <item name="android:paddingBottom">6dp</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:paddingTop">5dp</item>
+        <item name="android:paddingBottom">5dp</item>
         <item name="android:focusable">true</item>
     </style>
 
