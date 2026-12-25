@@ -54,11 +54,14 @@ public final class PlayerDanmuOverlay {
         ctx.setDanmakuStyle(IDisplayer.DANMAKU_STYLE_STROKEN, 2.5f * density)
                 .setDuplicateMergingEnabled(false);
         // 同屏密度上限（低配投影仪软渲染画像, 见调研文档 §5）——注意 DFM 的 maximumLines 实为
-        // 「同屏条数上限」(RetainerState.lines 是遍历到的同屏弹幕条数, 不是行号): 滚动 18 条, 顶/底各 6 条
+        // 「同屏条数上限」(RetainerState.lines 是遍历到的同屏弹幕条数, 不是行号): 滚动 18 条, 顶/底各 6 条。
+        // LITE(低配, 2026-12-25): 降密度 —— 滚动 10 / 顶底 3(软渲染逐帧画上千字吃 CPU)。
+        boolean lite = com.jerocine.player.ui.JcVisual.currentTier()
+                == com.jerocine.shell.motion.VisualTier.LITE;
         java.util.Map<Integer, Integer> maxLines = new java.util.HashMap<>();
-        maxLines.put(BaseDanmaku.TYPE_SCROLL_RL, 18);
-        maxLines.put(BaseDanmaku.TYPE_FIX_TOP, 6);
-        maxLines.put(BaseDanmaku.TYPE_FIX_BOTTOM, 6);
+        maxLines.put(BaseDanmaku.TYPE_SCROLL_RL, PlayerDanmuLogic.scrollMaxLines(lite));
+        maxLines.put(BaseDanmaku.TYPE_FIX_TOP, PlayerDanmuLogic.fixMaxLines(lite));
+        maxLines.put(BaseDanmaku.TYPE_FIX_BOTTOM, PlayerDanmuLogic.fixMaxLines(lite));
         ctx.setMaximumLines(maxLines);
         // 行间距(DFM setDanmakuMargin 的**真实语义**: next 行 top = 上一行 bottom + margin)。
         // 2026-12-25 真机教训: 曾把「显示区域」按屏高% 当 margin 传 → 3/4屏=270px 行距只装得下 4 行,
@@ -126,10 +129,13 @@ public final class PlayerDanmuOverlay {
         // 内存防线（2026-12-25, 1.9GB 投影仪 LMK 实锤后的第二道保险）:
         // 超大集（>12000 条）按均匀采样裁剪 —— BaseDanmaku 对象图 + 解析临时对象在极端集上
         // 会叠加播放器自身缓冲挤占内存; 均匀采样观感无差异（密度减半）。
+        // LITE 采样上限 6000(降对象图/内存峰值) / FULL 12000(2026-12-25 低配分档)
+        int cap = PlayerDanmuLogic.sampleCap(com.jerocine.player.ui.JcVisual.currentTier()
+                == com.jerocine.shell.motion.VisualTier.LITE);
         List<PlayerDanmuHelper.DanmuItem> feed = items;
-        if (items != null && items.size() > 12000) {
-            feed = new java.util.ArrayList<>(12000);
-            double step = (double) items.size() / 12000;
+        if (items != null && items.size() > cap) {
+            feed = new java.util.ArrayList<>(cap);
+            double step = (double) items.size() / cap;
             for (double i = 0; i < items.size(); i += step) {
                 feed.add(items.get((int) i));
             }

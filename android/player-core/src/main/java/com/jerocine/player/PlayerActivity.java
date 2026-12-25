@@ -46,6 +46,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.PlayerView;
 
 import com.jerocine.player.download.DownloadEngine;
+import com.jerocine.player.ui.JcVisual;
+import com.jerocine.shell.motion.VisualTier;
 
 import org.json.JSONObject;
 
@@ -506,8 +508,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
      */
     private LoadControl buildLoadControl(String mode) {
         boolean peak = PeakWindow.isPeak(System.currentTimeMillis(), TimeZone.getDefault());
-        PlayerLoadControlPolicy p = PlayerLoadControlPolicy.resolve("local".equals(mode), peak);
-        android.util.Log.i("JcLoadControl", "mode=" + mode + " peak=" + peak
+        // 低配档(LITE, 2026-12-25): 堆内存优先 —— 缓冲参数压一档、不吃高峰放大。
+        boolean lite = JcVisual.currentTier() == VisualTier.LITE;
+        PlayerLoadControlPolicy p = PlayerLoadControlPolicy.resolve("local".equals(mode), peak, lite);
+        android.util.Log.i("JcLoadControl", "mode=" + mode + " peak=" + peak + " lite=" + lite
                 + " buffer=" + p.minBufferMs() + "/" + p.maxBufferMs() + "/"
                 + p.bufferForPlaybackMs() + "/" + p.bufferForPlaybackAfterRebufferMs()
                 + " back=" + p.backBufferMs());

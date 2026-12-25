@@ -146,4 +146,15 @@ public class PlayerDanmuLogicTest {
         assertEquals(2, anchor.epNum);
         assertTrue(anchor.epk.endsWith("from=anchor"));
     }
+
+    @Test
+    public void liteTier_reducesDanmuDensityAndSamplingCap() {
+        // 低配 LITE(2026-12-25): 同屏条数上限与采样上限均降一档
+        assertEquals(18, PlayerDanmuLogic.scrollMaxLines(false));
+        assertEquals(10, PlayerDanmuLogic.scrollMaxLines(true));
+        assertEquals(6, PlayerDanmuLogic.fixMaxLines(false));
+        assertEquals(3, PlayerDanmuLogic.fixMaxLines(true));
+        assertEquals(12000, PlayerDanmuLogic.sampleCap(false));
+        assertEquals(6000, PlayerDanmuLogic.sampleCap(true));
+    }
 }

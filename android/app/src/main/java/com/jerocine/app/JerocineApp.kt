@@ -90,6 +90,18 @@ class JerocineApp : Application() {
         Coil.setImageLoader(
             ImageLoader.Builder(this)
                 .okHttpClient(ServiceLocator.mediaClient)
+                // LITE 低配档(2026-12-25): 图片内存缓存压小 —— Coil 默认占可用堆 25%,
+                // 1.9GB 设备上给内存池留余量(与播放缓冲/弹幕对象图争堆)。
+                .apply {
+                    if (com.jerocine.player.ui.JcVisual.currentTier()
+                            == com.jerocine.shell.motion.VisualTier.LITE) {
+                        memoryCache {
+                            coil.memory.MemoryCache.Builder(this@JerocineApp)
+                                .maxSizePercent(0.08)
+                                .build()
+                        }
+                    }
+                }
                 .build()
         )
     }

@@ -85,4 +85,21 @@ public final class PlayerDanmuLogic {
         if (epk != null && !epk.isEmpty()) q.put("epk", epk);
         return q;
     }
+
+    // ==================== 低配(LITE)档取舍（2026-12-25, 复用 VisualTier） ====================
+
+    /** 滚动弹幕同屏上限: LITE 降密度 10 行(软渲染逐帧画几千字很吃 CPU) / FULL 18 行。 */
+    public static int scrollMaxLines(boolean lite) {
+        return lite ? 10 : 18;
+    }
+
+    /** 顶部/底部固定弹幕同屏上限: LITE 3 条 / FULL 6 条。 */
+    public static int fixMaxLines(boolean lite) {
+        return lite ? 3 : 6;
+    }
+
+    /** 超大集采样上限: LITE 6000 条(降对象图/内存峰值) / FULL 12000 条。 */
+    public static int sampleCap(boolean lite) {
+        return lite ? 6000 : 12000;
+    }
 }

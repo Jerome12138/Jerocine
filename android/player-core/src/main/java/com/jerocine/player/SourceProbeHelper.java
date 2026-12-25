@@ -67,6 +67,14 @@ final class SourceProbeHelper {
     /** 并行上限(D⑦ 指令拍板 4; 实际取 min(4, 源数))。 */
     private static final int MAX_PARALLEL = 4;
 
+    /**
+     * 并行上限按设备档位(2026-12-25, 复用 VisualTier): FULL=4 / LITE=2。
+     * 低配机同时开 4 路 TLS 握手 + HTTP 拉取对 CPU/网络都是负担; 2 路只是批次变长(后台跑)。
+     */
+    static int maxParallelFor(boolean lite) {
+        return lite ? 2 : MAX_PARALLEL;
+    }
+
     /** 探测完成回调 — 引擎保证 post 到主线程、恰好一次。 */
     interface Callback {
         void onProbeDone(List<SourceSpeedRanker.Result> results);
@@ -110,8 +118,10 @@ final class SourceProbeHelper {
                                  Callback callback) {
         final List<SourceSpeedRanker.Result> results = new ArrayList<>();
         final OkHttpClient client = buildClient();
+        final int parallel = maxParallelFor(
+                com.jerocine.player.ui.JcVisual.currentTier() == com.jerocine.shell.motion.VisualTier.LITE);
         final ExecutorService pool =
-                Executors.newFixedThreadPool(Math.min(MAX_PARALLEL, sources.size()));
+                Executors.newFixedThreadPool(Math.min(parallel, sources.size()));
         try {
             List<Future<SourceSpeedRanker.Result>> futures = new ArrayList<>();
             for (int i = 0; i < sources.size(); i++) {

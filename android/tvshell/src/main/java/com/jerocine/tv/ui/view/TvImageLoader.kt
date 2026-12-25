@@ -6,6 +6,8 @@ import android.widget.ImageView.ScaleType
 import androidx.core.content.ContextCompat
 import coil.load
 import com.jerocine.player.R as PlayerR
+import com.jerocine.player.ui.JcVisual
+import com.jerocine.shell.motion.VisualTier
 
 /**
  * 占位 / 失败底色取自 player-core 的公共设计令牌.
@@ -23,11 +25,18 @@ import com.jerocine.player.R as PlayerR
  * 约 2.4 倍，看起来「这张图特别大」，当时改成横图 fitCenter。用户随后明确不要那样：
  * 要的是**固定框 + 按高度占满裁剪**，不要留边、不要按宽度缩小。故恢复 centerCrop。
  */
+/** LITE 档海报加载尺寸降一档(2026-12-25 低配分档): 解码/内存压力下降, 版式不变(仍 centerCrop)。 */
+fun posterSizeFor(lite: Boolean): Pair<Int, Int> = if (lite) 240 to 320 else 360 to 480
+
+/** LITE 档横图加载尺寸降一档。 */
+fun backdropSizeFor(lite: Boolean): Pair<Int, Int> = if (lite) 640 to 360 else 960 to 540
+
 fun ImageView.loadTvPoster(url: String, description: String?) {
     contentDescription = description
     scaleType = ScaleType.CENTER_CROP
+    val (w, h) = posterSizeFor(JcVisual.currentTier() == VisualTier.LITE)
     load(url) {
-        size(360, 480)
+        size(w, h)
         crossfade(false)
         placeholder(ColorDrawable(ContextCompat.getColor(context, PlayerR.color.jc_glass_soft)))
         error(ColorDrawable(ContextCompat.getColor(context, PlayerR.color.jc_glass_soft)))
@@ -35,8 +44,9 @@ fun ImageView.loadTvPoster(url: String, description: String?) {
 }
 
 fun ImageView.loadTvBackdrop(url: String) {
+    val (w, h) = backdropSizeFor(JcVisual.currentTier() == VisualTier.LITE)
     load(url) {
-        size(960, 540)
+        size(w, h)
         crossfade(false)
         placeholder(ColorDrawable(ContextCompat.getColor(context, PlayerR.color.jc_bg)))
         error(ColorDrawable(ContextCompat.getColor(context, PlayerR.color.jc_bg)))
