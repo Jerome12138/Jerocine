@@ -109,51 +109,39 @@ public class PlayerDialogHelper {
     }
     // ============================ 切源 ============================
 
-    /** 当前打开的切源弹窗（源表刷新 / 测速完成后可重建显示最新结果） */
-    private android.app.AlertDialog sourceDialog;
-    /** 测速按钮被按后 JcDialog 会自动关弹窗 —— 测速完成时需重开弹窗把结果显示出来 */
-    private boolean reopenSourceAfterProbe;
+    /** 当前打开的切源弹窗（源表刷新 / 测速完成后就地 update，不关窗重建） */
+    private com.jerocine.player.ui.JcDialog.ListHandle sourceDialog;
+    /** 切源列表当前显示序 → 源下标（每次构行同步更新；session.sourceList 本身不重排） */
+    private int[] sourceDisplayOrder = new int[0];
 
     /** 切换源(仅多源模式) — 保留当前集数 + 播放进度；打开即后台刷新全量源（2026-12-18）. */
     void showSourceDialog() {
-        showSourceDialog(true);
-    }
-
-    /**
-     * @param triggerRefresh 打开时是否触发「刷新全量源」—— 由刷新/测速完成后重建时传 false（防循环）
-     */
-    private void showSourceDialog(boolean triggerRefresh) {
         if (session.sourceList.size() < 2) {
             session.host().showCenterToast("仅一个源, 无需切换", 1500);
             return;
         }
-        reopenSourceAfterProbe = false;
         final int curEp = session.player != null ? session.player.getCurrentMediaItemIndex() : 0;
-        java.util.List<com.jerocine.player.ui.JcDialogItem> rows = new java.util.ArrayList<>();
-        for (int i = 0; i < session.sourceList.size(); i++) {
-            PlayerSession.SourceData s = session.sourceList.get(i);
-            // 当前集在该源有已下载副本 → 右侧灰色标签(当前源看本地副本表, 别源看 otherSource 表);
-            // tag 传 null = 不显示不占位(JcDialog 统一行自管)
-            rows.add(new com.jerocine.player.ui.JcDialogItem(sourceRowText(s),
-                    session.isEpisodeDownloadedOnSource(curEp, i)
-                            ? PlayerModes.downloadedSourceTag() : null));
-        }
         final long curPos = session.player != null ? session.player.getCurrentPosition() : 0L;
+        java.util.List<com.jerocine.player.ui.JcDialogItem> rows = buildSourceRows(curEp);
+        final int checked = SourceDisplayOrder.displayIndexOf(
+                sourceDisplayOrder, session.currentSourceIndex);
         sourceDialog = com.jerocine.player.ui.JcDialog.list(ctx())
                 .title("切换播放源")
                 .items(rows)
                 .checkable(true)
-                .checkedIndex(session.currentSourceIndex)
-                // 「测速」按钮（2026-12-18 用户要求）：点下去开始一轮测速（绕过节流）；
-                // JcDialog 的按钮点后自动关弹窗 → 测速完成时 onSourcesUpdated 会重开显示结果。
-                .confirmButton("测速", () -> {
+                .checkedIndex(checked)
+                // 「测速」按钮（2026-12-24 用户要求：标题栏右侧）：点下去开始一轮测速（绕过节流）；
+                // 标题栏按钮不关弹窗，测速完成时 onSourcesUpdated 就地刷新排序与耗时。
+                .headerAction("测速", () -> {
                     if (session.sourceProbeRequester != null) {
-                        reopenSourceAfterProbe = true;
                         session.sourceProbeRequester.run();
                     }
                 })
                 .onItemClick((d, w) -> {
-                    if (w == session.currentSourceIndex) {
+                    // w = 显示序位置 → 换算回源表原序下标
+                    if (w < 0 || w >= sourceDisplayOrder.length) return;
+                    final int srcIdx = sourceDisplayOrder[w];
+                    if (srcIdx == session.currentSourceIndex) {
                         d.dismiss();
                         return;
                     }
@@ -161,21 +149,43 @@ public class PlayerDialogHelper {
                     session.sourceManuallyPicked = true;
                     // 手动切源: 放行兜底档(strictAuto=false) —— 用户显式选择, 对不上也给最接近的一集
                     PlaybackTarget target = PlaybackTarget.switchSourceAligned(
-                            w, curEp, curPos,
+                            srcIdx, curEp, curPos,
                             session.sourceList.get(session.currentSourceIndex).titles,
-                            session.sourceList.get(w).titles, false);
+                            session.sourceList.get(srcIdx).titles, false);
                     session.currentSourceIndex = target.sourceIndex;
                     session.loadSourceIntoPlayer(
                             target.sourceIndex, target.episodeIndex, target.positionMs);
-                    session.host().showCenterToast("已切到「" + session.sourceList.get(w).name
+                    session.host().showCenterToast("已切到「" + session.sourceList.get(srcIdx).name
                             + "」 (从 " + (target.positionMs / 1000) + "s 续播)", 2000);
                     d.dismiss();
                 })
-                .show();
-        // 每次打开切源弹窗 → 后台刷新全量源（先显示旧/缓存数据，回来了再重建）
-        if (triggerRefresh && session.sourcesRefreshRequester != null) {
+                .showList();
+        // 每次打开切源弹窗 → 后台刷新全量源（先显示旧/缓存数据，回来了再就地刷新）
+        if (session.sourcesRefreshRequester != null) {
             session.sourcesRefreshRequester.run();
         }
+    }
+
+    /**
+     * 按当前源表 + 测速结果构建显示行（同时刷新 sourceDisplayOrder 映射）。
+     * 排序：测速成功按耗时升序在前，未测居中，测速失败最后；并列保持源表原序。
+     */
+    private java.util.List<com.jerocine.player.ui.JcDialogItem> buildSourceRows(int curEp) {
+        int n = session.sourceList.size();
+        String[] ids = new String[n];
+        for (int i = 0; i < n; i++) ids[i] = session.sourceList.get(i).id;
+        sourceDisplayOrder = SourceDisplayOrder.order(ids, session.speedById);
+        java.util.List<com.jerocine.player.ui.JcDialogItem> rows = new java.util.ArrayList<>(n);
+        for (int pos = 0; pos < n; pos++) {
+            int srcIdx = sourceDisplayOrder[pos];
+            PlayerSession.SourceData s = session.sourceList.get(srcIdx);
+            // 当前集在该源有已下载副本 → 右侧灰色标签(当前源看本地副本表, 别源看 otherSource 表);
+            // tag 传 null = 不显示不占位(JcDialog 统一行自管)
+            rows.add(new com.jerocine.player.ui.JcDialogItem(sourceRowText(s),
+                    session.isEpisodeDownloadedOnSource(curEp, srcIdx)
+                            ? PlayerModes.downloadedSourceTag() : null));
+        }
+        return rows;
     }
 
     /** 一行源的文案：名称(集数) + 测速结果（未测/已测/失败）. */
@@ -194,19 +204,19 @@ public class PlayerDialogHelper {
         return sb.toString();
     }
 
-    /** 源表 / 测速结果更新了：切源弹窗开着就重建一下，把最新列表/速度显示出来（不再触发刷新）. */
+    /**
+     * 源表 / 测速结果更新了：切源弹窗开着就就地 update（不 dismiss 重建，防闪烁）；
+     * 关着就只刷新「换源」按钮可见性。
+     */
     void onSourcesUpdated() {
         refreshSourceButtonVisibility();
-        boolean reopen = reopenSourceAfterProbe;
-        reopenSourceAfterProbe = false;
-        if (sourceDialog != null && sourceDialog.isShowing()) {
-            sourceDialog.dismiss();
-            sourceDialog = null;
-            showSourceDialog(false);
-        } else if (reopen) {
-            sourceDialog = null;
-            showSourceDialog(false);
-        }
+        if (sourceDialog == null || !sourceDialog.isShowing()) return;
+        int curEp = session.player != null ? session.player.getCurrentMediaItemIndex() : 0;
+        java.util.List<com.jerocine.player.ui.JcDialogItem> rows = buildSourceRows(curEp);
+        int checked = SourceDisplayOrder.displayIndexOf(
+                sourceDisplayOrder, session.currentSourceIndex);
+        sourceDialog.update("切换播放源", rows, checked);
+        sourceDialog.setSelection(checked);
     }
 
     /**
@@ -243,51 +253,76 @@ public class PlayerDialogHelper {
         showEpisodeSegment(com.jerocine.shell.epid.EpisodeSegments.checkedSegment(cur), cur, total);
     }
 
-    /** 展示一段范围 [start,end) 的集供选择（上方标题即范围；左右键切段）. */
+    /** 展示一段范围 [start,end) 的集供选择（上方标题即范围；左右键切段，就地刷新不重建）. */
     private void showEpisodeSegment(int segIndex, int cur, int total) {
         final int segCount = com.jerocine.shell.epid.EpisodeSegments.count(total);
         if (segCount <= 0) return;
         final int seg = Math.max(0, Math.min(segIndex, segCount - 1));
+        final int[] curSeg = {seg};
         final int start = com.jerocine.shell.epid.EpisodeSegments.startOf(seg);
         final int end = com.jerocine.shell.epid.EpisodeSegments.endOf(seg, total);
-        java.util.List<com.jerocine.player.ui.JcDialogItem> rows = new java.util.ArrayList<>();
-        for (int i = start; i < end; i++) {
-            // 当前集已下载 → 右侧灰色标签; tag 传 null = 不显示不占位
-            rows.add(new com.jerocine.player.ui.JcDialogItem(session.playlistTitles.get(i),
-                    session.isLocalEpisode(i) ? PlayerModes.downloadedEpisodeTag() : null));
-        }
-        // 当前集在本段→高亮它；不在本段→首项（焦点落点）
-        final int checked = (cur >= start && cur < end) ? cur - start : 0;
-        // 范围文案在弹窗上方（标题）：集范围不再单独彈一层列表
-        final String rangeHint = segCount > 1 ? "（左右键切范围）" : "";
-        final android.app.AlertDialog[] holder = new android.app.AlertDialog[1];
-        holder[0] = com.jerocine.player.ui.JcDialog.list(ctx())
-                .title("选集 第 " + (start + 1) + "-" + end + " 集 / 共 " + total + " 集" + rangeHint)
-                .items(rows)
+        episodeDialog = com.jerocine.player.ui.JcDialog.list(ctx())
+                .title(episodeTitle(seg, total, segCount))
+                .items(buildEpisodeRows(start, end, cur))
                 .checkable(true)
-                .checkedIndex(checked)
-                // 单击左右键 → 切到上/下一段范围（边界处只吃掉按键、不换也不关）
+                .checkedIndex(episodeChecked(start, end, cur))
+                // 单击左右键 → 切到上/下一段范围；同一弹窗就地 update（防闪烁），边界处只吃掉按键
                 .onListKey((v, keyCode, event) -> {
                     if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
                     int delta = keyCode == KeyEvent.KEYCODE_DPAD_LEFT ? -1
                             : keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : 0;
                     if (delta == 0) return false;
-                    int next = seg + delta;
+                    int next = curSeg[0] + delta;
                     if (next < 0 || next >= segCount) return true;
-                    if (holder[0] != null) holder[0].dismiss();
-                    showEpisodeSegment(next, cur, total);
+                    curSeg[0] = next;
+                    final int ns = com.jerocine.shell.epid.EpisodeSegments.startOf(next);
+                    final int ne = com.jerocine.shell.epid.EpisodeSegments.endOf(next, total);
+                    if (episodeDialog == null) return true;
+                    int nchecked = episodeChecked(ns, ne, cur);
+                    episodeDialog.update(episodeTitle(next, total, segCount),
+                            buildEpisodeRows(ns, ne, cur), nchecked);
+                    episodeDialog.setSelection(nchecked);
                     return true;
                 })
                 .onItemClick((d, w) -> {
+                    final int segStart = com.jerocine.shell.epid.EpisodeSegments.startOf(curSeg[0]);
                     PlaybackTarget target = PlaybackTarget.selectEpisode(
-                            session.currentSourceIndex, start + w, session.playlistTitles.size());
+                            session.currentSourceIndex, segStart + w, session.playlistTitles.size());
                     if (session.player != null) {
                         session.markEpisodeSwitching();
                         session.player.seekTo(target.episodeIndex, target.positionMs);
                     }
                     d.dismiss();
                 })
-                .show();
+                .showList();
+    }
+
+    /** 选集弹窗当前句柄（左右切范围时在同一弹窗内 update，不再 dismiss 重建） */
+    private com.jerocine.player.ui.JcDialog.ListHandle episodeDialog;
+
+    /** 选集弹窗标题：范围 + 总集数 + 切范围提示。 */
+    private static String episodeTitle(int seg, int total, int segCount) {
+        int start = com.jerocine.shell.epid.EpisodeSegments.startOf(seg);
+        int end = com.jerocine.shell.epid.EpisodeSegments.endOf(seg, total);
+        String rangeHint = segCount > 1 ? "（左右键切范围）" : "";
+        return "选集 第 " + (start + 1) + "-" + end + " 集 / 共 " + total + " 集" + rangeHint;
+    }
+
+    /** 一段范围的集列表行（已下载集带灰色标签）。 */
+    private java.util.List<com.jerocine.player.ui.JcDialogItem> buildEpisodeRows(
+            int start, int end, int cur) {
+        java.util.List<com.jerocine.player.ui.JcDialogItem> rows = new java.util.ArrayList<>();
+        for (int i = start; i < end; i++) {
+            // 当前集已下载 → 右侧灰色标签; tag 传 null = 不显示不占位
+            rows.add(new com.jerocine.player.ui.JcDialogItem(session.playlistTitles.get(i),
+                    session.isLocalEpisode(i) ? PlayerModes.downloadedEpisodeTag() : null));
+        }
+        return rows;
+    }
+
+    /** 当前集在本段→高亮它；不在本段→首项（焦点落点）。 */
+    private static int episodeChecked(int start, int end, int cur) {
+        return (cur >= start && cur < end) ? cur - start : 0;
     }
 
     // ============================ 跳过片头/片尾 ============================

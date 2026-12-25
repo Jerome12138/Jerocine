@@ -12,6 +12,7 @@ import androidx.core.view.ViewCompat;
 
 import com.jerocine.player.R;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -25,18 +26,29 @@ import java.util.List;
 final class JcDialogRowAdapter extends BaseAdapter {
 
     private final LayoutInflater inflater;
-    private final List<JcDialogItem> items;
+    private final List<JcDialogItem> items = new ArrayList<>();
     private final boolean checkable;
-    private final int checkedIndex;
+    private int checkedIndex;
     /** 行左右内边距 —— 与弹窗标题同源({@link JcDialog#contentPaddingX}), 构造时算一次 */
     private final int padX;
 
     JcDialogRowAdapter(Context c, List<JcDialogItem> items, boolean checkable, int checkedIndex) {
         this.inflater = LayoutInflater.from(c);
         this.padX = JcDialog.contentPaddingX(c);
-        this.items = items;
+        this.items.addAll(items);
         this.checkable = checkable;
         this.checkedIndex = checkedIndex;
+    }
+
+    /**
+     * 就地更新数据（不重建弹窗、不闪烁）—— 选集左右切范围 / 切源按测速排序后刷新。
+     * checkedIndex 同时更新（À la static 绘制，选中态随数据重算）。
+     */
+    void setData(List<JcDialogItem> newItems, int newCheckedIndex) {
+        items.clear();
+        items.addAll(newItems);
+        checkedIndex = newCheckedIndex;
+        notifyDataSetChanged();
     }
 
     @Override

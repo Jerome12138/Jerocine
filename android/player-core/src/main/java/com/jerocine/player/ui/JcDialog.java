@@ -57,6 +57,9 @@ public final class JcDialog {
     private boolean autoDismiss = true;
     /** 列表本身的按键监听（选集弹窗：左右键单击切范围）。 */
     private android.view.View.OnKeyListener listKeyListener;
+    /** 标题栏右侧文字按钮(如切源弹窗的「测速」): 点击不关闭弹窗。 */
+    private CharSequence headerActionText;
+    private Runnable headerActionAction;
     private CharSequence positiveText;
     private Runnable positiveAction;
     private CharSequence negativeText;
@@ -142,6 +145,16 @@ public final class JcDialog {
         return this;
     }
 
+    /**
+     * 标题栏右侧文字按钮(默认隐藏)。与底部按钮不同: 点击只执行动作、**不关闭**弹窗。
+     * 显示时标题右内边距收为 0, 按钮右内边距对齐 contentPaddingX。
+     */
+    public JcDialog headerAction(CharSequence text, Runnable action) {
+        this.headerActionText = text;
+        this.headerActionAction = action;
+        return this;
+    }
+
     /** 自定义内容插槽(外框/标题/按钮仍由组件管)。 */
     public JcDialog content(View v) {
         this.content = v;
@@ -216,8 +229,73 @@ public final class JcDialog {
 
     private static final int NO_BUTTON_BOTTOM_PAD_DP = 16;
 
+    /**
+     * 列表弹窗句柄 —— 支持不关窗就地刷新(选集切范围 / 切源测速排序)，避免 dismiss+重建导致闪烁。
+     */
+    public static final class ListHandle {
+        private final AlertDialog dialog;
+        private final TextView titleView;
+        private final ListView listView;
+        private final JcDialogRowAdapter adapter;
+
+        ListHandle(AlertDialog dialog, TextView titleView, ListView listView,
+                   JcDialogRowAdapter adapter) {
+            this.dialog = dialog;
+            this.titleView = titleView;
+            this.listView = listView;
+            this.adapter = adapter;
+        }
+
+        /** 就地刷新标题与列表数据(checkedIndex 为数据内下标)，不关闭、不重建弹窗。 */
+        public void update(CharSequence newTitle, List<JcDialogItem> items, int newCheckedIndex) {
+            if (items == null || items.isEmpty()) {
+                throw new IllegalArgumentException("JcDialog.ListHandle: items 不能为空");
+            }
+            titleView.setText(newTitle);
+            adapter.setData(items, newCheckedIndex);
+        }
+
+        /** 定位到指定行并请求焦点(D-pad)。 */
+        public void setSelection(int position) {
+            listView.post(() -> {
+                listView.setSelection(position);
+                listView.requestFocus();
+            });
+        }
+
+        public void requestFocus() {
+            listView.post(listView::requestFocus);
+        }
+
+        public void setTitle(CharSequence newTitle) {
+            titleView.setText(newTitle);
+        }
+
+        public boolean isShowing() {
+            return dialog.isShowing();
+        }
+
+        public void dismiss() {
+            dialog.dismiss();
+        }
+    }
+
     /** 统一出口: props 校验 → 装配外框 → show → 80% 屏高上限。返回弹窗句柄。 */
     public AlertDialog show() {
+        return showInternal(null);
+    }
+
+    /** 列表弹窗出口: 返回可原地刷新的 {@link ListHandle}(不关窗刷新，防闪烁)。 */
+    public ListHandle showList() {
+        if (slot != JcDialogRules.SLOT_LIST) {
+            throw new IllegalStateException("JcDialog.showList: 仅列表弹窗可用");
+        }
+        final ListHandle[] out = new ListHandle[1];
+        showInternal(out);
+        return out[0];
+    }
+
+    private AlertDialog showInternal(ListHandle[] handleOut) {
         JcDialogRules.validate(slot, title, !items.isEmpty(), items.size(),
                 message != null, content != null, checkable, checkedIndex);
 
@@ -229,13 +307,34 @@ public final class JcDialog {
         // 左右内边距运行时设置(与列表行/自定义内容同一来源), 上下 16dp 保持 XML 里的值。
         // 见 contentPaddingX 的说明: 布局里不能写 ?attr/dialogPreferredPadding。
         final int padX = contentPaddingX(ctx);
+        TextView headerAction = frame.findViewById(R.id.jc_dialog_header_action);
+        boolean hasHeaderAction = headerActionText != null;
+        // 有标题栏右侧按钮时标题右内边距收为 0，按钮自带 contentPaddingX 右距(贴弹窗右缘)
         ViewCompat.setPaddingRelative(titleView,
-                padX, titleView.getPaddingTop(), padX, titleView.getPaddingBottom());
+                padX, titleView.getPaddingTop(), hasHeaderAction ? 0 : padX,
+                titleView.getPaddingBottom());
+        if (hasHeaderAction) {
+            headerAction.setText(headerActionText);
+            headerAction.setVisibility(View.VISIBLE);
+            ViewCompat.setPaddingRelative(headerAction,
+                    headerAction.getPaddingLeft(), headerAction.getPaddingTop(),
+                    padX, headerAction.getPaddingBottom());
+            headerAction.setOnClickListener(v -> {
+                if (headerActionAction != null) headerActionAction.run();
+            });
+        } else {
+            headerAction.setVisibility(View.GONE);
+        }
 
         ViewGroup box = frame.findViewById(R.id.jc_dialog_content);
+        ListView listView = null;
+        JcDialogRowAdapter adapter = null;
         switch (slot) {
             case JcDialogRules.SLOT_LIST:
-                box.addView(buildListView(dialog));
+                ListParts parts = new ListParts();
+                listView = buildListView(dialog, parts);
+                adapter = parts.adapter;
+                box.addView(listView);
                 break;
             case JcDialogRules.SLOT_MESSAGE:
                 box.addView(wrapScroll(buildMessageView()));
@@ -266,13 +365,23 @@ public final class JcDialog {
             final View target = positive.getVisibility() == View.VISIBLE ? positive : negative;
             target.post(target::requestFocus);
         }
+        if (handleOut != null) {
+            handleOut[0] = new ListHandle(dialog, titleView, listView, adapter);
+        }
         return dialog;
     }
 
-    private View buildListView(AlertDialog dialog) {
+    /** buildListView 回传 adapter(供 ListHandle 就地刷新)。 */
+    private static final class ListParts {
+        JcDialogRowAdapter adapter;
+    }
+
+    private ListView buildListView(AlertDialog dialog, ListParts parts) {
         ListView lv = new ListView(ctx);
         lv.setDivider(null);
-        lv.setAdapter(new JcDialogRowAdapter(ctx, items, checkable, checkedIndex));
+        JcDialogRowAdapter adapter = new JcDialogRowAdapter(ctx, items, checkable, checkedIndex);
+        parts.adapter = adapter;
+        lv.setAdapter(adapter);
         lv.setOnItemClickListener((p, v, pos, id) -> {
             if (onItemClick != null) onItemClick.onClick(dialog, pos);
             if (autoDismiss) dialog.dismiss();

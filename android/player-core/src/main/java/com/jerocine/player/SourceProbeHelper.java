@@ -38,8 +38,8 @@ import okhttp3.Response;
  * 流量小、预算内必出结果、足够反映源站健康度/RTT。
  *
  * <p>预算与并发: 并行 ≤4(固定池 {@code min(4, 源数)}, 禁 cachedThreadPool ——
- * DownloadEngine OOM 教训红线); 单源 3s 总预算(callTimeout 按剩余预算递减,
- * 钻两层也不超支) + connectTimeout 3s + {@code retryOnConnectionFailure(false)}
+ * DownloadEngine OOM 教训红线); 单源 6s 总预算(callTimeout 按剩余预算递减,
+ * 钻两层也不超支) + connectTimeout 6s + {@code retryOnConnectionFailure(false)}
  * (计时保真, 死源快速放弃)。
  *
  * <p>client: 新建但 TLS 与播放侧同款(trust-all X509TrustManager + hostnameVerifier
@@ -55,8 +55,15 @@ final class SourceProbeHelper {
 
     static final String TAG = "SourceSpeedTest";
 
-    /** 单源总预算(ms): callTimeout/connectTimeout 同值, 死源 3s 内必出结果(D⑦)。 */
-    private static final long PROBE_BUDGET_MS = 3_000L;
+    /**
+     * 单源总预算(ms): callTimeout/connectTimeout 同值, 死源 6s 内必出结果。
+     * <p>2026-12-24 由 3s 放宽到 6s（D⑦ 参数修订）：实测（PC 同出口复现「现在就出发4」
+     * 24 源同口径探测）慢源 master+子表两跳串行总耗时 2.4～3.9s 的有 7 条，贴着旧 3s
+     * 硬死线上下波动 ⇒ 真机大面积「测速失败」误判（播放侧媒体链 30s 超时无感知，
+     * 「能播但测速失败」）。6s 覆盖实测全部慢源（最慢非死源 5.4s TLS 握手），
+     * 批时长代价 ≈ ceil(源数/4)×6s（24 源 ≈ 36s，后台跑不阻塞 UI/换播）。
+     */
+    private static final long PROBE_BUDGET_MS = 6_000L;
     /** 并行上限(D⑦ 指令拍板 4; 实际取 min(4, 源数))。 */
     private static final int MAX_PARALLEL = 4;
 
@@ -73,7 +80,7 @@ final class SourceProbeHelper {
      *
      * <p><b>整批汇总不占用调用线程</b>(终审修复): 唯一调用点 runSourceProbe 在主线程,
      * 若 futures.get() 循环就地执行, 每轮探测会冻结播放页主线程
-     * ≈ ceil(源数/4)×3s、防御超时路径最长 14s(挂起输入超 5s 有 ANR 风险), 直接违反
+     * ≈ ceil(源数/4)×6s、防御超时路径最长 14s(挂起输入超 5s 有 ANR 风险), 直接违反
      * D⑦「延迟 5s <b>后台</b>探测(完全不阻塞)」。故整批搬进一根一次性后台编排线程,
      * 本方法调用即返回; 回调仍保证 post 主线程、恰好一次。
      *
@@ -112,7 +119,7 @@ final class SourceProbeHelper {
                 futures.add(pool.submit(
                         () -> probeOne(client, sources.get(idx), idx, currentEpisode, curTitles)));
             }
-            // 每任务受 3s 预算硬约束, get 超时纯防御(超时按失败源入列, 不拖死整批)
+            // 每任务受 6s 预算硬约束, get 超时纯防御(超时按失败源入列, 不拖死整批)
             for (int i = 0; i < futures.size(); i++) {
                 SourceSpeedRanker.Result r;
                 try {
@@ -161,7 +168,7 @@ final class SourceProbeHelper {
             String url = src.urls.get(epIdx);
             long deadlineNanos = startNanos + PROBE_BUDGET_MS * 1_000_000L;
             // master 下钻 ≤2 层(D⑦): 初始 GET + 至多两次 firstVariantUrl 下钻,
-            // 全程锁单源 3s 预算(每次 GET 的 callTimeout = 剩余预算)
+            // 全程锁单源 6s 预算(每次 GET 的 callTimeout = 剩余预算)
             byte[] body = httpGet(client, url, deadlineNanos);
             for (int hop = 0; hop < 2 && !PlayerUrls.hasMediaSegments(body); hop++) {
                 String child = DownloadEngine.firstVariantUrl(body, url);
@@ -187,7 +194,7 @@ final class SourceProbeHelper {
     }
 
     /**
-     * 带 deadline 的 GET: callTimeout = 剩余预算(钻两层也不超支单源 3s)。
+     * 带 deadline 的 GET: callTimeout = 剩余预算(钻两层也不超支单源 6s)。
      * UA 每请求显式(D⑨④: 与播放侧 {@link PlayerActivity#MEDIA_UA} 同串)。
      */
     private static byte[] httpGet(OkHttpClient base, String url, long deadlineNanos)
@@ -213,7 +220,7 @@ final class SourceProbeHelper {
     /**
      * 探测专用 client(每批一个, 用毕 shutdown): TLS 与播放侧同款(trust-all +
      * hostnameVerifier 放宽, 镜像 ApiClient.mediaOkhttp —— 不能 newBuilder 复用,
-     * 其浏览器 UA 拦截器摘不掉); 计时保真三件套: callTimeout/connectTimeout 3s +
+     * 其浏览器 UA 拦截器摘不掉); 计时保真三件套: callTimeout/connectTimeout 6s +
      * retryOnConnectionFailure(false)。
      */
     private static OkHttpClient buildClient() {
