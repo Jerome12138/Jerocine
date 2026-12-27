@@ -149,3 +149,62 @@ func TestListVersionsAbsolutizesApkUrl(t *testing.T) {
 		t.Fatalf("不应改写仓储层返回的原值，got %q", repo.list[0].ApkUrl)
 	}
 }
+
+// countingSiteCfgRepo 记 site_config 的 Get 次数（验「批量绝对化只查一次域名」）。
+type countingSiteCfgRepo struct {
+	fakeSiteCfgRepo
+	gets int
+}
+
+func (c *countingSiteCfgRepo) Get(ctx context.Context) (*entity.SiteConfig, error) {
+	c.gets++
+	return c.fakeSiteCfgRepo.Get(ctx)
+}
+
+// TestListVersionsFetchesSiteDomainOnce 批量绝对化不能变成 N+1（2026-12-27 评审 N-9）。
+//
+// 原先循环里逐行调 absolutizeAPK，其内部每行 siteCfg.Get 一次 → 20 条版本记录 20 次查询。
+// 现在域名整批只取一次：多行根相对地址 → Get 只调 1 次，且每行仍补上域名。
+func TestListVersionsFetchesSiteDomainOnce(t *testing.T) {
+	ctx := context.Background()
+	site := &countingSiteCfgRepo{fakeSiteCfgRepo: fakeSiteCfgRepo{cfg: &entity.SiteConfig{Domain: "web.example.com/"}}}
+	repo := &fakeVersionRepo{list: []entity.AppVersion{
+		{Id: 3, VersionCode: 1209, VersionName: "1.2.1", ApkUrl: "/filestore/apk/c.apk"},
+		{Id: 2, VersionCode: 1208, VersionName: "1.2.0", ApkUrl: "/filestore/apk/b.apk"},
+		{Id: 1, VersionCode: 1207, VersionName: "1.1.9", ApkUrl: "/filestore/apk/a.apk"},
+	}}
+	s := &ManageService{versions: repo, siteCfg: site}
+
+	got, _, err := s.ListVersions(ctx, repository.Page{Current: 1, Size: 20})
+	if err != nil {
+		t.Fatalf("ListVersions: %v", err)
+	}
+	if site.gets != 1 {
+		t.Fatalf("站点域名整批应只查一次，实际 Get=%d 次", site.gets)
+	}
+	for i, want := range []string{
+		"https://web.example.com/filestore/apk/c.apk",
+		"https://web.example.com/filestore/apk/b.apk",
+		"https://web.example.com/filestore/apk/a.apk",
+	} {
+		if got[i].ApkUrl != want {
+			t.Fatalf("第 %d 行绝对化不对: want %q got %q", i, want, got[i].ApkUrl)
+		}
+	}
+}
+
+// TestListVersionsAllAbsoluteDoesNotQuerySite 全是绝对地址/空值时不查 site_config（不需要域名）。
+func TestListVersionsAllAbsoluteDoesNotQuerySite(t *testing.T) {
+	ctx := context.Background()
+	site := &countingSiteCfgRepo{fakeSiteCfgRepo: fakeSiteCfgRepo{cfg: &entity.SiteConfig{Domain: "web.example.com"}}}
+	repo := &fakeVersionRepo{list: []entity.AppVersion{
+		{Id: 1, VersionCode: 1207, VersionName: "1.1.9", ApkUrl: "https://cdn.example.com/apk/a.apk"},
+	}}
+	s := &ManageService{versions: repo, siteCfg: site}
+	if _, _, err := s.ListVersions(ctx, repository.Page{Current: 1}); err != nil {
+		t.Fatalf("ListVersions: %v", err)
+	}
+	if site.gets != 0 {
+		t.Fatalf("全是绝对地址时不该查站点配置，实际 Get=%d 次", site.gets)
+	}
+}

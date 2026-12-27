@@ -75,25 +75,56 @@ func absolutizeAPK(ctx context.Context, siteCfg repository.SiteConfigRepository,
 	if v == nil {
 		return v
 	}
+	if !apkNeedsDomain(v.ApkUrl) {
+		return absolutizeAPKWith(v, "")
+	}
+	return absolutizeAPKWith(v, siteDomainForAPK(ctx, siteCfg))
+}
+
+// apkNeedsDomain apkUrl 是否还缺站点域名（空白 / 已是绝对地址 / 解析后不是根相对 → 不需要）。
+func apkNeedsDomain(raw string) bool {
+	u := strings.TrimSpace(raw)
+	if u == "" || strings.Contains(u, "://") {
+		return false
+	}
+	if !strings.HasPrefix(u, "/") {
+		u = bloburl.Resolve(u) // 裸 key（如 apk/x.apk）：先交给 bloburl 拼基址
+	}
+	return strings.HasPrefix(u, "/")
+}
+
+// siteDomainForAPK 取一次「站点域名」并规范成可拼前缀的形式（补 https、去尾斜杠）。
+// 未配置 / 读失败 → ""（调用方保持根相对，客户端侧还有一层兜底）。
+func siteDomainForAPK(ctx context.Context, siteCfg repository.SiteConfigRepository) string {
+	if siteCfg == nil {
+		return ""
+	}
+	c, err := siteCfg.Get(ctx)
+	if err != nil || c == nil {
+		return ""
+	}
+	domain := strings.TrimRight(strings.TrimSpace(c.Domain), "/")
+	if domain != "" && !strings.Contains(domain, "://") {
+		domain = "https://" + domain
+	}
+	return domain
+}
+
+// absolutizeAPKWith 用**已经取好的域名**做绝对化：给批量出参用（一次查询复用，见 ListVersions），
+// 避免「每行一条 site_config 查询」的 N+1。domain 为空 = 不补域名（保持根相对）。
+func absolutizeAPKWith(v *entity.AppVersion, domain string) *entity.AppVersion {
+	if v == nil {
+		return v
+	}
 	u := strings.TrimSpace(v.ApkUrl)
 	if u == "" || strings.Contains(u, "://") {
 		return v
 	}
 	if !strings.HasPrefix(u, "/") {
-		// 裸 key（如 apk/x.apk）：先交给 bloburl 拼基址
 		u = bloburl.Resolve(u)
 	}
-	if strings.HasPrefix(u, "/") {
-		domain := ""
-		if c, err := siteCfg.Get(ctx); err == nil && c != nil {
-			domain = strings.TrimRight(strings.TrimSpace(c.Domain), "/")
-			if domain != "" && !strings.Contains(domain, "://") {
-				domain = "https://" + domain
-			}
-		}
-		if domain != "" {
-			u = domain + u
-		}
+	if strings.HasPrefix(u, "/") && domain != "" {
+		u = domain + u
 	}
 	if u == v.ApkUrl {
 		return v

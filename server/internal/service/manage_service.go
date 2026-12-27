@@ -1256,14 +1256,18 @@ func (s *ManageService) ListVersions(ctx context.Context, page repository.Page) 
 	if err != nil {
 		return nil, 0, err
 	}
-	if s.siteCfg == nil {
-		return list, total, nil
-	}
 	// 输出另开一片：不就地改仓储层返回的底层数组（换仓储实现/加缓存后会被串到）。
+	// 站点域名**整批只查一次**（原先每行调 absolutizeAPK → 20 条 20 次 site_config 查询）。
 	out := make([]entity.AppVersion, 0, len(list))
+	domain := ""
+	domainFetched := false
 	for i := range list {
 		v := list[i]
-		if abs := absolutizeAPK(ctx, s.siteCfg, &v); abs != &v {
+		if !domainFetched && apkNeedsDomain(v.ApkUrl) {
+			domain = siteDomainForAPK(ctx, s.siteCfg)
+			domainFetched = true
+		}
+		if abs := absolutizeAPKWith(&v, domain); abs != &v {
 			v = *abs
 		}
 		out = append(out, v)
