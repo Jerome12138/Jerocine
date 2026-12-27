@@ -59,9 +59,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 1. 安装器拉不起 → 系统设置候选链（`openInstallPermissionSettings` → `InstallPermissionNav.routes`），
  *    每条先探活再启、失败不静默；返回时已授权就**直接接着装**（不重新下载），
  *    仍未授权就再弹提示与下一步（[showPermissionStillBlocked]，**不静默结束**）；
- * 2. 设置页也全打不开（或用户仍装不上）→ **把安装包落到公共「下载/Jerocine」**
- *    （[saveFallback]：API 29+ MediaStore 免权限 / 旧版公共目录），再给用户视角的三步提示
- *    +「尝试打开安装包」（[UpdatePrompt.saveFallbackSaved]）。
+ * 2. 设置页也全打不开（或用户仍装不上）→ **只弹询问、不自动保存**（2026-12-27 用户：
+ *    「安装保存保底的操作，让有需要的用户主动点击下载，不要自动下载」）：
+ *    用户点了「保存安装包」才去 [saveFallback]（API 29+ MediaStore 免权限 / 旧版公共目录），
+ *    保存成功给用户视角的三步提示 +「尝试打开安装包」（[UpdatePrompt.saveFallbackSaved]）；
+ *    不点就关掉（或返回键）→ 什么都不发生。
  * 3. 强更**也能出去**：保存兜底弹窗有「知道了」（只关窗、不写忽略名单），
  *    仍未授权弹窗有「保存安装包」—— 强更不可忽略，但不能把用户锁死。
  * 4. 去设置返回的「待装」状态有 24h 过期（[PENDING_TTL_MS]）：过期不再突然把旧版装上去。
@@ -73,9 +75,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 进度弹窗（下载本身可被返回键终止？不 —— 中途终止会留下 to 半个包，见 [ApkUpdater]），
  * 失败时把原因直接写在同一个弹窗里。
  */
-class AppUpdateFlow(private val activity: Activity) {
+class AppUpdateFlow(
+    private val activity: Activity,
+    /** 默认就是 [ApkUpdater]；单测可注入子类做 spy（断言「没点按钮就不保存」） */
+    private val updater: ApkUpdater = ApkUpdater(activity),
+) {
 
-    private val updater = ApkUpdater(activity)
     private val prefs by lazy {
         UpdatePrefs(SharedPrefsStore.plain(activity, ShellPrefs.NAME))
     }
@@ -263,9 +268,10 @@ class AppUpdateFlow(private val activity: Activity) {
      * 1. 先直接拉系统安装器（VIEW → INSTALL_PACKAGE，各先探活）；
      *    `canRequestPackageInstalls()` 为 false **只作提示**（有机型假阴性），不当闸门；
      * 2. 安装器拉不起 → 系统设置候选链（去设置开授权，回来接着装）；
-     * 3. 设置页也全打不开 → 落盘「下载/Jerocine」+ 三步提示（[saveFallback]）。
+     * 3. 设置页也全打不开 → 弹「要保存安装包吗？」（[showSaveOfferDialog]）——
+     *    **只有用户点了「保存安装包」才写公共目录**，不点关掉就什么都不发生。
      */
-    private fun proceedInstall(apk: File, latest: AppVersion, force: Boolean) {
+    internal fun proceedInstall(apk: File, latest: AppVersion, force: Boolean) {
         val launch = updater.install(apk)
         if (launch.started) {
             if (!updater.canInstallPackages()) {
@@ -275,7 +281,8 @@ class AppUpdateFlow(private val activity: Activity) {
         }
         Log.w(TAG, "安装器拉不起: " + launch.attempts)
         if (openSettingsForInstall(latest, force, apk)) return
-        saveFallback(apk, latest, force)
+        // 自动路径全失败：**只弹询问，不自动保存/下载**（用户点了按钮才做）
+        showSaveOfferDialog(apk, latest, force)
     }
 
     /**
@@ -302,7 +309,8 @@ class AppUpdateFlow(private val activity: Activity) {
             .confirmButton(content.confirmLabel) {
                 acted = true
                 if (apk != null) {
-                    if (!openSettingsForInstall(latest, force, apk)) saveFallback(apk, latest, force)
+                    // 设置页也打不开了 → 弹「要不要保存安装包」的询问，**不自动保存**
+                    if (!openSettingsForInstall(latest, force, apk)) showSaveOfferDialog(apk, latest, force)
                 } else {
                     // 缓存包没了：重下（授权已给的话装得起来，没给会再走一遍提示）
                     startDownload(latest, force)
@@ -317,6 +325,34 @@ class AppUpdateFlow(private val activity: Activity) {
         val shown = dialog.show()
         if (content.canCancel) {
             shown.setOnDismissListener { if (!acted) markIgnored(latest.versionCode) }
+        }
+    }
+
+    /**
+     * 自动路径全失败后**只问一句**（2026-12-27 用户：不许自动保存/下载）：
+     * 用户点「保存安装包」才 [saveFallback]；不点、按返回键或点「忽略此版本 / 知道了」→ 什么都不发生。
+     */
+    private fun showSaveOfferDialog(apk: File, latest: AppVersion, force: Boolean) {
+        val content = UpdatePrompt.saveFallbackOffer(force)
+        var acted = false
+        val dialog = JcDialog.message(activity)
+            .title(content.title)
+            .message(content.message)
+            .cancelable(content.canCancel)
+            .confirmButton(content.confirmLabel) {
+                acted = true
+                saveFallback(apk, latest, force) // 用户点了「保存安装包」才动文件
+            }
+        if (content.cancelLabel != null) {
+            dialog.cancelButton(content.cancelLabel) {
+                acted = true
+                if (!force) markIgnored(latest.versionCode)
+            }
+        }
+        val shown = dialog.show()
+        shown.setOnDismissListener {
+            // 非强更：关掉（返回键/点外部）与「忽略此版本」同义；强更：只关窗，不写忽略
+            if (!acted && !force) markIgnored(latest.versionCode)
         }
     }
 

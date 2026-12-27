@@ -1,0 +1,185 @@
+package com.jerocine.tv.update
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import com.jerocine.player.update.ApkUpdater
+import com.jerocine.shell.platform.SharedPrefsStore
+import com.jerocine.shell.settings.ShellPrefs
+import com.jerocine.shell.update.AppVersion
+import com.jerocine.shell.update.UpdatePrefs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
+import java.io.File
+
+/**
+ * 「装不上就把安装包存到下载目录」的兜底**必须由用户主动点击触发**（2026-12-27 用户追加约束）：
+ * 「安装保存保底的操作，让有需要的用户主动点击下载，不要自动下载」。
+ *
+ * 锁四件事：
+ * 1. 自动路径全失败（安装器拉不起、设置页也打不开）→ 只弹「要保存安装包吗？」，**不自动保存**（spy 0 次）；
+ * 2. 用户点「保存安装包」才调 saveToPublicDownloads（spy 1 次），成功后给三步提示 +「尝试打开安装包」；
+ * 3. 保存失败 → 失败原因写进弹窗（不静默），可点「重试保存」；
+ * 4. 不点就关掉（点「忽略此版本」/ 返回键）→ 什么都不发生（spy 仍 0 次）。
+ *
+ * 用 Robolectric 真建弹窗、真点按钮，而不是只测文案：这条约束的坑全在「失败分支里是不是顺手就存了」。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class AppUpdateFlowFallbackTest {
+
+    /** ApkUpdater 的替身：只记调用，不碰系统（MediaStore / 安装器）。 */
+    class SpyUpdater(activity: Activity) : ApkUpdater(activity) {
+        var saveCalls = 0
+        var openSavedCalls = 0
+        var settingsOpened = false
+        var saveResult = ApkUpdater.SaveResult(true, "content://media/external/downloads/1", null)
+
+        override fun install(apk: File): InstallLaunchResult =
+            InstallLaunchResult(false, null, listOf("view: NoActivity", "install_package: NoActivity"))
+
+        override fun openInstallPermissionSettings(): SettingsJumpResult =
+            SettingsJumpResult(settingsOpened, if (settingsOpened) "settings" else null, listOf("settings: NoActivity"))
+
+        override fun saveToPublicDownloads(apk: File, displayName: String): SaveResult {
+            saveCalls++
+            return saveResult
+        }
+
+        override fun openSavedPackage(uriString: String): InstallLaunchResult {
+            openSavedCalls++
+            return InstallLaunchResult(true, "view", listOf("view: OK"))
+        }
+
+        override fun canInstallPackages(): Boolean = false
+    }
+
+    private fun version() = AppVersion(
+        versionCode = 1208, versionName = "1.2.0", apkUrl = "https://x/a.apk", changelog = "", channel = 0,
+    )
+
+    private fun newFlow(): Triple<Activity, SpyUpdater, AppUpdateFlow> {
+        val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val spy = SpyUpdater(activity)
+        val flow = AppUpdateFlow(activity, spy)
+        return Triple(activity, spy, flow)
+    }
+
+    private fun latestDialog(): AlertDialog? = ShadowAlertDialog.getLatestAlertDialog()
+
+    /** 把弹窗里所有 TextView 的文案拼起来（JcDialog 的标题/正文都是 TextView，id 不必写死）。 */
+    private fun textsOf(d: AlertDialog): String {
+        val root = d.window?.decorView ?: return ""
+        val out = StringBuilder()
+        fun walk(v: View) {
+            if (v is TextView) out.append(v.text).append('\n')
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+        return out.toString()
+    }
+
+    /** JcDialog 的按钮是自定义外框里的两个 Button（不是 AlertDialog 自带的 BUTTON_POSITIVE/NEGATIVE）。 */
+    private fun clickJcButton(d: AlertDialog, id: Int) {
+        val b = d.findViewById<View>(id)
+        assertNotNull("弹窗缺少按钮 view id=$id", b)
+        b.performClick()
+    }
+
+    private fun jcButtonText(d: AlertDialog, id: Int): String =
+        (d.findViewById<View>(id) as? TextView)?.text?.toString() ?: ""
+
+    private fun tempApk(): File = File.createTempFile("Jerocine-1.2.0", ".apk").apply { deleteOnExit() }
+
+    @Test
+    fun `自动路径全失败只弹询问 不自动保存`() {
+        val (_, spy, flow) = newFlow()
+        flow.proceedInstall(tempApk(), version(), force = false)
+
+        assertEquals("失败分支不许自动调保存", 0, spy.saveCalls)
+        val d = latestDialog()
+        assertNotNull("失败后应弹「要保存安装包吗」询问", d)
+        assertTrue(textsOf(d!!).contains("要保存安装包吗"))
+        assertEquals("保存安装包", jcButtonText(d, com.jerocine.player.R.id.jc_dialog_positive))
+    }
+
+    @Test
+    fun `点保存安装包才触发保存 成功给三步提示与尝试打开按钮`() {
+        val (_, spy, flow) = newFlow()
+        flow.proceedInstall(tempApk(), version(), force = false)
+        assertEquals(0, spy.saveCalls)
+
+        clickJcButton(latestDialog()!!, com.jerocine.player.R.id.jc_dialog_positive)
+        assertEquals("用户点了才调保存", 1, spy.saveCalls)
+        val next = latestDialog()!!
+        val text = textsOf(next)
+        assertTrue(text.contains("安装包已保存"))
+        assertTrue(text.contains("下载/Jerocine"))
+        assertTrue(text.contains("文件管理"))
+        assertEquals("尝试打开安装包", jcButtonText(next, com.jerocine.player.R.id.jc_dialog_positive))
+
+        // 再点「尝试打开安装包」→ 走 openSavedPackage（用户点击才触发）
+        clickJcButton(next, com.jerocine.player.R.id.jc_dialog_positive)
+        assertEquals(1, spy.openSavedCalls)
+    }
+
+    @Test
+    fun `保存失败把原因摆出来 不静默`() {
+        val (_, spy, flow) = newFlow()
+        spy.saveResult = ApkUpdater.SaveResult(false, null, "磁盘空间不足")
+        flow.proceedInstall(tempApk(), version(), force = false)
+
+        clickJcButton(latestDialog()!!, com.jerocine.player.R.id.jc_dialog_positive)
+        assertEquals(1, spy.saveCalls)
+        val fail = latestDialog()!!
+        val text = textsOf(fail)
+        assertTrue(text.contains("保存安装包失败"))
+        assertTrue("失败原因必须给用户看", text.contains("磁盘空间不足"))
+        assertEquals("重试保存", jcButtonText(fail, com.jerocine.player.R.id.jc_dialog_positive))
+        // 「重试保存」也是用户点击才再存一次
+        clickJcButton(fail, com.jerocine.player.R.id.jc_dialog_positive)
+        assertEquals(2, spy.saveCalls)
+    }
+
+    @Test
+    fun `设置返回仍未授权 再点去设置也失败时只弹询问 不自动保存`() {
+        val (_, spy, flow) = newFlow()
+        val apk = tempApk()
+        spy.settingsOpened = true // 一次：设置页打开了 → 记下待装状态
+        flow.proceedInstall(apk, version(), force = false)
+        assertEquals(0, spy.saveCalls)
+
+        flow.onHostResumed() // 返回仍未授权 → 弹「还没允许安装应用」
+        val blocked = latestDialog()!!
+        assertTrue(textsOf(blocked).contains("还没允许安装应用"))
+
+        spy.settingsOpened = false // 这次设置页打不开（厂商整页缺失）
+        clickJcButton(blocked, com.jerocine.player.R.id.jc_dialog_positive)
+        assertEquals("去设置也失败时不许顺手自动保存", 0, spy.saveCalls)
+        assertTrue("应改弹「要保存安装包吗」询问", textsOf(latestDialog()!!).contains("要保存安装包吗"))
+    }
+
+    @Test
+    fun `不点就关掉 什么都不发生`() {
+        val (activity, spy, flow) = newFlow()
+        flow.proceedInstall(tempApk(), version(), force = false)
+
+        val d = latestDialog()!!
+        clickJcButton(d, com.jerocine.player.R.id.jc_dialog_negative)
+
+        assertEquals("关掉询问后不许保存", 0, spy.saveCalls)
+        assertEquals(0, spy.openSavedCalls)
+        // 非强更：取消按钮就是「忽略此版本」→ 记进忽略名单（与既有口径一致）
+        val prefs = UpdatePrefs(SharedPrefsStore.plain(activity, ShellPrefs.NAME))
+        assertEquals(1208L, prefs.ignoredVersionCode())
+    }
+}

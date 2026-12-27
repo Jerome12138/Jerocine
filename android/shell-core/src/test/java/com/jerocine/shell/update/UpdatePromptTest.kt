@@ -97,6 +97,23 @@ class UpdatePromptTest {
     }
 
     @Test
+    fun `自动路径全失败只问要不要保存 不点就不做事`() {
+        val opt = UpdatePrompt.saveFallbackOffer(force = false)
+        assertEquals("要保存安装包吗？", opt.title)
+        assertTrue("按钮要写明是保存安装包", opt.confirmLabel.contains("保存安装包"))
+        assertTrue(opt.message.contains("下载/Jerocine"))
+        assertTrue("要告诉用户「不点就什么都不发生」", opt.message.contains("不会保存"))
+        assertFalse("普通人看不懂 adb，文案里不许出现", opt.message.contains("adb"))
+        assertTrue(opt.canCancel)
+        assertEquals("忽略此版本", opt.cancelLabel)
+
+        val forced = UpdatePrompt.saveFallbackOffer(force = true)
+        assertTrue("强更也要能关掉询问（不点就什么都不做）", forced.canCancel)
+        assertEquals("知道了", forced.cancelLabel)
+        assertEquals("强更也不给忽略按钮", "保存安装包", forced.confirmLabel)
+    }
+
+    @Test
     fun `保存成功 三步提示是用户视角 不提 adb 强更有知道了出口`() {
         val opt = UpdatePrompt.saveFallbackSaved(force = false)
         assertEquals("安装包已保存", opt.title)

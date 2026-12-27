@@ -59,7 +59,7 @@ import okhttp3.Response;
  *   <li><b>下载不占主线程</b>：投影仪上几十 MB 的包，主线程读流会直接卡住焦点/播放。</li>
  * </ol>
  */
-public final class ApkUpdater {
+public class ApkUpdater {
 
     /** 下载进度回调（主线程）。totalUnknown = 服务端没给 Content-Length。 */
     public interface ProgressListener {
@@ -117,7 +117,7 @@ public final class ApkUpdater {
         /** 每条尝试的结论（`key: OK` 或 `key: 异常类型: 消息`），便于日志与反馈 */
         public final List<String> attempts;
 
-        SettingsJumpResult(boolean opened, String routeKey, List<String> attempts) {
+        public SettingsJumpResult(boolean opened, String routeKey, List<String> attempts) {
             this.opened = opened;
             this.routeKey = routeKey;
             this.attempts = attempts;
@@ -317,7 +317,7 @@ public final class ApkUpdater {
         /** 每条尝试的结论（`route: OK` 或 `route: 原因`），可进日志 */
         public final List<String> attempts;
 
-        InstallLaunchResult(boolean started, String route, List<String> attempts) {
+        public InstallLaunchResult(boolean started, String route, List<String> attempts) {
             this.started = started;
             this.route = route;
             this.attempts = attempts;
@@ -412,7 +412,7 @@ public final class ApkUpdater {
         public final String uri;
         public final String reason;
 
-        SaveResult(boolean ok, String uri, String reason) {
+        public SaveResult(boolean ok, String uri, String reason) {
             this.ok = ok;
             this.uri = uri;
             this.reason = reason;

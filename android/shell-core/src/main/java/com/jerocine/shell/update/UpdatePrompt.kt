@@ -17,8 +17,11 @@ package com.jerocine.shell.update
  * 主路径是「下载完直接拉系统安装器」，不再拿「安装未知应用」授权当闸门。
  * 自动路径都走不通时：
  * - [permissionStillBlocked]：用户去设置返回了、系统仍不允许安装 → 再给提示与下一步（不静默结束）；
- * - [saveFallbackSaved]：安装包已落到公共「下载/Jerocine」→ 用户视角三步提示（不提 adb 之类普通
- *   人看不懂的东西）+「尝试打开安装包」；
+ * - [saveFallbackOffer]：**自动路径全失败后只问一句、不自动保存**（2026-12-27 用户：
+ *   「安装保存保底的操作，让有需要的用户主动点击下载，不要自动下载」）——
+ *   用户点了「保存安装包」才真去复制文件，不点关掉就什么都不发生（不耗流量、不占空间）；
+ * - [saveFallbackSaved]：点了并保存成功 → 用户视角三步提示（不提 adb 之类普通人看不懂的东西）
+ *   +「尝试打开安装包」；
  * - [saveFallbackFailed]：保存失败要把原因说出来（不静默）；
  * - [installHintAfterLaunch]：安装器拉起了但系统可能不让装时的短提示。
  *
@@ -102,6 +105,28 @@ object UpdatePrompt {
             canCancel = !force,
             cancelLabel = SAVE_INSTALLER_LABEL,
             confirmLabel = GO_SETTINGS_LABEL,
+        )
+    }
+
+    /**
+     * 自动路径全失败后「问一句」的弹窗（2026-12-27 用户要求：**不许自动保存/下载**）。
+     *
+     * 只摆一个明确按钮「保存安装包」——用户点了才把已下载的缓存包复制到公共「下载/Jerocine」；
+     * 不点就关掉（返回键也算）什么都不发生：不下载、不写公共目录、不耗流量。
+     *
+     * @param force 强更：取消键是「知道了」（只关窗、不写忽略）；非强更：取消键是「忽略此版本」。
+     */
+    fun saveFallbackOffer(force: Boolean): Content {
+        val dir = UpdateSaveFallback.USER_LABEL
+        val message = "自动安装没有成功（系统安装器打不开，系统设置也进不去）。\n\n" +
+            "如果有需要，可以点「$SAVE_INSTALLER_LABEL」，把安装包保存到「$dir」，之后用「文件管理」找到它点开安装。\n\n" +
+            "不需要的话直接关掉就行 —— 不会保存，也不会占用空间。"
+        return Content(
+            title = "要保存安装包吗？",
+            message = message,
+            canCancel = true,
+            cancelLabel = if (force) KNOW_LABEL else IGNORE_LABEL,
+            confirmLabel = SAVE_INSTALLER_LABEL,
         )
     }
 
