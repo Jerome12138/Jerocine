@@ -142,6 +142,15 @@ class UpdatePromptTest {
     }
 
     @Test
+    fun `下载失败把原因摆出来 不静默`() {
+        val c = UpdatePrompt.downloadFailed("下载失败：HTTP 404")
+        assertEquals("更新下载失败", c.title)
+        assertTrue(c.message.contains("下载失败：HTTP 404"))
+        assertEquals("知道了", c.confirmLabel)
+        assertTrue(UpdatePrompt.downloadFailed("  ").message.contains("未知原因"))
+    }
+
+    @Test
     fun `拉起安装器后的短提示带上应用名`() {
         assertTrue(UpdatePrompt.installHintAfterLaunch("Jerocine").contains("Jerocine"))
     }

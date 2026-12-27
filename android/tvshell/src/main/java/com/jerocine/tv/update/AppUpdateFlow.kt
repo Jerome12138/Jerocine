@@ -24,7 +24,10 @@ import com.jerocine.shell.update.DownloadProgress
 import com.jerocine.shell.update.UpdateDecider
 import com.jerocine.shell.update.UpdatePrefs
 import com.jerocine.shell.update.UpdatePrompt
+import com.jerocine.shell.update.UpdateSaveFallback
 import java.io.File
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -79,6 +82,8 @@ class AppUpdateFlow(
     private val activity: Activity,
     /** 默认就是 [ApkUpdater]；单测可注入子类做 spy（断言「没点按钮就不保存」） */
     private val updater: ApkUpdater = ApkUpdater(activity),
+    /** 「保存安装包」的后台执行器（单线程，复制几十 MB 不占主线程）；单测可传直通执行器 */
+    private val saveExecutor: Executor = Executors.newSingleThreadExecutor(),
 ) {
 
     private val prefs by lazy {
@@ -239,7 +244,7 @@ class AppUpdateFlow(
     }
 
     /** 下载（不先卡授权 —— 授权与否只在装的时候作提示/引导）。 */
-    private fun startDownload(latest: AppVersion, force: Boolean) {
+    internal fun startDownload(latest: AppVersion, force: Boolean) {
         val progressDialog = buildProgressDialog()
         progressDialog.show()
         updater.download(
@@ -257,9 +262,22 @@ class AppUpdateFlow(
 
                 override fun onFailure(message: String) {
                     progressDialog.fail(message)
+                    // fail() 只把原因写进进度窗文案随即关窗 → 用户什么也看不到。
+                    // 这里再弹一个明确的结果框（2026-12-27 用户：下载失败/中断要有提示，不静默）。
+                    showDownloadFailed(message)
                 }
             },
         )
+    }
+
+    /** 下载失败/中断（校验不过、网络断、HTTP 错）：把原因给用户看（不静默）。 */
+    private fun showDownloadFailed(message: String) {
+        val content = UpdatePrompt.downloadFailed(message)
+        JcDialog.message(activity)
+            .title(content.title)
+            .message(content.message)
+            .confirmButton(content.confirmLabel)
+            .show()
     }
 
     /**
@@ -359,16 +377,33 @@ class AppUpdateFlow(
     /**
      * 所有自动路径都装不上时的兜底（2026-12-27 用户点名要的）：把安装包落到用户找得到的地方。
      *
-     * 失败（MediaStore 抛错 / 旧系统没写权限）要明确告诉用户原因 + 「重试保存」（[showSaveFailed]），
-     * 不能静默 —— 静默又回到「点了没反应」。
+     * <p>**只在用户点了「保存安装包」之后才会走到这里**（2026-12-27 用户：不许自动保存/下载）。
+     * 点下去先弹「正在保存安装包…」（后台复制/插 MediaStore，不冻主线程），完成后回主线程出结果：
+     * 成功 → 三步提示 +「尝试打开安装包」（[showSavedDialog]）；失败 → 原因 +「重试保存」（[showSaveFailed]）。
+     * 异常也兜成失败弹窗（不静默 —— 静默又回到「点了没反应」）。
      */
     private fun saveFallback(apk: File, latest: AppVersion, force: Boolean) {
-        val result = updater.saveToPublicDownloads(apk, apk.name)
-        if (!result.ok) {
-            showSaveFailed(apk, latest, force, result.reason ?: "未知原因")
-            return
+        val saving = JcDialog.message(activity)
+            .title(SAVING_TITLE)
+            .message("正在把安装包保存到「${UpdateSaveFallback.USER_LABEL}」…")
+            .cancelable(false)
+            .show()
+        saveExecutor.execute {
+            val result = try {
+                updater.saveToPublicDownloads(apk, apk.name)
+            } catch (e: Exception) {
+                Log.w(TAG, "保存安装包异常", e)
+                ApkUpdater.SaveResult(false, null, "保存失败：" + (e.message ?: e.javaClass.simpleName))
+            }
+            activity.runOnUiThread {
+                if (saving.isShowing) saving.dismiss()
+                if (!result.ok) {
+                    showSaveFailed(apk, latest, force, result.reason ?: "未知原因")
+                } else {
+                    showSavedDialog(latest, force, result.uri)
+                }
+            }
         }
-        showSavedDialog(latest, force, result.uri)
     }
 
     /** 保存成功：用户视角三步提示 + 「尝试打开安装包」。强更也有出口（「知道了」只关窗、不写忽略）。 */
@@ -502,6 +537,9 @@ class AppUpdateFlow(
 
     private companion object {
         const val TAG = "AppUpdateFlow"
+
+        /** 「正在保存安装包」进度弹窗的标题（保存期间可见的反馈） */
+        const val SAVING_TITLE = "正在保存安装包"
 
         /**
          * 「等用户去设置授权」的待装状态过期时间（24h）。

@@ -20,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
 import java.io.File
+import java.util.concurrent.Executor
 
 /**
  * 「装不上就把安装包存到下载目录」的兜底**必须由用户主动点击触发**（2026-12-27 用户追加约束）：
@@ -61,16 +62,28 @@ class AppUpdateFlowFallbackTest {
         }
 
         override fun canInstallPackages(): Boolean = false
+
+        /** 非 null 时 download() 立即按失败回调（测「下载失败/中断要有提示」）。 */
+        var downloadError: String? = null
+
+        override fun download(
+            url: String,
+            versionName: String,
+            progress: ApkUpdater.ProgressListener?,
+            callback: ApkUpdater.DownloadCallback?,
+        ) {
+            callback?.onFailure(downloadError ?: "下载失败：未配置的替身回调")
+        }
     }
 
     private fun version() = AppVersion(
         versionCode = 1208, versionName = "1.2.0", apkUrl = "https://x/a.apk", changelog = "", channel = 0,
     )
 
-    private fun newFlow(): Triple<Activity, SpyUpdater, AppUpdateFlow> {
+    private fun newFlow(exec: Executor = Executor { it.run() }): Triple<Activity, SpyUpdater, AppUpdateFlow> {
         val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val spy = SpyUpdater(activity)
-        val flow = AppUpdateFlow(activity, spy)
+        val flow = AppUpdateFlow(activity, spy, exec)
         return Triple(activity, spy, flow)
     }
 
@@ -166,6 +179,37 @@ class AppUpdateFlowFallbackTest {
         clickJcButton(blocked, com.jerocine.player.R.id.jc_dialog_positive)
         assertEquals("去设置也失败时不许顺手自动保存", 0, spy.saveCalls)
         assertTrue("应改弹「要保存安装包吗」询问", textsOf(latestDialog()!!).contains("要保存安装包吗"))
+    }
+
+    @Test
+    fun `点击保存后先出正在保存的进度提示 完成才换成结果`() {
+        var pending: Runnable? = null
+        val deferred = Executor { pending = it }
+        val (_, spy, flow) = newFlow(deferred)
+        flow.proceedInstall(tempApk(), version(), force = false)
+
+        clickJcButton(latestDialog()!!, com.jerocine.player.R.id.jc_dialog_positive)
+        assertNotNull("点了「保存安装包」应排进后台执行", pending)
+        assertEquals("进度提示期间还没真正落盘", 0, spy.saveCalls)
+        assertTrue(textsOf(latestDialog()!!).contains("正在保存安装包"))
+
+        pending!!.run() // 后台复制完成 → 回主线程出结果
+        assertEquals(1, spy.saveCalls)
+        assertTrue(textsOf(latestDialog()!!).contains("安装包已保存"))
+    }
+
+    @Test
+    fun `下载失败或中断有明确提示 不静默`() {
+        val (_, spy, flow) = newFlow()
+        spy.downloadError = "下载失败：HTTP 404"
+        flow.startDownload(version(), force = false)
+
+        val d = latestDialog()
+        assertNotNull("下载失败后必须有可见提示（以前只写进进度窗文案随即关窗 = 静默）", d)
+        val text = textsOf(d!!)
+        assertTrue(text.contains("更新下载失败"))
+        assertTrue("原因要给用户看", text.contains("HTTP 404"))
+        assertEquals(0, spy.saveCalls)
     }
 
     @Test

@@ -169,6 +169,22 @@ object UpdatePrompt {
         )
     }
 
+    /**
+     * 更新包下载失败 / 中断（网络断、HTTP 错、签名校验不过）：把原因摆出来，不静默。
+     *
+     * @param message 已本地化的原因（来自 ApkUpdater 的 onFailure）
+     */
+    fun downloadFailed(message: String): Content {
+        val why = message.trim().ifBlank { "未知原因" }
+        return Content(
+            title = "更新下载失败",
+            message = "$why\n\n请检查网络后，稍后在设置里再点「检查更新」重试。",
+            canCancel = false,
+            cancelLabel = null,
+            confirmLabel = "知道了",
+        )
+    }
+
     /** 已经拉起系统安装器、但系统还没给「安装未知应用」权限时的单行提示（toast 用）。 */
     fun installHintAfterLaunch(appLabel: String): String =
         "如提示不允许安装，请到 设置 → 安全 里允许「$appLabel」安装应用"
