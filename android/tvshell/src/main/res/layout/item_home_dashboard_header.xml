@@ -92,14 +92,15 @@
                 android:layout_height="match_parent"
                 android:scaleType="centerCrop" />
 
-            <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/jc_title_scrim" />
-
-            <!-- 底部可读性遮罩：标题在底部，需从下往上的渐变压暗（见 jc_hero_bottom_scrim） -->
+            <!-- 2026-12-27 用户：hero 蒙层有点厚，看不清图。原先这里还叠了一层整幅
+                 jc_title_scrim（顶 80% → 中 50% → 透明），把上半幅也压暗了；已摘掉，
+                 只保下面这层底部渐变（首页专用 jc_home_hero_scrim，比详情页共用的那支降一档：
+                 #CC 80% → #73 45% → 透明），标题/副标题所在的下沿仍有衬底。 -->
             <View
                 android:layout_width="match_parent"
                 android:layout_height="148dp"
                 android:layout_gravity="bottom"
-                android:background="@drawable/jc_hero_bottom_scrim" />
+                android:background="@drawable/jc_home_hero_scrim" />
 
             <TextView
                 android:layout_width="wrap_content"
