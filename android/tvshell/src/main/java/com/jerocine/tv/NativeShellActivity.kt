@@ -606,6 +606,8 @@ class NativeShellActivity : FragmentActivity(), JcSettingsDrawer.JcSettingsHost 
         // 之前在首页按过一次(已提示) → 进播放器看片 → 返回回来，不 reset 的话首页第一次返回就退出应用,
         // 连点返回跨页累计正是用户报的「连点返回直接退出」
         exitGate.reset()
+        // 更新被「未授权安装未知应用」挡下、用户去系统设置里开后返回：已授权就自动接着下载(2026-12-27)
+        updateFlow.onHostResumed()
     }
 
     override fun onDestroy() {

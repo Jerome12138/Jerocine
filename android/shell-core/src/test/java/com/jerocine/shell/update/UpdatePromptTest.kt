@@ -11,8 +11,11 @@ import org.junit.Test
  *
  * 锁三件事：
  * 1. 强制更新**不可取消、没有负向按钮**（否则用户一点返回就绕过了强制）；
- * 2. 可选更新可取消，负向按钮是「暂不更新」；
+ * 2. 可选更新可取消，负向按钮是「忽略此版本」；
  * 3. 没有更新说明时不编造内容，走固定兜底句；体积未知时不给数字。
+ *
+ * 另外锁「去设置」两段兑底文案（2026-12-27）：非强更两级弹窗都给「忽略此版本」出口，
+ * 强更一律不给（否则强更就被绕过去了）。
  */
 class UpdatePromptTest {
 
@@ -24,12 +27,12 @@ class UpdatePromptTest {
     ) = AppVersion(versionCode = code, versionName = name, apkUrl = "https://x/a.apk", changelog = changelog, channel = channel)
 
     @Test
-    fun `可选更新 可取消且有暂不更新`() {
+    fun `可选更新 可取消且有忽略此版本`() {
         val c = UpdatePrompt.build(v(changelog = "- 修了若干问题"), force = false)
         assertEquals("发现新版本 v1.2.0", c.title)
         assertEquals("- 修了若干问题", c.message)
         assertTrue("可选更新必须能取消", c.canCancel)
-        assertEquals("暂不更新", c.cancelLabel)
+        assertEquals("忽略此版本", c.cancelLabel)
         assertEquals("立即更新", c.confirmLabel)
     }
 
@@ -74,5 +77,36 @@ class UpdatePromptTest {
         assertEquals("1 KB", UpdatePrompt.formatSize(1024))
         assertEquals("1.5 MB", UpdatePrompt.formatSize((1.5 * 1024 * 1024).toLong()))
         assertEquals("2.00 GB", UpdatePrompt.formatSize(2L * 1024 * 1024 * 1024))
+    }
+
+    @Test
+    fun `需要允许安装应用 可选更新给忽略出口 强更不给`() {
+        val opt = UpdatePrompt.installPermissionRequired("Jerocine", force = false)
+        assertEquals("需要允许安装应用", opt.title)
+        assertTrue(opt.message.contains("Jerocine"))
+        assertTrue(opt.message.contains("去设置"))
+        assertTrue(opt.canCancel)
+        assertEquals("忽略此版本", opt.cancelLabel)
+        assertEquals("去设置", opt.confirmLabel)
+
+        val forced = UpdatePrompt.installPermissionRequired("Jerocine", force = true)
+        assertFalse("强更不允许取消", forced.canCancel)
+        assertNull("强更不给忽略按钮", forced.cancelLabel)
+    }
+
+    @Test
+    fun `设置页全打不开 可选更新给忽略出口 强更不给 且写明尝试次数`() {
+        val opt = UpdatePrompt.settingsJumpFailed("Jerocine", force = false, attempted = 6)
+        assertEquals("打不开系统设置", opt.title)
+        assertTrue("要告诉用户试了几条", opt.message.contains("已尝试 6 个入口"))
+        assertTrue("要给手动路径", opt.message.contains("允许安装未知应用"))
+        assertTrue(opt.canCancel)
+        assertEquals("忽略此版本", opt.cancelLabel)
+        assertEquals("再试一次", opt.confirmLabel)
+
+        val forced = UpdatePrompt.settingsJumpFailed("Jerocine", force = true, attempted = 6)
+        assertFalse(forced.canCancel)
+        assertNull(forced.cancelLabel)
+        assertEquals("再试一次", forced.confirmLabel)
     }
 }

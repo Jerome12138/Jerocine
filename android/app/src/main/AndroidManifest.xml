@@ -10,6 +10,40 @@
         android:name="android.software.leanback"
         android:required="false" />
 
+    <!-- Android 11+ 包可见性（2026-12-27）：更新流程要拉起系统安装器与「安装未知应用」授权页，
+         这些 action 的解析（resolveActivity/有无可用页面）在 API 30+ 不声明 queries 会被过滤。
+         startActivity 本身不受包可见性限制，但声明后可准确判断/上报「哪条路存在」。 -->
+    <queries>
+        <intent>
+            <action android:name="android.settings.MANAGE_UNKNOWN_APP_SOURCES" />
+            <data android:scheme="package" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.MANAGE_UNKNOWN_APP_SOURCES" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.APPLICATION_DETAILS_SETTINGS" />
+            <data android:scheme="package" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.MANAGE_APPLICATIONS_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.SECURITY_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.android.package-archive" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.INSTALL_PACKAGE" />
+            <data android:mimeType="application/vnd.android.package-archive" />
+        </intent>
+    </queries>
+
     <application
         android:name=".JerocineApp"
         android:allowBackup="true"

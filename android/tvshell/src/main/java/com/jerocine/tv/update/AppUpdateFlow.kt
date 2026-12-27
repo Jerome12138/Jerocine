@@ -42,8 +42,17 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * ## 强制 vs 可选（服务端 `force` 决定）
  *
- * - 强制：弹窗不可取消、无负向按钮；点「立即更新」进下载。
- * - 可选：可取消，点「暂不更新」把该 versionCode 写进忽略名单，同版本不再打扰。
+ * - 强制：弹窗不可取消、无负向按钮；忽略名单对它无效（判定见 `UpdateDecider`）。
+ * - 可选：可取消（返回键也算），负向按钮是「忽略此版本」，把该 versionCode 写进忽略名单 ——
+ *   同版本不再打扰，服务端发了更高的 versionCode 会重新提示。
+ *
+ * ## 系统设置跳不过去时的兜底（2026-12-27，雷鸟电视实报「点了去设置没反应」）
+ *
+ * - 跳转改成多级兜底（`ApkUpdater.openInstallPermissionSettings` → `InstallPermissionNav.routes`），
+ *   每条失败都记进日志与返回值，不再静默吞掉；
+ * - 全失败时把「打不开」明确弹给用户（含手动路径与「再试一次」）；
+ * - 非强更在这两级弹窗里都留「忽略此版本」出口（强更没有）；
+ * - 用户从设置页返回时自动复查权限，已授权就直接续跑下载，不用再点一次「检查更新」。
  *
  * ## 为什么下载期间要自己画进度
  *
@@ -58,6 +67,11 @@ class AppUpdateFlow(private val activity: Activity) {
     private val prefs by lazy {
         UpdatePrefs(SharedPrefsStore.plain(activity, ShellPrefs.NAME))
     }
+
+    /** 等用户去系统设置授权的那条更新（返回时自动续跑）；null = 没在等 */
+    private var pendingAfterSettings: PendingInstall? = null
+
+    private data class PendingInstall(val version: AppVersion, val force: Boolean)
 
     /** 当前已安装的 versionCode（读 PackageManager，不依赖 BuildConfig —— 库模块拿不到） */
     fun currentVersionCode(): Long {
@@ -117,6 +131,20 @@ class AppUpdateFlow(private val activity: Activity) {
     }
 
     /**
+     * 宿主 onResume 时调用（[com.jerocine.tv.NativeShellActivity.onResume]）。
+     *
+     * 用户被引导去系统设置开「安装未知应用」，返回时若已经授权，就直接接着下载 ——
+     * 不然还要再点一次「立即更新」，在电视上用遥控器找回来很烦。
+     */
+    fun onHostResumed() {
+        val pending = pendingAfterSettings ?: return
+        pendingAfterSettings = null
+        if (updater.canInstallPackages()) {
+            startDownload(pending.version, pending.force)
+        }
+    }
+
+    /**
      * @return true = 已经弹了更新弹窗（调用方不要再弹别的提示）
      */
     private fun showIfAvailable(latest: AppVersion?, manual: Boolean): Boolean {
@@ -129,21 +157,31 @@ class AppUpdateFlow(private val activity: Activity) {
         if (!decision.available || latest == null) return false
 
         val content = UpdatePrompt.build(latest, decision.force)
+        // 点按钮关闭的由按钮自己负责语义（「立即更新」不能算忽略）；只有返回键/点外部关闭
+        // 才按「忽略此版本」记。之前没这个标记，点「立即更新」关窗时 dismiss 回调也把
+        // versionCode 写进了忽略名单 —— 下载失败后下次启动就不再提示了。
+        var acted = false
         val dialog = JcDialog.message(activity)
             .title(content.title)
             .message(content.message)
             .cancelable(content.canCancel)
-            .confirmButton(content.confirmLabel) { startDownload(latest) }
+            .confirmButton(content.confirmLabel) {
+                acted = true
+                startDownload(latest, decision.force)
+            }
         if (content.cancelLabel != null) {
-            dialog.cancelButton(content.cancelLabel) { ignore(latest.versionCode) }
+            dialog.cancelButton(content.cancelLabel) {
+                acted = true
+                ignore(latest.versionCode)
+            }
         }
         val shown = dialog.show()
-        // 可选更新按**返回键**关闭：语义与「暂不更新」相同。
+        // 可选更新按**返回键**关闭：语义与「忽略此版本」相同。
         // 不记忽略的话，用户每开一次应用就被问一次 —— 那不是"可选"，是骚扰。
         // 强制更新 cancelable=false，走不到这里（保险起见再判一次 canCancel）。
         if (content.canCancel) {
             shown.setOnDismissListener {
-                if (latest.versionCode > prefs.ignoredVersionCode()) ignore(latest.versionCode)
+                if (!acted && latest.versionCode > prefs.ignoredVersionCode()) ignore(latest.versionCode)
             }
         }
         return true
@@ -152,18 +190,10 @@ class AppUpdateFlow(private val activity: Activity) {
     /** 记为「暂不更新」的版本：同版本不再提示；服务端发更高版本会重新提示（force 不受影响） */
     private fun ignore(versionCode: Long) = prefs.setIgnoredVersionCode(versionCode)
 
-    private fun startDownload(latest: AppVersion) {
+    private fun startDownload(latest: AppVersion, force: Boolean) {
         if (!updater.canInstallPackages()) {
             // API 26+ 必须由用户按应用授权，否则调安装器会被系统静默拦掉（表现为"点了没反应"）
-            JcDialog.message(activity)
-                .title("需要允许安装应用")
-                .message(
-                    "系统要求先允许「${appLabel()}」安装应用，才能完成更新。\n\n" +
-                        "请在接下来的页面里打开该开关，然后回到应用重新点「检查更新」。",
-                )
-                .cancelable(false)
-                .confirmButton("去设置") { updater.openInstallPermissionSettings() }
-                .show()
+            showInstallPermissionDialog(latest, force)
             return
         }
         val progressDialog = buildProgressDialog()
@@ -187,6 +217,85 @@ class AppUpdateFlow(private val activity: Activity) {
                 }
             },
         )
+    }
+
+    /**
+     * 「需要允许安装应用」弹窗：点「去设置」走多级兜底跳转。
+     *
+     * 跳转结果拿回来判：全失败就再弹 [showSettingsJumpFailedDialog] 把「没打开」告诉用户
+     * （以前这里静默吞异常，用户只看到点了没反应）。
+     */
+    private fun showInstallPermissionDialog(latest: AppVersion, force: Boolean) {
+        val content = UpdatePrompt.installPermissionRequired(appLabel(), force)
+        var acted = false
+        val dialog = JcDialog.message(activity)
+            .title(content.title)
+            .message(content.message)
+            .cancelable(content.canCancel)
+            .confirmButton(content.confirmLabel) {
+                acted = true
+                pendingAfterSettings = PendingInstall(latest, force)
+                val result = updater.openInstallPermissionSettings()
+                if (!result.opened) {
+                    pendingAfterSettings = null
+                    showSettingsJumpFailedDialog(latest, force, result)
+                }
+            }
+        if (content.cancelLabel != null) {
+            dialog.cancelButton(content.cancelLabel) {
+                acted = true
+                pendingAfterSettings = null
+                ignore(latest.versionCode)
+            }
+        }
+        val shown = dialog.show()
+        if (content.canCancel) {
+            shown.setOnDismissListener {
+                if (!acted && latest.versionCode > prefs.ignoredVersionCode()) {
+                    pendingAfterSettings = null
+                    ignore(latest.versionCode)
+                }
+            }
+        }
+    }
+
+    /** 所有设置入口都打不开：讲清事实 + 手动路径 + 再试一次（非强更另给「忽略此版本」）。 */
+    private fun showSettingsJumpFailedDialog(
+        latest: AppVersion,
+        force: Boolean,
+        result: ApkUpdater.SettingsJumpResult,
+    ) {
+        val content = UpdatePrompt.settingsJumpFailed(appLabel(), force, result.attempts.size)
+        var acted = false
+        val dialog = JcDialog.message(activity)
+            .title(content.title)
+            .message(content.message)
+            .cancelable(content.canCancel)
+            .confirmButton(content.confirmLabel) {
+                acted = true
+                pendingAfterSettings = PendingInstall(latest, force)
+                val again = updater.openInstallPermissionSettings()
+                if (!again.opened) {
+                    pendingAfterSettings = null
+                    showSettingsJumpFailedDialog(latest, force, again)
+                }
+            }
+        if (content.cancelLabel != null) {
+            dialog.cancelButton(content.cancelLabel) {
+                acted = true
+                pendingAfterSettings = null
+                ignore(latest.versionCode)
+            }
+        }
+        val shown = dialog.show()
+        if (content.canCancel) {
+            shown.setOnDismissListener {
+                if (!acted && latest.versionCode > prefs.ignoredVersionCode()) {
+                    pendingAfterSettings = null
+                    ignore(latest.versionCode)
+                }
+            }
+        }
     }
 
     private fun appLabel(): String = try {

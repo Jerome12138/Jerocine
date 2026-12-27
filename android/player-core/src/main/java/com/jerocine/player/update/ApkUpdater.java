@@ -9,15 +9,23 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
+import android.util.Log;
 
 import androidx.core.content.FileProvider;
+
+import com.jerocine.shell.update.InstallPermissionNav;
+import com.jerocine.shell.update.SettingsAttempt;
+import com.jerocine.shell.update.SettingsJump;
+import com.jerocine.shell.update.SettingsJumpOutcome;
+import com.jerocine.shell.update.SettingsRoute;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.Call;
@@ -56,7 +64,9 @@ public final class ApkUpdater {
         void onFailure(String message);
     }
 
+    private static final String TAG = "ApkUpdater";
     private static final String UPDATE_DIR = "updates";
+    private static final String APK_MIME = "application/vnd.android.package-archive";
     /** 与 AndroidManifest 里的 authorities 一致：`${applicationId}.fileprovider` */
     private static final String FILE_PROVIDER_SUFFIX = ".fileprovider";
 
@@ -86,24 +96,70 @@ public final class ApkUpdater {
         return activity.getPackageManager().canRequestPackageInstalls();
     }
 
-    /** 打开「安装未知应用」授权页（用户回来后需要重新点更新，不自动续跑）。 */
-    public void openInstallPermissionSettings() {
-        try {
-            Intent it = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
-            it.setData(Uri.parse("package:" + activity.getPackageName()));
-            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            activity.startActivity(it);
-        } catch (Exception ignored) {
-            // 少数定制系统没有这个页面：退到应用详情页，用户自己找权限
-            try {
-                Intent it = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                it.setData(Uri.parse("package:" + activity.getPackageName()));
-                it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                activity.startActivity(it);
-            } catch (Exception ignored2) {
-                // 都没有就只能靠调用方提示
+    /** 打开设置页的结果：既告诉调用方「有没有打开」，也记下每一步的失败原因（不丢弃）。 */
+    public static final class SettingsJumpResult {
+        /** true = 至少有一个设置页被成功拉起 */
+        public final boolean opened;
+        /** 成功拉起的那条路线的 key（见 InstallPermissionNav）；全失败为 null */
+        public final String routeKey;
+        /** 每条尝试的结论（`key: OK` 或 `key: 异常类型: 消息`），便于日志与反馈 */
+        public final List<String> attempts;
+
+        SettingsJumpResult(boolean opened, String routeKey, List<String> attempts) {
+            this.opened = opened;
+            this.routeKey = routeKey;
+            this.attempts = attempts;
+        }
+    }
+
+    /**
+     * 打开「安装未知应用」授权页 —— **多级兜底 + 失败不吞**（2026-12-27）。
+     *
+     * <p>为什么改了：Android TV 上没有手机那套 Settings（页面归 TvSettings 管），
+     * 厂商裁剪程度又各不相同。原来只试 `ACTION_MANAGE_UNKNOWN_APP_SOURCES` 一个动作、
+     * 失败再试应用详情、两层 exception 全部 `ignored`，于是在没有这些页面的电视上
+     * （雷鸟/TCL 实测）用户点「去设置」得到的是**完全没反应**，连哪一步失败都看不到。
+     *
+     * <p>现在按 [InstallPermissionNav.routes] 逐条 startActivity（顺序即优先级），
+     * 每条失败都把「异常类型 + 消息」记进 attempts 与 logcat；全失败返回 opened=false，
+     * 由壳层把「打不开」明确告诉用户并给手动路径（以及非强更的「忽略此版本」出口）。
+     *
+     * <p>用户回来后是否自动续跑由调用方负责（[AppUpdateFlow] 在 onResume 里重查权限）。
+     */
+    /**
+     * 构造一条兜底路线的跳转 Intent（纯构造，单测可验）：
+     * 按应用定权的路线带 `package:<pkg>` 数据，一律 `FLAG_ACTIVITY_NEW_TASK`。
+     */
+    public static Intent routeIntent(SettingsRoute route, String pkg) {
+        Intent it = new Intent(route.getAction());
+        if (route.getPackageScoped()) {
+            it.setData(Uri.parse("package:" + pkg));
+        }
+        it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return it;
+    }
+
+    public SettingsJumpResult openInstallPermissionSettings() {
+        final String pkg = activity.getPackageName();
+        SettingsJumpOutcome outcome = SettingsJump.INSTANCE.run(
+                InstallPermissionNav.INSTANCE.routesFor(),
+                route -> {
+                    activity.startActivity(routeIntent(route, pkg));
+                    return kotlin.Unit.INSTANCE;
+                });
+        List<String> attempts = new ArrayList<>();
+        for (SettingsAttempt a : outcome.getAttempts()) {
+            attempts.add(a.getKey() + ": " + (a.getOk() ? "OK" : a.getError()));
+            if (!a.getOk()) {
+                Log.w(TAG, "打开设置失败 route=" + a.getKey() + " reason=" + a.getError());
             }
         }
+        if (!outcome.getOpened()) {
+            Log.w(TAG, "所有安装权限设置入口都打不开: " + attempts);
+        } else if (attempts.size() > 1) {
+            Log.i(TAG, "设置页已打开 route=" + outcome.getOpenedKey() + "（此前失败: " + attempts + "）");
+        }
+        return new SettingsJumpResult(outcome.getOpened(), outcome.getOpenedKey(), attempts);
     }
 
     /**
@@ -232,17 +288,41 @@ public final class ApkUpdater {
         }
     }
 
-    /** 启动系统安装器。调用前应已确认 [canInstallPackages]（否则系统会静默拦住）。 */
+    /**
+     * 启动系统安装器。调用前应已确认 [canInstallPackages]（否则系统会静默拦住）。
+     *
+     * <p>两级兜底（2026-12-27）：先 `ACTION_VIEW + package-archive`（现代系统安装器主入口），
+     * 拉不起再试旧的 `ACTION_INSTALL_PACKAGE`（部分老 TV 只注册了这一个）。
+     * 失败原因一律记 logcat —— 原先是 `catch (Exception e) { return false; }`，
+     * 用户只看到一句「启动安装失败」却查不到为什么。
+     */
+    @SuppressWarnings("deprecation")
     public boolean install(File apk) {
+        Uri uri;
         try {
-            Uri uri = FileProvider.getUriForFile(
+            uri = FileProvider.getUriForFile(
                     activity, activity.getPackageName() + FILE_PROVIDER_SUFFIX, apk);
+        } catch (Exception e) {
+            Log.w(TAG, "生成安装包 URI 失败", e);
+            return false;
+        }
+        try {
             Intent it = new Intent(Intent.ACTION_VIEW);
-            it.setDataAndType(uri, "application/vnd.android.package-archive");
+            it.setDataAndType(uri, APK_MIME);
             it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             activity.startActivity(it);
             return true;
         } catch (Exception e) {
+            Log.w(TAG, "ACTION_VIEW 拉起安装器失败，退 ACTION_INSTALL_PACKAGE", e);
+        }
+        try {
+            Intent it = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+            it.setDataAndType(uri, APK_MIME);
+            it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(it);
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "ACTION_INSTALL_PACKAGE 也拉不起安装器", e);
             return false;
         }
     }
