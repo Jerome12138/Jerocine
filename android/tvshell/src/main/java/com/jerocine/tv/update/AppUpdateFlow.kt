@@ -26,6 +26,7 @@ import com.jerocine.shell.update.UpdatePrefs
 import com.jerocine.shell.update.UpdatePrompt
 import com.jerocine.shell.update.UpdateSaveFallback
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
@@ -84,6 +85,8 @@ class AppUpdateFlow(
     private val updater: ApkUpdater = ApkUpdater(activity),
     /** 「保存安装包」的后台执行器（单线程，复制几十 MB 不占主线程）；单测可传直通执行器 */
     private val saveExecutor: Executor = Executors.newSingleThreadExecutor(),
+    /** 时钟（单测可注入可控时钟验「待装状态过期」） */
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
 
     private val prefs by lazy {
@@ -168,13 +171,19 @@ class AppUpdateFlow(
      * - 已授权 → 用**已下载的包**直接接着装（不重新下载）；
      * - 仍未授权 → 重新给提示与下一步（[showPermissionStillBlocked]），**不静默结束**
      *   （以前这里什么都不做，观感就是用户报的「点了没反应」）；
-     * - 过期（> [PENDING_TTL_MS]）→ 当作没在等，不再自动下载/安装旧版。
+     * - 过期（> [PENDING_TTL_MS]）→ 清掉待装状态与旧包，**明确告诉用户并重新开始**
+     *   （2026-12-27 复审 N-3/⑧：过期不能悄悄失效 —— 只写一行日志，用户什么也看不到）；
+     * - 已授权且包还在 → 直接接着装；包被清掉 → 重新下。
      */
     fun onHostResumed() {
         val pending = pendingAfterSettings ?: return
         pendingAfterSettings = null
-        if (System.currentTimeMillis() - pending.atMs > PENDING_TTL_MS) {
-            Log.i(TAG, "待装状态已过期（>${PENDING_TTL_MS}ms），不再自动续跑")
+        if (now() - pending.atMs > PENDING_TTL_MS) {
+            // 过期：清掉旧包（不沿用）、给用户一句可见的反馈，再把更新弹窗重新弹一次（重新开始）
+            Log.i(TAG, "待装状态已过期（>${PENDING_TTL_MS}ms），清旧包并重新开始")
+            pending.apkPath?.let { runCatching { File(it).delete() } }
+            GlassToast.show(activity, "上次下载已过期，已重新开始")
+            showIfAvailable(pending.version, manual = false)
             return
         }
         val apk = pending.apkPath?.let { File(it) }?.takeIf { it.exists() }
@@ -318,7 +327,7 @@ class AppUpdateFlow(
             Log.w(TAG, "所有安装权限设置入口都打不开: " + result.attempts)
             return false
         }
-        pendingAfterSettings = PendingInstall(latest, force, apk.absolutePath, System.currentTimeMillis())
+        pendingAfterSettings = PendingInstall(latest, force, apk.absolutePath, now())
         return true
     }
 
@@ -391,26 +400,36 @@ class AppUpdateFlow(
      * 点下去先弹「正在保存安装包…」（后台复制/插 MediaStore，不冻主线程），完成后回主线程出结果：
      * 成功 → 三步提示 +「尝试打开安装包」（[showSavedDialog]）；失败 → 原因 +「重试保存」（[showSaveFailed]）。
      * 异常也兜成失败弹窗（不静默 —— 静默又回到「点了没反应」）。
+     * 进度弹窗**可取消**（2026-12-27 复审 ⑥）：点取消/按返回只是协作式叫停后台复制，结果按
+     * `SaveResult.cancelled` 区分 —— 只给一句「已取消保存」，不弹成功/失败框。
      */
     private fun saveFallback(apk: File, latest: AppVersion, force: Boolean) {
+        // 2026-12-27 复审 ⑥：保存进度弹窗**可取消**；取消是协作式的 —— 后台复制循环查这个标志
+        // 后自己停手并清掉临时文件（不是强杀线程），公共目录里不会留下半截 apk。
+        val cancelled = AtomicBoolean(false)
+        var finished = false
         val saving = JcDialog.message(activity)
             .title(SAVING_TITLE)
             .message("正在把安装包保存到「${UpdateSaveFallback.USER_LABEL}」…")
-            .cancelable(false)
+            .cancelable(true)
+            .confirmButton(CANCEL_SAVE_LABEL) { cancelled.set(true) }
             .show()
+        // 按返回键/点外部关窗：同样算取消（否则窗口没了、后台还在复制）
+        saving.setOnDismissListener { if (!finished) cancelled.set(true) }
         saveExecutor.execute {
             val result = try {
-                updater.saveToPublicDownloads(apk, apk.name)
+                updater.saveToPublicDownloads(apk, apk.name, ApkUpdater.CancelSignal { cancelled.get() })
             } catch (e: Exception) {
                 Log.w(TAG, "保存安装包异常", e)
                 ApkUpdater.SaveResult(false, null, "保存失败：" + (e.message ?: e.javaClass.simpleName))
             }
             activity.runOnUiThread {
+                finished = true
                 if (saving.isShowing) saving.dismiss()
-                if (!result.ok) {
-                    showSaveFailed(apk, latest, force, result.reason ?: "未知原因")
-                } else {
-                    showSavedDialog(latest, force, result.uri)
+                when {
+                    result.cancelled -> GlassToast.show(activity, "已取消保存")
+                    !result.ok -> showSaveFailed(apk, latest, force, result.reason ?: "未知原因")
+                    else -> showSavedDialog(latest, force, result.uri)
                 }
             }
         }
@@ -550,6 +569,9 @@ class AppUpdateFlow(
 
         /** 「正在保存安装包」进度弹窗的标题（保存期间可见的反馈） */
         const val SAVING_TITLE = "正在保存安装包"
+
+        /** 保存进度弹窗的正向按钮：用户点了才协作式叫停后台复制（2026-12-27 复审 ⑥） */
+        const val CANCEL_SAVE_LABEL = "取消保存"
 
         /**
          * 「等用户去设置授权」的待装状态过期时间（24h）。

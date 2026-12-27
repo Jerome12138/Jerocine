@@ -47,16 +47,26 @@ class AppUpdateFlowFallbackTest {
 
         /** true = 安装器能拉起（系统安装器存在）；配合 canInstallPackages()=false 即「拉起但未授权」。 */
         var installStarted = false
+        var installCalls = 0
 
-        override fun install(apk: File): InstallLaunchResult =
-            if (installStarted) InstallLaunchResult(true, "view", listOf("view: OK"))
+        override fun install(apk: File): InstallLaunchResult {
+            installCalls++
+            return if (installStarted) InstallLaunchResult(true, "view", listOf("view: OK"))
             else InstallLaunchResult(false, null, listOf("view: NoActivity", "install_package: NoActivity"))
+        }
 
         override fun openInstallPermissionSettings(): SettingsJumpResult =
             SettingsJumpResult(settingsOpened, if (settingsOpened) "settings" else null, listOf("settings: NoActivity"))
 
-        override fun saveToPublicDownloads(apk: File, displayName: String): SaveResult {
+        /** 最后一次调用带进来的协作式取消信号（验「点取消后后台确实收到了」）。 */
+        var lastCancel: ApkUpdater.CancelSignal? = null
+
+        override fun saveToPublicDownloads(apk: File, displayName: String, cancel: ApkUpdater.CancelSignal?): SaveResult {
             saveCalls++
+            lastCancel = cancel
+            if (cancel != null && cancel.cancelled()) {
+                return SaveResult(false, null, "已取消保存", true)
+            }
             return saveResult
         }
 
@@ -90,6 +100,14 @@ class AppUpdateFlowFallbackTest {
         val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val spy = SpyUpdater(activity)
         val flow = AppUpdateFlow(activity, spy, exec)
+        return Triple(activity, spy, flow)
+    }
+
+    /** 可注入时钟（验「待装状态 24h 过期」而不是等 24 小时）。 */
+    private fun newFlowWithClock(clock: () -> Long): Triple<Activity, SpyUpdater, AppUpdateFlow> {
+        val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val spy = SpyUpdater(activity)
+        val flow = AppUpdateFlow(activity, spy, Executor { it.run() }, clock)
         return Triple(activity, spy, flow)
     }
 
@@ -273,4 +291,57 @@ class AppUpdateFlowFallbackTest {
         val prefs = UpdatePrefs(SharedPrefsStore.plain(activity, ShellPrefs.NAME))
         assertEquals(1208L, prefs.ignoredVersionCode())
     }
+
+    @Test
+    fun `待装状态过期后 清掉旧包并重新开始 不沿用旧状态`() {
+        var clock = 1_000L
+        val (_, spy, flow) = newFlowWithClock { clock }
+        val apk = tempApk()
+        spy.settingsOpened = true // 安装器拉不起 → 设置页打开 → 记下「待装」状态（带旧包路径）
+        flow.proceedInstall(apk, version(), force = false)
+        val installsSoFar = spy.installCalls // 这一次是「试着拉安装器」（installStarted=false）
+        assertEquals(0, spy.downloadCalls)
+
+        clock += 24L * 60 * 60 * 1000 + 1 // 超过 24h（PENDING_TTL_MS）
+        flow.onHostResumed()
+
+        assertEquals("过期后不许再拿旧状态去拉安装器/装旧包", installsSoFar, spy.installCalls)
+        assertEquals("过期后不许自动重下", 0, spy.downloadCalls)
+        assertTrue("过期要清掉旧包（不沿用旧包）", !apk.exists())
+        val d = latestDialog()
+        assertNotNull("过期不能静默：应重新弹出更新提示（重新开始）", d)
+        assertTrue(textsOf(d!!).contains("发现新版本"))
+
+        clickJcButton(d, com.jerocine.player.R.id.jc_dialog_positive) // 用户点「立即更新」→ 重新下载
+        assertEquals("重新开始 = 重新下载", 1, spy.downloadCalls)
+
+        // 待装状态已清：再回调 onHostResumed 不应再有任何动作
+        flow.onHostResumed()
+        assertEquals(installsSoFar, spy.installCalls)
+    }
+
+    @Test
+    fun `保存进度可取消 点了取消后台收到信号 且不出成功弹窗`() {
+        var pending: Runnable? = null
+        val deferred = Executor { pending = it }
+        val (_, spy, flow) = newFlow(deferred)
+        flow.proceedInstall(tempApk(), version(), force = false)
+        clickJcButton(latestDialog()!!, com.jerocine.player.R.id.jc_dialog_positive) // 「保存安装包」
+        val saving = latestDialog()!!
+        assertTrue(textsOf(saving).contains("正在保存安装包"))
+        assertEquals(
+            "保存进度弹窗要有明确的取消按钮（2026-12-27 复审 ⑥）",
+            "取消保存",
+            jcButtonText(saving, com.jerocine.player.R.id.jc_dialog_positive),
+        )
+
+        clickJcButton(saving, com.jerocine.player.R.id.jc_dialog_positive) // 点「取消保存」
+        pending!!.run() // 后台复制循环查标志后自己停手（协作式，不是强杀线程）
+        assertEquals(1, spy.saveCalls)
+        assertTrue("取消信号必须传到后台任务", spy.lastCancel?.cancelled() == true)
+        val after = latestDialog()!!
+        assertTrue("取消后不能弹「安装包已保存」", !textsOf(after).contains("安装包已保存"))
+        assertTrue("取消不是失败，不弹失败框", !textsOf(after).contains("保存安装包失败"))
+    }
+
 }

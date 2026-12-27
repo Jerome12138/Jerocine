@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import AppVersionView from './AppVersionView.vue'
 import { useSiteStore } from '@/stores/site'
 import { useViewMode } from '@/composables/useViewMode'
+import ManageTable from '@/components/manage/ManageTable.vue'
 
 const h = vi.hoisted(() => ({
   list: vi.fn(),
@@ -166,5 +167,39 @@ describe('AppVersionView 分页', () => {
     expect(pageCalls.length).toBeGreaterThanOrEqual(2)
     expect(pageCalls[1][0]).toEqual({ page: 2, size: 20 })
     expect(w.text()).toContain('0.9.9')
+  })
+
+  it('乱序响应：先发后到的请求不得覆盖后发的列表（请求序号守卫）', async () => {
+    const oldRow = versionRow({ id: 41, versionName: '8.8.8' })
+    const newRow = versionRow({ id: 42, versionName: '9.9.9' })
+    const calls: Array<{ p: { page?: number; size?: number }; resolve: (v: unknown) => void }> = []
+    h.list.mockImplementation(
+      (p: { page?: number; size?: number }) => new Promise((resolve) => calls.push({ p, resolve }))
+    )
+    useViewMode().setMode('desktop')
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useSiteStore().basic = { domain: 'web.example.com' } as never
+    const w = mount(AppVersionView, { global: { plugins: [pinia] } })
+    await new Promise((r) => setTimeout(r, 10))
+
+    // 首屏 load(1) 已发出（还没回）；用户又翻到第 2 页 → load(2) 后发
+    const first = calls.find((c) => c.p?.size === 20 && c.p?.page === 1)
+    expect(first).toBeTruthy()
+    w.findComponent(ManageTable).vm.$emit('update:current', 2)
+    await new Promise((r) => setTimeout(r, 10))
+    const second = calls.find((c) => c.p?.size === 20 && c.p?.page === 2)
+    expect(second).toBeTruthy()
+
+    // 后发的先回：页面呈现第 2 页
+    second!.resolve({ list: [newRow], page: { current: 2, size: 20, total: 21, pageCount: 2 } })
+    await new Promise((r) => setTimeout(r, 10))
+    expect(w.text()).toContain('9.9.9')
+
+    // 先发的才到（晚到）：必须被丢弃，不能把第 1 页糊到第 2 页上
+    first!.resolve({ list: [oldRow], page: { current: 1, size: 20, total: 21, pageCount: 2 } })
+    await new Promise((r) => setTimeout(r, 10))
+    expect(w.text()).toContain('9.9.9')
+    expect(w.text()).not.toContain('8.8.8')
   })
 })

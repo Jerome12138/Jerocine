@@ -1,5 +1,6 @@
 package com.jerocine.tv.update
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import com.jerocine.player.update.ApkUpdater
@@ -10,7 +11,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -69,5 +72,21 @@ class ApkUpdaterIntentTest {
         val it = ApkUpdater.routeIntent(first, pkg)
         assertEquals("android.settings.MANAGE_UNKNOWN_APP_SOURCES", it.action)
         assertEquals(Uri.parse("package:$pkg"), it.data)
+    }
+
+    @Test
+    fun `resolveActivity 探活为空也不判死 仍照试 startActivity（2026-12-27 复审 ③）`() {
+        val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val updater = ApkUpdater(activity)
+        val first = InstallPermissionNav.routesFor().first()
+        val firstIntent = ApkUpdater.routeIntent(first, activity.packageName)
+        val probed = activity.packageManager.resolveActivity(firstIntent, 0)
+        // Robolectric 里这些设置页没有注册 → 探活必然是 null（正是「假阴性」的那种情形）
+        assertEquals("前提：本机探活为空（否则这条用例没测到假阴性分支）", null, probed)
+
+        val result = updater.openInstallPermissionSettings()
+        assertTrue("探活为空不能直接判死，应照试 startActivity 并成功", result.opened)
+        val started = shadowOf(activity).nextStartedActivity
+        assertEquals("真正发出的就是第一条路线", first.action, started?.action)
     }
 }

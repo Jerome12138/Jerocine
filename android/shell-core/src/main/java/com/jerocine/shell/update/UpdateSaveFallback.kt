@@ -70,4 +70,23 @@ object UpdateSaveFallback {
 
     /** 已保存成功的提示里给用户看的位置（与 [USER_LABEL] 一致，单列函数便于文案统一引用） */
     fun userLocation(): String = USER_LABEL
+
+    /**
+     * 这条已存在的条目是不是「本次要保存的那一份」（同名同目录 → 重复保存时覆盖，不是新增）。
+     *
+     * 2026-12-27 复审 ⑤：MediaStore 对同名插入**不报错、自动改名**（`xxx (1).apk`），
+     * 保存两次就会堆出多份 —— 所以插入前按这个判据把旧条目删掉。
+     *
+     * 兼容 MediaStore 把 `RELATIVE_PATH` 存成带尾斜杠的形态（`Download/Jerocine/`）：
+     * 比较时两边都 trimEnd('/')。
+     */
+    fun isSameSaveTarget(
+        existingName: String?,
+        existingRelativePath: String?,
+        targetName: String,
+        targetRelativeDir: String,
+    ): Boolean {
+        if (existingName != targetName) return false
+        return existingRelativePath.orEmpty().trimEnd('/') == targetRelativeDir.trimEnd('/')
+    }
 }

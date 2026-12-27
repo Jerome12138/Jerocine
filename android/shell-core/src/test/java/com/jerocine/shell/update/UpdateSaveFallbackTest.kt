@@ -54,4 +54,33 @@ class UpdateSaveFallbackTest {
         assertEquals("a_b_c.apk", UpdateSaveFallback.displayName("a:b*c"))
         assertTrue("空名也要落到一个可用的 .apk", UpdateSaveFallback.displayName("  ").endsWith(".apk"))
     }
+
+    @Test
+    fun `同名同目录的旧条目才算「本次要覆盖的那一份」`() {
+        // 2026-12-27 复审 ⑤：重复保存要覆盖、不能堆出 xxx (1).apk
+        assertTrue(
+            "同名 + 同目录 → 是同一份（应删旧再插）",
+            UpdateSaveFallback.isSameSaveTarget("Jerocine-1.2.0.apk", "Download/Jerocine", "Jerocine-1.2.0.apk", "Download/Jerocine"),
+        )
+        assertTrue(
+            "MediaStore 会把 RELATIVE_PATH 存成带尾斜杠的形态，也要认",
+            UpdateSaveFallback.isSameSaveTarget("Jerocine-1.2.0.apk", "Download/Jerocine/", "Jerocine-1.2.0.apk", "Download/Jerocine"),
+        )
+        assertFalse(
+            "不同目录同名的不是这一份（不能误删别的目录里的文件）",
+            UpdateSaveFallback.isSameSaveTarget("Jerocine-1.2.0.apk", "Download/Other", "Jerocine-1.2.0.apk", "Download/Jerocine"),
+        )
+        assertFalse(
+            "同目录不同名的更不是（别的版本/别的文件）",
+            UpdateSaveFallback.isSameSaveTarget("Jerocine-1.1.0.apk", "Download/Jerocine", "Jerocine-1.2.0.apk", "Download/Jerocine"),
+        )
+        assertFalse(
+            "目录前缀像但不是同名目录（Download/JerocineX）不能误伤",
+            UpdateSaveFallback.isSameSaveTarget("Jerocine-1.2.0.apk", "Download/JerocineX", "Jerocine-1.2.0.apk", "Download/Jerocine"),
+        )
+        assertFalse(
+            "缺 RELATIVE_PATH 的旧记录（null）不能当成同一份",
+            UpdateSaveFallback.isSameSaveTarget("Jerocine-1.2.0.apk", null, "Jerocine-1.2.0.apk", "Download/Jerocine"),
+        )
+    }
 }

@@ -2,12 +2,13 @@ package com.jerocine.player.update;
 
 import android.Manifest;
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -158,11 +159,13 @@ public class ApkUpdater {
                 InstallPermissionNav.INSTANCE.routesFor(),
                 route -> {
                     Intent it = routeIntent(route, pkg);
-                    // 每级先 resolveActivity 探活（<queries> 已声明这些 action，API 30+ 才解析得到）：
-                    // 没页面的 route 直接记失败并继续下一条 —— 把「本机没这个页面」与「startActivity 抛错」
-                    // 分开；两种失败都按同一种格式记进 attempts，不静默。
+                    // 2026-12-27 复审 ③：resolveActivity 可能**假阴性**（API 30+ 包可见性过滤、
+                    // 厂商 ROM 只认显式 intent），以前探活为 null 就直接判死跳过这一级 ——
+                    // 有页面却被跳过。现在 null 只记一条日志，仍 startActivity；真起不来
+                    // （ActivityNotFoundException 等）由 SettingsJump 记进 attempts 再走下一条。
                     if (pm.resolveActivity(it, PackageManager.MATCH_DEFAULT_ONLY) == null) {
-                        throw new ActivityNotFoundException("no activity for " + route.getAction());
+                        Log.i(TAG, "探活为空仍尝试 startActivity route=" + route.getKey()
+                                + " action=" + route.getAction());
                     }
                     activity.startActivity(it);
                     return kotlin.Unit.INSTANCE;
@@ -385,10 +388,10 @@ public class ApkUpdater {
             String key = r[0];
             Intent it = installIntent(r[1], uri);
             try {
+                // 2026-12-27 复审 ③：探活为空不代表真起不来（包可见性过滤 / 厂商 ROM 只认显式 intent）→
+                // 不再 continue，照试 startActivity；真抛 ActivityNotFoundException 才算这条路没戏。
                 if (pm.resolveActivity(it, PackageManager.MATCH_DEFAULT_ONLY) == null) {
-                    attempts.add(key + ": NoActivity（本机没有处理该 Intent 的安装器）");
-                    Log.w(TAG, "安装器探活失败 route=" + key);
-                    continue;
+                    Log.i(TAG, "安装器探活为空仍尝试 startActivity route=" + key);
                 }
                 activity.startActivity(it);
                 attempts.add(key + ": OK");
@@ -411,11 +414,30 @@ public class ApkUpdater {
         /** 保存后的 public URI（`content://...`），可再交给 [openSavedPackage]；失败为 null */
         public final String uri;
         public final String reason;
+        /** true = 用户在保存途中点了「取消保存」（协作式叫停，不是失败，不弹失败框） */
+        public final boolean cancelled;
 
         public SaveResult(boolean ok, String uri, String reason) {
+            this(ok, uri, reason, false);
+        }
+
+        public SaveResult(boolean ok, String uri, String reason, boolean cancelled) {
             this.ok = ok;
             this.uri = uri;
             this.reason = reason;
+            this.cancelled = cancelled;
+        }
+    }
+
+    /** 协作式取消信号：长 I/O 循环每块查一次，用户点「取消保存」后停手并清掉半截文件。 */
+    public interface CancelSignal {
+        boolean cancelled();
+    }
+
+    /** 取消信号触发的协作式中止（不是失败 —— 调用方据此不弹失败框）。 */
+    private static final class CancelledException extends IOException {
+        CancelledException() {
+            super("save cancelled");
         }
     }
 
@@ -431,18 +453,64 @@ public class ApkUpdater {
      * （与 [install] 同处一个回调、用户正等结果），不额外起线程；单次几十 MB 的写盘 < 1s 量级。
      */
     public SaveResult saveToPublicDownloads(File apk, String displayName) {
+        return saveToPublicDownloads(apk, displayName, null);
+    }
+
+    /**
+     * 同 [saveToPublicDownloads(File, String)]，多一个**协作式取消信号**（2026-12-27 复审 ⑥）：
+     * 保存进度弹窗可取消，点取消后复制循环在下一块停下并清掉未完成的临时文件。
+     */
+    public SaveResult saveToPublicDownloads(File apk, String displayName, CancelSignal cancel) {
         String name = UpdateSaveFallback.INSTANCE.displayName(displayName);
         UpdateSaveFallback.Plan plan = UpdateSaveFallback.INSTANCE.planFor(Build.VERSION.SDK_INT);
         // 显式 SDK 判断与 plan 的结论同时成立才走 MediaStore（NewApi lint 认的是 Build.VERSION 判断）
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                 && plan.getStrategy() == UpdateSaveFallback.Strategy.MEDIA_STORE) {
-            return saveViaMediaStore(apk, name, plan);
+            return saveViaMediaStore(apk, name, plan, cancel);
         }
-        return saveViaLegacyDir(apk, name);
+        return saveViaLegacyDir(apk, name, cancel);
+    }
+
+    /**
+     * 删掉公共下载目录里**同名同目录**的旧条目（2026-12-27 复审 ⑤）。
+     *
+     * <p>为什么必须：MediaStore 插入同名文件**不报错、自动改名**成 `xxx (1).apk` →
+     * 用户保存两次，「下载/Jerocine」里就躺着两份一模一样的包。先删再插，保存完只有一份。
+     * 查询/删除本应用自己插入的条目不需要任何权限；查询失败只记日志、不挡本次保存
+     * （顶多多一份旧文件，不能让「保存」整体失败）。
+     */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private void deleteSameNameDownloads(String name, String relativeDir) {
+        Uri coll = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+        try (Cursor c = activity.getContentResolver().query(
+                coll,
+                new String[]{MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME,
+                        MediaStore.Downloads.RELATIVE_PATH},
+                MediaStore.Downloads.DISPLAY_NAME + "=?",
+                new String[]{name},
+                null)) {
+            if (c == null) return;
+            while (c.moveToNext()) {
+                long id = c.getLong(0);
+                String dn = c.getString(1);
+                String rel = c.getString(2);
+                if (!UpdateSaveFallback.INSTANCE.isSameSaveTarget(dn, rel, name, relativeDir)) continue;
+                try {
+                    activity.getContentResolver().delete(ContentUris.withAppendedId(coll, id), null, null);
+                    Log.i(TAG, "删除同名旧安装包 id=" + id);
+                } catch (Exception e) {
+                    Log.w(TAG, "删除同名旧安装包失败 id=" + id, e);
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "查询同名旧安装包失败", e);
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private SaveResult saveViaMediaStore(File apk, String name, UpdateSaveFallback.Plan plan) {
+    private SaveResult saveViaMediaStore(File apk, String name, UpdateSaveFallback.Plan plan, CancelSignal cancel) {
+        // 2026-12-27 复审 ⑤：同名同目录旧条目先删，避免堆出「xxx (1).apk」多份。
+        deleteSameNameDownloads(name, plan.getRelativeDir());
         ContentValues v = new ContentValues();
         v.put(MediaStore.Downloads.DISPLAY_NAME, name);
         v.put(MediaStore.Downloads.MIME_TYPE, APK_MIME);
@@ -456,7 +524,12 @@ public class ApkUpdater {
             }
             try (OutputStream os = activity.getContentResolver().openOutputStream(item)) {
                 if (os == null) throw new IOException("打开保存位置失败");
-                copyTo(apk, os);
+                copyTo(apk, os, cancel);
+            } catch (CancelledException e) {
+                // 用户取消（2026-12-27 复审 ⑥）：删掉不可见的 pending 条目 —— 公共目录里连半截都不留
+                try { activity.getContentResolver().delete(item, null, null); } catch (Exception ignored) {}
+                Log.i(TAG, "保存已取消（MediaStore pending 已清）");
+                return new SaveResult(false, null, "已取消保存", true);
             } catch (Exception e) {
                 // 失败：删掉不可见的 pending 条目，否则占着空间且文件管理器里看不到、用户清不掉
                 try { activity.getContentResolver().delete(item, null, null); } catch (Exception ignored) {}
@@ -475,7 +548,7 @@ public class ApkUpdater {
     }
 
     @SuppressWarnings("deprecation")
-    private SaveResult saveViaLegacyDir(File apk, String name) {
+    private SaveResult saveViaLegacyDir(File apk, String name, CancelSignal cancel) {
         if (ContextCompat.checkSelfPermission(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -493,15 +566,37 @@ public class ApkUpdater {
             }
             return new SaveResult(false, null, "需要存储权限：请在系统弹窗里点「允许」后再点重试保存");
         }
+        File pub = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+        File dir = new File(pub, UpdateSaveFallback.DIR_NAME);
+        File dst = new File(dir, name);
+        File part = new File(dir, name + ".part");
         try {
-            File pub = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-            File dir = new File(pub, UpdateSaveFallback.DIR_NAME);
             if (!dir.exists() && !dir.mkdirs()) {
                 return new SaveResult(false, null, "无法创建目录 " + dir.getAbsolutePath());
             }
-            File dst = new File(dir, name);
-            try (InputStream in = new FileInputStream(apk); OutputStream out = new FileOutputStream(dst)) {
-                copyTo(in, out);
+            // 2026-12-27 复审 ⑤⑥：先写同目录的 `.part` 临时文件（同名的目标是覆写 → 只留一份），
+            // 写完再改名；中途取消就删 `.part`，公共目录里不会留下半截 apk。
+            try {
+                try (InputStream in = new FileInputStream(apk); OutputStream out = new FileOutputStream(part)) {
+                    copyTo(in, out, cancel);
+                }
+                if (cancel != null && cancel.cancelled()) throw new CancelledException();
+                if (!part.renameTo(dst)) {
+                    // 个别文件系统 renameTo 不覆盖既有文件：先删旧目标再改名
+                    if (dst.exists() && !dst.delete()) {
+                        throw new IOException("同名旧安装包删不掉 " + dst.getAbsolutePath());
+                    }
+                    if (!part.renameTo(dst)) throw new IOException("改名失败 " + dst.getAbsolutePath());
+                }
+            } catch (CancelledException e) {
+                //noinspection ResultOfMethodCallIgnored
+                part.delete();
+                Log.i(TAG, "保存已取消（legacy .part 已清）");
+                return new SaveResult(false, null, "已取消保存", true);
+            } catch (Exception e) {
+                //noinspection ResultOfMethodCallIgnored
+                part.delete();
+                throw e;
             }
             // 全程用 FileProvider URI 交给安装器：API 24+ 用 file:// 会抛 FileUriExposedException
             Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + FILE_PROVIDER_SUFFIX, dst);
@@ -513,20 +608,24 @@ public class ApkUpdater {
         }
     }
 
-    private static void copyTo(File src, OutputStream out) throws IOException {
+    private static void copyTo(File src, OutputStream out, CancelSignal cancel) throws IOException {
         try (InputStream in = new FileInputStream(src)) {
-            copyTo(in, out);
+            copyTo(in, out, cancel);
         }
     }
 
-    private static void copyTo(InputStream in, OutputStream out) throws IOException {
+    private static void copyTo(InputStream in, OutputStream out, CancelSignal cancel) throws IOException {
         byte[] buf = new byte[64 * 1024];
         int n;
         while ((n = in.read(buf)) > 0) {
+            if (cancel != null && cancel.cancelled()) throw new CancelledException();
             out.write(buf, 0, n);
         }
+        if (cancel != null && cancel.cancelled()) throw new CancelledException();
         out.flush();
-    }    /**
+    }
+
+    /**
      * 下载包与已安装应用是否同一签名证书。
      *
      * <p>任何异常一律视为**不通过**（读不到签名 = 不可信），宁可让用户重试也不用可疑包。
