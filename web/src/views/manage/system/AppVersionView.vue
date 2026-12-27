@@ -13,12 +13,20 @@
  *
  * 渠道：`stable` 是给所有客户端的全量通道；`beta` 只有显式请求 `channel=1` 的客户端才看得到。
  * 客户端默认读 stable，所以**日常发版选 stable**。
+ *
+ * 下载链接（2026-12-27）：
+ *   - 每条已发布版本都能「下载」（点一下直接下 APK）与「复制链接」（发给手机/电脑/微信）；
+ *   - 链接是服务端绝对化后的地址（与客户端 `/app/version/latest` 的 `apkUrl` 同一个函数），
+ *     域名跟站点配置走，前端只在「刚上传还没发布」的预览里兜底补域；
+ *   - 手机宽度下走 ManageTable 卡片态 + 操作区按钮，下载/复制/删除都能点。
  */
-import { h, onMounted, reactive, ref, watch } from 'vue'
+import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { manageApi } from '@/api'
 import { toast } from '@/api/http'
 import type { AppVersionRow } from '@/api/manage/appVersion'
 import { CHANNEL_BETA, CHANNEL_STABLE } from '@/api/manage/appVersion'
+import { useSiteStore } from '@/stores/site'
+import { apkFileName, apkFileBase, resolveApkLink } from './appVersionLink'
 import ManageTable from '@/components/manage/ManageTable.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
@@ -35,6 +43,50 @@ import ManageIconButton from '@/components/manage/ManageIconButton.vue'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
 import { confirm } from '@/composables/useConfirm'
+
+const siteStore = useSiteStore()
+
+/** 站点域名优先（管理端布局已预热 siteStore）；没配置时退回当前页面 origin —— 不硬编码域名 */
+function apkBase(): string {
+  return apkFileBase(siteStore.basic?.domain, window.location.origin)
+}
+
+/** 某条版本记录的下载链接（服务端已绝对化；这里再兜一层只防旧数据/相对值） */
+function apkLinkOf(row: AppVersionRow): string {
+  return resolveApkLink(row.apkUrl, apkBase())
+}
+
+/** 表单里「刚上传还没发布」的预览链接 */
+const formApkLink = computed(() => resolveApkLink(form.apkUrl, apkBase()))
+
+/** 复制文本：优先 clipboard API，非 secure context / 老浏览器退回 execCommand */
+async function copyText(text: string): Promise<boolean> {
+  if (!text) return false
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      const t = document.createElement('textarea')
+      t.value = text
+      t.setAttribute('readonly', '')
+      t.style.position = 'fixed'
+      t.style.opacity = '0'
+      document.body.appendChild(t)
+      t.select()
+      document.execCommand('copy')
+      document.body.removeChild(t)
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function copyApkLink(url: string): Promise<void> {
+  if (!url) return
+  if (await copyText(url)) toast('success', '下载链接已复制')
+  else toast('error', '复制失败，请长按/右键链接手动复制')
+}
 
 const loading = ref(true)
 const error = ref('')
@@ -142,10 +194,21 @@ const columns: Column<AppVersionRow>[] = [
   {
     key: 'apkUrl',
     label: '安装包',
-    render: (r) =>
-      r.apkUrl
-        ? h('span', { class: 'text-xs text-muted truncate', title: r.apkUrl }, r.apkUrl.split('/').pop() || r.apkUrl)
-        : h('span', { class: 'text-danger text-xs' }, '缺失（客户端不会提示）')
+    render: (r) => {
+      const url = apkLinkOf(r)
+      if (!url) return h('span', { class: 'text-danger text-xs' }, '缺失（客户端不会提示）')
+      return h(
+        'a',
+        {
+          class: 'text-link hover:underline text-xs break-all',
+          href: url,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          title: `点击下载：${url}`
+        },
+        apkFileName(url)
+      )
+    }
   },
   {
     key: 'changelog',
@@ -160,16 +223,9 @@ const columns: Column<AppVersionRow>[] = [
   },
   {
     key: 'id',
-    label: '操作',
-    width: '90px',
-    align: 'right',
-    render: (r) =>
-      h(ManageIconButton, {
-        icon: 'trash',
-        label: '删除这条版本记录',
-        disabled: deleting.value === r.id,
-        onClick: () => removeRow(r)
-      })
+    label: 'ID',
+    width: '70px',
+    render: (r) => h('span', { class: 'text-xs text-muted' }, `#${r.id}`)
   }
 ]
 
@@ -190,6 +246,26 @@ async function load(page = 1): Promise<void> {
   }
   // 每次翻页/删完都刷新一次「真实最大号」—— 它决定建议值与提前提示
   void refreshMaxCode()
+}
+
+/** 移动端卡片态「加载更多」：追加下一页，不替换已加载行（与桌面翻页并存） */
+const loadingMore = ref(false)
+async function loadMore(): Promise<void> {
+  if (loadingMore.value || rows.value.length >= total.value) return
+  loadingMore.value = true
+  try {
+    const nextPage = current.value + 1
+    const res = await manageApi.appVersion.list({ current: nextPage, size: PAGE_SIZE })
+    const list = (res.list ?? []) as AppVersionRow[]
+    const seen = new Set(rows.value.map((r) => r.id))
+    rows.value = [...rows.value, ...list.filter((r) => !seen.has(r.id))]
+    total.value = res.page?.total ?? total.value
+    current.value = res.page?.current ?? nextPage
+  } catch (e: unknown) {
+    toast('error', e instanceof Error ? e.message : '加载更多失败')
+  } finally {
+    loadingMore.value = false
+  }
 }
 
 function pickApk(): void {
@@ -319,7 +395,7 @@ onMounted(() => void load(1))
         <p class="text-xs text-secondary leading-relaxed">
           客户端冷启动时查 <code class="text-primary">/app/version/latest</code>：发现比自己新的
           <strong>versionCode</strong> 就弹更新提示；<strong>强制更新</strong>不可跳过，
-          可选更新可点「暂不更新」（同一版本不再打扰）。
+          可选更新可点「忽略此版本」（同一版本不再打扰）。
         </p>
 
         <ManageFormGrid>
@@ -354,6 +430,20 @@ onMounted(() => void load(1))
               </span>
             </div>
             <ManageInput v-model="form.apkUrl" placeholder="https://.../Jerocine.apk" />
+            <!-- 刚上传还没发布也能先试下载/复制链接（链接按站点域名补全，域名跟站点配置走） -->
+            <div v-if="formApkLink" class="flex items-center gap-2 flex-wrap">
+              <a
+                :href="formApkLink"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-link hover:underline text-xs break-all"
+                :title="`点击下载：${formApkLink}`"
+              >下载：{{ apkFileName(formApkLink) }}</a>
+              <ManageButton variant="ghost" size="sm" @click="copyApkLink(formApkLink)">
+                <BaseIcon name="copy" size="14px" />
+                复制链接
+              </ManageButton>
+            </div>
             <input ref="fileInput" type="file" accept=".apk" class="hidden" @change="onFilePicked" />
           </div>
         </ManageFormField>
@@ -420,8 +510,41 @@ onMounted(() => void load(1))
         :total="total"
         :current="current"
         :page-size="PAGE_SIZE"
+        :loading-more="loadingMore"
+        actions-width="200px"
         @update:current="load"
-      />
+        @load-more="loadMore"
+      >
+        <template #actions="{ row }">
+          <div class="flex gap-[var(--jc-space-1)] justify-end flex-wrap items-center">
+            <a
+              v-if="apkLinkOf(row)"
+              :href="apkLinkOf(row)"
+              :download="apkFileName(apkLinkOf(row))"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 px-2 py-[6px] rounded-[var(--jc-radius-sm)] text-sm text-link hover:underline"
+              :title="`点击下载：${apkLinkOf(row)}`"
+            ><BaseIcon name="line-download" size="15px" />下载</a>
+            <ManageButton
+              v-if="apkLinkOf(row)"
+              variant="ghost"
+              size="sm"
+              :title="`复制下载链接：${apkLinkOf(row)}`"
+              @click="copyApkLink(apkLinkOf(row))"
+            >
+              <BaseIcon name="copy" size="14px" />
+              复制链接
+            </ManageButton>
+            <ManageIconButton
+              icon="trash"
+              label="删除这条版本记录"
+              :disabled="deleting === row.id"
+              @click="removeRow(row)"
+            />
+          </div>
+        </template>
+      </ManageTable>
       <BaseEmpty v-if="!loading && !rows.length" text="还没有发布过版本" />
     </ManageCard>
   </div>
