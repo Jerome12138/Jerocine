@@ -1,16 +1,23 @@
 package com.jerocine.player.update;
 
+import android.Manifest;
 import android.app.Activity;
-import android.content.Context;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.util.Log;
 
+import androidx.annotation.RequiresApi;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 
 import com.jerocine.shell.update.InstallPermissionNav;
@@ -18,11 +25,14 @@ import com.jerocine.shell.update.SettingsAttempt;
 import com.jerocine.shell.update.SettingsJump;
 import com.jerocine.shell.update.SettingsJumpOutcome;
 import com.jerocine.shell.update.SettingsRoute;
+import com.jerocine.shell.update.UpdateSaveFallback;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,9 +76,11 @@ public final class ApkUpdater {
 
     private static final String TAG = "ApkUpdater";
     private static final String UPDATE_DIR = "updates";
-    private static final String APK_MIME = "application/vnd.android.package-archive";
+    private static final String APK_MIME = UpdateSaveFallback.MIME;
     /** 与 AndroidManifest 里的 authorities 一致：`${applicationId}.fileprovider` */
     private static final String FILE_PROVIDER_SUFFIX = ".fileprovider";
+    /** API<29 写公共 Download 目录要先要的运行时权限请求码 */
+    private static final int REQ_WRITE_STORAGE = 4721;
 
     private final Activity activity;
     private final OkHttpClient client;
@@ -141,10 +153,18 @@ public final class ApkUpdater {
 
     public SettingsJumpResult openInstallPermissionSettings() {
         final String pkg = activity.getPackageName();
+        final PackageManager pm = activity.getPackageManager();
         SettingsJumpOutcome outcome = SettingsJump.INSTANCE.run(
                 InstallPermissionNav.INSTANCE.routesFor(),
                 route -> {
-                    activity.startActivity(routeIntent(route, pkg));
+                    Intent it = routeIntent(route, pkg);
+                    // 每级先 resolveActivity 探活（<queries> 已声明这些 action，API 30+ 才解析得到）：
+                    // 没页面的 route 直接记失败并继续下一条 —— 把「本机没这个页面」与「startActivity 抛错」
+                    // 分开；两种失败都按同一种格式记进 attempts，不静默。
+                    if (pm.resolveActivity(it, PackageManager.MATCH_DEFAULT_ONLY) == null) {
+                        throw new ActivityNotFoundException("no activity for " + route.getAction());
+                    }
+                    activity.startActivity(it);
                     return kotlin.Unit.INSTANCE;
                 });
         List<String> attempts = new ArrayList<>();
@@ -288,46 +308,220 @@ public final class ApkUpdater {
         }
     }
 
-    /**
-     * 启动系统安装器。调用前应已确认 [canInstallPackages]（否则系统会静默拦住）。
-     *
-     * <p>两级兜底（2026-12-27）：先 `ACTION_VIEW + package-archive`（现代系统安装器主入口），
-     * 拉不起再试旧的 `ACTION_INSTALL_PACKAGE`（部分老 TV 只注册了这一个）。
-     * 失败原因一律记 logcat —— 原先是 `catch (Exception e) { return false; }`，
-     * 用户只看到一句「启动安装失败」却查不到为什么。
-     */
+/** 拉起安装器的结果：哪个入口成功 + 每条失败原因（不吞）。 */
+    public static final class InstallLaunchResult {
+        /** true = 系统安装器已启动 */
+        public final boolean started;
+        /** 成功的入口（"view" / "install_package"）；全失败为 null */
+        public final String route;
+        /** 每条尝试的结论（`route: OK` 或 `route: 原因`），可进日志 */
+        public final List<String> attempts;
+
+        InstallLaunchResult(boolean started, String route, List<String> attempts) {
+            this.started = started;
+            this.route = route;
+            this.attempts = attempts;
+        }
+    }
+
+    /** 安装器 Intent 的形状（抽成静态方法便于单测）：data+type、NEW_TASK、读授权、clipData。 */
     @SuppressWarnings("deprecation")
-    public boolean install(File apk) {
+    public static Intent installIntent(String action, Uri uri) {
+        Intent it = new Intent(action);
+        it.setDataAndType(uri, APK_MIME);
+        it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        // clipData 里也带一份 uri：部分 ROM 的安装器/文件管理器只认 clipData 里的读授权
+        it.setClipData(ClipData.newRawUri("apk", uri));
+        return it;
+    }
+
+    /**
+     * 启动系统安装器（2026-12-27 改为**主路径**：下载完先直接拉安装器，不再先卡授权弹窗）。
+     *
+     * <p>两级兜底：先 `ACTION_VIEW + package-archive`（现代系统安装器主入口），
+     * 拉不起再试旧的 `ACTION_INSTALL_PACKAGE`（部分老 TV 只注册了这一个）。
+     * 每级**先 resolveActivity 探活**再 startActivity，失败记「route: 原因」到返回值与 logcat，绝不静默。
+     *
+     * <p>注：这里**不检查** `canRequestPackageInstalls()` —— 有机型假阴性（明明给了却返回 false），
+     * 所以授权只作提示（壳层看 [canInstallPackages] 决定是否给 toast），不当闸门。
+     */
+    public InstallLaunchResult install(File apk) {
         Uri uri;
         try {
             uri = FileProvider.getUriForFile(
                     activity, activity.getPackageName() + FILE_PROVIDER_SUFFIX, apk);
         } catch (Exception e) {
             Log.w(TAG, "生成安装包 URI 失败", e);
-            return false;
+            List<String> attempts = new ArrayList<>();
+            attempts.add("uri: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            return new InstallLaunchResult(false, null, attempts);
+        }
+        return launchInstaller(uri);
+    }
+
+    /** 用保存后的公共 URI 再发一次安装器（「尝试打开安装包」按钮用）。 */
+    public InstallLaunchResult openSavedPackage(String uriString) {
+        List<String> attempts = new ArrayList<>();
+        if (uriString == null || uriString.trim().isEmpty()) {
+            attempts.add("uri: 空地址");
+            return new InstallLaunchResult(false, null, attempts);
         }
         try {
-            Intent it = new Intent(Intent.ACTION_VIEW);
-            it.setDataAndType(uri, APK_MIME);
-            it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            activity.startActivity(it);
-            return true;
+            return launchInstaller(Uri.parse(uriString));
         } catch (Exception e) {
-            Log.w(TAG, "ACTION_VIEW 拉起安装器失败，退 ACTION_INSTALL_PACKAGE", e);
+            attempts.add("uri: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            return new InstallLaunchResult(false, null, attempts);
         }
-        try {
-            Intent it = new Intent(Intent.ACTION_INSTALL_PACKAGE);
-            it.setDataAndType(uri, APK_MIME);
-            it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            activity.startActivity(it);
-            return true;
-        } catch (Exception e) {
-            Log.w(TAG, "ACTION_INSTALL_PACKAGE 也拉不起安装器", e);
-            return false;
+    }
+
+    private InstallLaunchResult launchInstaller(Uri uri) {
+        List<String> attempts = new ArrayList<>();
+        String[][] routes = {
+                {"view", Intent.ACTION_VIEW},
+                {"install_package", Intent.ACTION_INSTALL_PACKAGE},
+        };
+        PackageManager pm = activity.getPackageManager();
+        for (String[] r : routes) {
+            String key = r[0];
+            Intent it = installIntent(r[1], uri);
+            try {
+                if (pm.resolveActivity(it, PackageManager.MATCH_DEFAULT_ONLY) == null) {
+                    attempts.add(key + ": NoActivity（本机没有处理该 Intent 的安装器）");
+                    Log.w(TAG, "安装器探活失败 route=" + key);
+                    continue;
+                }
+                activity.startActivity(it);
+                attempts.add(key + ": OK");
+                Log.i(TAG, "已拉起系统安装器 route=" + key);
+                return new InstallLaunchResult(true, key, attempts);
+            } catch (Exception e) {
+                attempts.add(key + ": " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                Log.w(TAG, "拉起安装器失败 route=" + key, e);
+            }
+        }
+        Log.w(TAG, "所有安装器入口都拉不起: " + attempts);
+        return new InstallLaunchResult(false, null, attempts);
+    }
+
+    // ---- 兜底：把安装包落到用户找得到的地方（2026-12-27 用户点名要的） ----
+
+    /** 保存到公共「下载/Jerocine」的结果。ok=false 时 [reason] 已本地化可直接展示。 */
+    public static final class SaveResult {
+        public final boolean ok;
+        /** 保存后的 public URI（`content://...`），可再交给 [openSavedPackage]；失败为 null */
+        public final String uri;
+        public final String reason;
+
+        SaveResult(boolean ok, String uri, String reason) {
+            this.ok = ok;
+            this.uri = uri;
+            this.reason = reason;
         }
     }
 
     /**
+     * 把已下载并验签过的安装包保存到**用户可见的公共下载目录**（`下载/Jerocine`）。
+     *
+     * <p>策略由 [UpdateSaveFallback.planFor]（纯函数，已单测）按 API 级别决定：
+     * API 29+ 走 `MediaStore.Downloads`（不需要任何权限）；API<29 写公共 `Download/Jerocine`
+     * （需要 `WRITE_EXTERNAL_STORAGE`，没给就发起请求并要求重试）。
+     * **不放 `Android/data/<包名>/`**：Android 11+ 文件管理器看不到那里，用户等于找不到。
+     *
+     * <p>写文件是 I/O，调用方在下载回调里（已回主线程）调 —— 包是几十 MB，这里同步写一次
+     * （与 [install] 同处一个回调、用户正等结果），不额外起线程；单次几十 MB 的写盘 < 1s 量级。
+     */
+    public SaveResult saveToPublicDownloads(File apk, String displayName) {
+        String name = UpdateSaveFallback.INSTANCE.displayName(displayName);
+        UpdateSaveFallback.Plan plan = UpdateSaveFallback.INSTANCE.planFor(Build.VERSION.SDK_INT);
+        // 显式 SDK 判断与 plan 的结论同时成立才走 MediaStore（NewApi lint 认的是 Build.VERSION 判断）
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                && plan.getStrategy() == UpdateSaveFallback.Strategy.MEDIA_STORE) {
+            return saveViaMediaStore(apk, name, plan);
+        }
+        return saveViaLegacyDir(apk, name);
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private SaveResult saveViaMediaStore(File apk, String name, UpdateSaveFallback.Plan plan) {
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+        v.put(MediaStore.Downloads.MIME_TYPE, APK_MIME);
+        v.put(MediaStore.Downloads.RELATIVE_PATH, plan.getRelativeDir());
+        v.put(MediaStore.Downloads.IS_PENDING, 1);
+        Uri item = null;
+        try {
+            item = activity.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (item == null) {
+                return new SaveResult(false, null, "系统没有返回保存位置（MediaStore 插入失败）");
+            }
+            try (OutputStream os = activity.getContentResolver().openOutputStream(item)) {
+                if (os == null) throw new IOException("打开保存位置失败");
+                copyTo(apk, os);
+            } catch (Exception e) {
+                // 失败：删掉不可见的 pending 条目，否则占着空间且文件管理器里看不到、用户清不掉
+                try { activity.getContentResolver().delete(item, null, null); } catch (Exception ignored) {}
+                Log.w(TAG, "写入公共下载目录失败（MediaStore）", e);
+                return new SaveResult(false, null, "写入下载目录失败：" + readable(e.getMessage()));
+            }
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.Downloads.IS_PENDING, 0);
+            activity.getContentResolver().update(item, done, null, null);
+            Log.i(TAG, "安装包已保存到公共下载目录 uri=" + item);
+            return new SaveResult(true, item.toString(), null);
+        } catch (Exception e) {
+            Log.w(TAG, "保存到公共下载目录失败（MediaStore）", e);
+            return new SaveResult(false, null, "保存到下载目录失败：" + readable(e.getMessage()));
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private SaveResult saveViaLegacyDir(File apk, String name) {
+        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                try {
+                    activity.requestPermissions(
+                            new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_WRITE_STORAGE);
+                } catch (Exception e) {
+                    Log.w(TAG, "请求存储权限失败", e);
+                }
+            }
+            return new SaveResult(false, null, "需要存储权限：请在系统弹窗里点「允许」后再点重试保存");
+        }
+        try {
+            File pub = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            File dir = new File(pub, UpdateSaveFallback.DIR_NAME);
+            if (!dir.exists() && !dir.mkdirs()) {
+                return new SaveResult(false, null, "无法创建目录 " + dir.getAbsolutePath());
+            }
+            File dst = new File(dir, name);
+            try (InputStream in = new FileInputStream(apk); OutputStream out = new FileOutputStream(dst)) {
+                copyTo(in, out);
+            }
+            // 全程用 FileProvider URI 交给安装器：API 24+ 用 file:// 会抛 FileUriExposedException
+            Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + FILE_PROVIDER_SUFFIX, dst);
+            Log.i(TAG, "安装包已保存到公共下载目录 " + dst.getAbsolutePath());
+            return new SaveResult(true, uri.toString(), null);
+        } catch (Exception e) {
+            Log.w(TAG, "保存到公共下载目录失败（legacy）", e);
+            return new SaveResult(false, null, "保存到下载目录失败：" + readable(e.getMessage()));
+        }
+    }
+
+    private static void copyTo(File src, OutputStream out) throws IOException {
+        try (InputStream in = new FileInputStream(src)) {
+            copyTo(in, out);
+        }
+    }
+
+    private static void copyTo(InputStream in, OutputStream out) throws IOException {
+        byte[] buf = new byte[64 * 1024];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+        }
+        out.flush();
+    }    /**
      * 下载包与已安装应用是否同一签名证书。
      *
      * <p>任何异常一律视为**不通过**（读不到签名 = 不可信），宁可让用户重试也不用可疑包。

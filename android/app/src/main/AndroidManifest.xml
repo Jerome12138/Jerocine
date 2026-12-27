@@ -140,6 +140,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 自升级: 装其他应用 (Android 8.0+ 必需) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 自升级兜底: 把安装包存到公共「下载/Jerocine」—— 仅 API<29 需要写权限;
+         API 29+ 走 MediaStore.Downloads 不需要任何存储权限 (2026-12-27) -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
     <!-- 下载前台服务 (Android 8+ 必声明; 14+ 需指定类型) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />

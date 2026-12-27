@@ -6,7 +6,7 @@ import com.jerocine.shell.settings.ShellPrefs
 /**
  * 自升级的本地记忆（2026-12-15）。
  *
- * 只存一件事：**用户点过「暂不更新」的那个 versionCode**。
+ * 只存一件事：**用户点过「忽略此版本」的那个 versionCode**。
  * 存下来是为了「同一个版本别再每次启动都弹一次」，而不是取消更新能力 ——
  * 服务端一旦发更高的 versionCode，或者把它标成 force，都会重新提示
  * （判定顺序见 [UpdateDecider]：force 排在忽略之前，强制更新不受忽略影响）。

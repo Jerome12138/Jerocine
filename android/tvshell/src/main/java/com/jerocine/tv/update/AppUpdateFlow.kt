@@ -3,6 +3,7 @@ package com.jerocine.tv.update
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -23,6 +24,7 @@ import com.jerocine.shell.update.DownloadProgress
 import com.jerocine.shell.update.UpdateDecider
 import com.jerocine.shell.update.UpdatePrefs
 import com.jerocine.shell.update.UpdatePrompt
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -46,13 +48,23 @@ import kotlinx.coroutines.withTimeoutOrNull
  * - 可选：可取消（返回键也算），负向按钮是「忽略此版本」，把该 versionCode 写进忽略名单 ——
  *   同版本不再打扰，服务端发了更高的 versionCode 会重新提示。
  *
- * ## 系统设置跳不过去时的兜底（2026-12-27，雷鸟电视实报「点了去设置没反应」）
+ * ## 装不上时怎么办（2026-12-27 二版，按用户口径重排）
  *
- * - 跳转改成多级兜底（`ApkUpdater.openInstallPermissionSettings` → `InstallPermissionNav.routes`），
- *   每条失败都记进日志与返回值，不再静默吞掉；
- * - 全失败时把「打不开」明确弹给用户（含手动路径与「再试一次」）；
- * - 非强更在这两级弹窗里都留「忽略此版本」出口（强更没有）；
- * - 用户从设置页返回时自动复查权限，已授权就直接续跑下载，不用再点一次「检查更新」。
+ * 主路径**反转**：下载完**先直接拉系统安装器**（`ApkUpdater.install`：ACTION_VIEW →
+ * ACTION_INSTALL_PACKAGE，每级先 resolveActivity 探活、失败记原因）——
+ * 不再拿「安装未知应用」授权当闸门（有机型 `canRequestPackageInstalls()` 假阴性，
+ * 所以它只作提示：拉了安装器但未授权时给一条 toast）。
+ *
+ * 自动路径走不通时逐级退：
+ * 1. 安装器拉不起 → 系统设置候选链（`openInstallPermissionSettings` → `InstallPermissionNav.routes`），
+ *    每条先探活再启、失败不静默；返回时已授权就**直接接着装**（不重新下载），
+ *    仍未授权就再弹提示与下一步（[showPermissionStillBlocked]，**不静默结束**）；
+ * 2. 设置页也全打不开（或用户仍装不上）→ **把安装包落到公共「下载/Jerocine」**
+ *    （[saveFallback]：API 29+ MediaStore 免权限 / 旧版公共目录），再给用户视角的三步提示
+ *    +「尝试打开安装包」（[UpdatePrompt.saveFallbackSaved]）。
+ * 3. 强更**也能出去**：保存兜底弹窗有「知道了」（只关窗、不写忽略名单），
+ *    仍未授权弹窗有「保存安装包」—— 强更不可忽略，但不能把用户锁死。
+ * 4. 去设置返回的「待装」状态有 24h 过期（[PENDING_TTL_MS]）：过期不再突然把旧版装上去。
  *
  * ## 为什么下载期间要自己画进度
  *
@@ -71,7 +83,16 @@ class AppUpdateFlow(private val activity: Activity) {
     /** 等用户去系统设置授权的那条更新（返回时自动续跑）；null = 没在等 */
     private var pendingAfterSettings: PendingInstall? = null
 
-    private data class PendingInstall(val version: AppVersion, val force: Boolean)
+    /**
+     * @param apkPath 已下载并验签的安装包（回来自动接着装，不重新下载）；空 = 缓存被清了
+     * @param atMs    记下这条的时刻（epoch ms）—— 超过 [PENDING_TTL_MS] 不再自动续跑
+     */
+    private data class PendingInstall(
+        val version: AppVersion,
+        val force: Boolean,
+        val apkPath: String?,
+        val atMs: Long,
+    )
 
     /** 当前已安装的 versionCode（读 PackageManager，不依赖 BuildConfig —— 库模块拿不到） */
     fun currentVersionCode(): Long {
@@ -133,15 +154,26 @@ class AppUpdateFlow(private val activity: Activity) {
     /**
      * 宿主 onResume 时调用（[com.jerocine.tv.NativeShellActivity.onResume]）。
      *
-     * 用户被引导去系统设置开「安装未知应用」，返回时若已经授权，就直接接着下载 ——
-     * 不然还要再点一次「立即更新」，在电视上用遥控器找回来很烦。
+     * 用户被引导去系统设置开「安装未知应用」，返回时：
+     * - 已授权 → 用**已下载的包**直接接着装（不重新下载）；
+     * - 仍未授权 → 重新给提示与下一步（[showPermissionStillBlocked]），**不静默结束**
+     *   （以前这里什么都不做，观感就是用户报的「点了没反应」）；
+     * - 过期（> [PENDING_TTL_MS]）→ 当作没在等，不再自动下载/安装旧版。
      */
     fun onHostResumed() {
         val pending = pendingAfterSettings ?: return
         pendingAfterSettings = null
-        if (updater.canInstallPackages()) {
-            startDownload(pending.version, pending.force)
+        if (System.currentTimeMillis() - pending.atMs > PENDING_TTL_MS) {
+            Log.i(TAG, "待装状态已过期（>${PENDING_TTL_MS}ms），不再自动续跑")
+            return
         }
+        val apk = pending.apkPath?.let { File(it) }?.takeIf { it.exists() }
+        if (updater.canInstallPackages()) {
+            if (apk != null) proceedInstall(apk, pending.version, pending.force)
+            else startDownload(pending.version, pending.force) // 缓存包被系统清了 → 只能重下
+            return
+        }
+        showPermissionStillBlocked(pending.version, pending.force, apk)
     }
 
     /**
@@ -172,7 +204,7 @@ class AppUpdateFlow(private val activity: Activity) {
         if (content.cancelLabel != null) {
             dialog.cancelButton(content.cancelLabel) {
                 acted = true
-                ignore(latest.versionCode)
+                markIgnored(latest.versionCode)
             }
         }
         val shown = dialog.show()
@@ -181,21 +213,28 @@ class AppUpdateFlow(private val activity: Activity) {
         // 强制更新 cancelable=false，走不到这里（保险起见再判一次 canCancel）。
         if (content.canCancel) {
             shown.setOnDismissListener {
-                if (!acted && latest.versionCode > prefs.ignoredVersionCode()) ignore(latest.versionCode)
+                if (!acted) markIgnored(latest.versionCode)
             }
         }
         return true
     }
 
-    /** 记为「暂不更新」的版本：同版本不再提示；服务端发更高版本会重新提示（force 不受影响） */
-    private fun ignore(versionCode: Long) = prefs.setIgnoredVersionCode(versionCode)
-
-    private fun startDownload(latest: AppVersion, force: Boolean) {
-        if (!updater.canInstallPackages()) {
-            // API 26+ 必须由用户按应用授权，否则调安装器会被系统静默拦掉（表现为"点了没反应"）
-            showInstallPermissionDialog(latest, force)
-            return
+    /**
+     * 记「忽略此版本」：只管更大号（2026-12-27 评审 N-4）。
+     *
+     * 以前两处弹窗的忽略按钮直接 set，没有主弹窗那侧的 `>` 守卫 —— 服务端删行回落到更小号后
+     * （手动检查会绕过忽略弹出旧版），点忽略会把名单写**低**，等真正的新版回来又会被再提示。
+     */
+    private fun markIgnored(versionCode: Long) {
+        if (versionCode > prefs.ignoredVersionCode()) {
+            prefs.setIgnoredVersionCode(versionCode)
+        } else {
+            Log.i(TAG, "忽略名单不回退：当前 ${prefs.ignoredVersionCode()} ≥ 本次 $versionCode")
         }
+    }
+
+    /** 下载（不先卡授权 —— 授权与否只在装的时候作提示/引导）。 */
+    private fun startDownload(latest: AppVersion, force: Boolean) {
         val progressDialog = buildProgressDialog()
         progressDialog.show()
         updater.download(
@@ -205,11 +244,10 @@ class AppUpdateFlow(private val activity: Activity) {
                 progressDialog.setProgress(DownloadProgress(downloaded, total))
             },
             object : ApkUpdater.DownloadCallback {
-                override fun onSuccess(apk: java.io.File) {
+                override fun onSuccess(apk: File) {
                     progressDialog.dismiss()
-                    if (!updater.install(apk)) {
-                        GlassToast.show(activity, "启动安装失败，请手动安装")
-                    }
+                    // 主路径：下载完**先直接拉系统安装器**（不再先弹「需要允许安装应用」挡路）
+                    proceedInstall(apk, latest, force)
                 }
 
                 override fun onFailure(message: String) {
@@ -220,13 +258,42 @@ class AppUpdateFlow(private val activity: Activity) {
     }
 
     /**
-     * 「需要允许安装应用」弹窗：点「去设置」走多级兜底跳转。
+     * 拿到已验签的安装包之后的编排（2026-12-27 按用户口径重排）。
      *
-     * 跳转结果拿回来判：全失败就再弹 [showSettingsJumpFailedDialog] 把「没打开」告诉用户
-     * （以前这里静默吞异常，用户只看到点了没反应）。
+     * 1. 先直接拉系统安装器（VIEW → INSTALL_PACKAGE，各先探活）；
+     *    `canRequestPackageInstalls()` 为 false **只作提示**（有机型假阴性），不当闸门；
+     * 2. 安装器拉不起 → 系统设置候选链（去设置开授权，回来接着装）；
+     * 3. 设置页也全打不开 → 落盘「下载/Jerocine」+ 三步提示（[saveFallback]）。
      */
-    private fun showInstallPermissionDialog(latest: AppVersion, force: Boolean) {
-        val content = UpdatePrompt.installPermissionRequired(appLabel(), force)
+    private fun proceedInstall(apk: File, latest: AppVersion, force: Boolean) {
+        val launch = updater.install(apk)
+        if (launch.started) {
+            if (!updater.canInstallPackages()) {
+                GlassToast.show(activity, UpdatePrompt.installHintAfterLaunch(appLabel()))
+            }
+            return
+        }
+        Log.w(TAG, "安装器拉不起: " + launch.attempts)
+        if (openSettingsForInstall(latest, force, apk)) return
+        saveFallback(apk, latest, force)
+    }
+
+    /**
+     * 打开设置候选链；成功则记待装状态（等用户返回），返回 true；全失败返回 false。
+     */
+    private fun openSettingsForInstall(latest: AppVersion, force: Boolean, apk: File): Boolean {
+        val result = updater.openInstallPermissionSettings()
+        if (!result.opened) {
+            Log.w(TAG, "所有安装权限设置入口都打不开: " + result.attempts)
+            return false
+        }
+        pendingAfterSettings = PendingInstall(latest, force, apk.absolutePath, System.currentTimeMillis())
+        return true
+    }
+
+    /** 用户从设置返回但系统仍不允许安装（2026-12-27 评审 N-1）：把「点了没反应」变成可见的下一步。 */
+    private fun showPermissionStillBlocked(latest: AppVersion, force: Boolean, apk: File?) {
+        val content = UpdatePrompt.permissionStillBlocked(appLabel(), force)
         var acted = false
         val dialog = JcDialog.message(activity)
             .title(content.title)
@@ -234,38 +301,43 @@ class AppUpdateFlow(private val activity: Activity) {
             .cancelable(content.canCancel)
             .confirmButton(content.confirmLabel) {
                 acted = true
-                pendingAfterSettings = PendingInstall(latest, force)
-                val result = updater.openInstallPermissionSettings()
-                if (!result.opened) {
-                    pendingAfterSettings = null
-                    showSettingsJumpFailedDialog(latest, force, result)
+                if (apk != null) {
+                    if (!openSettingsForInstall(latest, force, apk)) saveFallback(apk, latest, force)
+                } else {
+                    // 缓存包没了：重下（授权已给的话装得起来，没给会再走一遍提示）
+                    startDownload(latest, force)
                 }
             }
         if (content.cancelLabel != null) {
             dialog.cancelButton(content.cancelLabel) {
                 acted = true
-                pendingAfterSettings = null
-                ignore(latest.versionCode)
+                if (apk != null) saveFallback(apk, latest, force) else startDownload(latest, force)
             }
         }
         val shown = dialog.show()
         if (content.canCancel) {
-            shown.setOnDismissListener {
-                if (!acted && latest.versionCode > prefs.ignoredVersionCode()) {
-                    pendingAfterSettings = null
-                    ignore(latest.versionCode)
-                }
-            }
+            shown.setOnDismissListener { if (!acted) markIgnored(latest.versionCode) }
         }
     }
 
-    /** 所有设置入口都打不开：讲清事实 + 手动路径 + 再试一次（非强更另给「忽略此版本」）。 */
-    private fun showSettingsJumpFailedDialog(
-        latest: AppVersion,
-        force: Boolean,
-        result: ApkUpdater.SettingsJumpResult,
-    ) {
-        val content = UpdatePrompt.settingsJumpFailed(appLabel(), force, result.attempts.size)
+    /**
+     * 所有自动路径都装不上时的兜底（2026-12-27 用户点名要的）：把安装包落到用户找得到的地方。
+     *
+     * 失败（MediaStore 抛错 / 旧系统没写权限）要明确告诉用户原因 + 「重试保存」（[showSaveFailed]），
+     * 不能静默 —— 静默又回到「点了没反应」。
+     */
+    private fun saveFallback(apk: File, latest: AppVersion, force: Boolean) {
+        val result = updater.saveToPublicDownloads(apk, apk.name)
+        if (!result.ok) {
+            showSaveFailed(apk, latest, force, result.reason ?: "未知原因")
+            return
+        }
+        showSavedDialog(latest, force, result.uri)
+    }
+
+    /** 保存成功：用户视角三步提示 + 「尝试打开安装包」。强更也有出口（「知道了」只关窗、不写忽略）。 */
+    private fun showSavedDialog(latest: AppVersion, force: Boolean, uri: String?) {
+        val content = UpdatePrompt.saveFallbackSaved(force)
         var acted = false
         val dialog = JcDialog.message(activity)
             .title(content.title)
@@ -273,28 +345,45 @@ class AppUpdateFlow(private val activity: Activity) {
             .cancelable(content.canCancel)
             .confirmButton(content.confirmLabel) {
                 acted = true
-                pendingAfterSettings = PendingInstall(latest, force)
-                val again = updater.openInstallPermissionSettings()
-                if (!again.opened) {
-                    pendingAfterSettings = null
-                    showSettingsJumpFailedDialog(latest, force, again)
+                val r = updater.openSavedPackage(uri)
+                if (!r.started) {
+                    Log.w(TAG, "保存后的安装包也打不开: " + r.attempts)
+                    GlassToast.show(activity, "打不开安装器，请按步骤用「文件管理」找到安装包")
                 }
             }
         if (content.cancelLabel != null) {
             dialog.cancelButton(content.cancelLabel) {
                 acted = true
-                pendingAfterSettings = null
-                ignore(latest.versionCode)
+                if (!force) markIgnored(latest.versionCode)
             }
         }
         val shown = dialog.show()
-        if (content.canCancel) {
-            shown.setOnDismissListener {
-                if (!acted && latest.versionCode > prefs.ignoredVersionCode()) {
-                    pendingAfterSettings = null
-                    ignore(latest.versionCode)
-                }
+        if (!force) {
+            shown.setOnDismissListener { if (!acted) markIgnored(latest.versionCode) }
+        }
+    }
+
+    /** 保存失败：把原因摆出来 + 「重试保存」（不能静默吞掉原因）。 */
+    private fun showSaveFailed(apk: File, latest: AppVersion, force: Boolean, reason: String) {
+        val content = UpdatePrompt.saveFallbackFailed(reason, force)
+        var acted = false
+        val dialog = JcDialog.message(activity)
+            .title(content.title)
+            .message(content.message)
+            .cancelable(content.canCancel)
+            .confirmButton(content.confirmLabel) {
+                acted = true
+                saveFallback(apk, latest, force) // 「重试保存」
             }
+        if (content.cancelLabel != null) {
+            dialog.cancelButton(content.cancelLabel) {
+                acted = true
+                if (!force) markIgnored(latest.versionCode)
+            }
+        }
+        val shown = dialog.show()
+        if (!force) {
+            shown.setOnDismissListener { if (!acted) markIgnored(latest.versionCode) }
         }
     }
 
@@ -376,6 +465,16 @@ class AppUpdateFlow(private val activity: Activity) {
     }
 
     private companion object {
+        const val TAG = "AppUpdateFlow"
+
+        /**
+         * 「等用户去设置授权」的待装状态过期时间（24h）。
+         *
+         * 没有它的话：用户从设置页按 HOME 走了、很久之后从桌面重开（进程还在）→
+         * onResume 又把那个旧版本装上去/或者白丢状态（2026-12-27 评审 N-3）。
+         */
+        const val PENDING_TTL_MS = 24 * 60 * 60 * 1000L
+
         /**
          * 冷启动版本检查的超时。
          *

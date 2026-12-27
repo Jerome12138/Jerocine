@@ -14,8 +14,10 @@ import org.junit.Test
  * 2. 可选更新可取消，负向按钮是「忽略此版本」；
  * 3. 没有更新说明时不编造内容，走固定兜底句；体积未知时不给数字。
  *
- * 另外锁「去设置」两段兑底文案（2026-12-27）：非强更两级弹窗都给「忽略此版本」出口，
- * 强更一律不给（否则强更就被绕过去了）。
+ * 另外锁装不上时的兜底文案（2026-12-27 二版）：
+ * - 强更**不写忽略名单**（没有「忽略此版本」），但**必须有出口**（保存安装包 / 知道了）——
+ *   不能因为「强更不可忽略」把用户锁死在弹窗里；
+ * - 保存兜底是**用户视角三步提示**，文案里不许出现 adb（普通人看不懂）。
  */
 class UpdatePromptTest {
 
@@ -80,33 +82,50 @@ class UpdatePromptTest {
     }
 
     @Test
-    fun `需要允许安装应用 可选更新给忽略出口 强更不给`() {
-        val opt = UpdatePrompt.installPermissionRequired("Jerocine", force = false)
-        assertEquals("需要允许安装应用", opt.title)
+    fun `设置返回仍未授权 给提示与下一步 强更不给忽略但有保存出口`() {
+        val opt = UpdatePrompt.permissionStillBlocked("Jerocine", force = false)
+        assertEquals("还没允许安装应用", opt.title)
         assertTrue(opt.message.contains("Jerocine"))
         assertTrue(opt.message.contains("去设置"))
-        assertTrue(opt.canCancel)
-        assertEquals("忽略此版本", opt.cancelLabel)
+        assertTrue("非强更必须能关掉（返回键也算忽略）", opt.canCancel)
+        assertEquals("保存安装包", opt.cancelLabel)
         assertEquals("去设置", opt.confirmLabel)
 
-        val forced = UpdatePrompt.installPermissionRequired("Jerocine", force = true)
+        val forced = UpdatePrompt.permissionStillBlocked("Jerocine", force = true)
         assertFalse("强更不允许取消", forced.canCancel)
-        assertNull("强更不给忽略按钮", forced.cancelLabel)
+        assertEquals("强更也必须留出口：保存安装包", "保存安装包", forced.cancelLabel)
     }
 
     @Test
-    fun `设置页全打不开 可选更新给忽略出口 强更不给 且写明尝试次数`() {
-        val opt = UpdatePrompt.settingsJumpFailed("Jerocine", force = false, attempted = 6)
-        assertEquals("打不开系统设置", opt.title)
-        assertTrue("要告诉用户试了几条", opt.message.contains("已尝试 6 个入口"))
-        assertTrue("要给手动路径", opt.message.contains("允许安装未知应用"))
+    fun `保存成功 三步提示是用户视角 不提 adb 强更有知道了出口`() {
+        val opt = UpdatePrompt.saveFallbackSaved(force = false)
+        assertEquals("安装包已保存", opt.title)
+        assertTrue("要告诉用户保存到哪", opt.message.contains("下载/Jerocine"))
+        assertTrue("要让用户去文件管理找", opt.message.contains("文件管理"))
+        assertTrue("要给找不到时的退路", opt.message.contains("存储"))
+        assertFalse("普通人看不懂 adb，文案里不许出现", opt.message.contains("adb"))
         assertTrue(opt.canCancel)
         assertEquals("忽略此版本", opt.cancelLabel)
-        assertEquals("再试一次", opt.confirmLabel)
+        assertEquals("尝试打开安装包", opt.confirmLabel)
 
-        val forced = UpdatePrompt.settingsJumpFailed("Jerocine", force = true, attempted = 6)
-        assertFalse(forced.canCancel)
-        assertNull(forced.cancelLabel)
-        assertEquals("再试一次", forced.confirmLabel)
+        val forced = UpdatePrompt.saveFallbackSaved(force = true)
+        assertTrue("强更也要能关掉弹窗（不然死锁）", forced.canCancel)
+        assertEquals("知道了", forced.cancelLabel)
+    }
+
+    @Test
+    fun `保存失败 原因原样写出 可重试`() {
+        val c = UpdatePrompt.saveFallbackFailed("需要存储权限", force = false)
+        assertEquals("保存安装包失败", c.title)
+        assertTrue("失败原因必须给用户看（不静默）", c.message.contains("需要存储权限"))
+        assertTrue(c.message.contains("下载/Jerocine"))
+        assertEquals("重试保存", c.confirmLabel)
+        assertEquals("忽略此版本", c.cancelLabel)
+        assertEquals("知道了", UpdatePrompt.saveFallbackFailed("x", force = true).cancelLabel)
+    }
+
+    @Test
+    fun `拉起安装器后的短提示带上应用名`() {
+        assertTrue(UpdatePrompt.installHintAfterLaunch("Jerocine").contains("Jerocine"))
     }
 }

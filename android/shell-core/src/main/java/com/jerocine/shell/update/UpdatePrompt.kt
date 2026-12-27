@@ -12,12 +12,18 @@ package com.jerocine.shell.update
  * - **强制更新**（force=true）：**不可取消**，也没有负向按钮。
  *   忽略名单对它无效（[UpdateDecider] 里 force 判定排在忽略之前）。
  *
- * ## 装不上 / 设置页跳不过去时的兜底文案（2026-12-27）
+ * ## 装不上时的兜底文案（2026-12-27 重排，顺应用户「先直接拉安装器」的口径）
  *
- * 点「立即更新」时系统还没给「安装未知应用」授权，会先弹 [installPermissionRequired]；
- * 用户点「去设置」后若所有系统设置页都打不开（雷鸟电视实报「没反应」），再弹 [settingsJumpFailed]。
- * 两个弹窗都遵守同一条线：**非强更给「忽略此版本」出口，强更不给** ——
- * 电视厂商可能把授权页整个裁掉，没有这个出口用户就卡死在「点了没反应」的循环里。
+ * 主路径是「下载完直接拉系统安装器」，不再拿「安装未知应用」授权当闸门。
+ * 自动路径都走不通时：
+ * - [permissionStillBlocked]：用户去设置返回了、系统仍不允许安装 → 再给提示与下一步（不静默结束）；
+ * - [saveFallbackSaved]：安装包已落到公共「下载/Jerocine」→ 用户视角三步提示（不提 adb 之类普通
+ *   人看不懂的东西）+「尝试打开安装包」；
+ * - [saveFallbackFailed]：保存失败要把原因说出来（不静默）；
+ * - [installHintAfterLaunch]：安装器拉起了但系统可能不让装时的短提示。
+ *
+ * 同一条线：**强更不写忽略名单**，但**强更也必须有出口**（保存安装包 / 知道了）——
+ * 不能因为「强更不可忽略」就把用户锁死在「点了没反应」的循环里。
  *
  * ## 为什么正文要带版本号与安装包大小
  *
@@ -45,7 +51,10 @@ object UpdatePrompt {
     const val IGNORE_LABEL = "忽略此版本"
     private const val CONFIRM_LABEL = "立即更新"
     private const val GO_SETTINGS_LABEL = "去设置"
-    private const val RETRY_LABEL = "再试一次"
+    private const val SAVE_INSTALLER_LABEL = "保存安装包"
+    private const val OPEN_SAVED_LABEL = "尝试打开安装包"
+    private const val RETRY_SAVE_LABEL = "重试保存"
+    private const val KNOW_LABEL = "知道了"
 
     /**
      * @param latest 服务端下发的最新版本（调用方已确认 apkUrl 非空）
@@ -77,41 +86,67 @@ object UpdatePrompt {
     }
 
     /**
-     * 「需要允许安装应用」弹窗（点「立即更新」但系统还未授权「安装未知应用」时）。
+     * 用户从系统设置回来了、可系统仍不允许安装（[UpdateDecider] 之外的运行时事实）：
+     * 再给一次提示与下一步，**不静默结束**（静默 = 用户眼里的「点了没反应」）。
      *
-     * 非强更可取消并给「忽略此版本」出口：TV 厂商可能根本打不开授权的设置页
-     * （2026-12-27 雷鸟电视），不给出口用户就无限循环。
+     * 负向按钮是「保存安装包」而不是忽略：自动装不上的时候，把包存到用户找得到的地方
+     * 让人自己点开装，正是用户点名要的兜底（2026-12-27）。强更不给忽略，但**必须留出口**。
      */
-    fun installPermissionRequired(appLabel: String, force: Boolean): Content {
-        val message = "系统要求先允许「$appLabel」安装应用，才能完成更新。\n\n" +
-            "请点「$GO_SETTINGS_LABEL」，在接下来的页面里打开该开关，然后返回本应用 —— " +
-            "已授权的话会自动继续更新。"
+    fun permissionStillBlocked(appLabel: String, force: Boolean): Content {
+        val message = "返回后系统仍不允许「$appLabel」安装应用。\n\n" +
+            "可以再点「$GO_SETTINGS_LABEL」试一次：设置 → 安全/限制，或「应用 → 应用管理」→ 本应用 → 允许安装未知应用。\n\n" +
+            "也可以点「$SAVE_INSTALLER_LABEL」，把安装包存到「${UpdateSaveFallback.USER_LABEL}」，自己用「文件管理」点开安装。"
         return Content(
-            title = "需要允许安装应用",
+            title = "还没允许安装应用",
             message = message,
             canCancel = !force,
-            cancelLabel = if (force) null else IGNORE_LABEL,
+            cancelLabel = SAVE_INSTALLER_LABEL,
             confirmLabel = GO_SETTINGS_LABEL,
         )
     }
 
     /**
-     * 所有设置页兜底都打不开时的弹窗（把「没反应」变成能看懂、有下一步的提示）。
+     * 安装包已保存到公共「下载/Jerocine」的三步提示（用户视角，**不写 adb 命令** —— 普通人看不懂）。
      *
-     * @param attempted 已经尝试过的系统设置入口个数（具体哪几条失败记在 ApkUpdater 日志里）
+     * 强更也有出口：「知道了」只关掉弹窗、**不写忽略名单**（下次启动仍会提示强更），
+     * 而不是像「忽略此版本」那样把强更绕过去。
      */
-    fun settingsJumpFailed(appLabel: String, force: Boolean, attempted: Int): Content {
-        val message = "没能自动打开系统设置（已尝试 $attempted 个入口）。\n\n" +
-            "请手动打开电视设置 → 安全/限制（部分机型在「应用 → 应用管理」里）→ " +
-            "允许安装未知应用 → 找到「$appLabel」并打开，然后返回本应用重新点「立即更新」。"
+    fun saveFallbackSaved(force: Boolean): Content {
+        val dir = UpdateSaveFallback.USER_LABEL
+        val message = "自动安装没有成功，安装包已保存到「$dir」。\n\n" +
+            "① 打开电视上的「文件管理」，进入「$dir」找到安装包，点它安装；\n" +
+            "② 若找不到，可在「应用设置 → 存储」里的下载目录看到。\n\n" +
+            "也可以点「$OPEN_SAVED_LABEL」直接再试一次。"
         return Content(
-            title = "打不开系统设置",
+            title = "安装包已保存",
             message = message,
-            canCancel = !force,
-            cancelLabel = if (force) null else IGNORE_LABEL,
-            confirmLabel = RETRY_LABEL,
+            canCancel = true,
+            cancelLabel = if (force) KNOW_LABEL else IGNORE_LABEL,
+            confirmLabel = OPEN_SAVED_LABEL,
         )
     }
+
+    /**
+     * 保存到公共下载目录失败：把原因原样告给用户（不静默吞掉）。
+     *
+     * @param reason 已本地化的原因（如「需要存储权限」「MediaStore 插入失败」）
+     */
+    fun saveFallbackFailed(reason: String, force: Boolean): Content {
+        val message = "自动安装没有成功，本想把安装包保存到「${UpdateSaveFallback.USER_LABEL}」供您手动安装，但保存没有成功：\n\n" +
+            "$reason\n\n" +
+            "可以点「$RETRY_SAVE_LABEL」再试一次。"
+        return Content(
+            title = "保存安装包失败",
+            message = message,
+            canCancel = true,
+            cancelLabel = if (force) KNOW_LABEL else IGNORE_LABEL,
+            confirmLabel = RETRY_SAVE_LABEL,
+        )
+    }
+
+    /** 已经拉起系统安装器、但系统还没给「安装未知应用」权限时的单行提示（toast 用）。 */
+    fun installHintAfterLaunch(appLabel: String): String =
+        "如提示不允许安装，请到 设置 → 安全 里允许「$appLabel」安装应用"
 
     /** 字节 → 人类可读（与下载进度共用同一套进位，避免两处数字对不上）。 */
     fun formatSize(bytes: Long): String {

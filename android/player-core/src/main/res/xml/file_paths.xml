@@ -4,4 +4,6 @@
     <cache-path name="my_cache_images" path="." />
     <!-- 自升级下载到 cache/updates/, FileProvider 给系统安装器拿 content:// URI -->
     <cache-path name="update_apk" path="updates/" />
+    <!-- 自升级兜底保存到公共「下载/Jerocine」(仅 API<29 这条路径生效; 29+ 用 MediaStore 的 content uri) -->
+    <external-path name="downloads_apk" path="Download/Jerocine" />
 </paths>
