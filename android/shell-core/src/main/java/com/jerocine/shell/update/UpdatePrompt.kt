@@ -22,8 +22,7 @@ package com.jerocine.shell.update
  *   用户点了「保存安装包」才真去复制文件，不点关掉就什么都不发生（不耗流量、不占空间）；
  * - [saveFallbackSaved]：点了并保存成功 → 用户视角三步提示（不提 adb 之类普通人看不懂的东西）
  *   +「尝试打开安装包」；
- * - [saveFallbackFailed]：保存失败要把原因说出来（不静默）；
- * - [installHintAfterLaunch]：安装器拉起了但系统可能不让装时的短提示。
+ * - [saveFallbackFailed]：保存失败要把原因说出来（不静默）。
  *
  * 同一条线：**强更不写忽略名单**，但**强更也必须有出口**（保存安装包 / 知道了）——
  * 不能因为「强更不可忽略」就把用户锁死在「点了没反应」的循环里。
@@ -58,6 +57,7 @@ object UpdatePrompt {
     private const val OPEN_SAVED_LABEL = "尝试打开安装包"
     private const val RETRY_SAVE_LABEL = "重试保存"
     private const val KNOW_LABEL = "知道了"
+    private const val REDOWNLOAD_LABEL = "重新下载"
 
     /**
      * @param latest 服务端下发的最新版本（调用方已确认 apkUrl 非空）
@@ -105,6 +105,23 @@ object UpdatePrompt {
             canCancel = !force,
             cancelLabel = SAVE_INSTALLER_LABEL,
             confirmLabel = GO_SETTINGS_LABEL,
+        )
+    }
+
+    /**
+     * 同 [permissionStillBlocked]，但**安装包已经不在了**（缓存被系统清掉）：
+     * 这时「去设置 / 保存安装包」两个按钮只能干「重新下载」一件事，文案必须说清
+     * （2026-12-27 复审 ①）——主按钮「重新下载」，副按钮「忽略此版本 / 知道了」。
+     */
+    fun permissionStillBlockedNoPackage(appLabel: String, force: Boolean): Content {
+        val message = "返回后系统仍不允许「$appLabel」安装应用。\n\n" +
+            "上次下载的安装包已经不在了（系统清理了缓存）。可以点「$REDOWNLOAD_LABEL」重新下载，下完会再试一次安装。"
+        return Content(
+            title = "还没允许安装应用",
+            message = message,
+            canCancel = !force,
+            cancelLabel = if (force) KNOW_LABEL else IGNORE_LABEL,
+            confirmLabel = REDOWNLOAD_LABEL,
         )
     }
 
@@ -179,15 +196,11 @@ object UpdatePrompt {
         return Content(
             title = "更新下载失败",
             message = "$why\n\n请检查网络后，稍后在设置里再点「检查更新」重试。",
-            canCancel = false,
+            canCancel = true, // 只是提示，不拦路（2026-12-27 复审 ④）
             cancelLabel = null,
             confirmLabel = "知道了",
         )
     }
-
-    /** 已经拉起系统安装器、但系统还没给「安装未知应用」权限时的单行提示（toast 用）。 */
-    fun installHintAfterLaunch(appLabel: String): String =
-        "如提示不允许安装，请到 设置 → 安全 里允许「$appLabel」安装应用"
 
     /** 字节 → 人类可读（与下载进度共用同一套进位，避免两处数字对不上）。 */
     fun formatSize(bytes: Long): String {

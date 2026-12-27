@@ -147,11 +147,23 @@ class UpdatePromptTest {
         assertEquals("更新下载失败", c.title)
         assertTrue(c.message.contains("下载失败：HTTP 404"))
         assertEquals("知道了", c.confirmLabel)
+        assertTrue("只是提示，可取消（复审 ④）", c.canCancel)
         assertTrue(UpdatePrompt.downloadFailed("  ").message.contains("未知原因"))
     }
 
     @Test
-    fun `拉起安装器后的短提示带上应用名`() {
-        assertTrue(UpdatePrompt.installHintAfterLaunch("Jerocine").contains("Jerocine"))
+    fun `安装包不在时 提示改成重新下载 不再说保存安装包`() {
+        val opt = UpdatePrompt.permissionStillBlockedNoPackage("Jerocine", force = false)
+        assertEquals("还没允许安装应用", opt.title)
+        assertEquals("重新下载", opt.confirmLabel)
+        assertEquals("忽略此版本", opt.cancelLabel)
+        assertTrue(opt.canCancel)
+        assertTrue(opt.message.contains("Jerocine"))
+        assertTrue("要说明安装包已不在", opt.message.contains("安装包已经不在了"))
+        assertFalse("不能再出现「保存安装包」按钮文案", opt.message.contains("保存安装包"))
+
+        val forced = UpdatePrompt.permissionStillBlockedNoPackage("Jerocine", force = true)
+        assertFalse("强更不可忽略", forced.canCancel)
+        assertEquals("知道了", forced.cancelLabel)
     }
 }

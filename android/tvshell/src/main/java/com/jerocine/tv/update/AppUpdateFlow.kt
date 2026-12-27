@@ -276,6 +276,8 @@ class AppUpdateFlow(
         JcDialog.message(activity)
             .title(content.title)
             .message(content.message)
+            // 只是提示，不拦路（2026-12-27 复审 ④）：按 content.canCancel 设为可取消
+            .cancelable(content.canCancel)
             .confirmButton(content.confirmLabel)
             .show()
     }
@@ -292,8 +294,12 @@ class AppUpdateFlow(
     internal fun proceedInstall(apk: File, latest: AppVersion, force: Boolean) {
         val launch = updater.install(apk)
         if (launch.started) {
+            // 2026-12-27 复审 B-2：安装器拉起了但系统还没给「安装未知应用」授权时，
+            // 不能只弹一条 toast 就结束 —— 那样「去设置 / 保存安装包」两条出口全不可达
+            // （雷鸟上安装器存在、授权页缺失，正是这条路径）。复用同一个弹窗：
+            // 用户从安装器回来看到的就是「去设置 / 保存安装包」的下一步。
             if (!updater.canInstallPackages()) {
-                GlassToast.show(activity, UpdatePrompt.installHintAfterLaunch(appLabel()))
+                showPermissionStillBlocked(latest, force, apk)
             }
             return
         }
@@ -318,7 +324,11 @@ class AppUpdateFlow(
 
     /** 用户从设置返回但系统仍不允许安装（2026-12-27 评审 N-1）：把「点了没反应」变成可见的下一步。 */
     private fun showPermissionStillBlocked(latest: AppVersion, force: Boolean, apk: File?) {
-        val content = UpdatePrompt.permissionStillBlocked(appLabel(), force)
+        // 2026-12-27 复审 ①：安装包已被系统清掉（apk == null）时，不能拿「去设置 / 保存安装包」
+        // 两个文案去干「重新下载」同一件事（文案与动作对不上）。换一套说清的文案：
+        // 主按钮「重新下载」、副按钮「忽略此版本 / 知道了」，不再出现「保存安装包」。
+        val content = if (apk == null) UpdatePrompt.permissionStillBlockedNoPackage(appLabel(), force)
+        else UpdatePrompt.permissionStillBlocked(appLabel(), force)
         var acted = false
         val dialog = JcDialog.message(activity)
             .title(content.title)
@@ -337,7 +347,7 @@ class AppUpdateFlow(
         if (content.cancelLabel != null) {
             dialog.cancelButton(content.cancelLabel) {
                 acted = true
-                if (apk != null) saveFallback(apk, latest, force) else startDownload(latest, force)
+                if (apk != null) saveFallback(apk, latest, force) else if (!force) markIgnored(latest.versionCode)
             }
         }
         val shown = dialog.show()

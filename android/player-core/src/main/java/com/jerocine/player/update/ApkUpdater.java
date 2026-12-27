@@ -125,6 +125,19 @@ public class ApkUpdater {
     }
 
     /**
+     * 构造一条兜底路线的跳转 Intent（纯构造，单测可验）：
+     * 按应用定权的路线带 `package:<pkg>` 数据，一律 `FLAG_ACTIVITY_NEW_TASK`。
+     */
+    public static Intent routeIntent(SettingsRoute route, String pkg) {
+        Intent it = new Intent(route.getAction());
+        if (route.getPackageScoped()) {
+            it.setData(Uri.parse("package:" + pkg));
+        }
+        it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return it;
+    }
+
+    /**
      * 打开「安装未知应用」授权页 —— **多级兜底 + 失败不吞**（2026-12-27）。
      *
      * <p>为什么改了：Android TV 上没有手机那套 Settings（页面归 TvSettings 管），
@@ -138,19 +151,6 @@ public class ApkUpdater {
      *
      * <p>用户回来后是否自动续跑由调用方负责（[AppUpdateFlow] 在 onResume 里重查权限）。
      */
-    /**
-     * 构造一条兜底路线的跳转 Intent（纯构造，单测可验）：
-     * 按应用定权的路线带 `package:<pkg>` 数据，一律 `FLAG_ACTIVITY_NEW_TASK`。
-     */
-    public static Intent routeIntent(SettingsRoute route, String pkg) {
-        Intent it = new Intent(route.getAction());
-        if (route.getPackageScoped()) {
-            it.setData(Uri.parse("package:" + pkg));
-        }
-        it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return it;
-    }
-
     public SettingsJumpResult openInstallPermissionSettings() {
         final String pkg = activity.getPackageName();
         final PackageManager pm = activity.getPackageManager();
@@ -308,7 +308,7 @@ public class ApkUpdater {
         }
     }
 
-/** 拉起安装器的结果：哪个入口成功 + 每条失败原因（不吞）。 */
+    /** 拉起安装器的结果：哪个入口成功 + 每条失败原因（不吞）。 */
     public static final class InstallLaunchResult {
         /** true = 系统安装器已启动 */
         public final boolean started;
@@ -479,12 +479,17 @@ public class ApkUpdater {
         if (ContextCompat.checkSelfPermission(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                try {
-                    activity.requestPermissions(
-                            new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_WRITE_STORAGE);
-                } catch (Exception e) {
-                    Log.w(TAG, "请求存储权限失败", e);
-                }
+                // 权限请求必须在主线程发起（2026-12-27 复审 ②）：Activity.requestPermissions 内部
+                // 走 startActivityForResult，而本方法在「保存安装包」的后台线程上被调用 —— 不能
+                // 直接调，post 回主线程再请求。
+                main.post(() -> {
+                    try {
+                        activity.requestPermissions(
+                                new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_WRITE_STORAGE);
+                    } catch (Exception e) {
+                        Log.w(TAG, "请求存储权限失败", e);
+                    }
+                });
             }
             return new SaveResult(false, null, "需要存储权限：请在系统弹窗里点「允许」后再点重试保存");
         }

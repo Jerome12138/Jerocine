@@ -45,8 +45,12 @@ class AppUpdateFlowFallbackTest {
         var settingsOpened = false
         var saveResult = ApkUpdater.SaveResult(true, "content://media/external/downloads/1", null)
 
+        /** true = 安装器能拉起（系统安装器存在）；配合 canInstallPackages()=false 即「拉起但未授权」。 */
+        var installStarted = false
+
         override fun install(apk: File): InstallLaunchResult =
-            InstallLaunchResult(false, null, listOf("view: NoActivity", "install_package: NoActivity"))
+            if (installStarted) InstallLaunchResult(true, "view", listOf("view: OK"))
+            else InstallLaunchResult(false, null, listOf("view: NoActivity", "install_package: NoActivity"))
 
         override fun openInstallPermissionSettings(): SettingsJumpResult =
             SettingsJumpResult(settingsOpened, if (settingsOpened) "settings" else null, listOf("settings: NoActivity"))
@@ -65,6 +69,7 @@ class AppUpdateFlowFallbackTest {
 
         /** 非 null 时 download() 立即按失败回调（测「下载失败/中断要有提示」）。 */
         var downloadError: String? = null
+        var downloadCalls = 0
 
         override fun download(
             url: String,
@@ -72,6 +77,7 @@ class AppUpdateFlowFallbackTest {
             progress: ApkUpdater.ProgressListener?,
             callback: ApkUpdater.DownloadCallback?,
         ) {
+            downloadCalls++
             callback?.onFailure(downloadError ?: "下载失败：未配置的替身回调")
         }
     }
@@ -223,6 +229,47 @@ class AppUpdateFlowFallbackTest {
         assertEquals("关掉询问后不许保存", 0, spy.saveCalls)
         assertEquals(0, spy.openSavedCalls)
         // 非强更：取消按钮就是「忽略此版本」→ 记进忽略名单（与既有口径一致）
+        val prefs = UpdatePrefs(SharedPrefsStore.plain(activity, ShellPrefs.NAME))
+        assertEquals(1208L, prefs.ignoredVersionCode())
+    }
+
+    @Test
+    fun `安装器拉起了但未授权 仍给去设置与保存安装包出口`() {
+        val (_, spy, flow) = newFlow()
+        spy.installStarted = true // 系统安装器存在、已被拉起；但 canInstallPackages()=false
+        flow.proceedInstall(tempApk(), version(), force = false)
+
+        assertEquals("拉起安装器不等于保存", 0, spy.saveCalls)
+        val d = latestDialog()
+        assertNotNull("started=true 且未授权时不能静默结束（2026-12-27 复审 B-2）", d)
+        val text = textsOf(d!!)
+        assertTrue(text.contains("还没允许安装应用"))
+        assertEquals("去设置", jcButtonText(d, com.jerocine.player.R.id.jc_dialog_positive))
+        assertEquals("保存安装包", jcButtonText(d, com.jerocine.player.R.id.jc_dialog_negative))
+
+        // 点「保存安装包」→ 才走保存（仍是用户点击才做）
+        clickJcButton(d, com.jerocine.player.R.id.jc_dialog_negative)
+        assertEquals(1, spy.saveCalls)
+    }
+
+    @Test
+    fun `安装包已不在时 弹窗改为重新下载 不再出现保存安装包`() {
+        val (activity, spy, flow) = newFlow()
+        val apk = tempApk()
+        spy.settingsOpened = true
+        flow.proceedInstall(apk, version(), force = false) // 安装器拉不起 → 设置页打开 → 记待装
+        apk.delete()
+        flow.onHostResumed() // 仍未授权 + 缓存包没了 → 弹「还没允许安装应用」
+
+        val d = latestDialog()!!
+        val text = textsOf(d)
+        assertTrue("要说明安装包已不在", text.contains("安装包已经不在了"))
+        assertEquals("重新下载", jcButtonText(d, com.jerocine.player.R.id.jc_dialog_positive))
+        assertEquals("忽略此版本", jcButtonText(d, com.jerocine.player.R.id.jc_dialog_negative))
+        assertTrue("apk==null 时不应再出现「保存安装包」按钮", !text.contains("保存安装包"))
+
+        clickJcButton(d, com.jerocine.player.R.id.jc_dialog_negative) // 忽略 → 不下载
+        assertEquals(0, spy.downloadCalls)
         val prefs = UpdatePrefs(SharedPrefsStore.plain(activity, ShellPrefs.NAME))
         assertEquals(1208L, prefs.ignoredVersionCode())
     }
