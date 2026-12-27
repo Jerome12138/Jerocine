@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import AppVersionView from './AppVersionView.vue'
 import { useSiteStore } from '@/stores/site'
+import { useViewMode } from '@/composables/useViewMode'
 
 const h = vi.hoisted(() => ({
   list: vi.fn(),
@@ -104,5 +105,66 @@ describe('AppVersionView 下载链接', () => {
     expect(w.text()).toContain('下载')
     expect(w.findAll('button').some((b) => b.text().includes('复制链接'))).toBe(true)
     expect(w.find(`a[href="${APK}"]`).exists()).toBe(true)
+  })
+
+  it('复制失败（兜底 execCommand 也返回 false）时不能报「已复制」', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+    const exec = vi.fn().mockReturnValue(false)
+    ;(document as unknown as { execCommand: unknown }).execCommand = exec
+    const w = await mountView()
+    const copyBtn = w.findAll('button').find((b) => b.text().includes('复制链接'))
+    await copyBtn!.trigger('click')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(exec).toHaveBeenCalledWith('copy')
+    expect(h.toast).toHaveBeenCalledWith('error', '复制失败，请长按/右键链接手动复制')
+  })
+
+  it('非 https（无 clipboard API）时 execCommand 兜底返回 true 才提示已复制', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+    ;(document as unknown as { execCommand: unknown }).execCommand = vi.fn().mockReturnValue(true)
+    const w = await mountView()
+    const copyBtn = w.findAll('button').find((b) => b.text().includes('复制链接'))
+    await copyBtn!.trigger('click')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(h.toast).toHaveBeenCalledWith('success', '下载链接已复制')
+  })
+})
+
+/**
+ * 阻断项 B-1 回归（2026-12-27 评审）：分页参数必须发 page。
+ *
+ * 修前：list 发 `current=2` → 服务端只读 page → 永远回第 1 页 → 「加载更多」点了没反应。
+ */
+describe('AppVersionView 分页', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true })
+  })
+
+  it('超过一页时「加载更多」带 page=2 请求，并把第 2 页追加进来', async () => {
+    const page1 = Array.from({ length: 20 }, (_, i) => versionRow({ id: 100 - i, versionName: `1.2.${20 - i}` }))
+    const page2 = [versionRow({ id: 1, versionName: '0.9.9' })]
+    h.list.mockImplementation((p: { page?: number; size?: number }) => {
+      if (p?.size === 200) return Promise.resolve({ list: page1, page: { current: 1, size: 200, total: 21, pageCount: 1 } })
+      if (p?.page === 2) return Promise.resolve({ list: page2, page: { current: 2, size: 20, total: 21, pageCount: 2 } })
+      return Promise.resolve({ list: page1, page: { current: 1, size: 20, total: 21, pageCount: 2 } })
+    })
+    useViewMode().setMode('mobile')
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useSiteStore().basic = { domain: 'web.example.com' } as never
+    const w = mount(AppVersionView, { global: { plugins: [pinia] } })
+    await new Promise((r) => setTimeout(r, 10))
+
+    const btn = w.findAll('button').find((b) => b.text().includes('加载更多'))
+    expect(btn).toBeTruthy()
+    await btn!.trigger('click')
+    await new Promise((r) => setTimeout(r, 10))
+
+    const pageCalls = h.list.mock.calls.filter(([p]) => p?.size === 20)
+    expect(pageCalls.length).toBeGreaterThanOrEqual(2)
+    expect(pageCalls[1][0]).toEqual({ page: 2, size: 20 })
+    expect(w.text()).toContain('0.9.9')
   })
 })

@@ -377,12 +377,12 @@ describe('manage tasks api → 新 REST 路由', () => {
 })
 
 describe('manage appVersion(APK 自升级) api → /manage/app-versions', () => {
-  it('list → GET /manage/app-versions（带分页参数）', async () => {
-    await appVersion.list({ current: 2, size: 20 })
+  it('list → GET /manage/app-versions（分页参数是 page，与服务端一致；传 current 服务端不认）', async () => {
+    await appVersion.list({ page: 2, size: 20 })
     const call = h.calls[0]!
     expect(call.method).toBe('GET')
     expect(call.url).toBe('/manage/app-versions')
-    expect(call.params).toEqual({ current: 2, size: 20 })
+    expect(call.params).toEqual({ page: 2, size: 20 })
   })
 
   it('create → POST /manage/app-versions，force 原样透传（后台配置强制/可选）', async () => {

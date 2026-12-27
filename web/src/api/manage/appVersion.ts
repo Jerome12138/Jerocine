@@ -39,8 +39,12 @@ interface ListResp {
 export const CHANNEL_STABLE = 0
 export const CHANNEL_BETA = 1
 
-/** GET /manage/app-versions 版本列表（后端按 id DESC 排，最新在前） */
-export const list = async (params: { current?: number; size?: number } = {}): Promise<ListResp> =>
+/** GET /manage/app-versions 版本列表（后端按 id DESC 排，最新在前）
+ *
+ *  分页参数**只认 `page`（1 起）+ `size`**（服务端 `queryInt(c, "page", 1)`）——
+ *  以前这里把 `current` 原样发出去，服务端忽略 ⇒ 翻页 / 移动端「加载更多」永远回第 1 页。
+ */
+export const list = async (params: { page?: number; size?: number } = {}): Promise<ListResp> =>
   http.get<unknown, ListResp>('/manage/app-versions', { params })
 
 /** POST /manage/app-versions 新建版本记录 */

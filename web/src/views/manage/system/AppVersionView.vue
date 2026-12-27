@@ -59,26 +59,33 @@ function apkLinkOf(row: AppVersionRow): string {
 /** 表单里「刚上传还没发布」的预览链接 */
 const formApkLink = computed(() => resolveApkLink(form.apkUrl, apkBase()))
 
-/** 复制文本：优先 clipboard API，非 secure context / 老浏览器退回 execCommand */
+/**
+ * 复制文本：优先 clipboard API；不可用或抛错（非 https 的非安全上下文 / 未聚焦 / 权限被拒）
+ * 退回 textarea + execCommand，并**看它的布尔返回值** —— 以前忽略了返回值，失败也报「已复制」。
+ */
 async function copyText(text: string): Promise<boolean> {
   if (!text) return false
-  try {
-    if (navigator.clipboard?.writeText) {
+  if (navigator.clipboard?.writeText) {
+    try {
       await navigator.clipboard.writeText(text)
-    } else {
-      const t = document.createElement('textarea')
-      t.value = text
-      t.setAttribute('readonly', '')
-      t.style.position = 'fixed'
-      t.style.opacity = '0'
-      document.body.appendChild(t)
-      t.select()
-      document.execCommand('copy')
-      document.body.removeChild(t)
+      return true
+    } catch {
+      // 落到下面的 execCommand 兜底
     }
-    return true
+  }
+  const t = document.createElement('textarea')
+  t.value = text
+  t.setAttribute('readonly', '')
+  t.style.position = 'fixed'
+  t.style.opacity = '0'
+  document.body.appendChild(t)
+  try {
+    t.select()
+    return document.execCommand('copy') === true
   } catch {
     return false
+  } finally {
+    document.body.removeChild(t)
   }
 }
 
@@ -157,7 +164,7 @@ const maxCode = ref(0)
 
 async function refreshMaxCode(): Promise<void> {
   try {
-    const res = await manageApi.appVersion.list({ current: 1, size: 200 })
+    const res = await manageApi.appVersion.list({ page: 1, size: 200 })
     const list = (res.list ?? []) as AppVersionRow[]
     maxCode.value = list.filter((r) => r.channel === form.channel).reduce((m, r) => Math.max(m, r.versionCode), 0)
   } catch {
@@ -231,21 +238,27 @@ const columns: Column<AppVersionRow>[] = [
 
 const deleting = ref(0)
 
+/** 列表请求序号：只采纳最后一次 load/loadMore 的响应（旧响应后到不能覆盖新列表） */
+let listSeq = 0
+
 async function load(page = 1): Promise<void> {
+  const seq = ++listSeq
   loading.value = true
   error.value = ''
   try {
-    const res = await manageApi.appVersion.list({ current: page, size: PAGE_SIZE })
+    const res = await manageApi.appVersion.list({ page, size: PAGE_SIZE })
+    if (seq !== listSeq) return
     rows.value = res.list ?? []
     total.value = res.page?.total ?? 0
     current.value = res.page?.current ?? page
   } catch (e: unknown) {
+    if (seq !== listSeq) return
     error.value = e instanceof Error ? e.message : '加载失败'
   } finally {
-    loading.value = false
+    if (seq === listSeq) loading.value = false
   }
   // 每次翻页/删完都刷新一次「真实最大号」—— 它决定建议值与提前提示
-  void refreshMaxCode()
+  if (seq === listSeq) void refreshMaxCode()
 }
 
 /** 移动端卡片态「加载更多」：追加下一页，不替换已加载行（与桌面翻页并存） */
@@ -253,16 +266,18 @@ const loadingMore = ref(false)
 async function loadMore(): Promise<void> {
   if (loadingMore.value || rows.value.length >= total.value) return
   loadingMore.value = true
+  const seq = listSeq
   try {
     const nextPage = current.value + 1
-    const res = await manageApi.appVersion.list({ current: nextPage, size: PAGE_SIZE })
+    const res = await manageApi.appVersion.list({ page: nextPage, size: PAGE_SIZE })
+    if (seq !== listSeq) return // 期间翻页/刷新过 → 这次结果作废
     const list = (res.list ?? []) as AppVersionRow[]
     const seen = new Set(rows.value.map((r) => r.id))
     rows.value = [...rows.value, ...list.filter((r) => !seen.has(r.id))]
     total.value = res.page?.total ?? total.value
     current.value = res.page?.current ?? nextPage
   } catch (e: unknown) {
-    toast('error', e instanceof Error ? e.message : '加载更多失败')
+    if (seq === listSeq) toast('error', e instanceof Error ? e.message : '加载更多失败')
   } finally {
     loadingMore.value = false
   }
