@@ -15,6 +15,7 @@ type fakeVersionRepo struct {
 	latest    *entity.AppVersion
 	latestErr error
 	created   []*entity.AppVersion
+	list      []entity.AppVersion
 }
 
 func (f *fakeVersionRepo) Latest(_ context.Context, _ int8) (*entity.AppVersion, error) {
@@ -25,7 +26,7 @@ func (f *fakeVersionRepo) Latest(_ context.Context, _ int8) (*entity.AppVersion,
 }
 
 func (f *fakeVersionRepo) List(_ context.Context, _ repository.Page) ([]entity.AppVersion, int64, error) {
-	return nil, 0, nil
+	return f.list, int64(len(f.list)), nil
 }
 
 func (f *fakeVersionRepo) Create(_ context.Context, v *entity.AppVersion) error {
@@ -110,5 +111,41 @@ func TestUploadApkRejectsNonApk(t *testing.T) {
 	}
 	if _, err := s.UploadApk(context.Background(), "a.apk", []byte("<html>hi")); err == nil {
 		t.Fatal("后缀对但内容不是 zip 必须被拒")
+	}
+}
+
+// TestListVersionsAbsolutizesApkUrl 管理端列表的 apkUrl 必须是**能直接复制出去下载的完整地址**（2026-12-27）。
+//
+// 库里存的是裸 key / 根相对 `/filestore/apk/x.apk`：Android 客户端那侧有 absolutizeAPK（/app/version/latest），
+// 但管理端 list 此前原样回值 —— 页面上拿不到完整链接。两者现在走同一个函数，不许各拼一套。
+func TestListVersionsAbsolutizesApkUrl(t *testing.T) {
+	ctx := context.Background()
+	site := &fakeSiteCfgRepo{cfg: &entity.SiteConfig{Domain: "web.example.com/"}}
+	repo := &fakeVersionRepo{list: []entity.AppVersion{
+		{Id: 2, VersionCode: 1208, VersionName: "1.2.0", ApkUrl: "/filestore/apk/Jerocine-1.2.0.apk"},
+		{Id: 1, VersionCode: 1207, VersionName: "1.1.9", ApkUrl: "https://cdn.example.com/apk/old.apk"},
+	}}
+	s := &ManageService{versions: repo, siteCfg: site}
+
+	got, total, err := s.ListVersions(ctx, repository.Page{Current: 1, Size: 20})
+	if err != nil {
+		t.Fatalf("ListVersions: %v", err)
+	}
+	if total != 2 || len(got) != 2 {
+		t.Fatalf("条数不对: total=%d len=%d", total, len(got))
+	}
+	if want := "https://web.example.com/filestore/apk/Jerocine-1.2.0.apk"; got[0].ApkUrl != want {
+		t.Fatalf("根相对地址应补站点域名，want %q got %q", want, got[0].ApkUrl)
+	}
+	if got[1].ApkUrl != "https://cdn.example.com/apk/old.apk" {
+		t.Fatalf("已是绝对地址不能改写，got %q", got[1].ApkUrl)
+	}
+	// 与客户端最新版本口径同源：同一个 absolutizeAPK
+	if want := absolutizeAPK(ctx, site, &repo.list[0]); got[0].ApkUrl != want.ApkUrl {
+		t.Fatalf("管理端与客户端绝对化结果不一致: %q vs %q", got[0].ApkUrl, want.ApkUrl)
+	}
+	// 不能就地改到 repo 里的实体（ManageService 只是出参拷贝）
+	if repo.list[0].ApkUrl != "/filestore/apk/Jerocine-1.2.0.apk" {
+		t.Fatalf("不应改写仓储层返回的原值，got %q", repo.list[0].ApkUrl)
 	}
 }

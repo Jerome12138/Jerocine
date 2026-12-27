@@ -1246,8 +1246,29 @@ func (s *ManageService) DeleteFile(ctx context.Context, id int64) error {
 
 // ---- APK 版本 ----
 
+// ListVersions 管理端版本列表。
+//
+// apkUrl 出参经 absolutizeAPK —— 跟客户端 `/app/version/latest` **同一个函数**：
+// 管理端「下载 / 复制链接」拿到的就是客户端实际下载的那个绝对地址。
+// 此前 list 直接回库值（根相对 `/filestore/apk/x.apk` 或裸 key），页面上拼不出可复制给手机/电脑的完整链接。
 func (s *ManageService) ListVersions(ctx context.Context, page repository.Page) ([]entity.AppVersion, int64, error) {
-	return s.versions.List(ctx, page.Normalize(20))
+	list, total, err := s.versions.List(ctx, page.Normalize(20))
+	if err != nil {
+		return nil, 0, err
+	}
+	if s.siteCfg == nil {
+		return list, total, nil
+	}
+	// 输出另开一片：不就地改仓储层返回的底层数组（换仓储实现/加缓存后会被串到）。
+	out := make([]entity.AppVersion, 0, len(list))
+	for i := range list {
+		v := list[i]
+		if abs := absolutizeAPK(ctx, s.siteCfg, &v); abs != &v {
+			v = *abs
+		}
+		out = append(out, v)
+	}
+	return out, total, nil
 }
 
 // CreateVersion 新建一条 APK 版本记录。
