@@ -5,6 +5,7 @@ import {
   parseMediaSegments,
   pickMeasureSegment,
   speedLabel,
+  orderSourcesForMeasure,
   PER_SECONDS,
   SAMPLE_BYTES
 } from './usePlaySpeedTest'
@@ -106,6 +107,27 @@ describe('usePlaySpeedTest — 清单解析', () => {
     expect(pickMeasureSegment([])).toBeNull()
   })
 
+  it('parseMediaSegments: #EXT-X-BYTERANGE 区间挂到其后的分片（无 @offset 紧接上一区间），时长不丢', () => {
+    const pl = [
+      '#EXTM3U',
+      '#EXTINF:4.0,',
+      '#EXT-X-BYTERANGE:100@0',
+      'all.ts',
+      '#EXTINF:6.0,',
+      '#EXT-X-BYTERANGE:200',
+      'all.ts',
+      '#EXTINF:3.0,',
+      'plain.ts'
+    ].join('\n')
+    const segs = parseMediaSegments(pl, 'https://cdn.example.com/a/index.m3u8')
+    expect(segs).toHaveLength(3)
+    expect(segs[0]!.range).toEqual({ offset: 0, length: 100 })
+    expect(segs[0]!.duration).toBe(4)
+    expect(segs[1]!.range).toEqual({ offset: 100, length: 200 }) // 无 @offset → 紧接上一区间
+    expect(segs[1]!.duration).toBe(6)
+    expect(segs[2]!.range).toBeUndefined()
+  })
+
   it('resolveMediaPlaylist: master 清单下钻一层拿媒体清单', async () => {
     installFetch({
       text: (url) => {
@@ -168,6 +190,35 @@ describe('usePlaySpeedTest — 新口径：每 5 秒内容下载耗时', () => {
     expect(calls.some((c) => c.init?.mode === 'no-cors')).toBe(true)
   })
 
+  it('BYTERANGE 分片：带 Range 只取该区间，期望长度 = 区间长度（不按整文件外推）', async () => {
+    const pl = [
+      '#EXTM3U',
+      '#EXTINF:2.0,',
+      'all.ts',
+      '#EXTINF:2.0,',
+      'all.ts',
+      '#EXTINF:4.0,',
+      '#EXT-X-BYTERANGE:1000@5000',
+      'all.ts',
+      '#EXTINF:2.0,',
+      'all.ts',
+      '#EXTINF:2.0,',
+      'all.ts'
+    ].join('\n')
+    const t: number[] = [0, 200]
+    let i = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => t[Math.min(i++, t.length - 1)]!)
+    const calls = installFetch({
+      text: (url) => (url.endsWith('.m3u8') ? pl : null),
+      segment: () => Promise.resolve(segmentResponse(1000, 1000))
+    })
+    const v = await measureLine('https://cdn.example.com/a/index.m3u8')
+    const segCall = calls.find((c) => c.url.endsWith('all.ts'))!
+    expect((segCall.init?.headers as Record<string, string> | undefined)?.Range).toBe('bytes=5000-5999')
+    // 读 1000 字节正好是区间全长 → 不放大：200ms for 4s → 每 5s 250ms
+    expect(v).toBe(Math.round((200 * PER_SECONDS) / 4))
+  })
+
   it('非 m3u8 / 清单拉不到 / 无分片 → -1', async () => {
     expect(await measureLine('https://cdn.example.com/a.mp4')).toBe(-1)
     installFetch({ text: () => null })
@@ -195,5 +246,26 @@ describe('speedLabel — 展示折到每秒（简写 Nms / ≥1000ms 显示 x.xs
   it('极小值下限 1ms（不出现 0ms）', () => {
     expect(speedLabel(1)).toBe('1ms')
     expect(speedLabel(2)).toBe('1ms')
+  })
+})
+
+// ==================== 2026-12-29：当前源延后测速 ====================
+describe('orderSourcesForMeasure —— 当前源排最后（不与前台播放抢带宽）', () => {
+  const srcs = [{ id: 'a' }, { id: 'b' }, { id: 'cur' }, { id: 'd' }]
+
+  it('其它源保持原序在前，当前源挪到最后', () => {
+    expect(orderSourcesForMeasure(srcs, 'cur').map((s) => s.id)).toEqual(['a', 'b', 'd', 'cur'])
+  })
+
+  it('当前源本来就在最后 / 找不到当前源（未选源）→ 顺序不变', () => {
+    expect(orderSourcesForMeasure([{ id: 'a' }, { id: 'cur' }], 'cur').map((s) => s.id)).toEqual([
+      'a',
+      'cur'
+    ])
+    expect(orderSourcesForMeasure(srcs, '').map((s) => s.id)).toEqual(['a', 'b', 'cur', 'd'])
+  })
+
+  it('单源（只有当前源）→ 原样返回', () => {
+    expect(orderSourcesForMeasure([{ id: 'cur' }], 'cur').map((s) => s.id)).toEqual(['cur'])
   })
 })

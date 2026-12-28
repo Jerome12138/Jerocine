@@ -42,7 +42,7 @@ import { useHistoryStore } from '@/stores/history'
 import { useSiteStore } from '@/stores/site'
 import { toast } from '@/api/http'
 import { useViewMode } from '@/composables/useViewMode'
-import { measureLine, speedLabel } from '@/composables/usePlaySpeedTest'
+import { measureLine, speedLabel, orderSourcesForMeasure } from '@/composables/usePlaySpeedTest'
 import { shouldStallFailover, pickStallTarget, STALL_THRESHOLD_MS } from '@/utils/stallFailover'
 import { createEscalation, noteStallOnset, shouldStartBoost, startBoost, isBoosted, boostDeferringFailover, boostGraceRemainingMs, boostIdleExpired, stopBoost, lanesWithBoost, BOOST_IDLE_MS } from '@/utils/stallEscalation'
 import { alignEpisode, canAutoSwitch } from '@/utils/episodeAlign'
@@ -178,10 +178,10 @@ function bufferTierSelector(): { html: string; value: number; default: boolean }
   }))
 }
 
-/** 卡顿自动并行缓冲是否正在生效（由下方「卡顿看门狗」的状态机置位；见 utils/stallEscalation）。
+/** 卡顿自动并行缓存是否正在生效（由下方「卡顿看门狗」的状态机置位；见 utils/stallEscalation）。
  *  必须在 usePlayer(...) 调用前声明 —— prefetchLanes 是它的入参（TDZ）。 */
 const laneBoost = ref(false)
-/** 传给 usePlayer 的预取路数：用户档位映射的路数，并行缓冲期至少 2 路（只抬不降） */
+/** 传给 usePlayer 的预取路数：用户档位映射的路数，并行缓存期至少 2 路（只抬不降） */
 const prefetchLanes = computed(() => lanesWithBoost(prefetchLanesFor(bufferTier.value), laneBoost.value))
 
 const { autoPlayNext, setAutoPlayNext, setBufferTier, autoParallelBuffer, setAutoParallelBuffer } = useWebSettings()
@@ -189,7 +189,7 @@ const { autoPlayNext, setAutoPlayNext, setBufferTier, autoParallelBuffer, setAut
 function toggleAutoPlayNext(): void {
   setAutoPlayNext(!autoPlayNext.value)
 }
-/** 切换「卡顿自动并行缓冲」（播放器设置面板开关）并持久化 */
+/** 切换「卡顿自动并行缓存」（播放器设置面板开关）并持久化 */
 function toggleAutoParallelBuffer(): void {
   setAutoParallelBuffer(!autoParallelBuffer.value)
 }
@@ -654,6 +654,32 @@ const fastestLineId = computed(() => {
   return id
 })
 
+/** 当前源测速前「等不在缓冲」的上限（ms）—— 缓冲一直不恢复也不无限等 */
+const CURRENT_MEASURE_IDLE_WAIT_MS = 5000
+
+/**
+ * 等播放「不在缓冲」再继续（最多 maxMs）。当前源测速前用：当前源正被前台播放占着带宽，
+ * 卡着缓冲时测它既抢带宽又测不准（2026-12-29 用户口径：当前源延后测速）。
+ */
+function waitNotBuffering(maxMs: number): Promise<void> {
+  if (!buffering.value) return Promise.resolve()
+  return new Promise<void>((resolve) => {
+    let stop: (() => void) | undefined
+    let settled = false
+    const finish = (): void => {
+      if (settled) return
+      settled = true
+      window.clearTimeout(timer)
+      stop?.()
+      resolve()
+    }
+    const timer = window.setTimeout(finish, maxMs)
+    stop = watch(buffering, (b) => {
+      if (!b) finish()
+    })
+  })
+}
+
 async function testLines(quiet = false): Promise<void> {
   if (!detail.value || testingLines.value) return
   const sources = detail.value.sources
@@ -663,12 +689,17 @@ async function testLines(quiet = false): Promise<void> {
   // 当前集 epid：跨源选「同一集」的唯一可靠依据（各源集数/起始不同，下标会错位）
   const curEpid = danmakuEpid.value
   try {
-    // 限并发 2 逐线路测: 全并行时各线路争抢用户带宽, 计时互相拖慢, 排名失真。
+    // 2026-12-29 用户口径：当前源**延后到最后**测（并等不缓冲）—— 测它要下 256KB，会与前台
+    // 视频缓冲抢带宽；其它源与当前源带宽各自独立（瓶颈在源侧不在端侧网速），不用错峰。
+    // 限并发 2 逐线路测（保守上限, 不把源站/端侧连接打满）; 其它源不用错峰 —— 瓶颈在源侧带宽,
+    // 不在端侧网速（2026-12-29 用户口径）。
+    const ordered = orderSourcesForMeasure(sources, currentSourceId.value)
     const results = await pMap(
-      sources,
+      ordered,
       async (s) => {
         const ep = pickEpisodeForMeasure(s.episodes, epIdx, curEpid)
         if (!ep) return { id: s.id, ms: -1 }
+        if (s.id === currentSourceId.value) await waitNotBuffering(CURRENT_MEASURE_IDLE_WAIT_MS)
         return { id: s.id, ms: await measureLine(ep.link) }
       },
       2
@@ -835,7 +866,7 @@ const {
   // 弱网友好默认: preload metadata 而非 auto, 起播更快; 弱网时启用 hls.js 低带宽预设
   preload: bufferPreset.value.preload,
   lowBandwidth: isSlowNetwork.value,
-  // 卡顿自动并行缓冲：路数覆写（平时 = 档位路数；并行缓冲期至少 2 路）
+  // 卡顿自动并行缓存：路数覆写（平时 = 档位路数；并行缓存期至少 2 路）
   prefetchLanes,
   // I-018: 控制条「下一集」图标入口(所有模式注册; 移动端非全屏由 CSS 隐藏, 见 .jc-player--mobile)
   nextEpisode: { onClick: () => playNext(undefined) },
@@ -892,9 +923,9 @@ const {
       }
     },
     {
-      // 卡顿自动并行缓冲（2026-12-28）：短时间多次卡顿 → 自动抬预取路数；此处可手动关
+      // 卡顿自动并行缓存（2026-12-28）：短时间多次卡顿 → 自动抬预取路数；此处可手动关
       name: 'jc-auto-parallel-switch',
-      html: '自动并行缓冲',
+      html: '自动并行缓存',
       icon: NEXTTV_PARALLEL_SVG,
       tooltip: autoParallelBuffer.value ? '已开启' : '已关闭',
       switch: autoParallelBuffer.value,
@@ -1070,7 +1101,7 @@ watch(autoPlayNext, (v) => {
 }, { flush: 'post' })
 watch(autoParallelBuffer, (v) => {
   updateSettings({ name: 'jc-auto-parallel-switch', switch: v, tooltip: v ? '已开启' : '已关闭' })
-  // 手动关掉 → 立刻退出并行缓冲（不等空闲超时），回到用户档位路数
+  // 手动关掉 → 立刻退出并行缓存（不等空闲超时），回到用户档位路数
   if (!v && laneBoost.value) endLaneBoost()
 }, { flush: 'post' })
 
@@ -1727,7 +1758,7 @@ function selectEpisode(payload: { sourceId: string; episodeIndex: number; resume
 
   // 用户切换源/集, 视为新的尝试, 重置错误重试计数
   resetRetry()
-  // 卡顿升级状态随切集/切源归零（新源重新攒卡顿计数；并行缓冲若在生效一并退出）
+  // 卡顿升级状态随切集/切源归零（新源重新攒卡顿计数；并行缓存若在生效一并退出）
   resetStallEscalation()
   // 切集互斥: 从这里开始到新片源就绪前, 忽略一切自动切集(见 switchInFlight 注释)。
   // 手动切集总是放行(重新进入互斥窗口), 仅自动入口在窗口内被 playNextAuto 拦截。
@@ -2174,9 +2205,9 @@ function resetRetry(): void {
  * 测速表没数据时先静默补测一轮再评估(单飞, 结果不打扰用户)。
  *
  * 2026-12-28 加了一级前置「卡顿升级」(utils/stallEscalation, 有单测):
- *   短时间多次「停下来加载」(每次都不足 12s, 看门狗不触发) → 自动并行缓冲(laneBoost
+ *   短时间多次「停下来加载」(每次都不足 12s, 看门狗不触发) → 自动并行缓存(laneBoost
  *   → 预取路数抬到至少 2 路) → 观察期 BOOST_GRACE_MS 内**不换源** → 观察期后仍卡
- *   才走上面的换源逻辑 → 一段时间不卡了自动退出并行缓冲。可在播放器设置里手关。 */
+ *   才走上面的换源逻辑 → 一段时间不卡了自动退出并行缓存。可在播放器设置里手关。 */
 const stallFailoverCount = ref(0)
 let stallTimer: number | undefined
 let stallSince = 0
@@ -2200,7 +2231,7 @@ function resetStallWatchdog(): void {
   lastStallFailoverAt = 0
 }
 
-/* ---- 卡顿升级（并行缓冲阶梯）---- 状态机在 utils/stallEscalation；这里只接线。
+/* ---- 卡顿升级（并行缓存阶梯）---- 状态机在 utils/stallEscalation；这里只接线。
  * 注意：escalation 的计数**不能**跟着 resetStallWatchdog 归零 —— 后者挂在 canplay 上
  *（每次缓冲恢复都会 canplay），那样"多次卡顿"永远攒不够。切集/切源另走 resetStallEscalation。 */
 let escalation = createEscalation()
@@ -2213,7 +2244,7 @@ function clearBoostIdleTimer(): void {
   }
 }
 
-/** 结束并行缓冲：路数回档位值、状态归零（空闲超时 / 用户手关 / 切集） */
+/** 结束并行缓存：路数回档位值、状态归零（空闲超时 / 用户手关 / 切集） */
 function endLaneBoost(): void {
   clearBoostIdleTimer()
   escalation = stopBoost()
@@ -2225,11 +2256,11 @@ function resetStallEscalation(): void {
   endLaneBoost()
 }
 
-/** 并行缓冲空闲计时：距上次卡顿满 BOOST_IDLE_MS → 自动退出（重新武装 = 每次新卡顿调一次） */
+/** 并行缓存空闲计时：距上次卡顿满 BOOST_IDLE_MS → 自动退出（重新武装 = 每次新卡顿调一次） */
 function armBoostIdleTimer(): void {
   clearBoostIdleTimer()
   // 按「距 lastOnsetAt 还差多久」排（不是固定 BOOST_IDLE_MS）: 计时器早触发/刚被续期时
-  // 到点复查若没到点就按剩余时间再排 —— 固定时长 + 不重排会让并行缓冲永远退不掉。
+  // 到点复查若没到点就按剩余时间再排 —— 固定时长 + 不重排会让并行缓存永远退不掉。
   const wait = Math.max(1000, escalation.lastOnsetAt + BOOST_IDLE_MS - Date.now())
   boostIdleTimer = window.setTimeout(() => {
     boostIdleTimer = undefined
@@ -2244,7 +2275,7 @@ function armBoostIdleTimer(): void {
   }, wait)
 }
 
-/** 记录一次「卡顿起始」并按阶梯决定是否升级为并行缓冲。
+/** 记录一次「卡顿起始」并按阶梯决定是否升级为并行缓存。
  *  起播缓冲 / 暂停 / 拖动 / 切源互斥窗口内不计（那些不是「播着又停下来」）。 */
 function noteStallForEscalation(): void {
   const v = player.value?.video
@@ -2267,7 +2298,7 @@ function noteStallForEscalation(): void {
     label: currentSourceId.value,
     value: escalation.onsets.length
   })
-  toast('info', '检测到连续卡顿，已开启并行缓冲')
+  toast('info', '检测到连续卡顿，已开启并行缓存')
 }
 
 watch(buffering, (b) => {
@@ -2281,7 +2312,7 @@ watch(buffering, (b) => {
 
 async function onStallFire(): Promise<void> {
   if (!player.value?.video) return
-  // 并行缓冲观察期：先不换源，给「并行补缓冲」一次机会；过了观察期仍卡 → 走原换源逻辑
+  // 并行缓存观察期：先不换源，给「并行补缓冲」一次机会；过了观察期仍卡 → 走原换源逻辑
   const deferAt = Date.now()
   if (boostDeferringFailover(escalation, deferAt)) {
     telemetry.track('action', { category: 'stall', action: 'parallel-defer', label: currentSourceId.value })

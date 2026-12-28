@@ -90,12 +90,16 @@ export interface MediaSegment {
   url: string
   /** 分片时长（秒，取自 #EXTINF；缺失为 0） */
   duration: number
+  /** #EXT-X-BYTERANGE 分片的字节区间（同文件多区间）；无 = 整片（2026-12-29） */
+  range?: { offset: number; length: number }
 }
 
-/** 解析媒体清单的分片列表（#EXTINF 后的第一条 URI） */
+/** 解析媒体清单的分片列表（#EXTINF 后的第一条 URI；#EXT-X-BYTERANGE 挂到其后的分片） */
 export function parseMediaSegments(text: string, base: string): MediaSegment[] {
   const out: MediaSegment[] = []
   let dur = 0
+  let range: { offset: number; length: number } | undefined
+  let prevEnd = 0 // 无 @offset 时紧接上一区间
   for (const raw of text.split('\n')) {
     const l = raw.trim()
     if (!l) continue
@@ -104,15 +108,46 @@ export function parseMediaSegments(text: string, base: string): MediaSegment[] {
       dur = m ? Number(m[1]) : 0
       continue
     }
+    if (l.startsWith('#EXT-X-BYTERANGE')) {
+      const m = /#EXT-X-BYTERANGE:\s*(\d+)(?:@(\d+))?/.exec(l)
+      if (m) {
+        const length = Number(m[1])
+        const offset = m[2] !== undefined ? Number(m[2]) : prevEnd
+        if (length > 0) range = { offset, length }
+      }
+      continue
+    }
     if (l.startsWith('#')) continue
     try {
-      out.push({ url: new URL(l, base).href, duration: dur })
+      const seg: MediaSegment = { url: new URL(l, base).href, duration: dur }
+      if (range) {
+        seg.range = range
+        prevEnd = range.offset + range.length
+        range = undefined
+      }
+      out.push(seg)
     } catch {
       /* 坏行跳过 */
     }
     dur = 0
   }
   return out
+}
+
+/**
+ * 测速顺序（2026-12-29 用户口径）：**当前源排最后**。
+ *
+ * 当前源正在前台播放/缓冲，测它要下 256KB 会与播放抢同一条链路（同一源的带宽）→ 延后到
+ * 其它源都测完再测；其它源与当前源各自独立带宽（瓶颈在源侧不在端侧网速），无需错峰。
+ */
+export function orderSourcesForMeasure<T extends { id: string }>(
+  sources: readonly T[],
+  currentId: string
+): T[] {
+  const others: T[] = []
+  const current: T[] = []
+  for (const s of sources) (s.id === currentId ? current : others).push(s)
+  return [...others, ...current]
 }
 
 /**
@@ -184,12 +219,23 @@ async function measureSegmentCost(seg: MediaSegment): Promise<number> {
   const timer = window.setTimeout(() => ctrl.abort(), SEGMENT_TIMEOUT_MS)
   const t0 = performance.now()
   try {
-    const resp = await fetch(seg.url, { signal: ctrl.signal, cache: 'no-store' })
+    // BYTERANGE 分片（同一文件多区间）：带 Range 只取该区间（Range 是 CORS 安全头，不会触发预检）
+    const init: RequestInit = { signal: ctrl.signal, cache: 'no-store' }
+    if (seg.range) {
+      init.headers = {
+        Range: `bytes=${seg.range.offset}-${seg.range.offset + seg.range.length - 1}`
+      }
+    }
+    const resp = await fetch(seg.url, init)
     if (!resp.ok) return -1
-    const total = Number(resp.headers?.get?.('content-length') ?? 0) || 0
+    // 区间分片的期望总长就是区间长度（服务器忽略 Range 回 200 整文件也不按整文件外推）
+    const total = seg.range
+      ? seg.range.length
+      : Number(resp.headers?.get?.('content-length') ?? 0) || 0
+    const cap = seg.range ? Math.min(SAMPLE_BYTES, seg.range.length) : SAMPLE_BYTES
     // 读到一半超时/断流: readBounded 吞了错误 —— 按已读字节外推会得到一个很大的数值
     // （超慢源、排最后），与安卓 SourceProbeHelper.measureSegment 同语义，不判「测速失败」
-    const bytes = await readBounded(resp, SAMPLE_BYTES)
+    const bytes = await readBounded(resp, cap)
     const elapsed = performance.now() - t0
     if (bytes <= 0 || elapsed <= 0) return -1
     const fullMs = total > bytes ? (elapsed * total) / bytes : elapsed
