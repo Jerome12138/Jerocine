@@ -218,7 +218,7 @@ const sections = computed(() => {
           class="grid gap-[var(--jc-list-gap)]"
           style="grid-template-columns: repeat(var(--jc-list-cols), minmax(0, 1fr))"
         >
-          <SkeletonGrid :count="12" layout="items" height="0" ratio="3/4" />
+          <SkeletonGrid :count="gridCols * MAX_MODULE_ROWS" layout="items" height="0" ratio="3/4" />
         </div>
       </div>
     </div>

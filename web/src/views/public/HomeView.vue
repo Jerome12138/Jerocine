@@ -34,7 +34,7 @@ interface IndexState {
 }
 
 
-const { limitToRows } = useGridRowsLimit()
+const { cols: listCols, limitToRows } = useGridRowsLimit()
 
 /** 000038: 金刚区直播卡仅按有无源决定显示(不受顶栏 liveNavEnabled 开关控制)。 */
 const hasLiveSources = ref(false)
@@ -217,7 +217,7 @@ onBeforeUnmount(() => {
         <div v-for="i in 3" :key="i" class="flex flex-col gap-[var(--jc-space-3)]">
           <BaseSkeleton shape="text" width="160px" height="24px" />
           <div class="jc-home__row-skeleton">
-            <SkeletonGrid :count="7" layout="items" shape="rect" ratio="3/4" width="100%" />
+            <SkeletonGrid :count="listCols" layout="items" shape="rect" ratio="3/4" width="100%" />
           </div>
         </div>
       </div>
@@ -242,10 +242,11 @@ onBeforeUnmount(() => {
     <!-- 正常 -->
     <template v-else-if="state.data">
         <!-- 轮播 Banner (后台配置优先, 无配置回退影片派生)。
-             沉浸式(2026-10-10 评审定稿): 盒子几何/盒内文字/按钮/右侧海报/
+             沉浸式(2026-10-10 评审定稿): 盒子几何/盒内文字/按钮/
              继续观看区位置全部维持原版; 只把图从"圆角框内显示"改为铺满页面
              顶部全宽背景(限高+底部渐隐, 下探尾压在继续观看区背后)。
-             图片 breakout 实现见 HeroCarousel 的 jc-hero--immersive 块。 -->
+             图片 breakout 实现见 HeroCarousel 的 jc-hero--immersive 块。
+             ≥1024 的切换控件是右下角缩略图指示条（2026-12-28，HeroCarousel 内）。 -->
         <div
           v-if="heroSlides.length"
           ref="heroWrapEl"
@@ -321,8 +322,9 @@ onBeforeUnmount(() => {
 
 .jc-home__row-skeleton {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--jc-space-3);
+  /* 2026-12-28：列数/间距跟全站阶梯 --jc-list-cols（3/4/5/6/7/8/9），不再写死 2/4/7 */
+  grid-template-columns: repeat(var(--jc-list-cols), minmax(0, 1fr));
+  gap: var(--jc-list-gap);
 }
 
 /* 猜你喜欢瀑布流 */
@@ -340,21 +342,9 @@ onBeforeUnmount(() => {
 
 .jc-home__recommend-grid {
   display: grid;
-  /* 列数/间距取自 theme.css 的全站统一阶梯（与上方横滚行同列数: 3/4/5/6） */
+  /* 列数/间距取自 theme.css 的全站统一阶梯（与上方横滚行同列数: 3/4/5/6/7/8/9） */
   grid-template-columns: repeat(var(--jc-list-cols), minmax(0, 1fr));
   gap: var(--jc-list-gap);
-}
-
-@media (min-width: 768px) {
-  .jc-home__row-skeleton {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1024px) {
-  .jc-home__row-skeleton {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-  }
 }
 
 /* 主内容 rows 容器 (单列流式, 不再有 aside) */

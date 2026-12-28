@@ -6,6 +6,7 @@ import FilmFilterBar, {
 } from '../film/FilmFilterBar.vue'
 import FilmGrid from '../film/FilmGrid.vue'
 import SkeletonGrid from './SkeletonGrid.vue'
+import { useListCols } from '@/composables/useListCols'
 import BaseEmpty from './BaseEmpty.vue'
 import BasePagination from './BasePagination.vue'
 
@@ -38,6 +39,9 @@ const emit = defineEmits<{
   (e: 'filter-change', payload: { key: string; value: string | number }): void
   (e: 'paginate', page: number): void
 }>()
+
+/** 骨架条数 = 当前列数 × 2 行（2026-12-28：跟全站列数阶梯同步，8/9 列时不漏半行） */
+const cols = useListCols()
 </script>
 
 <template>
@@ -68,7 +72,7 @@ const emit = defineEmits<{
   <!-- 骨架 -->
   <SkeletonGrid
     v-if="loading && films.length === 0"
-    :count="12"
+    :count="cols * 2"
     layout="poster"
     height="auto"
     ratio="3/4"

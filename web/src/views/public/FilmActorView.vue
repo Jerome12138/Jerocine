@@ -9,6 +9,7 @@ import BasePagination from '@/components/base/BasePagination.vue'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import SkeletonGrid from '@/components/base/SkeletonGrid.vue'
+import { useListCols } from '@/composables/useListCols'
 import FilmFilterBar, { type FilterGroup } from '@/components/film/FilmFilterBar.vue'
 import { useQuerySync } from '@/composables/useQuerySync'
 import { useAbortable } from '@/composables/useAbortable'
@@ -20,6 +21,8 @@ import { useAbortable } from '@/composables/useAbortable'
  * "张翰"不会误中"张翰文"), 热度序(hot_score → hits → mid), 与公开列表同基准。
  */
 const router = useRouter()
+/** 骨架条数 = 当前列数 × 2 行（2026-12-28：跟全站列数阶梯同步） */
+const listCols = useListCols()
 
 const { params, push } = useQuerySync<{ name: string; current: number; year: number; pid: number }>(
   { name: '', current: 1, year: 0, pid: 0 },
@@ -157,7 +160,7 @@ void load()
     <!-- 筛选（年份 / 分类，标签带数量） -->
     <FilmFilterBar v-if="filterGroups.length > 0" :groups="filterGroups" @change="onFilterChange" />
 
-    <SkeletonGrid v-if="loading && !loaded" :count="12" />
+    <SkeletonGrid v-if="loading && !loaded" :count="listCols * 2" />
 
     <!-- 结果网格 -->
     <FilmGrid v-if="!loading && list.length > 0" :items="list" />

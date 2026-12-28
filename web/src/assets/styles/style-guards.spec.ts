@@ -146,4 +146,14 @@ describe('样式防呆：CSS 层叠陷阱', () => {
     expect(steps['2200']).toBe('1920')
     expect(steps['2560']).toBeUndefined()
   })
+
+  it('骨架网格跟列数阶梯走（2026-12-28）：HomeView 骨架行不再写死 2/4/7 列，改 var(--jc-list-cols)', () => {
+    const home = read('../../views/public/HomeView.vue')
+    const block = home.match(/\.jc-home__row-skeleton\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(block).toMatch(/grid-template-columns:\s*repeat\(var\(--jc-list-cols\)/)
+    // 旧写死的 4/7 列断点块已删
+    expect(home).not.toMatch(/\.jc-home__row-skeleton\s*\{[^}]*repeat\(7/)
+    // 骨架条数也跟列数（listCols），不再写死 7
+    expect(home).toContain(':count="listCols"')
+  })
 })
