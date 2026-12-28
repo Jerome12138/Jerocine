@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   AD_FILTER_KEY,
+  AUTO_PARALLEL_BUFFER_KEY,
   AUTO_PLAY_NEXT_KEY,
   setAdFilter,
+  setAutoParallelBuffer,
   setAutoPlayNext,
   useWebSettings
 } from './useWebSettings'
@@ -16,15 +18,25 @@ function resetAll(): void {
   localStorage.clear()
   setAdFilter(true)
   setAutoPlayNext(true)
+  setAutoParallelBuffer(true)
 }
 
 describe('useWebSettings 默认值与持久化', () => {
   beforeEach(resetAll)
 
-  it('默认: 过滤开 / 连播开', () => {
+  it('默认: 过滤开 / 连播开 / 卡顿自动并行缓冲开', () => {
     const s = useWebSettings()
     expect(s.adFilter.value).toBe(true)
     expect(s.autoPlayNext.value).toBe(true)
+    expect(s.autoParallelBuffer.value).toBe(true)
+  })
+
+  it('卡顿自动并行缓冲: setter 写 localStorage(键名契约) 并可关', () => {
+    setAutoParallelBuffer(false)
+    expect(localStorage.getItem(AUTO_PARALLEL_BUFFER_KEY)).toBe('0')
+    expect(useWebSettings().autoParallelBuffer.value).toBe(false)
+    setAutoParallelBuffer(true)
+    expect(localStorage.getItem(AUTO_PARALLEL_BUFFER_KEY)).toBe('1')
   })
 
   it('setter 同步写 localStorage(键名契约)', () => {

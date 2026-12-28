@@ -1163,3 +1163,39 @@ describe('缓冲档位 ⇄ 预取路数 一致性', () => {
     expect(PREFETCH_LANES_BY_TIER.length).toBe(BUFFER_PRESETS.length)
   })
 })
+
+// ==================== 2026-12-28：prefetchLanes 覆写（卡顿自动并行缓冲） ====================
+//
+// 播放页「卡顿自动并行缓冲」通过 prefetchLanes 覆写把预取路数抬到至少 2 路（见
+// utils/stallEscalation）。这里锁住：不传 = 按档位；传 ref 后随 ref 变化即时生效。
+describe('usePlayer — prefetchLanes 覆写（卡顿自动并行缓冲）', () => {
+  const statsOf = (): { maxInflight?: number } | undefined =>
+    (window as unknown as { __jcPrefetchStats?: () => { maxInflight?: number } }).__jcPrefetchStats?.()
+
+  it('不传 prefetchLanes：预取路数 = 档位映射（标准 1 路）', () => {
+    setBufferTier(1)
+    const { api } = mountHost({ src: 'http://live/x.m3u8', type: 'application/x-mpegURL' })
+    api.init(document.createElement('div'))
+    expect(statsOf()?.maxInflight).toBe(1)
+  })
+
+  it('传 ref：路数按覆写值走，且随 ref 变化即时同步到预取器', async () => {
+    setBufferTier(1)
+    const lanes = ref(1)
+    const { api } = mountHost({
+      src: 'http://live/x.m3u8',
+      type: 'application/x-mpegURL',
+      prefetchLanes: lanes
+    })
+    api.init(document.createElement('div'))
+    expect(statsOf()?.maxInflight).toBe(1)
+    // 卡顿升级 → 抬到 2 路
+    lanes.value = 2
+    await nextTick()
+    expect(statsOf()?.maxInflight).toBe(2)
+    // 退出并行缓冲 → 回到 1 路
+    lanes.value = 1
+    await nextTick()
+    expect(statsOf()?.maxInflight).toBe(1)
+  })
+})

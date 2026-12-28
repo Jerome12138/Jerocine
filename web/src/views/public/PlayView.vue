@@ -28,7 +28,7 @@ import {
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { filmApi } from '@/api'
 import type { PlayInfo, PlaySource } from '@/types/film'
-import { usePlayer, resolutionLabel, isHlsSupported, NEXTTV_AD_SVG, NEXTTV_AUTOPLAY_SVG } from '@/composables/usePlayer'
+import { usePlayer, resolutionLabel, isHlsSupported, prefetchLanesFor, NEXTTV_AD_SVG, NEXTTV_AUTOPLAY_SVG, NEXTTV_PARALLEL_SVG } from '@/composables/usePlayer'
 import type Artplayer from 'artplayer'
 import { setWebWatching } from '@/utils/onlineHeartbeat'
 import { epidFor, derivedNumFor, indexByServerEpid, derivedNumSourceFor } from '@/utils/episodeKey'
@@ -44,6 +44,7 @@ import { toast } from '@/api/http'
 import { useViewMode } from '@/composables/useViewMode'
 import { measureLine } from '@/composables/usePlaySpeedTest'
 import { shouldStallFailover, pickStallTarget, STALL_THRESHOLD_MS } from '@/utils/stallFailover'
+import { createEscalation, noteStallOnset, shouldStartBoost, startBoost, isBoosted, boostDeferringFailover, boostIdleExpired, stopBoost, lanesWithBoost, BOOST_IDLE_MS } from '@/utils/stallEscalation'
 import { alignEpisode, canAutoSwitch } from '@/utils/episodeAlign'
 import { useNetworkHint } from '@/composables/useNetworkHint'
 import { useLocalLikes } from '@/composables/useLocalLikes'
@@ -177,10 +178,20 @@ function bufferTierSelector(): { html: string; value: number; default: boolean }
   }))
 }
 
-const { autoPlayNext, setAutoPlayNext, setBufferTier } = useWebSettings()
+/** 卡顿自动并行缓冲是否正在生效（由下方「卡顿看门狗」的状态机置位；见 utils/stallEscalation）。
+ *  必须在 usePlayer(...) 调用前声明 —— prefetchLanes 是它的入参（TDZ）。 */
+const laneBoost = ref(false)
+/** 传给 usePlayer 的预取路数：用户档位映射的路数，并行缓冲期至少 2 路（只抬不降） */
+const prefetchLanes = computed(() => lanesWithBoost(prefetchLanesFor(bufferTier.value), laneBoost.value))
+
+const { autoPlayNext, setAutoPlayNext, setBufferTier, autoParallelBuffer, setAutoParallelBuffer } = useWebSettings()
 /** 切换自动连播并持久化 */
 function toggleAutoPlayNext(): void {
   setAutoPlayNext(!autoPlayNext.value)
+}
+/** 切换「卡顿自动并行缓冲」（播放器设置面板开关）并持久化 */
+function toggleAutoParallelBuffer(): void {
+  setAutoParallelBuffer(!autoParallelBuffer.value)
 }
 /** 视频源错误提示文本 */
 const videoErrorMsg = ref<string>('')
@@ -824,6 +835,8 @@ const {
   // 弱网友好默认: preload metadata 而非 auto, 起播更快; 弱网时启用 hls.js 低带宽预设
   preload: bufferPreset.value.preload,
   lowBandwidth: isSlowNetwork.value,
+  // 卡顿自动并行缓冲：路数覆写（平时 = 档位路数；并行缓冲期至少 2 路）
+  prefetchLanes,
   // I-018: 控制条「下一集」图标入口(所有模式注册; 移动端非全屏由 CSS 隐藏, 见 .jc-player--mobile)
   nextEpisode: { onClick: () => playNext(undefined) },
   // 方案 §C7: 控制条「选集」按钮(右侧区列表图标) → 打开 Teleport 全屏选集面板。
@@ -876,6 +889,18 @@ const {
           selector: bufferTierSelector()
         } as Parameters<typeof updateSettings>[0])
         return bufferPreset.value.label
+      }
+    },
+    {
+      // 卡顿自动并行缓冲（2026-12-28）：短时间多次卡顿 → 自动抬预取路数；此处可手动关
+      name: 'jc-auto-parallel-switch',
+      html: '自动并行缓冲',
+      icon: NEXTTV_PARALLEL_SVG,
+      tooltip: autoParallelBuffer.value ? '已开启' : '已关闭',
+      switch: autoParallelBuffer.value,
+      onSwitch: () => {
+        toggleAutoParallelBuffer()
+        return autoParallelBuffer.value
       }
     },
     {
@@ -1042,6 +1067,11 @@ watch(adFilter, (v) => {
 }, { flush: 'post' })
 watch(autoPlayNext, (v) => {
   updateSettings({ name: 'jc-autoplay-switch', switch: v, tooltip: v ? '已开启' : '已关闭' })
+}, { flush: 'post' })
+watch(autoParallelBuffer, (v) => {
+  updateSettings({ name: 'jc-auto-parallel-switch', switch: v, tooltip: v ? '已开启' : '已关闭' })
+  // 手动关掉 → 立刻退出并行缓冲（不等空闲超时），回到用户档位路数
+  if (!v && laneBoost.value) endLaneBoost()
 }, { flush: 'post' })
 
 /**
@@ -1697,6 +1727,8 @@ function selectEpisode(payload: { sourceId: string; episodeIndex: number; resume
 
   // 用户切换源/集, 视为新的尝试, 重置错误重试计数
   resetRetry()
+  // 卡顿升级状态随切集/切源归零（新源重新攒卡顿计数；并行缓冲若在生效一并退出）
+  resetStallEscalation()
   // 切集互斥: 从这里开始到新片源就绪前, 忽略一切自动切集(见 switchInFlight 注释)。
   // 手动切集总是放行(重新进入互斥窗口), 仅自动入口在窗口内被 playNextAuto 拦截。
   switchInFlight = true
@@ -2139,7 +2171,12 @@ function resetRetry(): void {
  * 走 changeSource 的历史进度/播放头续播): 有显著更快(省 40%+)的线路才换,
  * 否则继续缓冲 —— 盲轮换去一个同样慢的源只是换一种卡。
  * 守卫/阈值/上限/选目标都在 utils/stallFailover 纯函数里(有单测)。
- * 测速表没数据时先静默补测一轮再评估(单飞, 结果不打扰用户)。 */
+ * 测速表没数据时先静默补测一轮再评估(单飞, 结果不打扰用户)。
+ *
+ * 2026-12-28 加了一级前置「卡顿升级」(utils/stallEscalation, 有单测):
+ *   短时间多次「停下来加载」(每次都不足 12s, 看门狗不触发) → 自动并行缓冲(laneBoost
+ *   → 预取路数抬到至少 2 路) → 观察期 BOOST_GRACE_MS 内**不换源** → 观察期后仍卡
+ *   才走上面的换源逻辑 → 一段时间不卡了自动退出并行缓冲。可在播放器设置里手关。 */
 const stallFailoverCount = ref(0)
 let stallTimer: number | undefined
 let stallSince = 0
@@ -2163,16 +2200,85 @@ function resetStallWatchdog(): void {
   lastStallFailoverAt = 0
 }
 
+/* ---- 卡顿升级（并行缓冲阶梯）---- 状态机在 utils/stallEscalation；这里只接线。
+ * 注意：escalation 的计数**不能**跟着 resetStallWatchdog 归零 —— 后者挂在 canplay 上
+ *（每次缓冲恢复都会 canplay），那样"多次卡顿"永远攒不够。切集/切源另走 resetStallEscalation。 */
+let escalation = createEscalation()
+let boostIdleTimer: number | undefined
+
+function clearBoostIdleTimer(): void {
+  if (boostIdleTimer !== undefined) {
+    window.clearTimeout(boostIdleTimer)
+    boostIdleTimer = undefined
+  }
+}
+
+/** 结束并行缓冲：路数回档位值、状态归零（空闲超时 / 用户手关 / 切集） */
+function endLaneBoost(): void {
+  clearBoostIdleTimer()
+  escalation = stopBoost()
+  laneBoost.value = false
+}
+
+/** 切集 / 切源：卡顿升级状态整体归零（新源重新攒计数） */
+function resetStallEscalation(): void {
+  endLaneBoost()
+}
+
+/** 并行缓冲空闲计时：距上次卡顿满 BOOST_IDLE_MS → 自动退出（重新武装 = 每次新卡顿调一次） */
+function armBoostIdleTimer(): void {
+  clearBoostIdleTimer()
+  boostIdleTimer = window.setTimeout(() => {
+    boostIdleTimer = undefined
+    if (!boostIdleExpired(escalation, Date.now())) return
+    escalation = stopBoost()
+    laneBoost.value = false
+    telemetry.track('action', { category: 'stall', action: 'parallel-end', label: currentSourceId.value })
+  }, BOOST_IDLE_MS)
+}
+
+/** 记录一次「卡顿起始」并按阶梯决定是否升级为并行缓冲。
+ *  起播缓冲 / 暂停 / 拖动 / 切源互斥窗口内不计（那些不是「播着又停下来」）。 */
+function noteStallForEscalation(): void {
+  const v = player.value?.video
+  if (!v || v.paused || v.seeking || switchInFlight) return
+  if (playerCurrentTime.value <= 0) return // 还没真正播起来 → 起播缓冲，不算
+  const now = Date.now()
+  escalation = noteStallOnset(escalation, now)
+  if (isBoosted(escalation)) {
+    armBoostIdleTimer() // 仍在卡 → 续期空闲计时
+    return
+  }
+  if (!autoParallelBuffer.value) return // 用户在播放器设置里关了 → 不自动开
+  if (!shouldStartBoost(escalation)) return
+  escalation = startBoost(escalation, now)
+  laneBoost.value = true
+  armBoostIdleTimer()
+  telemetry.track('action', {
+    category: 'stall',
+    action: 'parallel-boost',
+    label: currentSourceId.value,
+    value: escalation.onsets.length
+  })
+  toast('info', '检测到连续卡顿，已开启并行缓冲')
+}
+
 watch(buffering, (b) => {
   // buffering=true(video:waiting) 开始计时; false(canplay/playing) 清表重计
   clearStallTimer()
   if (!b) return
   stallSince = Date.now()
+  noteStallForEscalation()
   stallTimer = window.setTimeout(onStallFire, STALL_THRESHOLD_MS)
 })
 
 async function onStallFire(): Promise<void> {
   if (!player.value?.video) return
+  // 并行缓冲观察期：先不换源，给「并行补缓冲」一次机会；过了观察期仍卡 → 走原换源逻辑
+  if (boostDeferringFailover(escalation, Date.now())) {
+    telemetry.track('action', { category: 'stall', action: 'parallel-defer', label: currentSourceId.value })
+    return
+  }
   const buildCtx = () => {
     const v = player.value?.video
     if (!v) return null
@@ -2248,7 +2354,10 @@ async function onStallFire(): Promise<void> {
   }
 }
 
-onScopeDispose(() => clearStallTimer())
+onScopeDispose(() => {
+  clearStallTimer()
+  clearBoostIdleTimer()
+})
 
 function handleVideoError(fromDeferred = false): void {
   if (!detail.value) return

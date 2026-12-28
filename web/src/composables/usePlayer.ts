@@ -102,6 +102,12 @@ export interface UsePlayerOptions {
    * (移动端屏幕小、操作习惯不同, 这两个功能极少使用且占用控制条空间)。
    */
   isMobile?: boolean
+  /**
+   * 预取路数（响应式覆盖，2026-12-28）。不传 = 按缓冲档位查 PREFETCH_LANES_BY_TIER。
+   * 播放页「卡顿自动并行缓冲」用它临时把路数抬到 2 路（见 utils/stallEscalation）。
+   * 传了它以后，档位本身的 hls 缓冲深度仍随 bufferTier 变，只是预取路数改由调用方决定。
+   */
+  prefetchLanes?: Ref<number> | number
 }
 
 export type PlayerEventName =
@@ -265,6 +271,9 @@ export const NEXTTV_AD_SVG =
 /** 自动连播图标 SVG(nextTV 无此项, 按 nextTV 图标写法自绘: 圆环+播放三角) */
 export const NEXTTV_AUTOPLAY_SVG =
   '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 20C16.4 20 20 16.4 20 12C20 7.6 16.4 4 12 4C7.6 4 4 7.6 4 12C4 16.4 7.6 20 12 20ZM12 22C6.5 22 2 17.5 2 12C2 6.5 6.5 2 12 2C17.5 2 22 6.5 22 12C22 17.5 17.5 22 12 22ZM10.1 7.5L16.5 12L10.1 16.5V7.5Z" fill="currentColor"/></svg>'
+/** 自动并行缓冲图标 SVG（自绘：两路并行推进的条） */
+export const NEXTTV_PARALLEL_SVG =
+  '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h8v3.5H3V6ZM3 14.5h5V18H3v-3.5ZM14 6h7v3.5h-7V6ZM11 14.5h10V18H11v-3.5Z" fill="currentColor"/></svg>'
 
 /** 创建「下一集」图标按钮内容节点(nextTV 原样 SVG 字符串 → DOM)。 */
 function buildNextEpisodeButton(): HTMLElement {
@@ -653,9 +662,17 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
       // 只有 no-store 才自我禁用。锚点必须是 FRAG_LOADING（加载前线），不能用 FRAG_CHANGED
       //（播放位置永远在缓冲区后面，会白下已缓冲的分片 —— 2026-11-25 线上踩过）。
       // 档位 → 预取路数，见模块级 PREFETCH_LANES_BY_TIER；深度由「路数 × 60 s ÷ 分片时长」算。
+      // 生效预取路数: 有 prefetchLanes 覆写（卡顿自动并行缓冲）用覆写值, 否则按档位表。
+      const lanesNow = (): number => {
+        if (opts.prefetchLanes !== undefined) {
+          const v = unwrap(opts.prefetchLanes)
+          if (typeof v === 'number') return Math.max(0, Math.trunc(v))
+        }
+        return prefetchLanesFor(bufferTier.value)
+      }
       const prefetcher = createSegmentPrefetcher({
         ahead: 0, // 保底值：拿不到分片时长时才用，正常由 secondsPerLane 换算
-        maxInflight: prefetchLanesFor(bufferTier.value),
+        maxInflight: lanesNow(),
         secondsPerLane: SECONDS_PER_LANE
       })
       // 评审：hls 有多条销毁路径（本文件 hooks、loadInternal 的 staleHls、错误恢复等），
@@ -680,8 +697,12 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
         video.removeEventListener('playing', resumePrefetch)
         video.removeEventListener('canplay', resumePrefetch)
       }
+      // 档位/路数覆写切换即时生效（下方 watch 创建）—— 销毁时一并解绑，避免旧会话 watch 泄漏
+      let stopLanesWatch: (() => void) | undefined
       hls.on(Hls.Events.DESTROYING, () => {
         detachPrefetchPause()
+        stopLanesWatch?.()
+        stopLanesWatch = undefined
         prefetcher.destroy()
         // 销毁时撤掉指标出口，避免下次 init 前读到上一会话的陈旧数字
         try {
@@ -701,15 +722,18 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
         /* 静默：极简环境（无 window）下不影响播放 */
       }
 
-      // 档位切换即时生效：hls.js 每个分片都会读最新 config，无需重建实例
-      watch(bufferTier, () => {
-        const bp = hlsBufferParams(lowBw)
-        hls.config.maxBufferLength = bp.max
-        hls.config.maxMaxBufferLength = bp.maxMax
-        // 只调 setMaxInflight：深度由路数推导（内部会 computeAhead + pump）。
-        // 不能调 setAhead(0)，那会把 ahead 直接置 0 ⇒ 预取被关掉。
-        prefetcher.setMaxInflight(prefetchLanesFor(bufferTier.value))
-      })
+      // 档位（或 prefetchLanes 覆写）切换即时生效：hls.js 每个分片都会读最新 config，无需重建实例
+      stopLanesWatch = watch(
+        [bufferTier, () => (opts.prefetchLanes === undefined ? 0 : unwrap(opts.prefetchLanes))],
+        () => {
+          const bp = hlsBufferParams(lowBw)
+          hls.config.maxBufferLength = bp.max
+          hls.config.maxMaxBufferLength = bp.maxMax
+          // 只调 setMaxInflight：深度由路数推导（内部会 computeAhead + pump）。
+          // 不能调 setAhead(0)，那会把 ahead 直接置 0 ⇒ 预取被关掉。
+          prefetcher.setMaxInflight(lanesNow())
+        }
+      )
       let prefetchFragments: { url: string; duration?: number }[] = []
       hls.on(Hls.Events.LEVEL_LOADED, (_e, data) => {
         try {
