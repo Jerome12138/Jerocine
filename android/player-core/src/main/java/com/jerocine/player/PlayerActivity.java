@@ -2039,7 +2039,7 @@ private static String failedRequestUrl(Throwable error) {
         final int curEp = session.player != null ? session.player.getCurrentMediaItemIndex() : 0;
         final String probedFilmId = filmId();
         final List<String> curTitles = session.sourceList.get(session.currentSourceIndex).titles;
-        SourceProbeHelper.probe(sources, curEp, curTitles, results -> {
+        SourceProbeHelper.probe(sources, curEp, curTitles, session.currentSourceIndex, results -> {
             manualProbeInFlight = false;
             if (isFinishing() || isDestroyed()) return;
             lastProbeResults = results;
@@ -2119,7 +2119,7 @@ private static String failedRequestUrl(Throwable error) {
         // probe() 立即返回(整批在后台编排线程 jc-source-probe 上跑, 终审修复):
         // 主线程此处不做任何网络等待; 完成回调 post 回主线程(onSourceProbeDone)。
         SourceProbeHelper.probe(sources, curEp, session.sourceList.get(session.currentSourceIndex).titles,
-                results -> {
+                session.currentSourceIndex, results -> {
                     onSourceProbeDone(probedFilmId, results);
                     reportSourceSpeeds(sources, results);
                 });

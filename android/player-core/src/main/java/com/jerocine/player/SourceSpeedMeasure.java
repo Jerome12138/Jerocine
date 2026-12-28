@@ -32,6 +32,29 @@ public final class SourceSpeedMeasure {
     }
 
     /**
+     * 探测顺序（2026-12-29 用户口径, 同 web {@code orderSourcesForMeasure}）：**当前源排最后**。
+     *
+     * <p>当前源正在前台播放/缓冲，测它（下 256KB）会与视频缓冲抢同一条链路 → 延后到其它源都
+     * 测完再测；其它源与当前源带宽各自独立（瓶颈在源侧不在端侧网速），无需错峰。
+     *
+     * @param count        源总数
+     * @param currentIndex 当前播放源下标（越界/负数 = 没有当前源 → 原序）
+     * @return 长度 count 的下标数组：非当前源保持原序在前，当前源在最后
+     */
+    public static int[] probeOrder(int count, int currentIndex) {
+        if (count <= 0) return new int[0];
+        boolean hasCur = currentIndex >= 0 && currentIndex < count;
+        int[] out = new int[count];
+        int k = 0;
+        for (int i = 0; i < count; i++) {
+            if (hasCur && i == currentIndex) continue;
+            out[k++] = i;
+        }
+        if (hasCur) out[k] = currentIndex;
+        return out;
+    }
+
+    /**
      * 把「读到的采样字节耗时」折算成「每 5 秒内容需要多少 ms 下载完」（越小越有余量）。
      *
      * @param elapsedMs  读采样字节的实际耗时（ms）

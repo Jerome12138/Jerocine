@@ -112,10 +112,13 @@ final class SourceProbeHelper {
      *
      * @param sources        源快照(调用方在排程时刻拷贝; 本类只读)
      * @param currentEpisode 当前集号(每源按切源钳位口径换算将播集)
+     * @param currentSourceIndex 当前播放源下标(-1=未知): 该源排到最后测 —— 它正被前台播放
+     *                     占用, 测它(下 256KB)会与视频缓冲抢带宽(2026-12-29 口径, 同 web);
+     *                     其余源与它带宽各自独立, 无需错峰
      * @param callback       主线程回调
      */
     static void probe(List<PlayerSession.SourceData> sources, int currentEpisode,
-                      List<String> curTitles,
+                      List<String> curTitles, int currentSourceIndex,
                       Callback callback) {
         final List<PlayerSession.SourceData> srcs =
                 (sources == null) ? new ArrayList<>() : sources;
@@ -126,13 +129,14 @@ final class SourceProbeHelper {
         // 一次性编排线程(命名对齐 jc-prefetch 惯例): run() 结束线程即终止, 无跨批共享;
         // 进程级节流(SourceProbeThrottle)保证其触发频率 ≤ 1 次/30 分钟, 无线程堆积面
         Thread orchestrator = new Thread(
-                () -> runBatch(srcs, currentEpisode, curTitles, callback), "jc-source-probe");
+                () -> runBatch(srcs, currentEpisode, curTitles, currentSourceIndex, callback),
+                "jc-source-probe");
         orchestrator.start();
     }
 
     /** 整批执行(后台编排线程): 提交全部单源任务 → get 汇总 → 回收池/client → post 主线程。 */
     private static void runBatch(List<PlayerSession.SourceData> sources, int currentEpisode,
-                                 List<String> curTitles,
+                                 List<String> curTitles, int currentSourceIndex,
                                  Callback callback) {
         final List<SourceSpeedRanker.Result> results = new ArrayList<>();
         final OkHttpClient client = buildClient();
@@ -141,23 +145,31 @@ final class SourceProbeHelper {
         final ExecutorService pool =
                 Executors.newFixedThreadPool(Math.min(parallel, sources.size()));
         try {
+            boolean hasCur = currentSourceIndex >= 0 && currentSourceIndex < sources.size();
+            // 2026-12-29: 当前源排最后（SourceSpeedMeasure.probeOrder）—— 先跑完其余源,
+            // 再单独提交当前源（两段式, 保证它确实是最后一个测的, 不与前台播放抢带宽）
+            int[] order = SourceSpeedMeasure.probeOrder(sources.size(), currentSourceIndex);
+            int othersCount = hasCur ? order.length - 1 : order.length;
+            SourceSpeedRanker.Result[] byIdx = new SourceSpeedRanker.Result[sources.size()];
             List<Future<SourceSpeedRanker.Result>> futures = new ArrayList<>();
-            for (int i = 0; i < sources.size(); i++) {
-                final int idx = i;
+            for (int k = 0; k < othersCount; k++) {
+                final int idx = order[k];
                 futures.add(pool.submit(
                         () -> probeOne(client, sources.get(idx), idx, currentEpisode, curTitles)));
             }
             // 每任务受「清单 6s + 分片 8s」预算硬约束, get 超时纯防御(超时按失败源入列, 不拖死整批)
-            for (int i = 0; i < futures.size(); i++) {
-                SourceSpeedRanker.Result r;
-                try {
-                    r = futures.get(i).get(PROBE_BUDGET_MS + SEGMENT_BUDGET_MS + 4_000L,
-                            TimeUnit.MILLISECONDS);
-                } catch (Exception e) {
-                    Log.w(TAG, "probe future timeout/cancel, source=" + i, e);
-                    r = new SourceSpeedRanker.Result(i, false, -1L);
-                }
-                results.add(r);
+            for (int k = 0; k < futures.size(); k++) {
+                int idx = order[k];
+                byIdx[idx] = awaitProbe(futures.get(k), idx);
+            }
+            if (hasCur) {
+                final int idx = currentSourceIndex;
+                Future<SourceSpeedRanker.Result> f = pool.submit(
+                        () -> probeOne(client, sources.get(idx), idx, currentEpisode, curTitles));
+                byIdx[idx] = awaitProbe(f, idx);
+            }
+            for (int i = 0; i < sources.size(); i++) {
+                results.add(byIdx[i] != null ? byIdx[i] : new SourceSpeedRanker.Result(i, false, -1L));
             }
         } catch (Throwable t) {
             // 兜底: 编排线程上的任何意外(理论只剩 client/pool 装配)也不吞回调 ——
@@ -174,6 +186,17 @@ final class SourceProbeHelper {
             }
         }
         postToMain(callback, results);
+    }
+
+    /** 等一个源任务：get 超时纯防御（按失败源入列, 不拖死整批）。 */
+    private static SourceSpeedRanker.Result awaitProbe(
+            Future<SourceSpeedRanker.Result> f, int sourceIndex) {
+        try {
+            return f.get(PROBE_BUDGET_MS + SEGMENT_BUDGET_MS + 4_000L, TimeUnit.MILLISECONDS);
+        } catch (Exception e) {
+            Log.w(TAG, "probe future timeout/cancel, source=" + sourceIndex, e);
+            return new SourceSpeedRanker.Result(sourceIndex, false, -1L);
+        }
     }
 
     /**

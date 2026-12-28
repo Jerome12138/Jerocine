@@ -1,5 +1,6 @@
 package com.jerocine.player;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
@@ -66,5 +67,20 @@ public class SourceSpeedMeasureTest {
         assertEquals("1.0s", SourceSpeedMeasure.label(5000L));
         assertEquals("1.3s", SourceSpeedMeasure.label(6526L));
         assertEquals("999ms", SourceSpeedMeasure.label(4995L));
+    }
+
+    // 2026-12-29 当前源延后测速: 非当前源保持原序在前, 当前源排最后
+    @Test
+    public void probeOrder_currentLast() {
+        assertArrayEquals(new int[]{0, 1, 3, 2}, SourceSpeedMeasure.probeOrder(4, 2));
+        assertArrayEquals(new int[]{1, 2, 3, 0}, SourceSpeedMeasure.probeOrder(4, 0));
+        assertArrayEquals(new int[]{0, 1, 2}, SourceSpeedMeasure.probeOrder(3, 2));
+    }
+
+    @Test
+    public void probeOrder_noCurrentKeepsOriginalOrder() {
+        assertArrayEquals(new int[]{0, 1, 2}, SourceSpeedMeasure.probeOrder(3, -1));
+        assertArrayEquals(new int[]{0, 1, 2}, SourceSpeedMeasure.probeOrder(3, 9));
+        assertEquals(0, SourceSpeedMeasure.probeOrder(0, 0).length);
     }
 }
