@@ -10,51 +10,79 @@ import org.junit.Test
 /** 更新决策真值表（M4 Task 22）。纯函数，不依赖 Android/网络。 */
 class UpdateDecisionTest {
 
-    private fun v(code: Long, force: Boolean = false, apkUrl: String = "https://x/a.apk") =
-        AppVersion(versionCode = code, versionName = "1.1.$code", apkUrl = apkUrl, force = force)
+    private fun v(
+        code: Long,
+        force: Boolean = false,
+        apkUrl: String = "https://x/a.apk",
+        name: String = "1.2.0",
+    ) = AppVersion(versionCode = code, versionName = name, apkUrl = apkUrl, force = force)
 
     @Test
     fun equalVersionDoesNotPrompt() {
-        assertFalse(UpdateDecider.decide(1137, v(1137)).available)
+        assertFalse(UpdateDecider.decide(1234, v(1234), currentVersionName = "1.2.0").available)
     }
 
     @Test
     fun olderServerVersionDoesNotPrompt() {
-        assertFalse(UpdateDecider.decide(1137, v(1100)).available)
+        assertFalse(
+            UpdateDecider.decide(1234, v(1100, name = "1.1.0"), currentVersionName = "1.2.0").available
+        )
     }
 
     @Test
     fun newerVersionPromptsNotForced() {
-        val d = UpdateDecider.decide(1137, v(1138))
+        val d = UpdateDecider.decide(1234, v(1235, name = "1.2.1"), currentVersionName = "1.2.0")
         assertTrue(d.available)
         assertFalse(d.force)
     }
 
     @Test
     fun forcedVersionPromptsForcedAndBypassesIgnore() {
-        val d = UpdateDecider.decide(1137, v(1138, force = true), ignoredVersionCode = 1138)
+        val d = UpdateDecider.decide(
+            1234,
+            v(1235, force = true, name = "1.2.1"),
+            ignoredVersionCode = 1235,
+            currentVersionName = "1.2.0",
+        )
         assertTrue(d.available)
         assertTrue(d.force)
     }
 
     @Test
     fun ignoredSameVersionSuppressed() {
-        assertFalse(UpdateDecider.decide(1137, v(1138), ignoredVersionCode = 1138).available)
+        assertFalse(
+            UpdateDecider.decide(
+                1234,
+                v(1235, name = "1.2.1"),
+                ignoredVersionCode = 1235,
+                currentVersionName = "1.2.0",
+            ).available
+        )
     }
 
     @Test
     fun manualCheckBypassesIgnore() {
-        assertTrue(UpdateDecider.decide(1137, v(1138), ignoredVersionCode = 1138, manual = true).available)
+        assertTrue(
+            UpdateDecider.decide(
+                1234,
+                v(1235, name = "1.2.1"),
+                ignoredVersionCode = 1235,
+                manual = true,
+                currentVersionName = "1.2.0",
+            ).available
+        )
     }
 
     @Test
     fun blankApkUrlDoesNotPrompt() {
-        assertFalse(UpdateDecider.decide(1137, v(1138, apkUrl = "")).available)
+        assertFalse(
+            UpdateDecider.decide(1234, v(1235, apkUrl = "", name = "1.2.1"), currentVersionName = "1.2.0").available
+        )
     }
 
     @Test
     fun nullVersionDoesNotPrompt() {
-        assertFalse(UpdateDecider.decide(1137, null).available)
+        assertFalse(UpdateDecider.decide(1234, null, currentVersionName = "1.2.0").available)
     }
 
     // ---- 2026-12-28：版本号 + 构建号一起判 ----
@@ -99,8 +127,8 @@ class UpdateDecisionTest {
     }
 
     @Test
-    fun unparsableCurrentVersionNameFallsBackToCode() {
-        // 老包 versionName 为空 / 带后缀（解析不了）→ 退回只看构建号
+    fun unparsableCurrentVersionNameTreatedAsZero() {
+        // 老包 versionName 为空 / 带后缀（解析不了）→ 前三段按 000，只剩构建号参与比较
         val d = UpdateDecider.decide(
             1137,
             AppVersion(versionCode = 1138, versionName = "1.2.0", apkUrl = "https://x/a.apk"),
@@ -116,14 +144,29 @@ class UpdateDecisionTest {
     }
 
     @Test
-    fun compareVersionNamesSameAsWeb() {
-        // 与 web compareVersionNames 同口径：缺位按 0、允许 v 前缀、解析不了返回 null
-        assertEquals(0, UpdateDecider.compareVersionNames("1.2", "1.2.0"))
-        assertEquals(-1, UpdateDecider.compareVersionNames("1.1.9", "1.2.0"))
-        assertEquals(1, UpdateDecider.compareVersionNames("1.10.0", "1.9.9"))
-        assertEquals(-1, UpdateDecider.compareVersionNames("v1.0.0", "1.0.1"))
-        assertNull(UpdateDecider.compareVersionNames("abc", "1.2.0"))
-        assertNull(UpdateDecider.compareVersionNames("1.2.0", ""))
+    fun versionKeyPadsToFixedWidth() {
+        // 定宽补齐：版本号前三段各 3 位 + 构建号 4 位 → 13 位定宽数字串（与 web versionKey / 后端 versionkey 同口径）
+        assertEquals("0010020001234", VersionKey.of("1.2.0", 1234))
+        assertEquals("0010020001234", VersionKey.of("1.2", 1234)) // 缺位补 0
+        assertEquals("0010000000007", VersionKey.of("1", 7))
+        assertEquals("0010020010009", VersionKey.of(" v1.2.1 ", 9))
+        assertEquals("0000000001234", VersionKey.of("", 1234)) // 版本号解析不了 → 前三段 000
+        assertEquals("0000000000005", VersionKey.of("1.2.0-beta", 5))
+        assertEquals("0010020000009", VersionKey.of("1.2.0.5", 9)) // 超过 3 段只取前 3 段
+        assertEquals(VersionKey.KEY_LEN, VersionKey.of("1.2.0", 1234).length)
+    }
+
+    @Test
+    fun compareVersionByFixedWidthKey() {
+        assertEquals(0, VersionKey.compareVersion("1.2.0", 1234, "1.2.0", 1234))
+        assertEquals(-1, VersionKey.compareVersion("1.1.9", 9999, "1.2.0", 1000)) // 版本号小的更旧
+        assertEquals(1, VersionKey.compareVersion("1.2.0", 1001, "1.2.0", 1000)) // 同版本号 → 比构建号
+        assertEquals(1, VersionKey.compareVersion("1.10.0", 1, "1.9.9", 9999)) // 逐段比数字，不是字符串比
+        assertEquals(-1, VersionKey.compareVersion("", 1000, "1.2.0", 1000)) // 没版本号 → 000
+        // 溢出位宽（构建号 ≥ 10000）→ 退回逐段数字比，结论仍正确
+        assertEquals(1, VersionKey.compareVersion("1.2.0", 12345, "1.2.0", 9999))
+        assertEquals(-1, VersionKey.compareVersion("1.2.0", 12345, "1.3.0", 1))
+        assertNull(VersionKey.parseName("abc"))
     }
 
     @Test

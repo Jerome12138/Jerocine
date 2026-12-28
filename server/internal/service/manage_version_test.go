@@ -281,7 +281,7 @@ func TestUploadApkAcceptsParenFileName(t *testing.T) {
 func TestCreateVersionDeactivatesSameGroupOldActive(t *testing.T) {
 	ctx := context.Background()
 	repo := &fakeVersionRepo{actives: []entity.AppVersion{
-		{Id: 10, Channel: 0, Whitelist: entity.StringSlice{}, Active: true, VersionCode: 1200},
+		{Id: 10, Channel: 0, Whitelist: entity.StringSlice{}, Active: true, VersionName: "1.2.0", VersionCode: 1200},
 	}}
 	s := &ManageService{versions: repo}
 
@@ -298,8 +298,8 @@ func TestCreateVersionDeactivatesSameGroupOldActive(t *testing.T) {
 
 	// beta 带名单：只顶掉同名单组（11）的生效版本，不同名单组（12）不受影响
 	repo2 := &fakeVersionRepo{actives: []entity.AppVersion{
-		{Id: 11, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionCode: 1250},
-		{Id: 12, Channel: 1, Whitelist: entity.StringSlice{"10002"}, Active: true, VersionCode: 1250},
+		{Id: 11, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionName: "1.2.5", VersionCode: 1250},
+		{Id: 12, Channel: 1, Whitelist: entity.StringSlice{"10002"}, Active: true, VersionName: "1.2.5", VersionCode: 1250},
 	}}
 	s2 := &ManageService{versions: repo2}
 	if err := s2.CreateVersion(ctx, &entity.AppVersion{
@@ -371,9 +371,9 @@ func TestCreateVersionRejectsEmptyWhitelistOnBetaChannel(t *testing.T) {
 func TestCreateVersionStableDeactivatesLowerGray(t *testing.T) {
 	ctx := context.Background()
 	repo := &fakeVersionRepo{actives: []entity.AppVersion{
-		{Id: 30, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionCode: 1290},
-		{Id: 31, Channel: 1, Whitelist: entity.StringSlice{}, Active: true, VersionCode: 1300},        // 与全量同号 → 全量优先，失效
-		{Id: 32, Channel: 1, Whitelist: entity.StringSlice{"10002"}, Active: true, VersionCode: 1310}, // 比全量更新 → 保留
+		{Id: 30, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionName: "1.2.9", VersionCode: 1290},
+		{Id: 31, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionName: "1.3.0", VersionCode: 1300}, // 与全量同版本号同构建号 → 全量优先，失效
+		{Id: 32, Channel: 1, Whitelist: entity.StringSlice{"10002"}, Active: true, VersionName: "1.3.0", VersionCode: 1310}, // 同版本号、构建号更大 → 保留
 	}}
 	s := &ManageService{versions: repo}
 	if err := s.CreateVersion(ctx, &entity.AppVersion{
@@ -388,8 +388,8 @@ func TestCreateVersionStableDeactivatesLowerGray(t *testing.T) {
 
 	// beta 发版不顶 stable 的全量版本（只按组顶掉同名单的 beta 旧版）
 	repo2 := &fakeVersionRepo{actives: []entity.AppVersion{
-		{Id: 40, Channel: 0, Whitelist: entity.StringSlice{}, Active: true, VersionCode: 1200},
-		{Id: 41, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionCode: 1200},
+		{Id: 40, Channel: 0, Whitelist: entity.StringSlice{}, Active: true, VersionName: "1.2.0", VersionCode: 1200},
+		{Id: 41, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionName: "1.2.0", VersionCode: 1200},
 	}}
 	s2 := &ManageService{versions: repo2}
 	if err := s2.CreateVersion(ctx, &entity.AppVersion{
@@ -429,13 +429,13 @@ func TestCreateVersionStableDeactivatesGrayByVersionNameThenCode(t *testing.T) {
 // TestSetVersionActiveStableDeactivatesLowerGray 手动把一条 stable 版本设为生效时，同样把更低或同号的灰度版本顶失效。
 func TestSetVersionActiveStableDeactivatesLowerGray(t *testing.T) {
 	ctx := context.Background()
-	stable := &entity.AppVersion{Id: 50, Channel: 0, VersionCode: 1300, Active: false}
+	stable := &entity.AppVersion{Id: 50, Channel: 0, VersionName: "1.3.0", VersionCode: 1300, Active: false}
 	repo := &fakeVersionRepo{
 		byID: map[int64]*entity.AppVersion{50: stable},
 		actives: []entity.AppVersion{
-			{Id: 51, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionCode: 1290},
-			{Id: 52, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionCode: 1400},
-			{Id: 53, Channel: 1, Whitelist: entity.StringSlice{"10002"}, Active: true, VersionCode: 1300}, // 同号 → 全量优先
+			{Id: 51, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionName: "1.2.9", VersionCode: 1290},
+			{Id: 52, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionName: "1.4.0", VersionCode: 1400},
+			{Id: 53, Channel: 1, Whitelist: entity.StringSlice{"10002"}, Active: true, VersionName: "1.3.0", VersionCode: 1300}, // 同版本号同构建号 → 全量优先
 		},
 	}
 	s := &ManageService{versions: repo}
@@ -579,33 +579,6 @@ func TestLatestVersionPicksActiveVisible(t *testing.T) {
 	got = s2.LatestVersion(ctx, 0, 0)
 	if got.VersionCode != 1 || got.VersionName != "1.0.0" {
 		t.Fatalf("无生效版本应兜底 v1.0，got v=%d %s", got.VersionCode, got.VersionName)
-	}
-}
-
-// TestCompareVersionPair 统一口径（2026-12-28）：先比版本号，版本号相同或解析不了才比构建号。
-func TestCompareVersionPair(t *testing.T) {
-	cases := []struct {
-		an   string
-		ac   int
-		bn   string
-		bc   int
-		want int
-	}{
-		{"1.1.9", 9999, "1.2.0", 1000, -1}, // 版本号小的就算构建号大也旧
-		{"1.2.0", 1000, "1.1.9", 9999, 1},
-		{"1.2.0", 1000, "1.2.0", 1000, 0},
-		{"1.2.0", 1001, "1.2.0", 1000, 1}, // 版本号相同 → 比构建号
-		{"1.2.0", 999, "1.2.0", 1000, -1}, // 同上
-		{"1.2", 1000, "1.2.0", 1000, 0},   // 缺位按 0
-		{"v1.2.1", 1000, "1.2.0", 1000, 1},
-		{"", 1000, "1.2.0", 1000, 0}, // 解析不了 → 退回比构建号（同号 = 相等）
-		{"", 1000, "1.2.0", 999, 1},
-		{"abc", 1000, "1.2.0", 1000, 0},
-	}
-	for _, c := range cases {
-		if got := compareVersionPair(c.an, c.ac, c.bn, c.bc); got != c.want {
-			t.Fatalf("compareVersionPair(%q,%d,%q,%d)=%d want %d", c.an, c.ac, c.bn, c.bc, got, c.want)
-		}
 	}
 }
 
