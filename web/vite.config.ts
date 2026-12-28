@@ -49,12 +49,6 @@ export default defineConfig({
             target: process.env.JEROCINE_DEV_PROXY,
             changeOrigin: true,
             secure: false
-          },
-          // 旧 blob 前缀(迁移前存量 URL 仍在用), 与 filestore 同源静态托管
-          '/statics': {
-            target: process.env.JEROCINE_DEV_PROXY,
-            changeOrigin: true,
-            secure: false
           }
         }
       : {
@@ -64,10 +58,6 @@ export default defineConfig({
             rewrite: (path) => path.replace(/^\/api/, '')
           },
           '/filestore': {
-            target: 'http://127.0.0.1:3601',
-            changeOrigin: true
-          },
-          '/statics': {
             target: 'http://127.0.0.1:3601',
             changeOrigin: true
           }
@@ -119,7 +109,11 @@ export default defineConfig({
         globPatterns: ['index.html', 'assets/**/*.{js,css,svg,png,ico,woff2}'],
         // 导航命中 precache 的 index.html(不是 NetworkFirst); 新鲜度由 SW 更新通道保证
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        // 导航回退只给 SPA 路由用 —— **静态文件路径必须排除**（2026-12-28 实报）：
+        // 点开/地址栏打开 /apk/xxx.apk 是「导航请求」，被 SW 回成了 index.html（precache），
+        // 前端路由不认识 /apk/ → 显示站点的 404 页（「页面失踪了」）。
+        // /filestore/ 同理（blob 静态直服，不能回 index.html）。
+        navigateFallbackDenylist: [/^\/api\//, /^\/apk\//, /^\/filestore\//],
         // 不做 API/字体 runtimeCaching: 字体外链已删除(§5.2), API 一律走网络不缓存。
         // 但静态资源要留一条运行时缓存(2026-11-02 改 NetworkFirst): 未被 precache 的资产
         // (见下方 globIgnores)在首次加载后把自身存进 Cache Storage, 二次启动弱网/离线时回退缓存。

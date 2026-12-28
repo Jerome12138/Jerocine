@@ -21,7 +21,8 @@ func SetBase(b string) { base = b }
 func Base() string { return base }
 
 // legacyPrefixes 历史/过渡前缀: 写入时若遇到这些根相对前缀, 一并剥成裸 key。
-var legacyPrefixes = []string{"/api/upload/", "/filestore/", "/statics/"}
+// 2026-12-28 用户：不再兼顾更早的 /statics/ 历史前缀（该目录线上已不提供）。
+var legacyPrefixes = []string{"/api/upload/", "/filestore/"}
 
 // Resolve 存储值(裸 key 或外链) → 对外 URL。
 func Resolve(v string) string {

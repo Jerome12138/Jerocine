@@ -56,7 +56,7 @@ pnpm exec playwright show-report
 
 dev server 由 playwright `webServer` 自动拉起，API 请求经 vite proxy（见 `vite.config.ts`
 `server.proxy`）转发到本地后端 `127.0.0.1:3601`（可用 `JEROCINE_DEV_PROXY` 覆盖目标）。
-`/filestore`、`/statics`（后端下发的根相对图片/静态资源）同样必须转发——线上由 nginx 直服，
+`/filestore`（后端下发的根相对图片/静态资源）同样必须转发——线上由 nginx 直服，
 dev server 不转发会命中 SPA 回退（200 text/html）→ 首屏 hero 大图等裂图、按图比例算的 hero 几何错位。
 
 ## helpers 用法
