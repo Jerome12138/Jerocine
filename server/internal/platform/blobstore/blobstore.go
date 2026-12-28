@@ -43,8 +43,13 @@ func NewLocal(dir, baseURL string) BlobStore {
 	}
 }
 
-// objectKeyRe 严格白名单: 仅允许字母数字与 . _ / -。
-var objectKeyRe = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
+// objectKeyRe 严格白名单: 仅允许字母数字与 . _ / - 以及圆括号。
+//
+// <p>圆括号（2026-12-28）：APK 发版产物名带构建号括号 `Jerocine-TV-v1.2.0(1234).apk`，
+// 管理端上传接口拿原文件名直接当对象 key → 括号被白名单拒掉，报 `blobstore: invalid object key`。
+// 括号在 URL path 里合法（RFC 3986 sub-delims），nginx 也能直服；放行它不动其它校验
+// （仍是相对 key、拒 `..`、canonical 前缀包含校验）。
+var objectKeyRe = regexp.MustCompile(`^[A-Za-z0-9._()/-]+$`)
 
 // resolvePath 规范化 objectKey 并做包含性校验, 防路径穿越(黑名单 ".." 不可靠, 改用 canonical + 前缀校验)。
 func (s *localStore) resolvePath(objectKey string) (string, error) {

@@ -3,11 +3,14 @@ package service
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"server/internal/domain"
 	"server/internal/domain/entity"
 	"server/internal/domain/repository"
+	"server/internal/platform/blobstore"
 )
 
 // fakeVersionRepo 只实现本用例用到的两个方法（其余留空实现，接口由编译器校验）。
@@ -206,5 +209,28 @@ func TestListVersionsAllAbsoluteDoesNotQuerySite(t *testing.T) {
 	}
 	if site.gets != 0 {
 		t.Fatalf("全是绝对地址时不该查站点配置，实际 Get=%d 次", site.gets)
+	}
+}
+
+// TestUploadApkAcceptsParenFileName 发版包名带括号（Jerocine-TV-v1.2.0(1234).apk）。
+//
+// 2026-12-27 线上实测：管理端上传接口拿原文件名当 blob key，
+// blobstore 的 object key 白名单只允许 [A-Za-z0-9._/-]，括号被拒 → 上传 500
+// `blobstore: invalid object key`，页面上「上传失败」。
+// 这里锁住「括号文件名能存，且返回 /filestore/apk/... 可下载地址」。
+func TestUploadApkAcceptsParenFileName(t *testing.T) {
+	dir := t.TempDir()
+	s := &ManageService{blob: blobstore.NewLocal(dir, "/filestore/")}
+	zipHead := []byte{0x50, 0x4b, 0x03, 0x04, 0x14, 0x00}
+
+	got, err := s.UploadApk(context.Background(), "Jerocine-TV-v1.2.0(1234).apk", zipHead)
+	if err != nil {
+		t.Fatalf("带括号的发版包名应能上传，got err=%v", err)
+	}
+	if got != "/filestore/apk/Jerocine-TV-v1.2.0(1234).apk" {
+		t.Fatalf("返回地址 = %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "apk", "Jerocine-TV-v1.2.0(1234).apk")); err != nil {
+		t.Fatalf("文件没落盘: %v", err)
 	}
 }

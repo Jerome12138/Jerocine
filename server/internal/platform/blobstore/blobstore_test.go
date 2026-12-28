@@ -15,7 +15,11 @@ func TestResolvePath_RejectsTraversal(t *testing.T) {
 			t.Fatalf("expected reject for %q", k)
 		}
 	}
-	good := []string{"poster/1.jpg", "a/b/c.png", "v_1.2.3.apk"}
+	good := []string{
+		"poster/1.jpg", "a/b/c.png", "v_1.2.3.apk",
+		// 2026-12-28：发版 APK 的产物名带构建号括号，管理端上传接口原名当 key → 必须放行
+		"apk/Jerocine-TV-v1.2.0(1234).apk",
+	}
 	for _, k := range good {
 		if _, err := s.resolvePath(k); err != nil {
 			t.Fatalf("expected accept for %q, got %v", k, err)
