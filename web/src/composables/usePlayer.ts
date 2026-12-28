@@ -104,7 +104,7 @@ export interface UsePlayerOptions {
   isMobile?: boolean
   /**
    * 预取路数（响应式覆盖，2026-12-28）。不传 = 按缓冲档位查 PREFETCH_LANES_BY_TIER。
-   * 播放页「卡顿自动并行缓冲」用它临时把路数抬到 2 路（见 utils/stallEscalation）。
+   * 播放页「卡顿自动并行缓存」用它临时把路数抬到 2 路（见 utils/stallEscalation）。
    * 传了它以后，档位本身的 hls 缓冲深度仍随 bufferTier 变，只是预取路数改由调用方决定。
    */
   prefetchLanes?: Ref<number> | number
@@ -271,7 +271,7 @@ export const NEXTTV_AD_SVG =
 /** 自动连播图标 SVG(nextTV 无此项, 按 nextTV 图标写法自绘: 圆环+播放三角) */
 export const NEXTTV_AUTOPLAY_SVG =
   '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 20C16.4 20 20 16.4 20 12C20 7.6 16.4 4 12 4C7.6 4 4 7.6 4 12C4 16.4 7.6 20 12 20ZM12 22C6.5 22 2 17.5 2 12C2 6.5 6.5 2 12 2C17.5 2 22 6.5 22 12C22 17.5 17.5 22 12 22ZM10.1 7.5L16.5 12L10.1 16.5V7.5Z" fill="currentColor"/></svg>'
-/** 自动并行缓冲图标 SVG（自绘：两路并行推进的条） */
+/** 自动并行缓存图标 SVG（自绘：两路并行推进的条） */
 export const NEXTTV_PARALLEL_SVG =
   '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h8v3.5H3V6ZM3 14.5h5V18H3v-3.5ZM14 6h7v3.5h-7V6ZM11 14.5h10V18H11v-3.5Z" fill="currentColor"/></svg>'
 
@@ -662,7 +662,7 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
       // 只有 no-store 才自我禁用。锚点必须是 FRAG_LOADING（加载前线），不能用 FRAG_CHANGED
       //（播放位置永远在缓冲区后面，会白下已缓冲的分片 —— 2026-11-25 线上踩过）。
       // 档位 → 预取路数，见模块级 PREFETCH_LANES_BY_TIER；深度由「路数 × 60 s ÷ 分片时长」算。
-      // 生效预取路数: 有 prefetchLanes 覆写（卡顿自动并行缓冲）用覆写值, 否则按档位表。
+      // 生效预取路数: 有 prefetchLanes 覆写（卡顿自动并行缓存）用覆写值, 否则按档位表。
       const lanesNow = (): number => {
         if (opts.prefetchLanes !== undefined) {
           const v = unwrap(opts.prefetchLanes)
@@ -678,29 +678,13 @@ export function usePlayer(opts: UsePlayerOptions): UsePlayerReturn {
       // 评审：hls 有多条销毁路径（本文件 hooks、loadInternal 的 staleHls、错误恢复等），
       // 逐条手挂必漏。挂到 hls 自身的 DESTROYING 事件上，一次覆盖所有路径
       //（dist 确认：Events.DESTROYING = "hlsDestroying"）。
-      // 缓冲/卡顿时暂停预取（2026-12-11 用户反馈「加了并发预取反而更慢」）：
-      // 预取是「为将来提速」，一旦当前分片正在等，它就是在抢用户当下的带宽 ——
-      // 弱网下 3 路预取 + 1 路正载 = 4 路争抢，起播/续播都被拖慢。
-      // 用 waiting/playing 切换暂停位，不销毁（恢复播放后自动接着预取）。
-      // 单测里 video 是精简 mock（可能没有 addEventListener），生产环境必然有 —— 防御一下
-      const canListen = typeof video.addEventListener === 'function'
-      const pausePrefetch = (): void => prefetcher.setPaused(true)
-      const resumePrefetch = (): void => prefetcher.setPaused(false)
-      if (canListen) {
-        video.addEventListener('waiting', pausePrefetch)
-        video.addEventListener('playing', resumePrefetch)
-        video.addEventListener('canplay', resumePrefetch)
-      }
-      const detachPrefetchPause = (): void => {
-        if (!canListen) return
-        video.removeEventListener('waiting', pausePrefetch)
-        video.removeEventListener('playing', resumePrefetch)
-        video.removeEventListener('canplay', resumePrefetch)
-      }
+      // 缓冲/卡顿（video:waiting）时**不**暂停预取（2026-12-29 用户口径「暂停时也并行预取」）：
+      // 原来 waiting 会 setPaused(true)（2026-12-11 反馈并发预取更慢），但那让「卡顿自动并行缓存」
+      // 在最需要它的时刻反而停着 —— 卡顿时 hls 正卡在下一片，此时并发预取后续分片正是解卡手段。
+      // 起播/暂停/拖动仍走原语义：预取只在 hls 已发出 FRAG_LOADING 后按水位推进。
       // 档位/路数覆写切换即时生效（下方 watch 创建）—— 销毁时一并解绑，避免旧会话 watch 泄漏
       let stopLanesWatch: (() => void) | undefined
       hls.on(Hls.Events.DESTROYING, () => {
-        detachPrefetchPause()
         stopLanesWatch?.()
         stopLanesWatch = undefined
         prefetcher.destroy()

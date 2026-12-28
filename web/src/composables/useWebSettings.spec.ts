@@ -24,14 +24,14 @@ function resetAll(): void {
 describe('useWebSettings 默认值与持久化', () => {
   beforeEach(resetAll)
 
-  it('默认: 过滤开 / 连播开 / 卡顿自动并行缓冲开', () => {
+  it('默认: 过滤开 / 连播开 / 卡顿自动并行缓存开', () => {
     const s = useWebSettings()
     expect(s.adFilter.value).toBe(true)
     expect(s.autoPlayNext.value).toBe(true)
     expect(s.autoParallelBuffer.value).toBe(true)
   })
 
-  it('卡顿自动并行缓冲: setter 写 localStorage(键名契约) 并可关', () => {
+  it('卡顿自动并行缓存: setter 写 localStorage(键名契约) 并可关', () => {
     setAutoParallelBuffer(false)
     expect(localStorage.getItem(AUTO_PARALLEL_BUFFER_KEY)).toBe('0')
     expect(useWebSettings().autoParallelBuffer.value).toBe(false)

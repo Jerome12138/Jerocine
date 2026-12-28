@@ -21,7 +21,7 @@ export const AD_FILTER_KEY = 'jc-ad-filter'
 export const DANMAKU_KEY = 'jc-danmaku'
 /** 缓冲档位：0 省流 / 1 标准(默认) / 2 流畅 / 3 极致 —— 映射 preload 与预取提前量。 */
 export const BUFFER_TIER_KEY = 'jc-buffer-tier'
-/** 卡顿自动并行缓冲开关（'1'=开，默认开）：短时间多次卡顿时自动把预取路数抬到 2 路，
+/** 卡顿自动并行缓存开关（'1'=开，默认开）：短时间多次卡顿时自动把预取路数抬到 2 路，
  *  观察期过后仍卡才交回换源逻辑；可在播放器设置面板里手动关闭（2026-12-28）。 */
 export const AUTO_PARALLEL_BUFFER_KEY = 'jc-auto-parallel-buffer'
 
@@ -53,7 +53,7 @@ const autoPlayNext = ref<boolean>(readBool(AUTO_PLAY_NEXT_KEY, true)) // 缺省�
 const danmaku = ref<boolean>(readBool(DANMAKU_KEY, false))
 /* 缓冲档位（2026-11-25）：默认 1=标准，与调整前行为一致（preload=metadata / 预取提前 60s） */
 const bufferTier = ref<number>(readInt(BUFFER_TIER_KEY, 1, 0, 3))
-/* 卡顿自动并行缓冲（2026-12-28）：默认开 */
+/* 卡顿自动并行缓存（2026-12-28）：默认开 */
 const autoParallelBuffer = ref<boolean>(readBool(AUTO_PARALLEL_BUFFER_KEY, true))
 
 function persist(key: string, value: string): void {
@@ -86,7 +86,7 @@ export function setDanmaku(v: boolean): void {
   persist(DANMAKU_KEY, v ? '1' : '0')
 }
 
-/** 设置「卡顿自动并行缓冲」开关（默认开）。 */
+/** 设置「卡顿自动并行缓存」开关（默认开）。 */
 export function setAutoParallelBuffer(v: boolean): void {
   autoParallelBuffer.value = v
   persist(AUTO_PARALLEL_BUFFER_KEY, v ? '1' : '0')

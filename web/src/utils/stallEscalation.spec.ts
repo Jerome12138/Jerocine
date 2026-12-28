@@ -28,7 +28,7 @@ function boostAfter(times: number, gapMs = 1000) {
   return { s, now }
 }
 
-describe('stallEscalation —— 短时间多次卡顿 → 自动并行缓冲', () => {
+describe('stallEscalation —— 短时间多次卡顿 → 自动并行缓存', () => {
   it('1~2 次卡顿不升级；达 STALL_COUNT_FOR_BOOST 次才提示升级', () => {
     expect(STALL_COUNT_FOR_BOOST).toBeGreaterThanOrEqual(2)
     for (let n = 1; n < STALL_COUNT_FOR_BOOST; n++) {
@@ -49,7 +49,7 @@ describe('stallEscalation —— 短时间多次卡顿 → 自动并行缓冲', 
     expect(shouldStartBoost(s)).toBe(false)
   })
 
-  it('已经开始并行缓冲后不再重复提示升级', () => {
+  it('已经开始并行缓存后不再重复提示升级', () => {
     const { s, now } = boostAfter(STALL_COUNT_FOR_BOOST)
     const boosted = startBoost(s, now)
     expect(isBoosted(boosted)).toBe(true)
@@ -69,7 +69,7 @@ describe('stallEscalation —— 观察期 / 退出', () => {
     expect(boostDeferringFailover(boosted, now + BOOST_GRACE_MS)).toBe(false)
   })
 
-  it('未开启并行缓冲时从不延迟换源', () => {
+  it('未开启并行缓存时从不延迟换源', () => {
     expect(boostDeferringFailover(createEscalation(), 999_999)).toBe(false)
   })
 
@@ -111,7 +111,7 @@ describe('stallEscalation —— 观察期 / 退出', () => {
   })
 })
 
-describe('stallEscalation —— 并行缓冲的路数', () => {
+describe('stallEscalation —— 并行缓存的路数', () => {
   it('开启时至少抬到 AUTO_BOOST_LANES 路；关闭时原样返回', () => {
     expect(AUTO_BOOST_LANES).toBe(2)
     expect(lanesWithBoost(1, true)).toBe(2) // 默认「标准」1 路 → 抬到 2 路

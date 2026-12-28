@@ -1164,11 +1164,11 @@ describe('缓冲档位 ⇄ 预取路数 一致性', () => {
   })
 })
 
-// ==================== 2026-12-28：prefetchLanes 覆写（卡顿自动并行缓冲） ====================
+// ==================== 2026-12-28：prefetchLanes 覆写（卡顿自动并行缓存） ====================
 //
-// 播放页「卡顿自动并行缓冲」通过 prefetchLanes 覆写把预取路数抬到至少 2 路（见
+// 播放页「卡顿自动并行缓存」通过 prefetchLanes 覆写把预取路数抬到至少 2 路（见
 // utils/stallEscalation）。这里锁住：不传 = 按档位；传 ref 后随 ref 变化即时生效。
-describe('usePlayer — prefetchLanes 覆写（卡顿自动并行缓冲）', () => {
+describe('usePlayer — prefetchLanes 覆写（卡顿自动并行缓存）', () => {
   const statsOf = (): { maxInflight?: number } | undefined =>
     (window as unknown as { __jcPrefetchStats?: () => { maxInflight?: number } }).__jcPrefetchStats?.()
 
@@ -1193,7 +1193,7 @@ describe('usePlayer — prefetchLanes 覆写（卡顿自动并行缓冲）', () 
     lanes.value = 2
     await nextTick()
     expect(statsOf()?.maxInflight).toBe(2)
-    // 退出并行缓冲 → 回到 1 路
+    // 退出并行缓存 → 回到 1 路
     lanes.value = 1
     await nextTick()
     expect(statsOf()?.maxInflight).toBe(1)
