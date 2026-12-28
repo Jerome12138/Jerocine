@@ -35,7 +35,8 @@ func TestHotBoardPage_PidFilterUsesPidOrCid(t *testing.T) {
 	}
 }
 
-// TestHotBoardFilterFacets_PidsUnion 分类维度聚合: 取在榜影片的 pid 与 cid 并集(去重升序),
+// TestHotBoardFilterFacets_PidsUnion 分类维度聚合: 取在榜影片的 pid 与 cid 并集(去重升序,
+// 0 不算值; 子分类 cid 也会进集合, 前端只按一级分类 id 取交集), 一次扫取两列。
 // 前端据此只列「有数据」的分类 —— 空分类(演员)/不在豆瓣榜的分类(AI漫剧)被剔除。
 func TestHotBoardFilterFacets_PidsUnion(t *testing.T) {
 	gdb, mock, _ := newMockDBCapture(t)
@@ -54,20 +55,17 @@ func TestHotBoardFilterFacets_PidsUnion(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"v", "c"}).AddRow("国语", 3))
 
 	expectHiddenCats(mock)
-	mock.ExpectQuery("SELECT DISTINCT `pid`").
-		WillReturnRows(sqlmock.NewRows([]string{"pid"}).AddRow(2).AddRow(1))
-
-	expectHiddenCats(mock)
-	mock.ExpectQuery("SELECT DISTINCT `cid`").
-		WillReturnRows(sqlmock.NewRows([]string{"cid"}).AddRow(2).AddRow(46))
+	mock.ExpectQuery("SELECT pid, cid FROM `movie_search`").
+		WillReturnRows(sqlmock.NewRows([]string{"pid", "cid"}).
+			AddRow(2, 0).AddRow(1, 16).AddRow(0, 46).AddRow(0, 2))
 
 	got, err := repo.HotBoardFilterFacets(context.Background())
 	if err != nil {
 		t.Fatalf("HotBoardFilterFacets: %v", err)
 	}
-	want := []int64{1, 2, 46}
+	want := []int64{1, 2, 16, 46}
 	if !reflect.DeepEqual(got.Pids, want) {
-		t.Fatalf("Pids = %v, want %v (pid/cid 并集去重升序)", got.Pids, want)
+		t.Fatalf("Pids = %v, want %v (pid/cid 并集去重升序, 含子分类 cid)", got.Pids, want)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatalf("sqlmock expectations: %v", err)
@@ -90,11 +88,8 @@ func TestHotBoardFilterFacets_EmptyPidsNotNil(t *testing.T) {
 	mock.ExpectQuery("SELECT language AS v, COUNT").
 		WillReturnRows(sqlmock.NewRows([]string{"v", "c"}))
 	expectHiddenCats(mock)
-	mock.ExpectQuery("SELECT DISTINCT `pid`").
-		WillReturnRows(sqlmock.NewRows([]string{"pid"}))
-	expectHiddenCats(mock)
-	mock.ExpectQuery("SELECT DISTINCT `cid`").
-		WillReturnRows(sqlmock.NewRows([]string{"cid"}))
+	mock.ExpectQuery("SELECT pid, cid FROM `movie_search`").
+		WillReturnRows(sqlmock.NewRows([]string{"pid", "cid"}))
 
 	got, err := repo.HotBoardFilterFacets(context.Background())
 	if err != nil {

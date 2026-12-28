@@ -134,6 +134,17 @@ describe('HotBoardView', () => {
     expect(pidGroup.options.map((o) => o.label)).toEqual(['全部', '电影片', '短剧'])
   })
 
+  it('filters 没带 pids(老后端/旧缓存) → 不裁剪, 列全部 nav 一级分类', async () => {
+    vi.mocked(filmApi.getCategories).mockResolvedValue([
+      { id: 1, pid: 0, name: '电影片', children: [] },
+      { id: 41, pid: 0, name: '演员', children: [] }
+    ] as never)
+    const w = await mountView()
+    const groups = w.findComponent(FilmFilterBar).props('groups') as FilterGroup[]
+    const pidGroup = groups.find((g) => g.key === 'Pid')!
+    expect(pidGroup.options.map((o) => o.label)).toEqual(['全部', '电影片', '演员'])
+  })
+
   it('URL 里已选的分类不在 pids 内 → 仍保留该选项(不静默丢选中)', async () => {
     vi.mocked(filmApi.getCategories).mockResolvedValue([
       { id: 41, pid: 0, name: '演员', children: [] }

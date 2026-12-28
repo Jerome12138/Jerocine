@@ -75,7 +75,7 @@ export const getHotBoard = (
 ): Promise<Paginated<Card>> =>
   http.get<unknown, Paginated<Card>>('/hotboard', { params: query, signal: options?.signal })
 
-/** GET /hotboard/filters 热榜筛选维度(榜单固定 8 榜; 年份/地区/语言聚合在榜影片) */
+/** GET /hotboard/filters 热榜筛选维度(榜单固定 8 榜; 年份/地区/语言/分类聚合在榜影片) */
 export const getHotBoardFilters = (): Promise<HotBoardFilters> =>
   http.get<unknown, HotBoardFilters>('/hotboard/filters')
 

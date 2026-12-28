@@ -1333,7 +1333,7 @@ paths:
   /hotboard/filters:
     get:
       tags: [content]
-      summary: 热榜筛选维度 (8 榜固定 + 年份/地区/语言由在榜影片聚合)
+      summary: 热榜筛选维度 (8 榜固定 + 年份/地区/语言/分类由在榜影片聚合)
       operationId: getHotBoardFilters
       parameters:
         - { $ref: '#/components/parameters/IfNoneMatch' }

@@ -1008,16 +1008,23 @@ func (r *searchRepo) HotBoardFilterFacets(ctx context.Context) (*repository.HotB
 	}
 	// 分类维度: 在榜影片里真实存在的分类 id(pid 与 cid 并集, 与 HotBoardPage 的
 	// (pid=? OR cid=?) 口径一致) —— 前端据此剔除「选了必然空」的分类(空分类/不在豆瓣榜的类)。
+	// 一次扫取 (pid, cid) 两列在内存里并集: 底集无 hot_rank 索引, 分两条 DISTINCT 会各扫
+	// 一遑 movie_search(实测各 ~220ms), 合并成一次只扫一遑。
+	var pairs []struct {
+		Pid int64
+		Cid int64
+	}
+	if err := base().Select("pid, cid").Where("pid > 0 OR cid > 0").Find(&pairs).Error; err != nil {
+		return nil, err
+	}
 	pidSet := map[int64]struct{}{}
-	var pidsP, pidsC []int64
-	if err := base().Where("pid > 0").Distinct().Pluck("pid", &pidsP).Error; err != nil {
-		return nil, err
-	}
-	if err := base().Where("cid > 0").Distinct().Pluck("cid", &pidsC).Error; err != nil {
-		return nil, err
-	}
-	for _, id := range append(pidsP, pidsC...) {
-		pidSet[id] = struct{}{}
+	for _, p := range pairs {
+		if p.Pid > 0 {
+			pidSet[p.Pid] = struct{}{}
+		}
+		if p.Cid > 0 {
+			pidSet[p.Cid] = struct{}{}
+		}
 	}
 	pids := make([]int64, 0, len(pidSet))
 	for id := range pidSet {
