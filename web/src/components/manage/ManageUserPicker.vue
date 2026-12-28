@@ -1,21 +1,17 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import BaseIcon from '@/components/base/BaseIcon.vue'
-import ManageCheckbox from './ManageCheckbox.vue'
-import { useDismiss } from '@/composables/useDismiss'
+import { computed } from 'vue'
+import ManageSelect from './ManageSelect.vue'
 
 /**
- * ManageUserPicker —— 管理端「已有用户」多选**下拉选择器**（2026-12-28 改版：用户要求用 select 组件）。
+ * ManageUserPicker —— 管理端「已有用户」多选下拉（APK 版本的灰度白名单用）。
  *
- * 为什么有它：APK 版本页的「灰度白名单」原先是一个手输用户 ID 的输入框；
- * 用户口径「直接按选择器展示系统已有用户名，直接选择就行，不用分多个输入框，不开放手输，可多选」，
- * 后又明确「灰度白名单请用 select 组件」—— 所以做成和 ManageSelect 同外观的下拉：
- * 触发钮（显示已选用户名 / 未选）+ 下拉里一列复选框（系统已有用户名），点勾选即选，点外面收起。
+ * 用户口径（2026-12-28）：「白名单用 select 组件展示系统已有用户名，直接选择、可多选、不开放手输」。
  *
- * 口径：
- * - 只展示调用方给的用户列表（`users`），**没有任何可输入 ID 的文本框** —— 手抄 ID 容易错；
- * - 多选（复选框，下拉不自动收起），选中值以**用户 ID 的字符串**回传（与 `app_version.whitelist` 落库口径一致）；
- * - 浮层外点 / ESC 收起走 useDismiss（与 ManageSelect 同一套弹层关闭语义）。
+ * 2026-12-28 二改：浮层展开方向 / 多选交互（整行可点）/ 选中态 UI 全部收进 **ManageSelect 本体**
+ * （业内 select 组件的常规做法），这里只做一层薄封装：
+ *   1. 把 `users`（id + userName）映射成 options —— value = 用户 ID 字符串（与 `app_version.whitelist` 落库口径一致）；
+ *   2. 触发钮回显**用户名**（不是 ID），未选显示占位文案；
+ *   3. 不提供任何手输 ID 的入口。
  */
 export interface UserPickItem {
   id: number
@@ -30,83 +26,37 @@ interface Props {
   emptyText?: string
   /** 一个都没选时触发钮上的占位文案 */
   placeholder?: string
+  /** 尺寸档（与 ManageSelect 同一套 `--jc-ctrl-*` 令牌，默认 default） */
+  size?: 'sm' | 'default' | 'lg'
 }
 
 const props = withDefaults(defineProps<Props>(), {
   disabled: false,
   emptyText: '暂无可选用户',
-  placeholder: '未选（全量可见）'
+  placeholder: '请选择用户',
+  size: 'default'
 })
 const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 
-const open = ref(false)
-const rootRef = ref<HTMLElement | null>(null)
+/** 用户列表 → select 选项（value 用用户 ID 的字符串形式，回传即落库口径） */
+const options = computed(() => props.users.map((u) => ({ label: u.userName, value: String(u.id) })))
 
-useDismiss(rootRef, open, () => {
-  open.value = false
-})
-
-/** 已选用户名（按 users 顺序；找不到的 id 在这里不显示，但也不丢值） */
-const selectedNames = computed(() =>
-  props.users.filter((u) => props.modelValue.includes(String(u.id))).map((u) => u.userName)
-)
-
-function toggleOpen(): void {
-  if (props.disabled) return
-  open.value = !open.value
-}
-
-function isOn(id: number): boolean {
-  return props.modelValue.includes(String(id))
-}
-
-function onToggle(id: number, on: boolean): void {
-  const key = String(id)
-  const next = props.modelValue.filter((v) => v !== key)
-  if (on) next.push(key)
-  emit('update:modelValue', next)
+function onUpdate(v: string | number | (string | number)[]): void {
+  emit('update:modelValue', (Array.isArray(v) ? v : [v]).map(String))
 }
 </script>
 
 <template>
-  <div ref="rootRef" class="relative">
-    <button
-      type="button"
-      role="combobox"
-      aria-haspopup="listbox"
-      :aria-expanded="open"
-      :disabled="props.disabled"
-      :data-focusable="props.disabled ? undefined : 'true'"
-      class="jc-field jc-user-picker__trigger w-full flex items-center justify-between gap-[var(--jc-space-2)] bg-[var(--jc-field-bg)] text-primary border border-transparent rounded-[var(--jc-ctrl-radius)] outline-none focus:border-ctrl-focus focus:shadow-focus transition disabled:opacity-50 disabled:cursor-not-allowed h-[var(--jc-ctrl-h)] px-[var(--jc-ctrl-px)] text-[length:var(--jc-ctrl-fs)]"
-      @click="toggleOpen"
-    >
-      <span class="truncate" :class="{ 'text-muted': !selectedNames.length }">
-        {{ selectedNames.length ? selectedNames.join('、') : props.placeholder }}
-      </span>
-      <BaseIcon name="chevron-down" size="14px" class="shrink-0 text-secondary" />
-    </button>
-
-    <div
-      v-if="open"
-      role="listbox"
-      aria-multiselectable="true"
-      class="jc-user-picker__panel absolute top-full left-0 mt-1 z-50 w-full max-h-[260px] overflow-auto rounded-lg border border-subtle bg-surface shadow-lg py-1"
-      @click.stop
-    >
-      <p v-if="!props.users.length" class="px-[var(--jc-ctrl-px)] py-[var(--jc-ctrl-py)] text-xs text-muted">
-        {{ props.emptyText }}
-      </p>
-      <div
-        v-for="u in props.users"
-        :key="u.id"
-        class="jc-user-picker__item px-[var(--jc-ctrl-px)] py-[var(--jc-ctrl-py)] hover:bg-[var(--jc-bg-hover)]"
-      >
-        <ManageCheckbox
-          :model-value="isOn(u.id)"
-          :disabled="props.disabled"
-          @update:model-value="(v: boolean) => onToggle(u.id, v)"
-        >{{ u.userName }}</ManageCheckbox>
-      </div>
-    </div>
-  </div>
+  <ManageSelect
+    class="jc-user-picker"
+    :model-value="props.modelValue"
+    :options="options"
+    multiple
+    :size="props.size"
+    :disabled="props.disabled"
+    :placeholder="props.placeholder"
+    :empty-text="props.emptyText"
+    aria-label="灰度白名单用户"
+    @update:model-value="onUpdate"
+  />
 </template>

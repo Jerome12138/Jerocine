@@ -328,3 +328,206 @@ describe('ManageSelect v2: 槽位与尺寸档', () => {
     expect(document.body.querySelector('[role="listbox"]')).toBeNull()
   })
 })
+
+/**
+ * 2026-12-28 二改（用户：展开方向/多选交互/选中态都应该是 select 组件自己的事）：
+ * - 浮层按「最近裁剪容器 ∩ 视口」自动向上翻转 + 收窄 max-height；
+ * - multiple 多选：点整行（不是只能点小方块）即勾选/取消、选完不收起、左侧复选框打勾；
+ * - 单选选中行右侧打勾。
+ */
+describe('ManageSelect 2026-12-28: 展开方向自动翻转（组件内）', () => {
+  const rect = (top: number, bottom: number) =>
+    ({
+      top,
+      bottom,
+      left: 0,
+      right: 200,
+      width: 200,
+      height: bottom - top,
+      x: 0,
+      y: top,
+      toJSON: () => ({})
+    }) as DOMRect
+
+  it('默认（空间够）向下展开：top-full + data-placement=down', async () => {
+    wrapper = mount(ManageSelect, { props: { modelValue: 0, options: OPTIONS }, attachTo: document.body })
+    await openPanel(wrapper)
+    const panel = wrapper.find('[role="listbox"]')
+    expect(panel.classes()).toContain('top-full')
+    expect(panel.attributes('data-placement')).toBe('down')
+  })
+
+  it('触发钮在视口底部（下面放不下）→ 自动向上展开：bottom-full', async () => {
+    wrapper = mount(ManageSelect, { props: { modelValue: 0, options: OPTIONS }, attachTo: document.body })
+    const trigger = findTrigger(wrapper).element as HTMLElement
+    trigger.getBoundingClientRect = () => rect(window.innerHeight - 40, window.innerHeight - 10)
+    await openPanel(wrapper)
+    const panel = wrapper.find('[role="listbox"]')
+    expect(panel.classes()).toContain('bottom-full')
+    expect(panel.attributes('data-placement')).toBe('up')
+  })
+
+  it('弹窗内（滚动容器底部）→ 即使视口下面还有空间，也向上展开', async () => {
+    // 模拟 ManageSheet 的 overflow-y-auto 内容区：下边缘 600，视口还有 768
+    const host = document.createElement('div')
+    host.style.overflowY = 'auto'
+    host.getBoundingClientRect = () => rect(100, 600)
+    document.body.appendChild(host)
+
+    wrapper = mount(ManageSelect, {
+      props: { modelValue: 0, options: OPTIONS },
+      attachTo: host
+    })
+    const trigger = findTrigger(wrapper).element as HTMLElement
+    trigger.getBoundingClientRect = () => rect(560, 590) // 触发钮贴在容器底部
+
+    await openPanel(wrapper)
+    const panel = wrapper.find('[role="listbox"]')
+    expect(panel.attributes('data-placement')).toBe('up')
+    expect(panel.classes()).toContain('bottom-full')
+    wrapper.unmount()
+    wrapper = null
+    host.remove()
+  })
+
+  it('裁剪容器顶部（上方空间更小）→ 仍向下展开', async () => {
+    const host = document.createElement('div')
+    host.style.overflowY = 'auto'
+    host.getBoundingClientRect = () => rect(100, 600)
+    document.body.appendChild(host)
+
+    wrapper = mount(ManageSelect, {
+      props: { modelValue: 0, options: OPTIONS },
+      attachTo: host
+    })
+    const trigger = findTrigger(wrapper).element as HTMLElement
+    trigger.getBoundingClientRect = () => rect(120, 150)
+
+    await openPanel(wrapper)
+    const panel = wrapper.find('[role="listbox"]')
+    expect(panel.attributes('data-placement')).toBe('down')
+    expect(panel.classes()).toContain('top-full')
+    wrapper.unmount()
+    wrapper = null
+    host.remove()
+  })
+
+  it('按可用空间收窄 max-height（不会顶出可见区）', async () => {
+    const host = document.createElement('div')
+    host.style.overflowY = 'auto'
+    host.getBoundingClientRect = () => rect(100, 400) // 可见高 300
+    document.body.appendChild(host)
+
+    wrapper = mount(ManageSelect, {
+      props: { modelValue: 0, options: OPTIONS },
+      attachTo: host
+    })
+    const trigger = findTrigger(wrapper).element as HTMLElement
+    trigger.getBoundingClientRect = () => rect(110, 140) // 下面只剩 260
+
+    await openPanel(wrapper)
+    const panel = wrapper.find('[role="listbox"]')
+    expect(panel.attributes('style')).toContain('max-height: 256px')
+    wrapper.unmount()
+    wrapper = null
+    host.remove()
+  })
+})
+
+describe('ManageSelect 2026-12-28: multiple 多选', () => {
+  it('点选项整行即勾选（整行可点），选完不收起', async () => {
+    wrapper = mount(ManageSelect, {
+      props: { modelValue: [] as string[], options: OPTIONS.map((o) => ({ ...o, value: String(o.value) })), multiple: true }
+    })
+    await openPanel(wrapper)
+    const opts = findOptions(wrapper)
+    // 点整行（option 自身，而不是里面某个小方块）
+    await opts[1]!.trigger('click')
+    expect(wrapper.emitted('update:modelValue')![0]).toEqual([['1']])
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(true)
+  })
+
+  it('再点已选项 → 取消勾选；按 options 顺序回传', async () => {
+    wrapper = mount(ManageSelect, {
+      props: {
+        modelValue: ['0', '2'] as string[],
+        options: OPTIONS.map((o) => ({ ...o, value: String(o.value) })),
+        multiple: true
+      }
+    })
+    await openPanel(wrapper)
+    await findOptions(wrapper)[2]!.trigger('click')
+    expect(wrapper.emitted('update:modelValue')![0]).toEqual([['0']])
+
+    const w2 = mount(ManageSelect, {
+      props: {
+        modelValue: ['0'] as string[],
+        options: OPTIONS.map((o) => ({ ...o, value: String(o.value) })),
+        multiple: true
+      }
+    })
+    await openPanel(w2)
+    await findOptions(w2)[2]!.trigger('click')
+    expect(w2.emitted('update:modelValue')![0]).toEqual([['0', '2']])
+    w2.unmount()
+  })
+
+  it('选中态 UI：左侧复选框打勾（勾选后带 bg-[var(--jc-action)] + 对勾 svg）；未选不带', async () => {
+    wrapper = mount(ManageSelect, {
+      props: {
+        modelValue: ['1'] as string[],
+        options: OPTIONS.map((o) => ({ ...o, value: String(o.value) })),
+        multiple: true
+      }
+    })
+    await openPanel(wrapper)
+    const opts = findOptions(wrapper)
+    expect(opts[1]!.find('.jc-select__box').classes()).toContain('bg-[var(--jc-action)]')
+    expect(opts[1]!.find('.jc-select__box svg').exists()).toBe(true)
+    expect(opts[0]!.find('.jc-select__box').classes()).not.toContain('bg-[var(--jc-action)]')
+    expect(opts[0]!.find('.jc-select__box svg').exists()).toBe(false)
+    // aria: listbox 标多选，option 的 aria-selected 跟随
+    expect(wrapper.find('[role="listbox"]').attributes('aria-multiselectable')).toBe('true')
+    expect(opts[1]!.attributes('aria-selected')).toBe('true')
+    expect(opts[0]!.attributes('aria-selected')).toBe('false')
+  })
+
+  it('触发钮回显已选 label（、连接）；未选显示 placeholder', async () => {
+    wrapper = mount(ManageSelect, {
+      props: {
+        modelValue: ['0', '2'] as string[],
+        options: OPTIONS.map((o) => ({ ...o, value: String(o.value) })),
+        multiple: true,
+        placeholder: '请选择'
+      }
+    })
+    expect(findTrigger(wrapper).text()).toContain('JSON、混合')
+
+    const w2 = mount(ManageSelect, {
+      props: {
+        modelValue: [] as string[],
+        options: OPTIONS.map((o) => ({ ...o, value: String(o.value) })),
+        multiple: true,
+        placeholder: '请选择'
+      }
+    })
+    expect(findTrigger(w2).text()).toContain('请选择')
+    w2.unmount()
+  })
+
+  it('单选：选中行右侧打勾（.jc-select__tick），不渲染左侧复选框', async () => {
+    wrapper = mount(ManageSelect, { props: { modelValue: 1, options: OPTIONS } })
+    await openPanel(wrapper)
+    const opts = findOptions(wrapper)
+    expect(opts[1]!.find('.jc-select__tick').exists()).toBe(true)
+    expect(opts[0]!.find('.jc-select__tick').exists()).toBe(false)
+    expect(opts[1]!.find('.jc-select__box').exists()).toBe(false)
+  })
+
+  it('空列表给 emptyText 占位，不渲染选项', async () => {
+    wrapper = mount(ManageSelect, { props: { modelValue: [], options: [], multiple: true, emptyText: '暂无用户' } })
+    await openPanel(wrapper)
+    expect(findOptions(wrapper)).toHaveLength(0)
+    expect(wrapper.text()).toContain('暂无用户')
+  })
+})

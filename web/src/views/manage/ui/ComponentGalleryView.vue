@@ -104,6 +104,8 @@ const selectOpts = [
   { label: '综艺', value: 'show' },
   { label: '动漫', value: 'anime' }
 ]
+/** 多选下拉示例（2026-12-28）：点整行即勾选、左侧复选框打勾、选完不收起 */
+const multiSelectVal = ref<string[]>(['movie', 'anime'])
 const textareaVal = ref('')
 const checkboxA = ref(true)
 const checkboxB = ref(false)
@@ -303,6 +305,14 @@ const rows = reactive<DemoRow[]>([
         </ManageFormField>
         <ManageFormField label="下拉选择" required>
           <ManageSelect v-model="selectVal" :options="selectOpts" aria-label="下拉选择示例" />
+        </ManageFormField>
+        <ManageFormField label="下拉多选" hint="点整行即勾选/取消，选完不收起">
+          <ManageSelect
+            v-model="multiSelectVal"
+            :options="selectOpts"
+            multiple
+            aria-label="下拉多选示例"
+          />
         </ManageFormField>
         <ManageFormField label="错误态" :error="'名称不能为空'">
           <ManageInput v-model="inputVal" placeholder="校验失败示例" />
