@@ -1,48 +1,45 @@
 <script setup lang="ts">
 /**
- * 管理端 · APK 自升级版本（2026-12-15）。
+ * 管理端 · APK 自升级版本（2026-12-15，2026-12-28 改版）。
  *
  * 这是"自升级由后台配置"的那一环：客户端只读 `GET /app/version/latest?channel=`，
- * 本页负责往 `app_version` 里写/删记录 —— **`force` 开关即「强制更新」**。
+ * 本页负责维护 `app_version` —— **`force` 开关即「强制更新」**。
  *
- * 发布一条版本的正确顺序（页面按这个顺序组织）：
- *   ① 选安装包上传 → 拿到 `apkUrl`（服务端存裸 key，出参自动拼基址）
- *   ② 填 versionName / versionCode（必须**大于**当前线上最大 versionCode，否则客户端不会提示）
- *   ③ 填更新说明（可选）、决定是否强制
- *   ④ 提交
+ * 2026-12-28 用户要求后的形态：
+ *   - 「新增版本」表单收进**弹窗**（`AppVersionFormDialog`，页面工具栏「新增版本」按钮触发）；
+ *   - 灰度白名单用**下拉选择器**（`ManageUserPicker`，系统已有用户名多选，不开放手输 ID）；
+ *     表格里这一列叫「发布范围」，显示**用户名**（不是 ID，ID 翻不过来时退回 #id）；
+ *   - 表格去掉 ID 列；安装包列只有**点击直接下载**的链接（不放复制链接按钮）；
+ *   - 已发布的版本**不能删除**：加了「状态」字段（生效/失效）。每个 (渠道 + 发布范围) 组
+ *     同一时间只有 1 条生效 —— 发新版本时同组旧的自动失效；最新被停用后可手动挑旧版设为生效；
+ *   - 「更新说明」可编辑（`AppVersionChangelogDialog`）；
+ *   - 页面骨架对齐用户管理页（flex-1 min-h-0 + ManageTable 占满高度 + 工具栏按钮）。
  *
  * 渠道：`stable` 是给所有客户端的全量通道；`beta` 只有显式请求 `channel=1` 的客户端才看得到。
- * 客户端默认读 stable，所以**日常发版选 stable**。
+ * 客户端默认读 stable，所以**日常发版选 stable**。beta 同样可以配灰度白名单。
  *
  * 下载链接（2026-12-27）：
- *   - 每条已发布版本都能「下载」（点一下直接下 APK）与「复制链接」（发给手机/电脑/微信）；
  *   - 链接是服务端绝对化后的地址（与客户端 `/app/version/latest` 的 `apkUrl` 同一个函数），
- *     域名跟站点配置走，前端只在「刚上传还没发布」的预览里兜底补域；
- *   - 手机宽度下走 ManageTable 卡片态 + 操作区按钮，下载/复制/删除都能点。
+ *     域名跟站点配置走，前端只在「刚上传还没发布」的预览里兜底补域。
  */
-import { computed, h, onMounted, reactive, ref, watch } from 'vue'
+import { computed, h, onMounted, ref } from 'vue'
 import { manageApi } from '@/api'
 import { toast } from '@/api/http'
 import type { AppVersionRow } from '@/api/manage/appVersion'
-import { CHANNEL_BETA, CHANNEL_STABLE } from '@/api/manage/appVersion'
+import { CHANNEL_BETA } from '@/api/manage/appVersion'
 import { useSiteStore } from '@/stores/site'
 import { apkFileName, apkFileBase, resolveApkLink } from './appVersionLink'
+import { whitelistNames } from './appVersionWhitelist'
+import { openManageDialog } from '@/composables/useManageDialog'
 import ManageTable from '@/components/manage/ManageTable.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
 import ManageButton from '@/components/manage/ManageButton.vue'
-import ManageCard from '@/components/manage/ManageCard.vue'
-import ManageFormField from '@/components/manage/ManageFormField.vue'
-import ManageFormGrid from '@/components/manage/ManageFormGrid.vue'
-import ManageInput from '@/components/manage/ManageInput.vue'
-import ManageTextarea from '@/components/manage/ManageTextarea.vue'
-import ManageSelect from '@/components/manage/ManageSelect.vue'
-import ManageSwitch from '@/components/manage/ManageSwitch.vue'
-import ManageFormActions from '@/components/manage/ManageFormActions.vue'
 import ManageErrorState from '@/components/manage/ManageErrorState.vue'
-import ManageIconButton from '@/components/manage/ManageIconButton.vue'
-import BaseEmpty from '@/components/base/BaseEmpty.vue'
+import StatusTag, { type StatusMap } from '@/components/manage/StatusTag.vue'
+import type { UserPickItem } from '@/components/manage/ManageUserPicker.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
-import { confirm } from '@/composables/useConfirm'
+import AppVersionFormDialog, { type AppVersionCreatePayload } from './AppVersionFormDialog.vue'
+import AppVersionChangelogDialog, { type AppVersionChangelogPayload } from './AppVersionChangelogDialog.vue'
 
 const siteStore = useSiteStore()
 
@@ -56,45 +53,6 @@ function apkLinkOf(row: AppVersionRow): string {
   return resolveApkLink(row.apkUrl, apkBase())
 }
 
-/** 表单里「刚上传还没发布」的预览链接 */
-const formApkLink = computed(() => resolveApkLink(form.apkUrl, apkBase()))
-
-/**
- * 复制文本：优先 clipboard API；不可用或抛错（非 https 的非安全上下文 / 未聚焦 / 权限被拒）
- * 退回 textarea + execCommand，并**看它的布尔返回值** —— 以前忽略了返回值，失败也报「已复制」。
- */
-async function copyText(text: string): Promise<boolean> {
-  if (!text) return false
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return true
-    } catch {
-      // 落到下面的 execCommand 兜底
-    }
-  }
-  const t = document.createElement('textarea')
-  t.value = text
-  t.setAttribute('readonly', '')
-  t.style.position = 'fixed'
-  t.style.opacity = '0'
-  document.body.appendChild(t)
-  try {
-    t.select()
-    return document.execCommand('copy') === true
-  } catch {
-    return false
-  } finally {
-    document.body.removeChild(t)
-  }
-}
-
-async function copyApkLink(url: string): Promise<void> {
-  if (!url) return
-  if (await copyText(url)) toast('success', '下载链接已复制')
-  else toast('error', '复制失败，请长按/右键链接手动复制')
-}
-
 const loading = ref(true)
 const error = ref('')
 const rows = ref<AppVersionRow[]>([])
@@ -102,75 +60,40 @@ const current = ref(1)
 const total = ref(0)
 const PAGE_SIZE = 20
 
-const form = reactive({
-  channel: CHANNEL_STABLE,
-  versionCode: '' as string,
-  versionName: '',
-  apkUrl: '',
-  changelog: '',
-  force: false,
-  /** 灰度白名单（用户 ID，逗号/空格分隔）；空 = 全量可见 */
-  whitelist: ''
+/** 系统已有用户（白名单选择器直接选用户名；表格里的「发布范围」列也用它把 ID 翻成名字） */
+const users = ref<UserPickItem[]>([])
+const nameById = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {}
+  for (const u of users.value) map[String(u.id)] = u.userName
+  return map
 })
-/** 灰度白名单的「搜用户挑」——避免让操作者去用户管理页抄 ID（抄错就白灰度了） */
-const userKw = ref('')
-const userHits = ref<Array<{ id: number; userName: string }>>([])
-const userSearching = ref(false)
 
-async function searchUsers(): Promise<void> {
-  const kw = userKw.value.trim()
-  if (!kw) {
-    userHits.value = []
-    return
-  }
-  userSearching.value = true
+/** 拉全量用户（/manage/users 单页上限 200，按 total 翻页兜底）——只为一件事：白名单照着用户名选 */
+async function loadUsers(): Promise<void> {
   try {
-    const res = await manageApi.user.list({ keyword: kw, page: 1, size: 10 })
-    userHits.value = (res.list ?? []).map((u) => ({ id: Number(u.ID), userName: u.userName ?? '' }))
+    const all: UserPickItem[] = []
+    let page = 1
+    for (;;) {
+      const res = await manageApi.user.list({ page, size: 200 })
+      const list = (res.list ?? []) as Array<{ ID?: number; id?: number; userName?: string }>
+      for (const u of list) {
+        const id = Number(u.ID ?? u.id ?? 0)
+        if (id > 0) all.push({ id, userName: u.userName || `#${id}` })
+      }
+      const totalCount = res.page?.total ?? all.length
+      if (list.length === 0 || all.length >= totalCount || page >= 20) break
+      page += 1
+    }
+    users.value = all
   } catch {
-    userHits.value = []
-  } finally {
-    userSearching.value = false
+    // 拉不到用户列表：发布范围列退回 #id 显示；选择器会显示「暂无可选用户」，不阻断列表本身
+    users.value = []
   }
 }
 
-/** 点一条搜索结果 → 追加到白名单（已存在则跳过，避免重复） */
-function pickUser(id: number): void {
-  const ids = parseWhitelist(form.whitelist)
-  if (!ids.includes(String(id))) ids.push(String(id))
-  form.whitelist = ids.join(', ')
-}
-
-const uploading = ref(false)
-const uploadProgress = ref(0)
-const submitting = ref(false)
-const pickedName = ref('')
-const fileInput = ref<HTMLInputElement | null>(null)
-
-const channelOptions = [
-  { label: 'stable（全量）', value: CHANNEL_STABLE },
-  { label: 'beta（灰度）', value: CHANNEL_BETA }
-]
-
-/**
- * 该渠道**真实**的最大 versionCode。
- *
- * 不能用 `rows`（那是当前分页）—— 翻到第 2 页时 rows 只剩旧记录，会算出偏小的最大值，
- * 于是「填最大值+1」给错值、提交校验还会误拒一个本来合法的号（2026-12-15 审查发现）。
- * 这里单独探一次全量：版本记录总量很小（几十条），一次 size=200 的请求没有成本。
- * 服务端 CreateVersion 仍有权威校验兜底，前端这份只用于"给建议值 + 提前提示"。
- */
-const maxCode = ref(0)
-
-async function refreshMaxCode(): Promise<void> {
-  try {
-    const res = await manageApi.appVersion.list({ page: 1, size: 200 })
-    const list = (res.list ?? []) as AppVersionRow[]
-    maxCode.value = list.filter((r) => r.channel === form.channel).reduce((m, r) => Math.max(m, r.versionCode), 0)
-  } catch {
-    // 取不到就不给建议值，让服务端裁决（不阻断发版）
-    maxCode.value = 0
-  }
+const ACTIVE_TAG_MAP: StatusMap = {
+  1: { label: '生效中', variant: 'success' },
+  0: { label: '已失效', variant: 'default' }
 }
 
 const columns: Column<AppVersionRow>[] = [
@@ -190,13 +113,29 @@ const columns: Column<AppVersionRow>[] = [
     render: (r) => (r.channel === CHANNEL_BETA ? 'beta' : 'stable')
   },
   {
+    key: 'active',
+    label: '状态',
+    width: '100px',
+    render: (r) => h(StatusTag, { value: r.active ? 1 : 0, map: ACTIVE_TAG_MAP, size: 'sm' })
+  },
+  {
     key: 'force',
     label: '更新方式',
-    width: '110px',
+    width: '100px',
     render: (r) =>
       r.force
         ? h('span', { class: 'text-danger font-medium' }, '强制')
         : h('span', { class: 'text-secondary' }, '可选')
+  },
+  {
+    key: 'whitelist',
+    label: '发布范围',
+    render: (r) => {
+      // 库里存的是用户 ID 字符串数组；表格要给操作者看**用户名**（删掉的用户退回 #id）
+      const names = whitelistNames(r.whitelist, nameById.value)
+      if (!names.length) return h('span', { class: 'text-xs text-secondary' }, '全量')
+      return h('span', { class: 'text-xs break-all' }, names.join('、'))
+    }
   },
   {
     key: 'apkUrl',
@@ -204,11 +143,13 @@ const columns: Column<AppVersionRow>[] = [
     render: (r) => {
       const url = apkLinkOf(r)
       if (!url) return h('span', { class: 'text-danger text-xs' }, '缺失（客户端不会提示）')
+      // 只放一个链接（用户要求：这一列不放复制链接按钮）；点一下直接下载
       return h(
         'a',
         {
           class: 'text-link hover:underline text-xs break-all',
           href: url,
+          download: apkFileName(url),
           target: '_blank',
           rel: 'noopener noreferrer',
           title: `点击下载：${url}`
@@ -227,16 +168,8 @@ const columns: Column<AppVersionRow>[] = [
     label: '创建时间',
     width: '150px',
     render: (r) => (r.createdAt ? new Date(r.createdAt).toLocaleString() : '—')
-  },
-  {
-    key: 'id',
-    label: 'ID',
-    width: '70px',
-    render: (r) => h('span', { class: 'text-xs text-muted' }, `#${r.id}`)
   }
 ]
-
-const deleting = ref(0)
 
 /** 列表请求序号：只采纳最后一次 load/loadMore 的响应（旧响应后到不能覆盖新列表） */
 let listSeq = 0
@@ -257,8 +190,6 @@ async function load(page = 1): Promise<void> {
   } finally {
     if (seq === listSeq) loading.value = false
   }
-  // 每次翻页/删完都刷新一次「真实最大号」—— 它决定建议值与提前提示
-  if (seq === listSeq) void refreshMaxCode()
 }
 
 /** 移动端卡片态「加载更多」：追加下一页，不替换已加载行（与桌面翻页并存） */
@@ -283,284 +214,108 @@ async function loadMore(): Promise<void> {
   }
 }
 
-function pickApk(): void {
-  fileInput.value?.click()
-}
+/** 生效 / 失效切换中（防连点；同一时间只处理一行） */
+const switching = ref(0)
 
-async function onFilePicked(e: Event): Promise<void> {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = '' // 允许重复选同一个文件
-  if (!file) return
-  if (!/\.apk$/i.test(file.name)) {
-    toast('error', '请选择 .apk 安装包')
-    return
-  }
-  uploading.value = true
-  uploadProgress.value = 0
-  pickedName.value = file.name
+/**
+ * 手动 生效 / 失效（已发布的版本不能删除，只能这样控制）。
+ * 设为生效时服务端会把同 (渠道 + 发布范围) 组里其它生效的自动置失效，组内只 1 条生效。
+ */
+async function toggleActive(row: AppVersionRow): Promise<void> {
+  const next = !row.active
+  switching.value = row.id
   try {
-    form.apkUrl = await manageApi.appVersion.uploadApk(file, (p) => (uploadProgress.value = p))
-    toast('success', '安装包已上传')
-  } catch (err: unknown) {
-    pickedName.value = ''
-    toast('error', err instanceof Error ? err.message : '上传失败')
-  } finally {
-    uploading.value = false
-  }
-}
-
-/** 渠道一变，"最大号"的含义就变了 —— 重算一次再给建议值 */
-watch(() => form.channel, () => void refreshMaxCode())
-
-function suggestCode(): void {
-  const next = maxCode.value > 0 ? maxCode.value + 1 : 1001
-  form.versionCode = String(next)
-}
-
-/** 「7,9 / 7 9 / 7、9」都按分隔符拆开，去空去重 —— 用户怎么敲都能得到同一份名单 */
-function parseWhitelist(raw: string): string[] {
-  return Array.from(
-    new Set(
-      raw
-        .split(/[,，、\s]+/)
-        .map((t) => t.trim())
-        .filter(Boolean)
-    )
-  )
-}
-
-async function submit(): Promise<void> {
-  const code = Number(form.versionCode)
-  if (!form.apkUrl) {
-    toast('error', '请先上传安装包')
-    return
-  }
-  if (!Number.isInteger(code) || code <= 0) {
-    toast('error', '版本号必须是正整数')
-    return
-  }
-  if (!form.versionName.trim()) {
-    toast('error', '请填写版本名（如 1.2.0）')
-    return
-  }
-  if (maxCode.value > 0 && code <= maxCode.value) {
-    // 客户端是按 versionCode 比大小的：不比现有最大号更大，就永远不会提示更新。
-    // 这里**只提示不阻断** —— 本地这份最大值来自探测请求，可能落后于别人刚发的版本；
-    // 真正的权威判断在服务端 CreateVersion（必然大于该渠道现有最大号），它会拒绝并给出原因。
-    toast('warning', `提示：版本号不大于已知最大值 ${maxCode.value}，服务端可能拒绝`)
-  }
-  submitting.value = true
-  try {
-    await manageApi.appVersion.create({
-      channel: form.channel,
-      versionCode: code,
-      versionName: form.versionName.trim(),
-      apkUrl: form.apkUrl,
-      changelog: form.changelog.trim(),
-      force: form.force,
-      whitelist: parseWhitelist(form.whitelist)
-    })
-    toast('success', '版本已发布')
-    form.versionCode = ''
-    form.versionName = ''
-    form.apkUrl = ''
-    form.changelog = ''
-    form.force = false
-    form.whitelist = ''
-    pickedName.value = ''
-    await load(1)
-  } catch (e: unknown) {
-    toast('error', e instanceof Error ? e.message : '发布失败')
-  } finally {
-    submitting.value = false
-  }
-}
-
-async function removeRow(row: AppVersionRow): Promise<void> {
-  const ok = await confirm({
-    title: '删除版本记录',
-    desc: `确定删除 v${row.versionName || row.versionCode}（#${row.versionCode}）？删除后客户端将不再看到这个版本。`,
-    okText: '删除',
-    danger: true
-  })
-  if (!ok) return
-  deleting.value = row.id
-  try {
-    await manageApi.appVersion.remove(row.id)
-    toast('success', '已删除')
+    await manageApi.appVersion.setActive(row.id, next, { silent: true })
+    toast('success', next ? '已设为生效（同一发布范围的其它版本自动失效）' : '已设为失效')
     await load(current.value)
   } catch (e: unknown) {
-    toast('error', e instanceof Error ? e.message : '删除失败')
+    toast('error', e instanceof Error ? e.message : '操作失败')
   } finally {
-    deleting.value = 0
+    switching.value = 0
   }
 }
 
-onMounted(() => void load(1))
+/**
+ * 「新增版本」：表单收进弹窗（openManageDialog 函数化弹窗，形态继承 ManageSheet）。
+ * 白名单选择器用页面已拉好的系统用户列表（users）——它自己不去加载、也不能手输。
+ */
+async function openCreate(): Promise<void> {
+  // 用户列表可能还没拉回来（页面刚打开）或上次拉失败 → 先把列表补上再开弹窗：
+  // openManageDialog 的 props 是打开那一刻的快照，空快照会让弹窗里「暂无可选用户」。
+  if (!users.value.length) await loadUsers()
+  const payload = await openManageDialog<AppVersionCreatePayload>({
+    title: '新增版本',
+    component: AppVersionFormDialog,
+    props: { users: users.value },
+    mobileMode: 'fullsheet',
+    width: '600px'
+  })
+  if (!payload) return
+  await load(1)
+}
+
+/** 「编辑说明」：已发布的版本不能删/不能改号，只能改更新说明（用户 2026-12-28） */
+async function openEditChangelog(row: AppVersionRow): Promise<void> {
+  const payload = await openManageDialog<AppVersionChangelogPayload>({
+    title: `编辑更新说明 — v${row.versionName}`,
+    component: AppVersionChangelogDialog,
+    props: { row },
+    mobileMode: 'sheet'
+  })
+  if (!payload) return
+  await load(current.value)
+}
+
+onMounted(() => {
+  void load(1)
+  void loadUsers()
+})
 </script>
 
 <template>
-  <div class="flex flex-col gap-[var(--jc-space-4)]">
-    <ManageErrorState v-if="error" title="版本列表加载失败" :description="error" @retry="load(current)" />
+  <div class="flex flex-1 min-h-0 flex-col gap-[var(--jc-space-4)]">
+    <ManageErrorState
+      v-if="error && !rows.length"
+      title="版本列表加载失败"
+      :description="error"
+      @retry="load(current)"
+    />
 
-    <!-- 发布表单 -->
-    <ManageCard title="发布新版本">
-      <div class="flex flex-col gap-[var(--jc-space-4)]">
-        <p class="text-xs text-secondary leading-relaxed">
-          客户端冷启动时查 <code class="text-primary">/app/version/latest</code>：发现比自己新的
-          <strong>versionCode</strong> 就弹更新提示；<strong>强制更新</strong>不可跳过，
-          可选更新可点「忽略此版本」（同一版本不再打扰）。
-        </p>
+    <ManageTable
+      v-else
+      :columns="columns"
+      :rows="rows"
+      row-key="id"
+      :loading="loading"
+      empty="还没有发布过版本"
+      :total="total"
+      :current="current"
+      :page-size="PAGE_SIZE"
+      :loading-more="loadingMore"
+      actions-width="190px"
+      @update:current="load"
+      @load-more="loadMore"
+    >
+      <template #toolbar>
+        <div class="flex flex-wrap items-center gap-[var(--jc-space-2)]">
+          <ManageButton variant="gradient" @click="openCreate">
+            <BaseIcon name="plus" size="16px" />
+            新增版本
+          </ManageButton>
+        </div>
+      </template>
 
-        <ManageFormGrid>
-          <ManageFormField label="渠道">
-            <ManageSelect v-model="form.channel" :options="channelOptions" />
-          </ManageFormField>
-          <ManageFormField
-            label="版本号（versionCode）"
-            :hint="maxCode > 0 ? `该渠道当前最大 ${maxCode}，必须更大` : '必须是递增的正整数'"
-          >
-            <div class="flex items-center gap-2">
-              <ManageInput v-model="form.versionCode" placeholder="例如 1208" />
-              <ManageButton variant="ghost" size="sm" @click="suggestCode">填最大值+1</ManageButton>
-            </div>
-          </ManageFormField>
-        </ManageFormGrid>
-
-        <ManageFormField label="版本名（versionName）" hint="弹窗标题里显示，例如 1.2.0">
-          <ManageInput v-model="form.versionName" placeholder="例如 1.2.0" />
-        </ManageFormField>
-
-        <ManageFormField label="安装包（APK）" hint="上传后自动填入地址；也可直接粘贴完整 URL">
-          <div class="flex flex-col gap-2">
-            <div class="flex items-center gap-2">
-              <ManageButton variant="ghost" :loading="uploading" @click="pickApk">
-                <BaseIcon name="upload" size="14px" />
-                选择 APK
-              </ManageButton>
-              <span v-if="pickedName" class="text-xs text-secondary truncate">{{ pickedName }}</span>
-              <span v-if="uploading" class="text-xs text-muted">
-                {{ Math.round(uploadProgress * 100) }}%
-              </span>
-            </div>
-            <ManageInput v-model="form.apkUrl" placeholder="https://.../Jerocine.apk" />
-            <!-- 刚上传还没发布也能先试下载/复制链接（链接按站点域名补全，域名跟站点配置走） -->
-            <div v-if="formApkLink" class="flex items-center gap-2 flex-wrap">
-              <a
-                :href="formApkLink"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-link hover:underline text-xs break-all"
-                :title="`点击下载：${formApkLink}`"
-              >下载：{{ apkFileName(formApkLink) }}</a>
-              <ManageButton variant="ghost" size="sm" @click="copyApkLink(formApkLink)">
-                <BaseIcon name="copy" size="14px" />
-                复制链接
-              </ManageButton>
-            </div>
-            <input ref="fileInput" type="file" accept=".apk" class="hidden" @change="onFilePicked" />
-          </div>
-        </ManageFormField>
-
-        <ManageFormField label="更新说明" hint="弹窗正文；留空则显示默认提示语">
-          <ManageTextarea v-model="form.changelog" :rows="3" placeholder="- 修复若干问题" />
-        </ManageFormField>
-
-        <ManageFormField label="强制更新" hint="开启后客户端弹窗不可跳过（返回键也不行）">
-          <div class="flex items-center gap-3">
-            <ManageSwitch v-model="form.force" />
-            <span class="text-sm" :class="form.force ? 'text-danger' : 'text-secondary'">
-              {{ form.force ? '强制更新' : '可选更新' }}
-            </span>
-          </div>
-        </ManageFormField>
-
-        <!-- FormActions 自带按钮，用 props 驱动（不接插槽）：本表单没有「取消」语义 → cancel-text='' -->
-        <ManageFormField
-          label="灰度白名单（可选）"
-          hint="灰度依据=账号（用户 ID）。留空 = 所有客户端可见；填了则只有这些登录用户看得到本版本"
-        >
-          <ManageInput v-model="form.whitelist" placeholder="例如 7, 9（留空 = 全量）" />
-          <!-- 也可直接搜用户名挑：灰度依据是**账号**，手抄 ID 容易抄错 -->
-          <div class="flex items-center gap-2 mt-2">
-            <ManageInput
-              v-model="userKw"
-              placeholder="按用户名搜索，点结果加入白名单" prefix-icon="search"
-              @keyup.enter="searchUsers"
-            />
-            <ManageButton variant="ghost" size="sm" :loading="userSearching" @click="searchUsers">
-              搜索
-            </ManageButton>
-          </div>
-          <div v-if="userHits.length" class="flex flex-wrap gap-2 mt-2">
-            <ManageButton
-              v-for="u in userHits"
-              :key="u.id"
-              size="small"
-              variant="ghost"
-              @click="pickUser(u.id)"
-            >
-              {{ u.userName }} #{{ u.id }}
-            </ManageButton>
-          </div>
-        </ManageFormField>
-
-        <ManageFormActions
-          confirm-text="发布"
-          cancel-text=""
-          :busy="submitting"
-          @confirm="submit"
-        />
-      </div>
-    </ManageCard>
-
-    <!-- 版本列表 -->
-    <ManageCard title="已发布版本">
-      <ManageTable
-        :columns="columns"
-        :rows="rows"
-        row-key="id"
-        :loading="loading"
-        :total="total"
-        :current="current"
-        :page-size="PAGE_SIZE"
-        :loading-more="loadingMore"
-        actions-width="200px"
-        @update:current="load"
-        @load-more="loadMore"
-      >
-        <template #actions="{ row }">
-          <div class="flex gap-[var(--jc-space-1)] justify-end flex-wrap items-center">
-            <a
-              v-if="apkLinkOf(row)"
-              :href="apkLinkOf(row)"
-              :download="apkFileName(apkLinkOf(row))"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="inline-flex items-center gap-1 px-2 py-[6px] rounded-[var(--jc-radius-sm)] text-sm text-link hover:underline"
-              :title="`点击下载：${apkLinkOf(row)}`"
-            ><BaseIcon name="line-download" size="15px" />下载</a>
-            <ManageButton
-              v-if="apkLinkOf(row)"
-              variant="ghost"
-              size="sm"
-              :title="`复制下载链接：${apkLinkOf(row)}`"
-              @click="copyApkLink(apkLinkOf(row))"
-            >
-              <BaseIcon name="copy" size="14px" />
-              复制链接
-            </ManageButton>
-            <ManageIconButton
-              icon="trash"
-              label="删除这条版本记录"
-              :disabled="deleting === row.id"
-              @click="removeRow(row)"
-            />
-          </div>
-        </template>
-      </ManageTable>
-      <BaseEmpty v-if="!loading && !rows.length" text="还没有发布过版本" />
-    </ManageCard>
+      <template #actions="{ row }">
+        <div class="flex gap-[var(--jc-space-1)] justify-end">
+          <ManageButton
+            variant="ghost"
+            size="sm"
+            :disabled="switching === row.id"
+            @click="toggleActive(row)"
+          >{{ row.active ? '设为失效' : '设为生效' }}</ManageButton>
+          <ManageButton variant="ghost" size="sm" @click="openEditChangelog(row)">编辑说明</ManageButton>
+        </div>
+      </template>
+    </ManageTable>
   </div>
 </template>

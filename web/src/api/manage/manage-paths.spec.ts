@@ -401,10 +401,30 @@ describe('manage appVersion(APK 自升级) api → /manage/app-versions', () => 
     expect(call.body).toMatchObject({ versionCode: 1208, force: true, channel: 0 })
   })
 
-  it('remove → DELETE /manage/app-versions/:id', async () => {
-    await appVersion.remove(7)
-    expect(h.calls[0]!.method).toBe('DELETE')
-    expect(h.calls[0]!.url).toBe('/manage/app-versions/7')
+  it('create 带 config（silent）→ 透传给 http.post（错误提示交给调用方单点弹）', async () => {
+    await appVersion.create(
+      { channel: 0, versionCode: 1300, versionName: '1.3.0', apkUrl: 'https://x/a.apk', changelog: '', force: false, whitelist: ['10001'] },
+      { silent: true }
+    )
+    const call = h.calls[0]!
+    expect(call.config).toEqual({ silent: true })
+    expect((call.body as { whitelist?: string[] }).whitelist).toEqual(['10001'])
+  })
+
+  it('setActive → PUT /manage/app-versions/:id/active（body.active 透传）', async () => {
+    await appVersion.setActive(7, true, { silent: true })
+    expect(h.calls[0]).toMatchObject({ method: 'PUT', url: '/manage/app-versions/7/active', body: { active: true } })
+    await appVersion.setActive(7, false)
+    expect(h.calls[1]).toMatchObject({ method: 'PUT', url: '/manage/app-versions/7/active', body: { active: false } })
+  })
+
+  it('updateChangelog → PATCH /manage/app-versions/:id（只改更新说明）', async () => {
+    await appVersion.updateChangelog(7, '新说明', { silent: true })
+    expect(h.calls[0]).toMatchObject({ method: 'PATCH', url: '/manage/app-versions/7', body: { changelog: '新说明' } })
+  })
+
+  it('没有删除接口了（已发布的版本不能删除，2026-12-28）', () => {
+    expect((appVersion as Record<string, unknown>).remove).toBeUndefined()
   })
 
   it('uploadApk → POST /manage/app-versions/apk（multipart, 字段名 file）并返回 url', async () => {
