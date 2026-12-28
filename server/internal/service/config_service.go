@@ -22,19 +22,71 @@ func NewConfigService(siteCfg repository.SiteConfigRepository, versions reposito
 	return &ConfigService{siteCfg: siteCfg, versions: versions}
 }
 
+// siteConfigCache 是 site_config 走 Redis 缓存的载体（2026-12-28）。
+//
+// 为什么不能直接缓 entity.SiteConfig：它上面的运行参数列（登录策略 / 采集并发 / 壳策略）
+// 全是 `json:"-"` —— 不能进公开 `/config/site` 响应，但 `cache.GetOrLoad` 是 JSON 序列化，
+// `json:"-"` 的列会被直接丢掉。读回缓存时这些列全是 0 ⇒ policy 一律回退默认值。
+// 实测事故：后台「单账号设备数上限」改成 10 保存成功、库里也是 10，但缓存命中（TTL 1h）期间
+// 登录仍按默认 5 裁设备；`/app/version/latest` 的 shellPolicy 同理回到 auto/0。
+// 这里把这几列另存一份带 json 名的副本同行，读回时再回填到实体上。
+type siteConfigCache struct {
+	*entity.SiteConfig
+	RtAuthTokenTTLHours      int    `json:"rtAuthTokenTtlHours"`
+	RtMaxDeviceLogin         int    `json:"rtMaxDeviceLogin"`
+	RtSpiderMaxGoroutine     int    `json:"rtSpiderMaxGoroutine"`
+	RtSpiderMasterMaxWorkers int    `json:"rtSpiderMasterMaxWorkers"`
+	RtSpiderSlaveMaxWorkers  int    `json:"rtSpiderSlaveMaxWorkers"`
+	RtShellDefault           string `json:"rtShellDefault"`
+	RtShellNativePercent     int    `json:"rtShellNativePercent"`
+}
+
+func wrapSiteConfigCache(c *entity.SiteConfig) *siteConfigCache {
+	if c == nil {
+		return nil
+	}
+	return &siteConfigCache{
+		SiteConfig:               c,
+		RtAuthTokenTTLHours:      c.AuthTokenTTLHours,
+		RtMaxDeviceLogin:         c.MaxDeviceLogin,
+		RtSpiderMaxGoroutine:     c.SpiderMaxGoroutine,
+		RtSpiderMasterMaxWorkers: c.SpiderMasterMaxWorkers,
+		RtSpiderSlaveMaxWorkers:  c.SpiderSlaveMaxWorkers,
+		RtShellDefault:           c.ShellDefault,
+		RtShellNativePercent:     c.ShellNativePercent,
+	}
+}
+
+// unwrap 把缓存副本回填成一等实体（拷贝一份，别改缓存对象本身）。
+func (c *siteConfigCache) unwrap() *entity.SiteConfig {
+	if c == nil || c.SiteConfig == nil {
+		return nil
+	}
+	out := *c.SiteConfig
+	out.AuthTokenTTLHours = c.RtAuthTokenTTLHours
+	out.MaxDeviceLogin = c.RtMaxDeviceLogin
+	out.SpiderMaxGoroutine = c.RtSpiderMaxGoroutine
+	out.SpiderMasterMaxWorkers = c.RtSpiderMasterMaxWorkers
+	out.SpiderSlaveMaxWorkers = c.RtSpiderSlaveMaxWorkers
+	out.ShellDefault = c.RtShellDefault
+	out.ShellNativePercent = c.RtShellNativePercent
+	return &out
+}
+
 func (s *ConfigService) SiteConfig(ctx context.Context) (*entity.SiteConfig, error) {
-	v, _, err := cache.GetOrLoad(ctx, cache.KeyCfgSite, time.Hour, func(ctx context.Context) (*entity.SiteConfig, bool, error) {
+	v, _, err := cache.GetOrLoad(ctx, cache.KeyCfgSite, time.Hour, func(ctx context.Context) (*siteConfigCache, bool, error) {
 		c, err := s.siteCfg.Get(ctx)
 		if err != nil {
 			return nil, false, err
 		}
-		return c, true, nil
+		return wrapSiteConfigCache(c), true, nil
 	})
-	if v != nil {
+	out := v.unwrap()
+	if out != nil {
 		// blob 对外基址随公开配置下发(前端解析路径模式 blob 前缀用); 非 DB 列, 每次回填。
-		v.FileBase = bloburl.Base()
+		out.FileBase = bloburl.Base()
 	}
-	return v, err
+	return out, err
 }
 
 // LatestVersion 取某渠道最新版本; 不存在则兜底一个 v1.0(契约要求不报错)。
@@ -44,13 +96,26 @@ func (s *ConfigService) SiteConfig(ctx context.Context) (*entity.SiteConfig, err
 //
 // <p>看不见时回落**兜底 v1.0** 而不是报错：客户端拿 versionCode 与自身比较，
 // 兜底值必然更小 ⇒ 不提示更新；返回错误会让客户端把"检查更新"整个当失败。
+//
+// <p>2026-12-28 起带 active 状态：只有**生效中**的版本可下发（每个 (channel + 灰度名单) 组
+// 只允许 1 条生效，所以同一渠道可能有多个生效记录分属不同灰度组）。先筛对本用户可见的
+// （空名单 = 所有人可见；非空名单 = 名单内的登录用户），再取 version_code 最高的一条。
 func (s *ConfigService) LatestVersion(ctx context.Context, channel int8, uid int64) *VersionInfo {
-	v, err := s.versions.Latest(ctx, channel)
 	pol := s.shellPolicy(ctx)
-	if err == nil && v != nil && !versionVisibleTo(v, uid) {
-		v = nil // 命中白名单但本用户不在名单里 → 按"没有可用版本"处理
+	var best *entity.AppVersion
+	actives, err := s.versions.ListActive(ctx, channel)
+	if err == nil {
+		for i := range actives {
+			v := &actives[i]
+			if !versionVisibleTo(v, uid) {
+				continue // 命中白名单但本用户不在名单里 → 对他不可见
+			}
+			if best == nil || v.VersionCode > best.VersionCode {
+				best = v
+			}
+		}
 	}
-	if err != nil || v == nil {
+	if best == nil {
 		if err != nil && err != domain.ErrNotFound {
 			// 真错误也兜底, 避免客户端升级检查 500
 		}
@@ -59,7 +124,7 @@ func (s *ConfigService) LatestVersion(ctx context.Context, channel int8, uid int
 			ShellPolicy: pol,
 		}
 	}
-	return &VersionInfo{AppVersion: absolutizeAPK(ctx, s.siteCfg, v), ShellPolicy: pol}
+	return &VersionInfo{AppVersion: absolutizeAPK(ctx, s.siteCfg, best), ShellPolicy: pol}
 }
 
 // absolutizeAPK 把 `apkUrl` 补成**绝对 URL**（2026-12-15 审查修正）。
