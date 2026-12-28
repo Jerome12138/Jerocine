@@ -69,6 +69,22 @@ public class PlaylistSegmentsTest {
                 PlaylistSegments.inspect(pl).exportBlockReason());
     }
 
+    @Test
+    public void parse_byterangeAttachesRangeAndKeepsDuration() {
+        // 2026-12-29: 区间挂到其后的分片 URI 上（测速用 Range 取中片）; 无 @offset 紧接上一区间; 时长不丢
+        String pl = "#EXTM3U\n#EXTINF:4.0,\n#EXT-X-BYTERANGE:100@0\nall.ts\n"
+                + "#EXTINF:6.0,\n#EXT-X-BYTERANGE:200\nall.ts\n#EXTINF:3.0,\nplain.ts\n#EXT-X-ENDLIST\n";
+        List<PlaylistSegments.Segment> segs = PlaylistSegments.parse(pl, "https://x/");
+        assertEquals(3, segs.size());
+        assertEquals(0L, segs.get(0).byteRangeOffset);
+        assertEquals(100L, segs.get(0).byteRangeLength);
+        assertEquals(4.0, segs.get(0).durationSeconds, 0.001);
+        assertEquals(100L, segs.get(1).byteRangeOffset);
+        assertEquals(200L, segs.get(1).byteRangeLength);
+        assertEquals(6.0, segs.get(1).durationSeconds, 0.001);
+        assertEquals(-1L, segs.get(2).byteRangeLength);
+    }
+
     // ---- 能力检测(inspect): 片源不固定时, 导出前必须能判断"能不能导" ----
 
     @Test

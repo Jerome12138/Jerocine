@@ -69,8 +69,9 @@ final class SourceProbeHelper {
      * <p>2026-12-24 由 3s 放宽到 6s（D⑦ 参数修订）：实测（PC 同出口复现「现在就出发4」
      * 24 源同口径探测）慢源 master+子表两跳串行总耗时 2.4～3.9s 的有 7 条，贴着旧 3s
      * 硬死线上下波动 ⇒ 真机大面积「测速失败」误判（播放侧媒体链 30s 超时无感知，
-     * 「能播但测速失败」）。6s 覆盖实测全部慢源（最慢非死源 5.4s TLS 握手），
-     * 批时长代价 ≈ ceil(源数/4)×6s（24 源 ≈ 36s，后台跑不阻塞 UI/换播）。
+     * 「能播但测速失败」）。6s 覆盖实测全部慢源（最慢非死源 5.4s TLS 握手）。
+     * 批时长代价（2026-12-29 随新口径更新）：单源最坏 = 清单 6s + 分片 8s = 14s ⇒
+     * ≈ ceil(源数/并发)×14s（24 源 4 并发 ≈ 84s、LITE 2 并发 ≈ 168s；后台跑不阻塞 UI/换播）。
      */
     private static final long PROBE_BUDGET_MS = 6_000L;
     /**
@@ -99,12 +100,13 @@ final class SourceProbeHelper {
     private SourceProbeHelper() {}
 
     /**
-     * 发起一轮探测(异步, 立即返回): 对 {@code sources} 每源各测「将播放集」的清单 GET
-     * 耗时, 全部落幕后以源序(results 与 sources 同序同长)回调。
+     * 发起一轮探测(异步, 立即返回): 对 {@code sources} 每源各测「将播放集」的
+     * 「每 5 秒内容下载耗时」（清单下钻 → 下中间分片采样字节 → 按片长归一, 同 web 口径）,
+     * 全部落幕后以源序(results 与 sources 同序同长)回调。
      *
      * <p><b>整批汇总不占用调用线程</b>(终审修复): 唯一调用点 runSourceProbe 在主线程,
      * 若 futures.get() 循环就地执行, 每轮探测会冻结播放页主线程
-     * ≈ ceil(源数/4)×6s、防御超时路径最长 14s(挂起输入超 5s 有 ANR 风险), 直接违反
+     * ≈ ceil(源数/4)×14s、防御超时路径最长 18s(挂起输入超 5s 有 ANR 风险), 直接违反
      * D⑦「延迟 5s <b>后台</b>探测(完全不阻塞)」。故整批搬进一根一次性后台编排线程,
      * 本方法调用即返回; 回调仍保证 post 主线程、恰好一次。
      *
@@ -251,10 +253,19 @@ final class SourceProbeHelper {
         OkHttpClient scoped = base.newBuilder()
                 .callTimeout(remainingMs, TimeUnit.MILLISECONDS)
                 .build();
-        Request req = new Request.Builder()
+        Request.Builder rb = new Request.Builder()
                 .url(seg.url)
-                .header("User-Agent", PlayerActivity.MEDIA_UA)
-                .build();
+                .header("User-Agent", PlayerActivity.MEDIA_UA);
+        // BYTERANGE 分片（同一文件多个区间）：只取该区间，期望长度就是区间长度
+        boolean ranged = seg.byteRangeLength > 0;
+        if (ranged) {
+            rb.header("Range", "bytes=" + seg.byteRangeOffset + "-"
+                    + (seg.byteRangeOffset + seg.byteRangeLength - 1));
+        }
+        Request req = rb.build();
+        long cap = ranged
+                ? Math.min(SourceSpeedMeasure.SAMPLE_BYTES, seg.byteRangeLength)
+                : SourceSpeedMeasure.SAMPLE_BYTES;
         long t0 = System.nanoTime();
         long bytes = 0;
         long total = -1;
@@ -265,11 +276,11 @@ final class SourceProbeHelper {
             if (!resp.isSuccessful() || resp.body() == null) {
                 throw new IOException("HTTP " + resp.code());
             }
-            total = resp.body().contentLength();
+            total = ranged ? seg.byteRangeLength : resp.body().contentLength();
             BufferedSource src = resp.body().source();
             byte[] buf = new byte[64 * 1024];
-            while (bytes < SourceSpeedMeasure.SAMPLE_BYTES) {
-                int want = (int) Math.min(buf.length, SourceSpeedMeasure.SAMPLE_BYTES - bytes);
+            while (bytes < cap) {
+                int want = (int) Math.min(buf.length, cap - bytes);
                 int n = src.read(buf, 0, want);
                 if (n <= 0) break;
                 bytes += n;

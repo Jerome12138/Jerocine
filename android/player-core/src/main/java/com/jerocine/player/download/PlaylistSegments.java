@@ -30,10 +30,19 @@ public final class PlaylistSegments {
     public static final class Segment {
         public final String url;
         public final double durationSeconds;
+        /** #EXT-X-BYTERANGE 分片的字节区间起点与长度；整片分片恒为 -1（2026-12-29，供测速用 Range 取中片）。 */
+        public final long byteRangeOffset;
+        public final long byteRangeLength;
 
         Segment(String url, double durationSeconds) {
+            this(url, durationSeconds, -1L, -1L);
+        }
+
+        Segment(String url, double durationSeconds, long byteRangeOffset, long byteRangeLength) {
             this.url = url;
             this.durationSeconds = durationSeconds;
+            this.byteRangeOffset = byteRangeOffset;
+            this.byteRangeLength = byteRangeLength;
         }
     }
 
@@ -181,6 +190,10 @@ public final class PlaylistSegments {
         if (playlist == null || playlist.isEmpty()) return out;
         String[] lines = playlist.split("\\r?\\n");
         double pendingDuration = -1.0;
+        // BYTERANGE 待挂区间（#EXT-X-BYTERANGE:<length>[@<offset>] 修饰其后的分片 URI）
+        long pendingRangeLen = -1L;
+        long pendingRangeOff = 0L;
+        long prevRangeEnd = 0L; // 无 @offset 时紧接上一区间
         for (String raw : lines) {
             // BOM 必须剥: trim() 不处理 U+FEFF, 会把首行 #EXTM3U 当成分片 URL
             String line = stripBom(raw.trim());
@@ -198,13 +211,38 @@ public final class PlaylistSegments {
                 continue;
             }
             if (line.startsWith("#EXT-X-BYTERANGE:")) {
-                // BYTERANGE 分片复用前一个 URL 且带 range, 本实现不支持 → 跳过该片(诚实降级)
-                pendingDuration = -1.0;
+                // 记下区间挂到下一个分片 URI 上（导出/预取仍靠 inspect().hasByteRange 拦下;
+                // 测速 SourceProbeHelper 用区间发 Range 请求取中片, 2026-12-29）
+                String spec = line.substring("#EXT-X-BYTERANGE:".length()).trim();
+                long len = -1L;
+                long off = prevRangeEnd;
+                try {
+                    int at = spec.indexOf('@');
+                    if (at >= 0) {
+                        len = Long.parseLong(spec.substring(0, at).trim());
+                        off = Long.parseLong(spec.substring(at + 1).trim());
+                    } else {
+                        len = Long.parseLong(spec);
+                    }
+                } catch (NumberFormatException ignore) {
+                    len = -1L;
+                }
+                if (len > 0) {
+                    pendingRangeLen = len;
+                    pendingRangeOff = off;
+                }
                 continue;
             }
             if (line.startsWith("#")) continue; // 其它标签
             // 分片 URL 行
-            out.add(new Segment(resolveUrl(baseUrl, line), pendingDuration > 0 ? pendingDuration : 0.0));
+            if (pendingRangeLen > 0) {
+                out.add(new Segment(resolveUrl(baseUrl, line),
+                        pendingDuration > 0 ? pendingDuration : 0.0, pendingRangeOff, pendingRangeLen));
+                prevRangeEnd = pendingRangeOff + pendingRangeLen;
+                pendingRangeLen = -1L;
+            } else {
+                out.add(new Segment(resolveUrl(baseUrl, line), pendingDuration > 0 ? pendingDuration : 0.0));
+            }
             pendingDuration = -1.0;
         }
         return out;
