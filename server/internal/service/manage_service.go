@@ -1246,6 +1246,12 @@ func (s *ManageService) DeleteFile(ctx context.Context, id int64) error {
 
 // ---- APK 版本 ----
 
+// 版本渠道：0 = stable（全量，不配灰度名单）/ 1 = beta（灰度，可配名单）。
+const (
+	channelStable int8 = 0
+	channelBeta   int8 = 1
+)
+
 // ListVersions 管理端版本列表。
 //
 // apkUrl 出参经 absolutizeAPK —— 跟客户端 `/app/version/latest` **同一个函数**：
@@ -1303,9 +1309,20 @@ func (s *ManageService) CreateVersion(ctx context.Context, v *entity.AppVersion)
 	if latest != nil && v.VersionCode <= latest.VersionCode {
 		return domain.ErrInvalidArgument
 	}
-	// 版本号（点分数字）不能小于该渠道当前版本（2026-12-28 用户：版本号不能小于当前渠道版本）。
-	// 任一侧解析不了就跳过这层，不拿字符串瞎比。
-	if latest != nil && versionNameLess(v.VersionName, latest.VersionName) {
+	// 版本新旧一律按「版本号 + 构建号」两个字段一起判（2026-12-28 用户口径，全仓同一把尺）：
+	// 新记录必须严格大于该渠道当前最新版本；版本号更小的直接拒，解析不了就退回只比构建号。
+	if latest != nil && compareVersionPair(v.VersionName, v.VersionCode, latest.VersionName, latest.VersionCode) <= 0 {
+		return domain.ErrInvalidArgument
+	}
+	// 2026-12-28 用户口径：**全量渠道（stable）不配灰度名单** ——
+	// 渠道 0 本来就对所有客户端可见，带名单只会在「同渠道同名单同时只 1 条生效」的组规则下
+	// 把同一个渠道劈成互不可见的几组；灰度只在 beta 渠道做（要灰度就发 beta）。
+	if v.Channel == channelStable && len(v.Whitelist) > 0 {
+		return domain.ErrInvalidArgument
+	}
+	// 2026-12-28 用户口径：**beta（灰度）必须有白名单** ——
+	// 灰度发布就是「只给名单内的登录用户看」，空名单等于不经白名单直接全量，那是 stable 的语义。
+	if v.Channel == channelBeta && len(v.Whitelist) == 0 {
 		return domain.ErrInvalidArgument
 	}
 	// 2026-12-28：发布的新版本默认**生效**；同 (channel + 灰度名单) 组里旧的生效版本自动失效
@@ -1314,7 +1331,10 @@ func (s *ManageService) CreateVersion(ctx context.Context, v *entity.AppVersion)
 	if err := s.versions.Create(ctx, v); err != nil {
 		return err
 	}
-	return s.deactivateVersionGroup(ctx, v.Channel, v.Whitelist, v.Id)
+	if err := s.deactivateVersionGroup(ctx, v.Channel, v.Whitelist, v.Id); err != nil {
+		return err
+	}
+	return s.deactivateGrayBelowFull(ctx, v.Channel, v.VersionName, v.VersionCode, v.Id)
 }
 
 // SetVersionActive 手动控制一条版本的 生效 / 失效（2026-12-28）。
@@ -1328,6 +1348,9 @@ func (s *ManageService) SetVersionActive(ctx context.Context, id int64, active b
 	}
 	if active {
 		if err := s.deactivateVersionGroup(ctx, v.Channel, v.Whitelist, v.Id); err != nil {
+			return err
+		}
+		if err := s.deactivateGrayBelowFull(ctx, v.Channel, v.VersionName, v.VersionCode, v.Id); err != nil {
 			return err
 		}
 	}
@@ -1363,6 +1386,35 @@ func (s *ManageService) deactivateVersionGroup(ctx context.Context, channel int8
 	return nil
 }
 
+// deactivateGrayBelowFull 全量渠道（stable）出现**不低于**某个灰度版本的版本后，beta 渠道里那些
+// 「小于或等于」它的生效版本自动失效（2026-12-28 用户：稳定版本也顶掉灰度，同号时全量优先）。
+//
+// 大小一律按「版本号 + 构建号」一起判（compareVersionPair）：先比版本号，版本号相同再比构建号；
+// 只有真正比全量更新的灰度版本（版本号更大，或同版本号且构建号更大）保留。
+// 方向是单向的：只有 stable 能顶掉 beta，beta 发多少都不会顶掉 stable 的全量版本。
+func (s *ManageService) deactivateGrayBelowFull(ctx context.Context, channel int8, versionName string, versionCode int, exceptID int64) error {
+	if channel != channelStable || versionCode <= 0 {
+		return nil
+	}
+	gray, err := s.versions.ListActive(ctx, channelBeta)
+	if err != nil {
+		return err
+	}
+	for _, a := range gray {
+		if a.Id == exceptID {
+			continue
+		}
+		// 灰度版本比全量还新（按版本号+构建号）→ 保留
+		if compareVersionPair(versionName, versionCode, a.VersionName, a.VersionCode) < 0 {
+			continue
+		}
+		if err := s.versions.SetActive(ctx, a.Id, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // normalizeWhitelist 白名单规整：去空白、去空项、去重、升序（同组比较与落库都用这一份）。
 func normalizeWhitelist(w entity.StringSlice) entity.StringSlice {
 	out := make(entity.StringSlice, 0, len(w))
@@ -1385,31 +1437,42 @@ func normalizeWhitelist(w entity.StringSlice) entity.StringSlice {
 	return uniq
 }
 
-// versionNameLess 版本号（点分数字，如 1.2.0）比较：a 是否 < b。
-// 任一侧解析不了（含空串）返回 false —— 不做猜测，不拿字符串瞎比（跟前端同口径）。
-func versionNameLess(a, b string) bool {
-	pa, oka := parseVersionParts(a)
-	pb, okb := parseVersionParts(b)
-	if !oka || !okb {
-		return false
-	}
-	n := len(pa)
-	if len(pb) > n {
-		n = len(pb)
-	}
-	for i := 0; i < n; i++ {
-		x, y := 0, 0
-		if i < len(pa) {
-			x = pa[i]
+// compareVersionPair 版本比较的**统一口径**（2026-12-28 用户：所有判断版本的地方都基于「版本号 +
+// 构建号」两个字段判断）：先比版本号（点分数字逐段比，缺位按 0），版本号相等或任一侧解析不了
+// （空串 / 带后缀）时退回比构建号 versionCode。与客户端 UpdateDecider、管理端 compareVersions 同口径。
+//
+// 返回 -1 / 0 / 1（a 小于 / 等于 / 大于 b）。
+func compareVersionPair(aName string, aCode int, bName string, bCode int) int {
+	pa, oka := parseVersionParts(aName)
+	pb, okb := parseVersionParts(bName)
+	if oka && okb {
+		n := len(pa)
+		if len(pb) > n {
+			n = len(pb)
 		}
-		if i < len(pb) {
-			y = pb[i]
-		}
-		if x != y {
-			return x < y
+		for i := 0; i < n; i++ {
+			x, y := 0, 0
+			if i < len(pa) {
+				x = pa[i]
+			}
+			if i < len(pb) {
+				y = pb[i]
+			}
+			if x != y {
+				if x < y {
+					return -1
+				}
+				return 1
+			}
 		}
 	}
-	return false
+	switch {
+	case aCode < bCode:
+		return -1
+	case aCode > bCode:
+		return 1
+	}
+	return 0
 }
 
 // parseVersionParts "v1.2.0" → [1,2,0]；不是纯点分数字返回 false。

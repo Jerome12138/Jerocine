@@ -99,7 +99,8 @@ func (s *ConfigService) SiteConfig(ctx context.Context) (*entity.SiteConfig, err
 //
 // <p>2026-12-28 起带 active 状态：只有**生效中**的版本可下发（每个 (channel + 灰度名单) 组
 // 只允许 1 条生效，所以同一渠道可能有多个生效记录分属不同灰度组）。先筛对本用户可见的
-// （空名单 = 所有人可见；非空名单 = 名单内的登录用户），再取 version_code 最高的一条。
+// （空名单 = 所有人可见；非空名单 = 名单内的登录用户），再取最大的一条 ——
+// 大小按「版本号 + 构建号」一起判（compareVersionPair，与发版校验/全量顶灰度同口径）。
 func (s *ConfigService) LatestVersion(ctx context.Context, channel int8, uid int64) *VersionInfo {
 	pol := s.shellPolicy(ctx)
 	var best *entity.AppVersion
@@ -110,7 +111,7 @@ func (s *ConfigService) LatestVersion(ctx context.Context, channel int8, uid int
 			if !versionVisibleTo(v, uid) {
 				continue // 命中白名单但本用户不在名单里 → 对他不可见
 			}
-			if best == nil || v.VersionCode > best.VersionCode {
+			if best == nil || compareVersionPair(v.VersionName, v.VersionCode, best.VersionName, best.VersionCode) > 0 {
 				best = v
 			}
 		}

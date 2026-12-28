@@ -536,12 +536,12 @@ components:
         apkUrl: { type: string }
         changelog: { type: string }
         force: { type: boolean, description: 是否强制升级（true = 客户端弹窗不可跳过） }
-        channel: { type: integer, enum: [0, 1], description: 0 stable / 1 beta }
+        channel: { type: integer, enum: [0, 1], description: 0 stable（全量发布）/ 1 beta（灰度白名单发布） }
         id: { type: integer }
         whitelist:
           type: array
           items: { type: string }
-          description: 灰度白名单（用户 ID 字符串）。空 = 全量可见；非空 = 仅名单内登录用户可见
+          description: 灰度白名单（用户 ID 字符串）。仅 beta 渠道可非空（且必填）；stable 渠道必须为空
         createdAt: { type: integer, description: 毫秒时间戳 }
         active: { type: boolean, description: 是否生效（每个 channel + 发布范围 组同一时间仅 1 条生效） }
 
@@ -4233,7 +4233,7 @@ paths:
               type: object
               required: [channel, versionCode, versionName, apkUrl]
               properties:
-                channel: { type: integer, enum: [0, 1] }
+                channel: { type: integer, enum: [0, 1], description: 0 stable（全量发布）/ 1 beta（灰度白名单发布，whitelist 必填） }
                 versionCode: { type: integer }
                 versionName: { type: string }
                 apkUrl: { type: string }
@@ -4241,10 +4241,11 @@ paths:
                 force: { type: boolean }
                 whitelist:
                   type: array
+                  description: 灰度名单（用户 ID）；channel=1（beta）必须非空（灰度白名单发布），channel=0（stable 全量发布）必须为空，否则 422
                   items: { type: integer, format: int64 }
       responses:
         '201':
-          description: 已创建
+          description: 已创建（stable 渠道的新版本会按「版本号 + 构建号」把不高于它的 beta 灰度版本置失效，同号时全量优先）
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AppVersion' }
@@ -4276,7 +4277,7 @@ paths:
   /manage/app-versions/{id}/active:
     put:
       tags: [manage-version]
-      summary: 手动 生效/失效（设为生效时同 channel+发布范围 组其余生效的自动失效）
+      summary: 手动 生效/失效（设为生效时同 channel+发布范围 组其余生效的自动失效；stable 生效还会按「版本号 + 构建号」把不高于它的 beta 灰度版本顶失效，同号时全量优先）
       operationId: manageSetAppVersionActive
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: integer, format: int64 } }]

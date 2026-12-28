@@ -275,14 +275,13 @@ func TestUploadApkAcceptsParenFileName(t *testing.T) {
 
 // TestCreateVersionDeactivatesSameGroupOldActive 发新版本 → 同 (渠道+灰度名单) 组旧的生效版本自动失效（2026-12-28）。
 //
-// 组 = channel + 灰度白名单（按集合比，顺序/空白无关）；别的渠道、别的名单组的生效版本不受影响。
+// 组 = channel + 灰度白名单（按集合比，顺序/空白无关）；别的名单组的生效版本不受影响。
 // 新发布的版本默认 active=true（否则发完没人能收到更新）。
+// 注意：2026-12-28 起全量渠道（stable）不能配名单，所以「同渠道不同名单组」只存在于 beta。
 func TestCreateVersionDeactivatesSameGroupOldActive(t *testing.T) {
 	ctx := context.Background()
 	repo := &fakeVersionRepo{actives: []entity.AppVersion{
-		{Id: 10, Channel: 0, Whitelist: entity.StringSlice{}, Active: true},
-		{Id: 11, Channel: 0, Whitelist: entity.StringSlice{"10001"}, Active: true},
-		{Id: 12, Channel: 1, Whitelist: entity.StringSlice{}, Active: true},
+		{Id: 10, Channel: 0, Whitelist: entity.StringSlice{}, Active: true, VersionCode: 1200},
 	}}
 	s := &ManageService{versions: repo}
 
@@ -297,20 +296,155 @@ func TestCreateVersionDeactivatesSameGroupOldActive(t *testing.T) {
 		t.Fatalf("应只让同组（channel 0 + 空名单）的旧版本 10 失效，got %v", repo.deactivated)
 	}
 
-	// 带名单的新版本 → 只顶掉同名单组（11）的生效版本，不影响别的组
+	// beta 带名单：只顶掉同名单组（11）的生效版本，不同名单组（12）不受影响
 	repo2 := &fakeVersionRepo{actives: []entity.AppVersion{
-		{Id: 10, Channel: 0, Whitelist: entity.StringSlice{}, Active: true},
-		{Id: 11, Channel: 0, Whitelist: entity.StringSlice{"10001"}, Active: true},
+		{Id: 11, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionCode: 1250},
+		{Id: 12, Channel: 1, Whitelist: entity.StringSlice{"10002"}, Active: true, VersionCode: 1250},
 	}}
 	s2 := &ManageService{versions: repo2}
 	if err := s2.CreateVersion(ctx, &entity.AppVersion{
-		Channel: 0, VersionCode: 1301, VersionName: "1.3.1", ApkUrl: "https://x/a.apk",
+		Channel: 1, VersionCode: 1301, VersionName: "1.3.1", ApkUrl: "https://x/a.apk",
 		Whitelist: entity.StringSlice{" 10001 "}, // 空白/顺序不影响同组判定
 	}); err != nil {
 		t.Fatalf("CreateVersion(white): %v", err)
 	}
 	if len(repo2.deactivated) != 1 || repo2.deactivated[0] != 11 {
 		t.Fatalf("应只让同名单组（10001）的 11 失效，got %v", repo2.deactivated)
+	}
+}
+
+// TestCreateVersionRejectsWhitelistOnStableChannel 全量渠道（stable）不允许配灰度名单（2026-12-28 用户）。
+//
+// 渠道 0 本就对所有客户端可见，带名单只会在「同渠道同名单只 1 条生效」的组规则下把同渠道劈成互不可见的几组；
+// 灰度只在 beta 渠道做。beta 带名单照旧允许。
+func TestCreateVersionRejectsWhitelistOnStableChannel(t *testing.T) {
+	ctx := context.Background()
+	repo := &fakeVersionRepo{}
+	s := &ManageService{versions: repo}
+	err := s.CreateVersion(ctx, &entity.AppVersion{
+		Channel: 0, VersionCode: 1300, VersionName: "1.3.0", ApkUrl: "https://x/a.apk",
+		Whitelist: entity.StringSlice{"10001"},
+	})
+	if !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Fatalf("全量渠道带名单应被拒（ErrInvalidArgument），got %v", err)
+	}
+	if len(repo.created) != 0 {
+		t.Fatal("被拒绝时不能落库")
+	}
+
+	repo2 := &fakeVersionRepo{}
+	s2 := &ManageService{versions: repo2}
+	if err := s2.CreateVersion(ctx, &entity.AppVersion{
+		Channel: 1, VersionCode: 1300, VersionName: "1.3.0", ApkUrl: "https://x/a.apk",
+		Whitelist: entity.StringSlice{"10001"},
+	}); err != nil {
+		t.Fatalf("灰度渠道带名单应允许，got %v", err)
+	}
+}
+
+// TestCreateVersionRejectsEmptyWhitelistOnBetaChannel 灰度渠道（beta）**必须有白名单**（2026-12-28 用户）。
+//
+// 灰度发布就是「只给名单内的登录用户看」；空名单等于不经白名单直接全量 —— 那是 stable 的语义。
+func TestCreateVersionRejectsEmptyWhitelistOnBetaChannel(t *testing.T) {
+	ctx := context.Background()
+	for _, wl := range []entity.StringSlice{nil, {}, {"  "}} {
+		repo := &fakeVersionRepo{}
+		s := &ManageService{versions: repo}
+		err := s.CreateVersion(ctx, &entity.AppVersion{
+			Channel: 1, VersionCode: 1300, VersionName: "1.3.0", ApkUrl: "https://x/a.apk",
+			Whitelist: wl,
+		})
+		if !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Fatalf("beta 空名单（%v）应被拒（ErrInvalidArgument），got %v", wl, err)
+		}
+		if len(repo.created) != 0 {
+			t.Fatal("被拒绝时不能落库")
+		}
+	}
+}
+
+// TestCreateVersionStableDeactivatesLowerGray 全量渠道出现更高/同号版本后，灰度渠道里版本号更低或同号的生效版本自动失效。
+//
+// 2026-12-28 追加：同号的稳定版本发布后灰度也自动失效（同号时全量优先于灰度）。
+// 方向单向：只有 stable 顶得掉 beta；只有版本号**大于**全量版本的灰度版本保留；
+// beta 发版不会顶掉 stable 的全量版本。
+func TestCreateVersionStableDeactivatesLowerGray(t *testing.T) {
+	ctx := context.Background()
+	repo := &fakeVersionRepo{actives: []entity.AppVersion{
+		{Id: 30, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionCode: 1290},
+		{Id: 31, Channel: 1, Whitelist: entity.StringSlice{}, Active: true, VersionCode: 1300},        // 与全量同号 → 全量优先，失效
+		{Id: 32, Channel: 1, Whitelist: entity.StringSlice{"10002"}, Active: true, VersionCode: 1310}, // 比全量更新 → 保留
+	}}
+	s := &ManageService{versions: repo}
+	if err := s.CreateVersion(ctx, &entity.AppVersion{
+		Channel: 0, VersionCode: 1300, VersionName: "1.3.0", ApkUrl: "https://x/a.apk",
+	}); err != nil {
+		t.Fatalf("CreateVersion(stable): %v", err)
+	}
+	// 30（更低）与 31（同号）都失效，只剩 32（更高）
+	if len(repo.deactivated) != 2 || repo.deactivated[0] != 30 || repo.deactivated[1] != 31 {
+		t.Fatalf("版本号更低/同号的灰度版本 30、31 都应失效，got %v", repo.deactivated)
+	}
+
+	// beta 发版不顶 stable 的全量版本（只按组顶掉同名单的 beta 旧版）
+	repo2 := &fakeVersionRepo{actives: []entity.AppVersion{
+		{Id: 40, Channel: 0, Whitelist: entity.StringSlice{}, Active: true, VersionCode: 1200},
+		{Id: 41, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionCode: 1200},
+	}}
+	s2 := &ManageService{versions: repo2}
+	if err := s2.CreateVersion(ctx, &entity.AppVersion{
+		Channel: 1, VersionCode: 1201, VersionName: "1.2.1", ApkUrl: "https://x/a.apk",
+		Whitelist: entity.StringSlice{"10001"},
+	}); err != nil {
+		t.Fatalf("CreateVersion(beta): %v", err)
+	}
+	if len(repo2.deactivated) != 1 || repo2.deactivated[0] != 41 {
+		t.Fatalf("beta 发版只顶同名单组（41），不能顶掉 stable 的 40，got %v", repo2.deactivated)
+	}
+}
+
+// TestCreateVersionStableDeactivatesGrayByVersionNameThenCode 全量顶灰度按「版本号 + 构建号」一起判
+// （2026-12-28 用户：所有判断版本的地方都基于这两个字段）：先比版本号，版本号相同才比构建号。
+func TestCreateVersionStableDeactivatesGrayByVersionNameThenCode(t *testing.T) {
+	ctx := context.Background()
+	repo := &fakeVersionRepo{actives: []entity.AppVersion{
+		// 版本号更小、构建号更大 → 仍然比全量旧 → 失效
+		{Id: 60, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionName: "1.2.9", VersionCode: 1350},
+		// 版本号相同、构建号更大 → 比全量新 → 保留
+		{Id: 61, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionName: "1.3.0", VersionCode: 1301},
+		// 版本号更大 → 保留（哪怕构建号更小）
+		{Id: 62, Channel: 1, Whitelist: entity.StringSlice{"10002"}, Active: true, VersionName: "1.4.0", VersionCode: 1200},
+	}}
+	s := &ManageService{versions: repo}
+	if err := s.CreateVersion(ctx, &entity.AppVersion{
+		Channel: 0, VersionCode: 1300, VersionName: "1.3.0", ApkUrl: "https://x/a.apk",
+	}); err != nil {
+		t.Fatalf("CreateVersion(stable): %v", err)
+	}
+	if len(repo.deactivated) != 1 || repo.deactivated[0] != 60 {
+		t.Fatalf("只有版本号更小的 60 应失效（同号更大构建号的 61、版本号更大的 62 保留），got %v", repo.deactivated)
+	}
+}
+
+// TestSetVersionActiveStableDeactivatesLowerGray 手动把一条 stable 版本设为生效时，同样把更低或同号的灰度版本顶失效。
+func TestSetVersionActiveStableDeactivatesLowerGray(t *testing.T) {
+	ctx := context.Background()
+	stable := &entity.AppVersion{Id: 50, Channel: 0, VersionCode: 1300, Active: false}
+	repo := &fakeVersionRepo{
+		byID: map[int64]*entity.AppVersion{50: stable},
+		actives: []entity.AppVersion{
+			{Id: 51, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionCode: 1290},
+			{Id: 52, Channel: 1, Whitelist: entity.StringSlice{"10001"}, Active: true, VersionCode: 1400},
+			{Id: 53, Channel: 1, Whitelist: entity.StringSlice{"10002"}, Active: true, VersionCode: 1300}, // 同号 → 全量优先
+		},
+	}
+	s := &ManageService{versions: repo}
+	if err := s.SetVersionActive(ctx, 50, true); err != nil {
+		t.Fatalf("SetVersionActive(true): %v", err)
+	}
+	// 51（更低）与 53（同号）失效，52（1400）保留
+	if len(repo.deactivated) != 2 || repo.deactivated[0] != 51 || repo.deactivated[1] != 53 {
+		t.Fatalf("版本号更低/同号的灰度版本 51、53 都应失效（1400 的 52 保留），got %v", repo.deactivated)
 	}
 }
 
@@ -388,8 +522,29 @@ func TestWhitelistGroupKey(t *testing.T) {
 	}
 }
 
+// TestLatestVersionPicksByVersionNameThenCode 下发取最大也是「版本号 + 构建号」一起判（2026-12-28）：
+// 同一个用户能看到多个生效版本时（比如同属多个 beta 名单组），取版本号大的；版本号相同再比构建号。
+func TestLatestVersionPicksByVersionNameThenCode(t *testing.T) {
+	ctx := context.Background()
+	repo := &fakeVersionRepo{actives: []entity.AppVersion{
+		// 构建号更大但版本号更小 → 不算更新
+		{Id: 71, Channel: 1, VersionCode: 1400, VersionName: "1.2.9", ApkUrl: "https://x/a.apk", Active: true,
+			Whitelist: entity.StringSlice{"10001"}},
+		// 版本号更大 → 取它
+		{Id: 72, Channel: 1, VersionCode: 1300, VersionName: "1.3.0", ApkUrl: "https://x/b.apk", Active: true,
+			Whitelist: entity.StringSlice{"10001"}},
+		// 同版本号、构建号更大 → 胜出
+		{Id: 73, Channel: 1, VersionCode: 1301, VersionName: "1.3.0", ApkUrl: "https://x/c.apk", Active: true,
+			Whitelist: entity.StringSlice{"10001"}},
+	}}
+	s := &ConfigService{versions: repo, siteCfg: &fakeSiteCfgRepo{cfg: &entity.SiteConfig{Domain: "https://x"}}}
+	if got := s.LatestVersion(ctx, 1, 10001); got.Id != 73 {
+		t.Fatalf("应取版本号最大且同号构建号最大的 73，got id=%d", got.Id)
+	}
+}
+
 // TestLatestVersionPicksActiveVisible 公开面的版本下发（2026-12-28 active 语义）：
-// 只看生效记录；筛掉对该用户不可见的（非空名单+不在名单里）；剩下的取 version_code 最高的。
+// 只看生效记录；筛掉对该用户不可见的（非空名单+不在名单里）；剩下的取最大的（版本号+构建号一起判）。
 // 没有可见的生效版本 → 兜底 v1.0（客户端比大小后不提示）。
 func TestLatestVersionPicksActiveVisible(t *testing.T) {
 	ctx := context.Background()
@@ -427,24 +582,29 @@ func TestLatestVersionPicksActiveVisible(t *testing.T) {
 	}
 }
 
-// TestVersionNameLess 版本号（点分数字）比较：和前端 compareVersionNames 同口径（缺位按 0）。
-func TestVersionNameLess(t *testing.T) {
+// TestCompareVersionPair 统一口径（2026-12-28）：先比版本号，版本号相同或解析不了才比构建号。
+func TestCompareVersionPair(t *testing.T) {
 	cases := []struct {
-		a, b string
-		want bool
+		an   string
+		ac   int
+		bn   string
+		bc   int
+		want int
 	}{
-		{"1.1.9", "1.2.0", true},
-		{"1.2.0", "1.2.0", false},
-		{"1.2.1", "1.2.0", false},
-		{"1.2", "1.2.0", false},
-		{"1.10.0", "1.9.9", false},
-		{"v1.0.0", "1.0.1", true},
-		{"abc", "1.2.0", false}, // 解析不了不判
-		{"1.2.0", "", false},
+		{"1.1.9", 9999, "1.2.0", 1000, -1}, // 版本号小的就算构建号大也旧
+		{"1.2.0", 1000, "1.1.9", 9999, 1},
+		{"1.2.0", 1000, "1.2.0", 1000, 0},
+		{"1.2.0", 1001, "1.2.0", 1000, 1}, // 版本号相同 → 比构建号
+		{"1.2.0", 999, "1.2.0", 1000, -1}, // 同上
+		{"1.2", 1000, "1.2.0", 1000, 0},   // 缺位按 0
+		{"v1.2.1", 1000, "1.2.0", 1000, 1},
+		{"", 1000, "1.2.0", 1000, 0}, // 解析不了 → 退回比构建号（同号 = 相等）
+		{"", 1000, "1.2.0", 999, 1},
+		{"abc", 1000, "1.2.0", 1000, 0},
 	}
 	for _, c := range cases {
-		if got := versionNameLess(c.a, c.b); got != c.want {
-			t.Fatalf("versionNameLess(%q,%q)=%v want %v", c.a, c.b, got, c.want)
+		if got := compareVersionPair(c.an, c.ac, c.bn, c.bc); got != c.want {
+			t.Fatalf("compareVersionPair(%q,%d,%q,%d)=%d want %d", c.an, c.ac, c.bn, c.bc, got, c.want)
 		}
 	}
 }
