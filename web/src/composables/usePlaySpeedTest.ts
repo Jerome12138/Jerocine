@@ -202,10 +202,13 @@ async function measureSegmentCost(seg: MediaSegment): Promise<number> {
   }
 }
 
-/** 展示文案：归一到「每秒」—— 1048（每 5 秒）→「210ms/每秒」（2026-12-28 用户口径：简写） */
+/** 展示文案：折成「每秒内容的 ms 数」并简写 —— 1048（每 5 秒）→「210ms」
+ *  （2026-12-28 用户口径：只写 Nms，不写「/每秒」—— 既长又容易误解）;
+ *  ≥1000ms 改显示秒并保留一位小数: 6526 → 1305 → 「1.3s」 */
 export function speedLabel(msPer5s: number): string {
   const perSec = Math.max(1, Math.round(msPer5s / PER_SECONDS))
-  return `${perSec}ms/每秒`
+  if (perSec >= 1000) return `${(perSec / 1000).toFixed(1)}s`
+  return `${perSec}ms`
 }
 
 /**

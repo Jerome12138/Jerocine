@@ -223,7 +223,7 @@ public class PlayerDialogHelper {
         if (r == null) {
             sb.append("  · 未测");
         } else if (r.ok) {
-            // 2026-12-28 新口径: elapsedMs 是「每 5 秒内容下载耗时」, 展示折算到每秒（同 web「Nms/每秒」）
+            // 2026-12-28 新口径: elapsedMs 是「每 5 秒内容下载耗时」, 展示折算到每秒并简写（同 web「Nms」）
             sb.append("  · ").append(SourceSpeedMeasure.label(r.elapsedMs));
         } else {
             sb.append("  · 测速失败");

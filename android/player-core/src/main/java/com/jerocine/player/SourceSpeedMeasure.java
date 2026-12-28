@@ -50,9 +50,14 @@ public final class SourceSpeedMeasure {
         return Math.max(1L, Math.round(per5));
     }
 
-    /** 展示文案：归到每秒 —— {@code 1048} → {@code 210ms/每秒}（与 web 同格式；下限 1ms）。 */
+    /** 展示文案：折成「每秒内容的 ms 数」并简写 —— {@code 1048} → {@code 210ms}
+     *  （与 web 同格式；2026-12-28 用户口径：只写 Nms，不写「/每秒」；下限 1ms；
+     *  ≥1000ms 改显示秒并保留一位小数: 6526 → 1305 → {@code 1.3s}）。 */
     public static String label(long per5sMs) {
         long perSec = Math.max(1L, Math.round(per5sMs / (double) NORMALIZE_SECONDS));
-        return perSec + "ms/每秒";
+        if (perSec >= 1000L) {
+            return String.format(java.util.Locale.US, "%.1fs", perSec / 1000.0);
+        }
+        return perSec + "ms";
     }
 }

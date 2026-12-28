@@ -163,9 +163,9 @@ describe('EpisodeTabs 测速色点(方案 §C6 #1)', () => {
     expect(dots[1]!.classes()).toContain('jc-source-tab__speed--mid')
     expect(dots[2]!.classes()).toContain('jc-source-tab__speed--fail')
     // 数值降级进 title 悬浮, 失败给语义 title
-    // 2026-12-28 展示折到每秒: 每 5 秒值 / 5 → 「Nms/每秒」
-    expect(dots[0]!.attributes('title')).toBe('20ms/每秒')
-    expect(dots[1]!.attributes('title')).toBe('60ms/每秒')
+    // 2026-12-28 展示折到每秒: 每 5 秒值 / 5 → 「Nms」（user 口径: 不写 /每秒）
+    expect(dots[0]!.attributes('title')).toBe('20ms')
+    expect(dots[1]!.attributes('title')).toBe('60ms')
     expect(dots[2]!.attributes('title')).toBe('测速失败')
     // ⚡数值文本已移除: 点内不再有文本
     expect(dots[0]!.text()).toBe('')

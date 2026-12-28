@@ -435,7 +435,7 @@ describe('CollectListView 表单校验', () => {
     ])
     h.list.mockResolvedValue([row(), row({ id: 'src_b', name: '源B' })])
     const w = await mountView()
-    expect(w.text()).toContain('P90 196ms/每秒')
+    expect(w.text()).toContain('P90 196ms')
     // 源B 无样本 → 无 P90 标签
     const trB = w.findAll('tbody tr').find((tr) => tr.text().includes('源B'))!
     expect(trB.text()).not.toContain('P90')

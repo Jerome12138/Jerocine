@@ -96,7 +96,7 @@ function speedTitle(id: string): string {
   const v = props.speeds[id]
   if (v === undefined) return '测速中…'
   if (v < 0) return '测速失败'
-  // 2026-12-28 测速口径改为「每 5 秒内容需要多少 ms 下载完」（见 usePlaySpeedTest）; 展示折到每秒
+  // 2026-12-28 测速口径改为「每 5 秒内容需要多少 ms 下载完」（见 usePlaySpeedTest）; 展示折每秒、简写 Nms
   return speedLabel(v)
 }
 

@@ -177,15 +177,23 @@ describe('usePlaySpeedTest — 新口径：每 5 秒内容下载耗时', () => {
   })
 })
 
-describe('speedLabel — 展示折到每秒（Nms/每秒）', () => {
+describe('speedLabel — 展示折到每秒（简写 Nms / ≥1000ms 显示 x.xs）', () => {
   it('每 5 秒 ms ÷ 5 四舍五入', () => {
-    expect(speedLabel(1048)).toBe('210ms/每秒')
-    expect(speedLabel(500)).toBe('100ms/每秒')
-    expect(speedLabel(100)).toBe('20ms/每秒')
+    expect(speedLabel(1048)).toBe('210ms')
+    expect(speedLabel(500)).toBe('100ms')
+    expect(speedLabel(100)).toBe('20ms')
+  })
+
+  it('≥1000ms 改显示秒（一位小数）', () => {
+    expect(speedLabel(5000)).toBe('1.0s') // 1000ms 每秒
+    expect(speedLabel(6526)).toBe('1.3s') // 1305 → 1.305 → 1.3
+    expect(speedLabel(25000)).toBe('5.0s')
+    // 999ms 仍走 ms
+    expect(speedLabel(4995)).toBe('999ms')
   })
 
   it('极小值下限 1ms（不出现 0ms）', () => {
-    expect(speedLabel(1)).toBe('1ms/每秒')
-    expect(speedLabel(2)).toBe('1ms/每秒')
+    expect(speedLabel(1)).toBe('1ms')
+    expect(speedLabel(2)).toBe('1ms')
   })
 })

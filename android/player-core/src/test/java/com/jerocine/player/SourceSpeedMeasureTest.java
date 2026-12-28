@@ -55,12 +55,16 @@ public class SourceSpeedMeasureTest {
         assertEquals("only", SourceSpeedMeasure.pickMiddle(one));
     }
 
-    /** 展示折算到每秒: 1048（每5秒）→ 210ms/每秒。 */
+    /** 展示折算到每秒并简写: 1048（每5秒）→ 210ms；≥1000ms 显示 x.xs。 */
     @Test
     public void label_perSecond() {
-        assertEquals("210ms/每秒", SourceSpeedMeasure.label(1048L));
-        assertEquals("100ms/每秒", SourceSpeedMeasure.label(500L));
-        assertEquals("1ms/每秒", SourceSpeedMeasure.label(1L));
-        assertEquals("1ms/每秒", SourceSpeedMeasure.label(2L));
+        assertEquals("210ms", SourceSpeedMeasure.label(1048L));
+        assertEquals("100ms", SourceSpeedMeasure.label(500L));
+        assertEquals("1ms", SourceSpeedMeasure.label(1L));
+        assertEquals("1ms", SourceSpeedMeasure.label(2L));
+        // ≥1000ms 每秒 → 秒（一位小数）
+        assertEquals("1.0s", SourceSpeedMeasure.label(5000L));
+        assertEquals("1.3s", SourceSpeedMeasure.label(6526L));
+        assertEquals("999ms", SourceSpeedMeasure.label(4995L));
     }
 }

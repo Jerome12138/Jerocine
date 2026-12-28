@@ -432,7 +432,7 @@ function playLatInfo(id: string): { text: string; variant: LatVariant; title: st
   return {
     text: `▶${speedLabel(h.playLatencyWeb)}`,
     variant: h.playLatencyWeb < 1500 ? 'success' : 'warning',
-    title: `浏览器端测播放（每 5 秒内容下载耗时，展示折每秒）· ${when}`
+    title: `浏览器端测播放 · 每秒内容下载耗时 · ${when}`
   }
 }
 
@@ -445,7 +445,7 @@ function p90LatInfo(id: string): { text: string; variant: LatVariant; title: str
   return {
     text: `P90 ${speedLabel(h.p90Ms)}`,
     variant: h.p90Ms < 2500 ? 'success' : 'warning',
-    title: `近30天 ${h.p90Samples} 次播放侧测速的 P90（每 5 秒内容下载耗时，展示折每秒；播放/播放器）${res}`
+    title: `近30天 ${h.p90Samples} 次播放侧测速的 P90 · 每秒内容下载耗时 · 播放/播放器${res}`
   }
 }
 
