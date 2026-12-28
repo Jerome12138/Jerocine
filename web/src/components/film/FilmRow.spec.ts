@@ -124,3 +124,17 @@ describe('FilmRow tab 字号 / 移动端隐藏', () => {
     expect(m![0]).toMatch(/display:\s*none/)
   })
 })
+
+describe('FilmRow 吸附轨 scroll-padding（2026-12-28 修首卡太靠左被裁）', () => {
+  it('滚动容器有 scroll-padding-left: var(--jc-rail-edge)，与 ContinueWatchingRow 同款', () => {
+    const block = SRC.match(/\.jc-film-row__scroll\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(block).toMatch(/scroll-snap-type:\s*x mandatory/)
+    expect(block).toMatch(/scroll-padding-left:\s*var\(--jc-rail-edge\)/)
+  })
+
+  it('行标题移动端 fs-md，md 及以上 fs-lg（2026-12-28 用户：移动端大标题小一档）', () => {
+    expect(SRC).toMatch(
+      /jc-film-row__title[^"]*text-\[length:var\(--jc-fs-md\)\][^"]*md:text-\[length:var\(--jc-fs-lg\)\]/
+    )
+  })
+})

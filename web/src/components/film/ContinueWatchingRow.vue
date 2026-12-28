@@ -110,6 +110,10 @@ function epLabel(rec: HistoryRecord): string {
   gap: var(--jc-rail-gap);
   overflow-x: auto;
   scroll-snap-type: x mandatory;
+  /* 2026-12-28 修「有时候继续观看的影片太靠左被截断」（本地/云端历史切换 → 列表重渲染后）:
+     mandatory 吸附 + 没有 scroll-padding 时，吸附点按「item start 对齐滚动口左沿」算，会把首部
+     缩进 edge 滚出去（scrollLeft 变 edge）。加 scroll-padding-left = edge，吸附点回到 0。 */
+  scroll-padding-left: var(--jc-rail-edge);
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   /* 与 FilmRow 同理: overflow-x:auto 会把 overflow-y 强制算成 auto,

@@ -119,10 +119,18 @@ describe('ContinueWatchingRow', () => {
 })
 
 /**
- * 2026-12-28：区块大标题移动端字号小一档（fs-md@mobile → fs-lg@md+）。
+ * 2026-12-28：
+ *  - 修「有时候继续观看的影片太靠左导致被截断」：吸附轨补 scroll-padding-left = edge；
+ *  - 区块大标题移动端字号小一档。
  */
 describe('ContinueWatchingRow 样式锁', () => {
   const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'ContinueWatchingRow.vue'), 'utf8')
+
+  it('横向滚动容器有 scroll-padding-left: var(--jc-rail-edge)（否则 mandatory 吸附会把首部缩进滚掉、首卡被裁）', () => {
+    const block = src.match(/\.jc-continue__scroll\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(block).toMatch(/scroll-snap-type:\s*x mandatory/)
+    expect(block).toMatch(/scroll-padding-left:\s*var\(--jc-rail-edge\)/)
+  })
 
   it('标题移动端用 fs-md，md 及以上回到 fs-lg', () => {
     expect(src).toMatch(/jc-continue__title[^"]*text-\[length:var\(--jc-fs-md\)\][^"]*md:text-\[length:var\(--jc-fs-lg\)\]/)
