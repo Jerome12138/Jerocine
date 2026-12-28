@@ -1,10 +1,11 @@
 import { onBeforeUnmount, ref, type Ref } from 'vue'
+import { listColsForWidth } from '@/utils/listCols'
 
 /**
  * 「猜你喜欢 / 相关推荐」类网格模块的行数上限：
  *   默认最多 maxRows 行(2), 移动端(<768)放宽到 mobileRows 行(3)。
- * 列数跟随 theme.css --jc-list-cols 阶梯(3/4/5/6/7) —— 与 CSS 保持同断点,
- * resize 时联动, 保证"截断条数 = 渲染列数 × 行数"。
+ * 列数跟随 theme.css --jc-list-cols 阶梯(3/4/5/6/7/8/9) —— 与 CSS 保持同断点
+ * （阶梯值统一定义在 utils/listCols.ts），resize 时联动，保证"截断条数 = 渲染列数 × 行数"。
  */
 export function useGridRowsLimit(maxRows = 2, mobileRows = 3): {
   cols: Ref<number>
@@ -12,12 +13,7 @@ export function useGridRowsLimit(maxRows = 2, mobileRows = 3): {
 } {
   const cols = ref(6)
   function calcCols(): number {
-    const w = window.innerWidth
-    if (w < 480) return 3
-    if (w < 768) return 4
-    if (w < 1024) return 5
-    if (w < 1152) return 6
-    return 7
+    return listColsForWidth(window.innerWidth)
   }
   function update(): void {
     cols.value = calcCols()

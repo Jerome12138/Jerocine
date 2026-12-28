@@ -43,7 +43,7 @@ function getItemKey(item: Card, idx: number): string | number {
 .jc-film-grid {
   display: grid;
   /* 列数/间距取自 theme.css 的全站统一阶梯(与首页横滚行、各列表页同阶梯):
-     移动 3 → ≥480 4 → ≥768 5 → ≥1024 及以上恒 6。改列数只需改 theme.css 一处。 */
+     3 / 4 / 5 / 6 / 7 / 8 / 9（≥480 / 768 / 1024 / 1152 / 2048 / 2200）。改列数只需改 theme.css 一处。 */
   grid-template-columns: repeat(var(--jc-list-cols), minmax(0, 1fr));
   gap: var(--jc-list-gap);
 }

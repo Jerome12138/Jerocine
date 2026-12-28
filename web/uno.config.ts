@@ -93,8 +93,10 @@ export default defineConfig({
 
     // 容器
     [
+      // 2026-12-28：容器宽阶梯全部走 theme.css 的 --jc-container-max 断点块
+      // （1280 → ≥1920 1600 → ≥2048 1800 → ≥2560 2048），这里只引用令牌。
       'container-page',
-      'mx-auto w-full px-[var(--jc-gutter-mobile)] md:px-[var(--jc-gutter-tablet)] lg:px-[var(--jc-gutter-desktop)] max-w-[var(--jc-container-max)] 2xl:max-w-[var(--jc-container-max-2xl)]'
+      'mx-auto w-full px-[var(--jc-gutter-mobile)] md:px-[var(--jc-gutter-tablet)] lg:px-[var(--jc-gutter-desktop)] max-w-[var(--jc-container-max)]'
     ],
 
     // 实用

@@ -10,6 +10,7 @@ import { useQuerySync } from '@/composables/useQuerySync'
 import { useAbortable } from '@/composables/useAbortable'
 import { useNavStore } from '@/stores'
 import { useViewMode } from '@/composables/useViewMode'
+import { listColsForWidth } from '@/utils/listCols'
 
 /**
  * /filmClassify?Pid=xxx
@@ -50,18 +51,13 @@ const { isMobile } = useViewMode()
 
 /**
  * 模块行数限制: 每个模块最多显示 3 行(不同分辨率一致)。
- * 列数需与 CSS 对齐 —— 走 theme.css --jc-list-cols 阶梯(3/4/5/6/7),
- * 故按视口宽度计算并监听 resize。
+ * 列数需与 CSS 对齐 —— 走 theme.css --jc-list-cols 阶梯(3/4/5/6/7/8/9)，
+ * 值统一定义在 utils/listCols.ts，按视口宽度计算并监听 resize。
  */
 const MAX_MODULE_ROWS = 3
 const gridCols = ref(6)
 function calcGridCols(): number {
-  const w = window.innerWidth
-  if (w < 480) return 3
-  if (w < 768) return 4
-  if (w < 1024) return 5
-  if (w < 1152) return 6
-  return 7
+  return listColsForWidth(window.innerWidth)
 }
 function updateGridCols(): void {
   gridCols.value = calcGridCols()

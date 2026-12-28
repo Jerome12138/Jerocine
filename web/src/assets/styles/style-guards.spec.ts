@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
+import { LIST_COLS_LADDER } from '../../utils/listCols'
 
 /**
  * 样式防呆（2026-11-06）—— 把当天踩过的「同特异性覆盖」三类坑固化成断言。
@@ -112,5 +113,37 @@ describe('样式防呆：CSS 层叠陷阱', () => {
     expect(filmRow).toMatch(/\.jc-film-row__scroll\s*\{[^}]*gap:\s*var\(--jc-rail-gap\)/)
     expect(filmRow).toMatch(/\.jc-film-row__edge\s*\{[^}]*width:\s*var\(--jc-rail-edge\)/)
     expect(filmRow).toMatch(/\.jc-film-row__arrow\s*\{[^}]*position:\s*absolute/)
+  })
+
+  it('列数阶梯 CSS（--jc-list-cols 断点块）与 JS（utils/listCols.ts）逐档一致（2026-12-28）', () => {
+    // JS 要按「列数 × 行数」截断条数（useGridRowsLimit / ClassifyView），读不到 CSS 变量 →
+    // 两边各写一份阶梯。加档（8/9 列）时必须同步，否则截断条数会少算。
+    const cssSteps: Array<{ minWidth: number; cols: number }> = []
+    const re = /@media \(min-width: (\d+)px\) \{\s*:root \{[^}]*--jc-list-cols: (\d+);/g
+    for (const m of theme.matchAll(re)) {
+      cssSteps.push({ minWidth: Number(m[1]), cols: Number(m[2]) })
+    }
+    const base = theme.match(/:root \{\s*--jc-list-cols: (\d+);/)
+    expect(base, '默认 --jc-list-cols 缺失').not.toBeNull()
+    const css = [{ minWidth: 0, cols: Number(base![1]) }, ...cssSteps]
+    expect(css).toEqual([...LIST_COLS_LADDER])
+  })
+
+  it('容器宽阶梯（--jc-container-max 断点块）：1280 → ≥1920 1520 → ≥2048 1720 → ≥2200 1920（2026-12-28）', () => {
+    // 用户：27 寸屏（2560）两侧空白太多 —— ≥2048 → 8 列、≥2200 → 9 列；最高档容器定为 1920，
+    // 1920 / 2048 两档容器分别调为 1520 / 1720 → 三档卡宽 186.3 / 186 / 185.8（基本一致）。
+    // 9 列档断点取 2200（不是 2560）：容器 1920 要内容区 ≥1920 才用得上，
+    // 而 ≥1600 左侧栏吃 276px → 视口 2196 是最早能用到的一点。
+    const base = theme.match(/--jc-container-max: (\d+)px;/)?.[1]
+    expect(base).toBe('1280')
+    // 不再有 -2xl 变体（已并入 --jc-container-max 的断点块）
+    expect(theme).not.toContain('--jc-container-max-2xl')
+    const steps: Record<string, string> = {}
+    const re = /@media \(min-width: (\d+)px\) \{\s*:root \{[^}]*--jc-container-max: (\d+)px;/g
+    for (const m of theme.matchAll(re)) steps[m[1]!] = m[2]!
+    expect(steps['1920']).toBe('1520')
+    expect(steps['2048']).toBe('1720')
+    expect(steps['2200']).toBe('1920')
+    expect(steps['2560']).toBeUndefined()
   })
 })
