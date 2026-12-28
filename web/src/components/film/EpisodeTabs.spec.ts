@@ -163,8 +163,8 @@ describe('EpisodeTabs 测速色点(方案 §C6 #1)', () => {
     expect(dots[1]!.classes()).toContain('jc-source-tab__speed--mid')
     expect(dots[2]!.classes()).toContain('jc-source-tab__speed--fail')
     // 数值降级进 title 悬浮, 失败给语义 title
-    expect(dots[0]!.attributes('title')).toBe('100ms')
-    expect(dots[1]!.attributes('title')).toBe('300ms')
+    expect(dots[0]!.attributes('title')).toBe('每 5 秒内容约 100ms')
+    expect(dots[1]!.attributes('title')).toBe('每 5 秒内容约 300ms')
     expect(dots[2]!.attributes('title')).toBe('测速失败')
     // ⚡数值文本已移除: 点内不再有文本
     expect(dots[0]!.text()).toBe('')

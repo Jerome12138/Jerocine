@@ -614,9 +614,11 @@ async function resolvePlaySrc(originalUrl: string): Promise<void> {
   }
 }
 
-/* ============ 线路测速 (实测各源"当前集" m3u8 首片加载延时, 选最快线路) ============
- * 测速实现在公共模块 usePlaySpeedTest(与后台采集页「测播放」共用), 这里只管结果展示。 */
-const lineSpeeds = ref<Record<string, number>>({}) // ms; -1=失败/无 m3u8
+/* ============ 线路测速 (实测各源"当前集"每 5 秒内容需要多少 ms 下载完, 选余量最大的线路) ============
+ * 测速实现在公共模块 usePlaySpeedTest(与后台采集页「测播放」共用), 这里只管结果展示。
+ * 2026-12-28 改口径：旧口径只量首片 TTFB（几百 ms 的源实际播起来更卡），现在量「中间分片整片
+ * 下完耗时」按分片时长归一 → 每 5 秒内容的下载成本(ms)，越小越有余量（见模块头注释）。 */
+const lineSpeeds = ref<Record<string, number>>({}) // 每 5 秒内容下载耗时 ms; -1=失败/无 m3u8
 const testingLines = ref(false)
 /**
  * 已静默测过速的键：`mid:epid`（无 epid 时退 `mid:index`）。
@@ -667,7 +669,7 @@ async function testLines(quiet = false): Promise<void> {
     const ok = results.filter((r) => r.ms >= 0).sort((a, b) => a.ms - b.ms)
     if (ok.length) {
       const name = sources.find((s) => s.id === ok[0]!.id)?.name ?? ''
-      toast('success', `播放测速完成, 最快线路: ${name} (${ok[0]!.ms}ms)`)
+      toast('success', `播放测速完成, 最快线路: ${name}（每 5 秒内容 ${ok[0]!.ms}ms）`)
     } else {
       toast('warning', '播放测速完成, 当前集无可用 m3u8 线路')
     }

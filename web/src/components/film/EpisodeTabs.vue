@@ -27,7 +27,7 @@ interface Props {
   watchedLinks?: string[]
   /** 单个分段大小, 超过则启用分段切换. 0 = 不分段 */
   pageSize?: number
-  /** 各线路实测播放延时 ms (-1=失败, undefined=未测) */
+  /** 各线路测速值：每 5 秒内容下载耗时 ms（越小越有余量；-1=失败, undefined=未测） */
   speeds?: Record<string, number>
   /** 测速进行中(PlayView testingLines): true 时测速点全部显示为脉冲 loading 态(方案 §C6 #1) */
   speedTesting?: boolean
@@ -95,7 +95,8 @@ function speedTitle(id: string): string {
   const v = props.speeds[id]
   if (v === undefined) return '测速中…'
   if (v < 0) return '测速失败'
-  return `${v}ms`
+  // 2026-12-28 测速口径改为「每 5 秒内容需要多少 ms 下载完」（见 usePlaySpeedTest），title 写全
+  return `每 5 秒内容约 ${v}ms`
 }
 
 const emit = defineEmits<{

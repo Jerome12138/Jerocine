@@ -211,7 +211,7 @@ async function runPlayTest(row: CollectSource): Promise<void> {
     }
     await manageApi.collect.recordPlayLatency(row.id, ms, { silent: true })
     await loadHealth()
-    toast('success', `「${row.name}」播放 ${ms}ms`)
+    toast('success', `「${row.name}」播放测速 ${ms}ms（每 5 秒内容）`)
   } catch (e: unknown) {
     toast('error', e instanceof Error ? e.message : '播放测速失败')
   } finally {
