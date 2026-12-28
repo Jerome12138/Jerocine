@@ -1341,18 +1341,31 @@ func (s *ManageService) CreateVersion(ctx context.Context, v *entity.AppVersion)
 	return s.deactivateGrayBelowFull(ctx, v.Channel, v.VersionName, v.VersionCode, v.Id)
 }
 
-// SetVersionActive 手动控制一条版本的 生效 / 失效（2026-12-28）。
+// SetVersionActive 手动控制一条版本的 生效 / 失效（2026-12-28，同日晚间收紧）。
 //
-// 设为生效 → 同 (channel + 灰度名单) 组里其它生效的版本先自动失效（组内同一时间只 1 条生效）；
-// 设为失效 → 只把它自己置 0（允许该组一时间没有生效版本，等着手动再挑一条旧的生效）。
+// 设为生效：**必须该 (channel + 灰度名单) 组里当前没有生效版本** —— 有则直接拒
+// （domain.ErrVersionActiveExists → 409），让操作者先把当前生效的那条设为失效，
+// 再让旧版生效（2026-12-28 用户：「必须在当前没有生效的数据，才能让旧数据生效」）。
+// 以前这里会默默把同组旧的顶失效，与用户要的「手动两步」不一致，已改成拒。
+// 跨渠道的全量优先仍保留：stable 生效后，beta 里不高于它的灰度版本自动失效。
+// 设为失效：只把它自己置 0（允许该组一时间没有生效版本，等着手动再挑一条旧的生效）。
 func (s *ManageService) SetVersionActive(ctx context.Context, id int64, active bool) error {
 	v, err := s.versions.Get(ctx, id)
 	if err != nil {
 		return err
 	}
 	if active {
-		if err := s.deactivateVersionGroup(ctx, v.Channel, v.Whitelist, v.Id); err != nil {
+		// 同组（同 channel + 同灰度名单）已有生效版本 → 拒，不默默顶掉它
+		actives, err := s.versions.ListActive(ctx, v.Channel)
+		if err != nil {
 			return err
+		}
+		want := whitelistGroupKey(v.Whitelist)
+		for _, a := range actives {
+			if a.Id == v.Id || whitelistGroupKey(a.Whitelist) != want {
+				continue
+			}
+			return domain.ErrVersionActiveExists
 		}
 		if err := s.deactivateGrayBelowFull(ctx, v.Channel, v.VersionName, v.VersionCode, v.Id); err != nil {
 			return err

@@ -4277,7 +4277,7 @@ paths:
   /manage/app-versions/{id}/active:
     put:
       tags: [manage-version]
-      summary: 手动 生效/失效（设为生效时同 channel+发布范围 组其余生效的自动失效；stable 生效还会按「版本号 + 构建号」把不高于它的 beta 灰度版本顶失效，同号时全量优先）
+      summary: 手动 生效/失效（设为生效要求该 channel+发布范围 组**当前没有生效版本**，否则 409；stable 生效还会按「版本号 + 构建号」把不高于它的 beta 灰度版本顶失效，同号时全量优先）
       operationId: manageSetAppVersionActive
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: integer, format: int64 } }]
@@ -4294,6 +4294,7 @@ paths:
         '200': { description: OK }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 该发布范围已有生效版本（先把它设为失效，再让这条生效） }
 
   /manage/app-versions/apk:
     post:

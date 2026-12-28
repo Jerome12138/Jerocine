@@ -65,6 +65,10 @@ var (
 	ErrFunnelRefreshOngoing = errors.New("漏斗快照刷新已在进行中，请等当前任务结束再触发")
 	// ErrResetTokenInvalid 找回密码的重置链接无效/已过期/已使用(P3, 30 分钟单次)。
 	ErrResetTokenInvalid = errors.New("重置链接无效或已过期，请重新申请")
+	// ErrVersionActiveExists APK 版本：同 (渠道 + 发布范围) 组里已经有生效版本，
+	// 此时不允许直接把另一条置生效（2026-12-28 用户：必须在当前没有生效的数据，才能让旧数据生效）。
+	// 文案直达管理端 toast，必须可读（同上 ErrUserNameTaken 教训）。
+	ErrVersionActiveExists = errors.New("该发布范围已有生效版本，请先把它设为失效，再让这条生效")
 )
 
 // ApplyRejectedError 携带驳回理由的包装错误: errors.Is(err, ErrApplyRejected) 为真,

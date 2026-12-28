@@ -627,7 +627,8 @@ func (h *Handlers) CreateVersion(c *gin.Context) {
 
 // SetVersionActive PUT /manage/app-versions/:id/active —— 手动 生效 / 失效（2026-12-28）。
 //
-// 生效：同 (channel + 灰度名单) 组里其它生效的自动失效（组内同一时间只 1 条生效）；
+// 生效：该 (channel + 灰度名单) 组里必须**当前没有生效版本**，否则 409（ErrVersionActiveExists）——
+// 要先手动把当前生效的那条设为失效，再让旧版生效；
 // 失效：只置 0（允许该组一时间没有生效版本，之后手动挑一条旧的再生效）。
 func (h *Handlers) SetVersionActive(c *gin.Context) {
 	id, ok := pathInt64(c, "id")

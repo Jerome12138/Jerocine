@@ -88,7 +88,7 @@ func mapStatus(err error) int {
 	case errors.Is(err, domain.ErrConflict), errors.Is(err, domain.ErrEmailTaken),
 		errors.Is(err, domain.ErrUserNameTaken), errors.Is(err, domain.ErrSourceUriTaken),
 		errors.Is(err, domain.ErrMasterUndeletable), errors.Is(err, domain.ErrJobStateConflict),
-		errors.Is(err, domain.ErrFunnelRefreshOngoing):
+		errors.Is(err, domain.ErrFunnelRefreshOngoing), errors.Is(err, domain.ErrVersionActiveExists):
 		return http.StatusConflict
 	case errors.Is(err, domain.ErrUnauthorized):
 		return http.StatusUnauthorized

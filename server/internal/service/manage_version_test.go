@@ -448,27 +448,44 @@ func TestSetVersionActiveStableDeactivatesLowerGray(t *testing.T) {
 	}
 }
 
-// TestSetVersionActiveSwitchesWithinGroup 手动 生效/失效（2026-12-28）：
-// 设为生效 → 同组其它生效的自动失效（组内同一时间只 1 条生效）；设为失效 → 只置自己。
-func TestSetVersionActiveSwitchesWithinGroup(t *testing.T) {
+// TestSetVersionActiveRequiresNoActiveInGroup 手动 生效/失效（2026-12-28，同日晚间收紧）：
+// 设为生效前**该 (channel + 灰度名单) 组里不能有生效版本** —— 有就拒（ErrVersionActiveExists，
+// 让操作者先把当前生效的设为失效），不默默把同组旧的顶失效；别的组不受影响。
+// 设为失效 → 只置自己。
+func TestSetVersionActiveRequiresNoActiveInGroup(t *testing.T) {
 	ctx := context.Background()
 	old := &entity.AppVersion{Id: 20, Channel: 0, Whitelist: entity.StringSlice{"10001"}, Active: false}
 	repo := &fakeVersionRepo{
-		byID: map[int64]*entity.AppVersion{20: old},
+		byID: map[int64]*entity.AppVersion{
+			20: old,
+			21: {Id: 21, Channel: 0, Whitelist: entity.StringSlice{"10001"}, Active: true},
+		},
 		actives: []entity.AppVersion{
 			{Id: 21, Channel: 0, Whitelist: entity.StringSlice{"10001"}, Active: true}, // 同组当前生效
 			{Id: 22, Channel: 0, Whitelist: entity.StringSlice{}, Active: true},        // 别的组
 		},
 	}
 	s := &ManageService{versions: repo}
-	if err := s.SetVersionActive(ctx, 20, true); err != nil {
-		t.Fatalf("SetVersionActive(true): %v", err)
+	if err := s.SetVersionActive(ctx, 20, true); !errors.Is(err, domain.ErrVersionActiveExists) {
+		t.Fatalf("同组已有生效版本时应拒（ErrVersionActiveExists），got %v", err)
 	}
-	if len(repo.deactivated) != 1 || repo.deactivated[0] != 21 {
-		t.Fatalf("激活旧版时应把同组当前生效的 21 失效（不影响 22），got %v", repo.deactivated)
+	if len(repo.activated) != 0 || len(repo.deactivated) != 0 {
+		t.Fatalf("被拒时不得改动任何记录: act=%v deact=%v", repo.activated, repo.deactivated)
+	}
+
+	// 把当前生效的 21 先设为失效 → 再让 20 生效就能成功
+	if err := s.SetVersionActive(ctx, 21, false); err != nil {
+		t.Fatalf("SetVersionActive(21,false): %v", err)
+	}
+	repo.actives = []entity.AppVersion{{Id: 22, Channel: 0, Whitelist: entity.StringSlice{}, Active: true}}
+	if err := s.SetVersionActive(ctx, 20, true); err != nil {
+		t.Fatalf("组里无生效版本时应允许生效: %v", err)
 	}
 	if len(repo.activated) != 1 || repo.activated[0] != 20 {
 		t.Fatalf("应把 20 置生效，got %v", repo.activated)
+	}
+	if len(repo.deactivated) != 1 || repo.deactivated[0] != 21 {
+		t.Fatalf("只应失效过 21（被拒时无操作），got %v", repo.deactivated)
 	}
 
 	// 设为失效只动自己
@@ -482,6 +499,18 @@ func TestSetVersionActiveSwitchesWithinGroup(t *testing.T) {
 	}
 	if len(repo2.deactivated) != 1 || repo2.deactivated[0] != 21 || len(repo2.activated) != 0 {
 		t.Fatalf("失效只置自己: deact=%v act=%v", repo2.deactivated, repo2.activated)
+	}
+}
+
+// TestSetVersionActiveAlreadyActiveSelfIsNoop 对已经是生效的那条再点「生效」不报冲突（自己不算「已有生效」）。
+func TestSetVersionActiveAlreadyActiveSelfIsNoop(t *testing.T) {
+	repo := &fakeVersionRepo{
+		byID:    map[int64]*entity.AppVersion{30: {Id: 30, Channel: 0, Active: true}},
+		actives: []entity.AppVersion{{Id: 30, Channel: 0, Active: true}},
+	}
+	s := &ManageService{versions: repo}
+	if err := s.SetVersionActive(context.Background(), 30, true); err != nil {
+		t.Fatalf("自己已是生效不应报冲突: %v", err)
 	}
 }
 
