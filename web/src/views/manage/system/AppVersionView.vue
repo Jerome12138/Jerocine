@@ -11,7 +11,9 @@
  *     表格里这一列叫「发布范围」，显示**用户名**（不是 ID，ID 翻不过来时退回 #id）；
  *   - 表格去掉 ID 列；安装包列只有**点击直接下载**的链接（不放复制链接按钮）；
  *   - 已发布的版本**不能删除**：加了「状态」字段（生效/失效）。每个 (渠道 + 发布范围) 组
- *     同一时间只有 1 条生效 —— 发新版本时同组旧的自动失效；最新被停用后可手动挑旧版设为生效；
+ *     同一时间只有 1 条生效 —— 发新版本时同组旧的自动失效；
+ *     **手动让旧版生效要求该组当前没有生效版本**（先把当前生效的设为失效），否则按钮置灰 / 服务端 409；
+ *     生效=绿、失效=红，且两键都要弹窗确认影响（2026-12-28 晚间，用户：两个按钮太像容易误点）；
  *   - 「更新说明」可编辑（`AppVersionChangelogDialog`）；
  *   - 页面骨架对齐用户管理页（flex-1 min-h-0 + ManageTable 占满高度 + 工具栏按钮）。
  *
@@ -28,10 +30,11 @@ import { computed, h, onMounted, ref } from 'vue'
 import { manageApi } from '@/api'
 import { toast } from '@/api/http'
 import type { AppVersionRow } from '@/api/manage/appVersion'
-import { CHANNEL_BETA } from '@/api/manage/appVersion'
+import { CHANNEL_BETA, CHANNEL_STABLE } from '@/api/manage/appVersion'
 import { useSiteStore } from '@/stores/site'
 import { apkFileName, apkFileBase, resolveApkLink } from './appVersionLink'
-import { whitelistNames } from './appVersionWhitelist'
+import { versionGroupKey, whitelistNames } from './appVersionWhitelist'
+import { confirm } from '@/composables/useConfirm'
 import { openManageDialog } from '@/composables/useManageDialog'
 import ManageTable from '@/components/manage/ManageTable.vue'
 import type { Column } from '@/components/manage/ManageTable.vue'
@@ -220,15 +223,70 @@ async function loadMore(): Promise<void> {
 const switching = ref(0)
 
 /**
+ * 渠道 + 发布范围的一句话（弹窗确认文案用）。
+ * 2026-12-28 用户：别拼那么多「全量」—— stable 自带全量语义，不再叠一遍「全量（所有客户端）」。
+ */
+function scopeText(row: AppVersionRow): string {
+  if (row.channel === CHANNEL_STABLE) return 'stable（全量）'
+  const names = whitelistNames(row.whitelist, nameById.value)
+  return names.length ? `beta（灰度白名单）：${names.join('、')}` : 'beta（灰度白名单）'
+}
+
+/**
+ * 每个「渠道 + 发布范围」组当前生效的那条。
+ * 2026-12-28 用户：必须在当前没有生效的数据，才能让旧数据生效 ——
+ * 组里已有生效版本时，旧版的「设为生效」直接置灰（服务端也会 409 拦）。
+ */
+const activeByGroup = computed(() => {
+  const map = new Map<string, AppVersionRow>()
+  for (const r of rows.value) {
+    if (r.active) map.set(versionGroupKey(r), r)
+  }
+  return map
+})
+
+/** 同组当前生效的那条（不是自己）；没有则 undefined */
+function blockingActive(row: AppVersionRow): AppVersionRow | undefined {
+  if (row.active) return undefined
+  const cur = activeByGroup.value.get(versionGroupKey(row))
+  return cur && cur.id !== row.id ? cur : undefined
+}
+
+/**
  * 手动 生效 / 失效（已发布的版本不能删除，只能这样控制）。
- * 设为生效时服务端会把同 (渠道 + 发布范围) 组里其它生效的自动置失效，组内只 1 条生效。
+ *
+ * 2026-12-28 晚间（用户反馈）：
+ * - 两个按钮太像容易误点 → 生效=绿、失效=红，且**先弹窗确认并写清影响**；
+ * - 设为生效要求该组**当前没有生效版本**（先手动把当前生效的设为失效），否则置灰/409；
+ * - 生效后不再默默把同组旧的顶失效；跨渠道的全量优先仍由服务端处理。
  */
 async function toggleActive(row: AppVersionRow): Promise<void> {
   const next = !row.active
+  const who = `v${row.versionName || '(未填)'}（构建号 ${row.versionCode}）`
+  const scope = scopeText(row)
+  const ok = await confirm(
+    next
+      ? {
+          title: '设为生效？',
+          desc:
+            `${who} 成为 ${scope} 的当前版本，客户端 /app/version/latest 会下发它。` +
+            (row.channel === CHANNEL_STABLE
+              ? '\n全量版本生效后，比它更旧的 beta 灰度版本会自动失效。'
+              : ''),
+          okText: '设为生效'
+        }
+      : {
+          title: '设为失效？',
+          desc: `不再向客户端下发 ${who} · ${scope}。\n该发布范围会暂时没有生效版本，直到你把另一条设为生效。`,
+          okText: '设为失效',
+          danger: true
+        }
+  )
+  if (!ok) return
   switching.value = row.id
   try {
     await manageApi.appVersion.setActive(row.id, next, { silent: true })
-    toast('success', next ? '已设为生效（同一发布范围的其它版本自动失效）' : '已设为失效')
+    toast('success', next ? '已设为生效' : '已设为失效')
     await load(current.value)
   } catch (e: unknown) {
     toast('error', e instanceof Error ? e.message : '操作失败')
@@ -310,12 +368,30 @@ onMounted(() => {
 
       <template #actions="{ row }">
         <div class="flex gap-[var(--jc-space-1)] justify-end">
+          <!-- 2026-12-28 用户：生效=绿 / 失效=红（原来两个都是 ghost，太像容易误点）；
+               设为生效在同组已有生效版本时置灰（先手动把当前生效的设为失效） -->
           <ManageButton
-            variant="ghost"
+            v-if="row.active"
+            type="danger"
+            plain
             size="sm"
             :disabled="switching === row.id"
+            :title="`设为失效：不再向客户端下发 v${row.versionName}`"
             @click="toggleActive(row)"
-          >{{ row.active ? '设为失效' : '设为生效' }}</ManageButton>
+          >设为失效</ManageButton>
+          <ManageButton
+            v-else
+            type="success"
+            plain
+            size="sm"
+            :disabled="switching === row.id || !!blockingActive(row)"
+            :title="
+              blockingActive(row)
+                ? `该发布范围已有生效版本 v${blockingActive(row)!.versionName}，请先把它设为失效`
+                : `设为生效：让 v${row.versionName} 成为该发布范围的当前版本`
+            "
+            @click="toggleActive(row)"
+          >设为生效</ManageButton>
           <ManageButton variant="ghost" size="sm" @click="openEditChangelog(row)">编辑说明</ManageButton>
         </div>
       </template>

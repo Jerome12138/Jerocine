@@ -7,7 +7,7 @@ import type { AxiosRequestConfig } from 'axios'
  * 后端契约（`/manage/app-versions`）：
  * - `GET    /manage/app-versions`            分页列表（含 active 状态）
  * - `POST   /manage/app-versions`            新建一条版本记录（body = entity.AppVersion）
- * - `PUT    /manage/app-versions/:id/active` 手动 生效 / 失效（同组互斥）
+ * - `PUT    /manage/app-versions/:id/active` 手动 生效 / 失效（设为生效要求该组当前没有生效版本，否则 409）
  * - `PATCH  /manage/app-versions/:id`        只改更新说明（已发布版本不能删除）
  * - `POST   /manage/app-versions/apk`        multipart 上传安装包，返回 `{url}`
  *
@@ -69,8 +69,10 @@ export const create = (
 
 /**
  * PUT /manage/app-versions/:id/active —— 手动 生效 / 失效（2026-12-28）。
- * 设为生效时服务端会把同 (channel + 灰度名单) 组里其它生效的自动置失效（组内只 1 条生效）；
- * 设为失效只置该条。已发布的版本**不能删除**（没有 delete 接口）。
+ *
+ * 设为生效：该 (channel + 发布范围) 组里**当前没有生效版本**才允许，否则 409（ErrVersionActiveExists）——
+ * 先把当前生效的那条设为失效，再让旧版生效（2026-12-28 用户）。
+ * 设为失效：只置该条。已发布的版本**不能删除**（没有 delete 接口）。
  */
 export const setActive = (id: number, active: boolean, config?: AxiosRequestConfig): Promise<void> =>
   http.put<unknown, void>(`/manage/app-versions/${id}/active`, { active }, config)

@@ -28,3 +28,14 @@ export function whitelistNames(
   return whitelistIds(raw).map((id) => nameById[id] || `#${id}`)
 }
 
+
+/**
+ * 版本分组键 = channel + 发布范围（白名单按**集合**比：顺序/空白/重复无关）。
+ * 与服务端 `whitelistGroupKey(channel, whitelist)` 同口径 —— 同组同一时间只允许 1 条生效。
+ */
+export function versionGroupKey(row: {
+  channel: number
+  whitelist?: Array<string | number> | null
+}): string {
+  return `${row.channel}|${whitelistIds(row.whitelist).slice().sort().join(',')}`
+}

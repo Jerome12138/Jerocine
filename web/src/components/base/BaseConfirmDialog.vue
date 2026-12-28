@@ -28,12 +28,15 @@ watch(
     :close-on-overlay="false"
     @update:visible="(v) => !v && answerConfirm(false)"
   >
+    <!-- 正文（2026-12-28 用户：确认弹窗正文太大）—— 统一用正文字号 --jc-fs-base(16px)，
+         不再用 fs-md(18px)；whitespace-pre-line 让 desc 里的 \n 真换行（长文案分行写，
+         以前整段糊成一块）。 -->
     <p
       v-if="confirmState.desc"
-      class="text-secondary"
+      class="text-secondary whitespace-pre-line text-[length:var(--jc-fs-base)]"
       :class="confirmState.small
-        ? 'text-[length:var(--jc-fs-base)] leading-[var(--jc-lh-normal)]'
-        : 'text-[length:var(--jc-fs-md)] leading-[var(--jc-lh-relaxed)]'"
+        ? 'leading-[var(--jc-lh-normal)]'
+        : 'leading-[var(--jc-lh-relaxed)]'"
     >
       {{ confirmState.desc }}
     </p>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { whitelistIds, whitelistNames } from './appVersionWhitelist'
+import { whitelistIds, whitelistNames, versionGroupKey } from './appVersionWhitelist'
 
 /**
  * 管理端 APK 版本页 · 灰度白名单展示（2026-12-28）。
@@ -29,5 +29,29 @@ describe('灰度白名单展示', () => {
     expect(whitelistIds([10001, '10001', '', '  ', '10002'])).toEqual(['10001', '10002'])
     expect(whitelistNames([10001], names)).toEqual(['claudebot'])
   })
+})
 
+/**
+ * 分组键（2026-12-28 晚间）：channel + 发布范围（白名单按集合比）。
+ * 与服务端 whitelistGroupKey 同口径 —— 组内已有生效版本时不能再让别的生效。
+ */
+describe('versionGroupKey（渠道 + 发布范围）', () => {
+  it('同渠道 + 名单顺序/空白/重复无关 → 同组', () => {
+    expect(versionGroupKey({ channel: 1, whitelist: ['10002', '10001'] })).toBe(
+      versionGroupKey({ channel: 1, whitelist: [' 10001 ', '10002', '10001'] })
+    )
+  })
+
+  it('空名单与缺失同组；非空名单与空名单不同组', () => {
+    expect(versionGroupKey({ channel: 0 })).toBe(versionGroupKey({ channel: 0, whitelist: [] }))
+    expect(versionGroupKey({ channel: 0, whitelist: [] })).not.toBe(
+      versionGroupKey({ channel: 0, whitelist: ['10001'] })
+    )
+  })
+
+  it('同名单不同渠道不是同组', () => {
+    expect(versionGroupKey({ channel: 0, whitelist: ['10001'] })).not.toBe(
+      versionGroupKey({ channel: 1, whitelist: ['10001'] })
+    )
+  })
 })

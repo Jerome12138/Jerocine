@@ -5,6 +5,7 @@ import AppVersionView from './AppVersionView.vue'
 import ManageTable from '@/components/manage/ManageTable.vue'
 import ManageDialogHost from '@/components/manage/ManageDialogHost.vue'
 import { answerManageDialog, manageDialogHostMounted, manageDialogState } from '@/composables/useManageDialog'
+import { answerConfirm, confirmState } from '@/composables/useConfirm'
 import { useSiteStore } from '@/stores/site'
 import { useViewMode } from '@/composables/useViewMode'
 
@@ -114,6 +115,9 @@ beforeEach(() => {
     answerManageDialog({ type: 'close' })
   }
   manageDialogState.visible = false
+  // 确认框是模块级单例：每个用例前清干净，否则上一条未回答的 confirm 会串进来
+  confirmState.visible = false
+  confirmState.resolve = null
 })
 
 afterEach(async () => {
@@ -191,21 +195,91 @@ describe('AppVersionView 下载链接与列', () => {
     expect(w.findAll('button').some((b) => b.text().trim() === '删除')).toBe(false)
   })
 
-  it('点「设为失效」→ 调 setActive(id, false) 并重拉列表；失效行显示「设为生效」', async () => {
+  it('点「设为失效」→ 先弹确认框（写清影响）→ 确认后才调 setActive(id, false) 并重拉列表', async () => {
     const w = await mountView([versionRow({ id: 5, active: true })])
     const btn = w.findAll('button').find((b) => b.text() === '设为失效')
     expect(btn).toBeTruthy()
     await btn!.trigger('click')
     await flushPromises()
+    // 2026-12-28 晚间用户：按钮触发前必须弹窗确认并写清影响
+    expect(confirmState.visible).toBe(true)
+    expect(confirmState.title).toBe('设为失效？')
+    expect(confirmState.desc).toContain('1.2.0')
+    expect(confirmState.danger).toBe(true)
+    // 2026-12-28 用户：别拼那么多「全量」—— 一条足够；长文案分行写（\n）
+    expect(confirmState.desc.match(/全量/g) ?? []).toHaveLength(1)
+    expect(confirmState.desc).toContain('\n')
+    expect(h.setActive).not.toHaveBeenCalled()
+    // 取消 → 什么都不发生
+    answerConfirm(false)
+    await flushPromises()
+    expect(h.setActive).not.toHaveBeenCalled()
+
+    // 再点一次并确认 → 才真的调接口
+    await btn!.trigger('click')
+    await flushPromises()
+    answerConfirm(true)
+    await flushPromises()
     expect(h.setActive).toHaveBeenCalledWith(5, false, { silent: true })
     expect(h.toast).toHaveBeenCalledWith('success', '已设为失效')
+  })
 
-    const w2 = await mountView([versionRow({ id: 6, active: false })])
-    const btn2 = w2.findAll('button').find((b) => b.text() === '设为生效')
-    expect(btn2).toBeTruthy()
-    await btn2!.trigger('click')
+  it('点「设为生效」→ 弹确认框 → 确认后调 setActive(id, true)', async () => {
+    const w = await mountView([versionRow({ id: 6, active: false })])
+    const btn = w.findAll('button').find((b) => b.text() === '设为生效')
+    expect(btn).toBeTruthy()
+    await btn!.trigger('click')
+    await flushPromises()
+    expect(confirmState.visible).toBe(true)
+    expect(confirmState.title).toBe('设为生效？')
+    expect(confirmState.danger).toBe(false)
+    expect(confirmState.desc).toContain('全量版本生效后')
+    expect(confirmState.desc.match(/全量/g) ?? []).toHaveLength(2) // 「stable（全量）」+ 「全量版本生效后」各一次，不再叠「全量（所有客户端）」
+    expect(confirmState.desc).toContain('\n')
+    answerConfirm(true)
     await flushPromises()
     expect(h.setActive).toHaveBeenCalledWith(6, true, { silent: true })
+    expect(h.toast).toHaveBeenCalledWith('success', '已设为生效')
+  })
+
+  it('两个按钮用颜色区分：失效=danger（红）、生效=success（绿）', async () => {
+    const w = await mountView([
+      versionRow({ id: 7, active: true }),
+      versionRow({ id: 8, active: false, channel: 1, whitelist: ['10001'] })
+    ])
+    const offBtn = w.findAll('button').find((b) => b.text() === '设为失效')
+    const onBtn = w.findAll('button').find((b) => b.text() === '设为生效')
+    expect(offBtn!.attributes('data-type')).toBe('danger')
+    expect(onBtn!.attributes('data-type')).toBe('success')
+  })
+
+  it('同组已有生效版本时，旧版的「设为生效」置灰（必须先把它设为失效）', async () => {
+    const w = await mountView([
+      versionRow({ id: 9, active: true, channel: 0 }),
+      versionRow({ id: 10, active: false, channel: 0 })
+    ])
+    const btn = w.findAll('button').find((b) => b.text() === '设为生效')
+    expect(btn).toBeTruthy()
+    expect(btn!.attributes('disabled')).toBeDefined()
+    expect(btn!.attributes('title')).toContain('请先把它设为失效')
+
+    // 别的发布范围（beta + 名单）的生效版本不挡 stable 全量
+    const w2 = await mountView([
+      versionRow({ id: 11, active: true, channel: 1, whitelist: ['10001'] }),
+      versionRow({ id: 12, active: false, channel: 0 })
+    ])
+    const btn2 = w2.findAll('button').find((b) => b.text() === '设为生效')
+    expect(btn2!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('服务端 409（已有生效版本）→ 把可读错误 toast 出来', async () => {
+    const w = await mountView([versionRow({ id: 13, active: false })])
+    h.setActive.mockRejectedValueOnce(new Error('该发布范围已有生效版本，请先把它设为失效，再让这条生效'))
+    await w.findAll('button').find((b) => b.text() === '设为生效')!.trigger('click')
+    await flushPromises()
+    answerConfirm(true)
+    await flushPromises()
+    expect(h.toast).toHaveBeenCalledWith('error', '该发布范围已有生效版本，请先把它设为失效，再让这条生效')
   })
 
   it('点「新增版本」→ 打开弹窗（openManageDialog 的 component = 新增版本表单）', async () => {

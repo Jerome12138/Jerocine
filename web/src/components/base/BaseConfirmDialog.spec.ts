@@ -40,6 +40,20 @@ describe('BaseConfirmDialog', () => {
     w.unmount()
   })
 
+  it('正文用正文字号 fs-base（16px，不再 fs-md 18px）+ whitespace-pre-line 让 \n 真换行（2026-12-28 用户）', async () => {
+    const w = mount(BaseConfirmDialog, { attachTo: document.body })
+    confirm({ title: 'X', desc: '第一行\n第二行' })
+    await w.vm.$nextTick()
+    const p = document.body.querySelector('p')
+    expect(p, '应有正文段落').toBeTruthy()
+    const cls = p!.className
+    expect(cls).toContain('text-[length:var(--jc-fs-base)]')
+    expect(cls).not.toContain('--jc-fs-md')
+    expect(cls).toContain('whitespace-pre-line')
+    answerConfirm(false)
+    w.unmount()
+  })
+
   it('点击 cancel → resolve(false)', async () => {
     const w = mount(BaseConfirmDialog, { attachTo: document.body })
     const p = confirm({ title: 'X' })
