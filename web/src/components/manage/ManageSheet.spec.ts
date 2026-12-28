@@ -91,6 +91,22 @@ describe('ManageSheet', () => {
     w.unmount()
   })
 
+  // 2026-12-28 用户口径：所有弹窗默认关掉「点外部浮层就关」，只有信息提示类显式传 close-on-overlay。
+  it('不传 closeOnOverlay 时默认点遮罩不关闭（默认值 false）', async () => {
+    forceMode('desktop')
+    const w = mount(ManageSheet, {
+      props: { modelValue: true, title: 'T' },
+      attachTo: document.body
+    })
+    await w.vm.$nextTick()
+    const overlay = document.querySelector('.jc-sheet__overlay') as HTMLElement
+    overlay.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await w.vm.$nextTick()
+    expect(w.emitted('update:modelValue')).toBeUndefined()
+    expect(w.emitted('close')).toBeUndefined()
+    w.unmount()
+  })
+
   it('单实例 ESC → emit update:modelValue=false', async () => {
     forceMode('desktop')
     const w = mount(ManageSheet, {

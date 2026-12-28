@@ -70,6 +70,7 @@ function submit(): void {
     </label>
     <p class="text-xs text-muted">驳回后该邮箱仍可重新提交申请；通知邮件发送失败不影响驳回结果。</p>
     <!-- footer(§C8#2 收口 ManageFormActions): 短弹窗原款 gap-2, type=submit 走表单 @submit -->
-    <ManageFormActions :busy="busy" confirm-text="确认驳回" :gap="2" @cancel="cancel" />
+    <ManageFormActions
+      dock :busy="busy" confirm-text="确认驳回" :gap="2" @cancel="cancel" />
   </form>
 </template>

@@ -5,7 +5,10 @@
  *   mobile + mobileMode=sheet → 底部 sheet (max 75vh, grabber 装饰条)
  *   mobile + mobileMode=fullsheet → 全屏 sheet (顶部 ← 返回 / 标题 / 操作 slot)
  *
- * 关闭方式 = 遮罩点击 / ESC / footer 按钮 (touch 下滑关闭手势不做)。
+ * 关闭方式 = ESC / 关闭钮 / footer 按钮（touch 下滑关闭手势不做）。
+ *
+ * **点遮罩关闭默认关掉（2026-12-28 用户）**：所有弹窗默认不因点外部浮层而关（避免手抖丢输入），
+ * 只有「信息提示类」才显式传 `close-on-overlay` 允许点蒙层关。
  *
  * 选用建议 (mobile):
  *   ≤5 字段或确认型 → sheet
@@ -23,14 +26,14 @@ const props = withDefaults(defineProps<{
   desktopMode?: 'modal'
   /** mobile 形态: sheet (底部) 或 fullsheet (全屏) */
   mobileMode?: 'sheet' | 'fullsheet'
-  /** 点击遮罩关闭 */
+  /** 点击遮罩关闭（**默认 false**：2026-12-28 用户口径——所有弹窗默认关掉点外部浮层就关，仅信息提示类显式开） */
   closeOnOverlay?: boolean
   /** modal 形态宽度 (CSS 值), 对齐 BaseDialog.width */
   width?: string
 }>(), {
   desktopMode: 'modal',
   mobileMode: 'sheet',
-  closeOnOverlay: true,
+  closeOnOverlay: false,
   width: '480px'
 })
 
@@ -137,7 +140,7 @@ onBeforeUnmount(() => {
           <header v-if="title" class="px-[var(--jc-space-5)] py-[var(--jc-space-3)] text-center font-[var(--jc-fw-semibold)] text-primary">
             {{ title }}
           </header>
-          <div class="px-[var(--jc-space-5)] pb-[var(--jc-space-4)] overflow-y-auto flex-1">
+          <div class="px-[var(--jc-space-5)] pb-[var(--jc-space-5)] overflow-y-auto flex-1">
             <slot />
           </div>
           <footer v-if="$slots.footer" class="px-[var(--jc-space-5)] py-[var(--jc-space-4)] border-t border-subtle flex gap-[var(--jc-space-3)]">

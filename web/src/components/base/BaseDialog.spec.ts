@@ -71,4 +71,30 @@ describe('BaseDialog', () => {
     wA.unmount()
     wB.unmount()
   })
+
+  // 2026-12-28 用户口径：所有弹窗默认关掉「点外部浮层就关」，只有信息提示类显式开。
+  it('默认不因点遮罩而关（closeOnOverlay 缺省 false）', async () => {
+    const w = mount(BaseDialog, { props: { visible: true, title: 'T' }, attachTo: document.body })
+    await w.vm.$nextTick()
+    const mask = document.querySelector('.jc-dialog-mask') as HTMLElement
+    expect(mask).not.toBeNull()
+    mask.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await w.vm.$nextTick()
+    expect(w.emitted('update:visible')).toBeUndefined()
+    expect(w.emitted('close')).toBeUndefined()
+    w.unmount()
+  })
+
+  it('closeOnOverlay=true 时点遮罩关闭（信息提示类）', async () => {
+    const w = mount(BaseDialog, {
+      props: { visible: true, title: 'T', closeOnOverlay: true },
+      attachTo: document.body
+    })
+    await w.vm.$nextTick()
+    const mask = document.querySelector('.jc-dialog-mask') as HTMLElement
+    mask.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await w.vm.$nextTick()
+    expect(w.emitted('update:visible')?.[0]).toEqual([false])
+    w.unmount()
+  })
 })

@@ -116,6 +116,7 @@ function submit(): void {
     </label>
     <!-- footer(§C8#2 收口 ManageFormActions): 短弹窗原款 gap-2, type=submit 走表单 @submit -->
     <ManageFormActions
+      dock
       :busy="busy"
       :confirm-text="isEdit ? '保存' : '创建'"
       :gap="2"

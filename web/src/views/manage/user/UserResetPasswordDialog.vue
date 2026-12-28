@@ -53,6 +53,7 @@ function submit(): void {
       <ManageInput v-model="password" type="password" placeholder="输入新密码" />
     </label>
     <!-- footer(§C8#2 收口 ManageFormActions): 短弹窗原款 gap-2, type=submit 走表单 @submit -->
-    <ManageFormActions :busy="busy" confirm-text="确认重置" :gap="2" @cancel="cancel" />
+    <ManageFormActions
+      dock :busy="busy" confirm-text="确认重置" :gap="2" @cancel="cancel" />
   </form>
 </template>

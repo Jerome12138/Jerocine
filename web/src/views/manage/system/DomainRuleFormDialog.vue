@@ -194,6 +194,7 @@ function submit(): void {
     </ManageFormField>
 
     <ManageFormActions
+      dock
       :busy="busy"
       confirm-text="保存"
       confirm-type="button"

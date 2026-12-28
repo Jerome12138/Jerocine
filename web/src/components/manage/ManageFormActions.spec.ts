@@ -125,3 +125,25 @@ describe('ManageFormActions 底部操作卡（设计稿 .sticky-actions）', () 
     expect(w.classes()).toContain('justify-end')
   })
 })
+
+describe('ManageFormActions 弹窗底部吸附（dock，2026-12-28）', () => {
+  it('dock: 渲染 .jc-form-actions-dock 容器（sticky bottom-0），按钮照旧', () => {
+    const w = mount(ManageFormActions, { props: { confirmText: '发布', dock: true } })
+    const dock = w.find('.jc-form-actions-dock')
+    expect(dock.exists()).toBe(true)
+    expect(dock.findAll('button').map((b) => b.text())).toEqual(['取消', '发布'])
+    // 不再叠加普通行的 flex justify-end 类（那套没有吸附）
+    expect(w.classes()).not.toContain('justify-end')
+  })
+
+  it('dock 与 gap=2 可叠加（短弹窗原款间距）', () => {
+    const w = mount(ManageFormActions, { props: { confirmText: '确认重置', gap: 2, dock: true } })
+    expect(w.find('.jc-form-actions-dock').exists()).toBe(true)
+    expect(w.classes()).toContain('gap-[var(--jc-space-2)]')
+  })
+
+  it('默认（不传 dock）不会变成吸附条', () => {
+    const w = mount(ManageFormActions, { props: { confirmText: '保存' } })
+    expect(w.find('.jc-form-actions-dock').exists()).toBe(false)
+  })
+})

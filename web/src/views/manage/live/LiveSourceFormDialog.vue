@@ -177,6 +177,7 @@ function submit(): void {
     </ManageFormField>
     <!-- footer(§C8#2 收口 ManageFormActions): 本件无 <form>, 提交钮点击驱动(confirm-type=button) -->
     <ManageFormActions
+      dock
       :busy="busy"
       confirm-text="保存"
       pt

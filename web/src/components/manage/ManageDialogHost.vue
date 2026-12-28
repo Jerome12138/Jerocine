@@ -6,7 +6,7 @@
  *
  * 内容组件契约: emits ('confirm', payload) | ('cancel')，footer 自治（Host 不注入）。
  *   - confirm → answerManageDialog({ type: 'confirm', payload }) → openManageDialog resolve(payload)
- *   - cancel  / ESC / 遮罩（ManageSheet update:modelValue=false）→ resolve(null)
+ *   - cancel  / ESC / 遮罩（仅信息提示类弹窗显式开 closeOnOverlay）→ resolve(null)
  * Host 卸载（路由切走）时仍有待决 → resolve(null) 防悬挂。
  */
 import { onBeforeUnmount, onMounted } from 'vue'
@@ -44,6 +44,7 @@ function onClose(): void {
     :title="manageDialogState.title"
     :mobile-mode="manageDialogState.mobileMode"
     :width="manageDialogState.width"
+    :close-on-overlay="manageDialogState.closeOnOverlay"
     @update:model-value="(v) => !v && onClose()"
   >
     <component

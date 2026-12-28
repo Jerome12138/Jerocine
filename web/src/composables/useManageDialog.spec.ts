@@ -45,6 +45,7 @@ describe('useManageDialog + ManageDialogHost', () => {
     manageDialogState.props = {}
     manageDialogState.mobileMode = 'sheet'
     manageDialogState.width = undefined
+    manageDialogState.closeOnOverlay = false
   })
 
   afterEach(() => {
@@ -164,5 +165,28 @@ describe('useManageDialog + ManageDialogHost', () => {
     answerManageDialog({ type: 'close' })
     await expect(p2).resolves.toBeNull()
     w2.unmount()
+  })
+
+  // 2026-12-28 用户口径：所有弹窗默认关掉「点外部浮层就关」，仅信息提示类传 closeOnOverlay: true。
+  it('默认点遮罩不关闭；closeOnOverlay: true 时才点遮罩关（resolve null）', async () => {
+    const w = await mountHost()
+    const p1 = openManageDialog({ title: 'T', component: DialogStub })
+    await flush()
+    expect(manageDialogState.closeOnOverlay).toBe(false)
+    const overlay = document.querySelector('.jc-sheet__overlay') as HTMLElement
+    overlay.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flush()
+    expect(manageDialogState.visible).toBe(true)
+    answerManageDialog({ type: 'close' })
+    await expect(p1).resolves.toBeNull()
+
+    // 信息提示类：显式开 → 点遮罩就关
+    const p2 = openManageDialog({ title: 'T', component: DialogStub, closeOnOverlay: true })
+    await flush()
+    const overlay2 = document.querySelector('.jc-sheet__overlay') as HTMLElement
+    overlay2.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await expect(p2).resolves.toBeNull()
+    expect(manageDialogState.visible).toBe(false)
+    w.unmount()
   })
 })

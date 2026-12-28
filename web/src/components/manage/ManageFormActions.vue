@@ -40,6 +40,12 @@ interface Props {
   bar?: boolean
   /** 操作卡左侧说明文字（仅 bar 形态） */
   note?: string
+  /**
+   * 弹窗底部吸附（2026-12-28 用户：弹窗底部按钮应该独立于内容区，不能被滚动内容遮住）。
+   * 贴住滚动容器底部（sticky bottom-0），并用负外边距抵消 ManageSheet 内容区的 p-5，
+   * 做成一整条顶边框的底部操作条；内容再长按钮也恒可见。
+   */
+  dock?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -53,7 +59,8 @@ const props = withDefaults(defineProps<Props>(), {
   confirmVariant: 'gradient',
   confirmType: 'submit',
   bar: false,
-  note: ''
+  note: '',
+  dock: false
 })
 
 const emit = defineEmits<{
@@ -69,12 +76,17 @@ const emit = defineEmits<{
     :class="
       props.bar
         ? 'jc-form-actions-bar'
-        : [
-            'flex justify-end',
-            props.gap === 2 ? 'gap-[var(--jc-space-2)]' : 'gap-[var(--jc-space-3)]',
-            props.pt ? 'pt-[var(--jc-space-2)]' : '',
-            props.sticky ? 'mt-auto' : ''
-          ]
+        : props.dock
+          ? [
+              'jc-form-actions-dock',
+              props.gap === 2 ? 'gap-[var(--jc-space-2)]' : 'gap-[var(--jc-space-3)]'
+            ]
+          : [
+              'flex justify-end',
+              props.gap === 2 ? 'gap-[var(--jc-space-2)]' : 'gap-[var(--jc-space-3)]',
+              props.pt ? 'pt-[var(--jc-space-2)]' : '',
+              props.sticky ? 'mt-auto' : ''
+            ]
     "
   >
     <span v-if="props.bar && props.note" class="jc-form-actions-bar__note text-muted">{{ props.note }}</span>
@@ -115,5 +127,17 @@ const emit = defineEmits<{
 }
 .jc-form-actions-bar__note {
   font-size: var(--jc-fs-badge);
+}
+/* 弹窗底部吸附条：贴住滚动容器底部 + 负外边距抵消 ManageSheet 内容区 p-5 → 整条顶边框 footer */
+.jc-form-actions-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  margin: var(--jc-space-2) calc(var(--jc-space-5) * -1) calc(var(--jc-space-5) * -1);
+  padding: var(--jc-space-3) var(--jc-space-5) var(--jc-space-5);
+  border-top: 1px solid var(--jc-border-subtle);
+  background: var(--jc-bg-surface);
 }
 </style>

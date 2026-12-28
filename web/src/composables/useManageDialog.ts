@@ -18,10 +18,13 @@ import type { Component, Ref } from 'vue'
  *
  * Promise 语义:
  *   confirm → resolve(payload)
- *   ESC / 遮罩 / cancel / Host 未挂载 / 重复 open 挤掉 → resolve(null)
+ *   ESC / 遮罩（仅 closeOnOverlay=true 的信息提示类）/ cancel / Host 未挂载 / 重复 open 挤掉 → resolve(null)
  *
  * 形态继承 ManageSheet（modal / sheet / fullsheet 自适应），Host 在 App.vue
  * BaseConfirmDialog 同位挂载一次。同屏单实例（管理端现状无叠层需求）。
+ *
+ * 2026-12-28：ManageSheet 的 closeOnOverlay 默认改成 false（所有弹窗默认不因点外部浮层而关），
+ * 这里同步新增 `closeOnOverlay` 选项透传下去，只有信息提示类弹窗才显式传 true。
  */
 
 export interface ManageDialogOptions {
@@ -34,6 +37,8 @@ export interface ManageDialogOptions {
   mobileMode?: 'sheet' | 'fullsheet'
   /** modal 宽度（透传 ManageSheet.width）, 省略用 ManageSheet 默认 480px */
   width?: string
+  /** 点遮罩是否关闭（透传 ManageSheet.close-on-overlay）；**默认 false**，只有信息提示类弹窗才传 true */
+  closeOnOverlay?: boolean
 }
 
 export interface ManageDialogState {
@@ -43,6 +48,7 @@ export interface ManageDialogState {
   props: Record<string, unknown>
   mobileMode: 'sheet' | 'fullsheet'
   width?: string
+  closeOnOverlay: boolean
   resolve: ((v: unknown) => void) | null
 }
 
@@ -54,6 +60,7 @@ export const manageDialogState: ManageDialogState = reactive<ManageDialogState>(
   props: {},
   mobileMode: 'sheet',
   width: undefined,
+  closeOnOverlay: false,
   resolve: null
 })
 
@@ -79,6 +86,7 @@ export function openManageDialog<T = unknown>(options: ManageDialogOptions): Pro
     manageDialogState.props = options.props ?? {}
     manageDialogState.mobileMode = options.mobileMode ?? 'sheet'
     manageDialogState.width = options.width
+    manageDialogState.closeOnOverlay = options.closeOnOverlay ?? false
     manageDialogState.visible = true
     manageDialogState.resolve = resolve as (v: unknown) => void
   })

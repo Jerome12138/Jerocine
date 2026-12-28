@@ -6,7 +6,7 @@ import { acquireOverlay, releaseOverlay, isTopOverlay } from '@/composables/useO
 interface Props {
   visible: boolean
   title?: string
-  /** 点击遮罩是否关闭 */
+  /** 点击遮罩是否关闭（**默认 false**：2026-12-28 用户口径——所有弹窗默认不因点外部浮层而关，仅信息提示类显式开） */
   closeOnOverlay?: boolean
   /** ESC 是否关闭 */
   closeOnEsc?: boolean
@@ -22,7 +22,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   title: '',
-  closeOnOverlay: true,
+  closeOnOverlay: false,
   closeOnEsc: true,
   width: '480px',
   showClose: true,

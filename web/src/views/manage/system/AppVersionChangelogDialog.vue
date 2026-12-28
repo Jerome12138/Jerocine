@@ -46,6 +46,7 @@ function submit(): void {
       <ManageTextarea v-model="form.changelog" :rows="4" placeholder="- 修复若干问题" />
     </ManageFormField>
     <ManageFormActions
+      dock
       confirm-text="保存"
       cancel-text="取消"
       :busy="busy"

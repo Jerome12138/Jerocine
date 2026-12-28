@@ -217,7 +217,9 @@ async function applyRule(r: DomainRuleView): Promise<void> {
         title: `执行进度 · ${r.fieldLabel || r.field}`,
         component: DomainApplyProgressDialog,
         props: { rule: r },
-        width: '480px'
+        width: '480px',
+        // 只读进度提示（信息提示类）：允许点外部浮层关掉
+        closeOnOverlay: true
       })
       await load()
     }

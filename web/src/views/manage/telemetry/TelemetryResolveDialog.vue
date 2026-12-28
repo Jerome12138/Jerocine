@@ -73,6 +73,7 @@ function submit(): void {
     </p>
     <!-- footer(§C8#2 收口 ManageFormActions): 本件提交钮原款实色 primary(非渐变), 差异以 confirm-variant 保真 -->
     <ManageFormActions
+      dock
       :busy="busy"
       confirm-text="保存"
       pt

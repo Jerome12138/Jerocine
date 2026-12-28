@@ -11,6 +11,9 @@ import { acquireOverlay, releaseOverlay, isTopOverlay } from '@/composables/useO
  *   点击缩略图时 previewSrc = url 即打开, 置空字符串即关闭。
  *
  * 设计为单图预览(管理页图片核对场景); 不引入左右切换/缩放等重逻辑。
+ *
+ * 点遮罩关闭例外：图片预览属于「信息展示」类（没有表单输入会丢），2026-12-28 弹窗默认关掉点遮罩关闭时
+ * 这里保留点空白关闭。
  */
 interface Props {
   /** 当前预览的图片地址; 空串/undefined = 关闭 */

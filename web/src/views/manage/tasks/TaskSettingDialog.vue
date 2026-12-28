@@ -127,6 +127,7 @@ function submit(): void {
       <ManageInput v-model="form.remark" placeholder="留空表示不改动" />
     </ManageFormField>
 
-    <ManageFormActions :busy="busy" confirm-text="保存" confirm-type="button" pt @confirm="submit" @cancel="emit('confirm')" />
+    <ManageFormActions
+      dock :busy="busy" confirm-text="保存" confirm-type="button" pt @confirm="submit" @cancel="emit('confirm')" />
   </div>
 </template>

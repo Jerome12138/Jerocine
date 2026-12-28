@@ -164,6 +164,7 @@ function submit(): void {
     </ManageFormField>
 
     <!-- footer(§C8#2 收口 ManageFormActions): 弹窗表单原款 gap-3 + pt-2, type=submit 走表单 @submit -->
-    <ManageFormActions :busy="busy" confirm-text="保存" pt @cancel="emit('cancel')" />
+    <ManageFormActions
+      dock :busy="busy" confirm-text="保存" pt @cancel="emit('cancel')" />
   </form>
 </template>
