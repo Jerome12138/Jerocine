@@ -129,7 +129,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerSession.H
     static final String MEDIA_UA = "Jerocine/1.0 (Android TV)";
 
     /**
-     * 并行缓冲开关持久化(buffer-perf 规格 D②/§3.6): 播放器侧 SharedPreferences 文件
+     * 并行缓存开关持久化(buffer-perf 规格 D②/§3.6): 播放器侧 SharedPreferences 文件
      * "jerocine"(与 PlayerAdFilterHelper 同文件不同键, MODE_PRIVATE), 键
      * "buffer_parallel_enabled"(boolean, 默认 false = 顺序写保底)。本类是该键唯一读写方,
      * 键名只在此定义一次 —— 禁止第三处硬编码(对齐 ShellPrefs「键名只在此定义一次」口吻)。
@@ -1690,9 +1690,9 @@ private static String failedRequestUrl(Throwable error) {
                 items.add("取消缓冲");
                 actions.add(this::cancelBufferPrefetch);
             }
-            // 并行缓冲开关(buffer-perf 规格 D②): 仅与「缓存缓冲」同支展示(在线动态列表
+            // 并行缓存开关(buffer-perf 规格 D②): 仅与「缓存缓冲」同支展示(在线动态列表
             // 且当前集非本地且非直播); 更多菜单既有 list 形态, 翻转文案零组件改动。
-            items.add(bufferParallelEnabled() ? "并行缓冲： 开" : "并行缓冲： 关");
+            items.add(bufferParallelEnabled() ? "并行缓存： 开" : "并行缓存： 关");
             actions.add(this::toggleBufferParallel);
         }
         // 本集本地⇄在线切换已移至底栏按钮(去广告右侧, 用户拍板); 菜单里只保留"别源已下载"的换源入口
@@ -1889,7 +1889,7 @@ private static String failedRequestUrl(Throwable error) {
         // cancel 会 shutdownNow 旧实例的线程池, 旧实例不可复用 → 每次都重建;
         // 69d9efb 重写本文件时删掉了这行实例化, start 必现 NPE 被 catch 吃成
         // 「缓存缓冲启动失败: 未知错误」(2026-11-05 排查报告 §④)。
-        // 并行缓冲开关(buffer-perf 规格 D①/D②): 开 = 固定池 3 路并发写
+        // 并行缓存开关(buffer-perf 规格 D①/D②): 开 = 固定池 3 路并发写
         // (禁 cachedThreadPool —— DownloadEngine OOM 教训); 默认关 = 1 顺序档,
         // 与改前观测行为逐值一致。
         bufferPrefetcher = new BufferPrefetcher(sCache, bufferParallelEnabled() ? 3 : 1);
@@ -1963,18 +1963,18 @@ private static String failedRequestUrl(Throwable error) {
         bufferPrefetcher.cancel();
     }
 
-    /** 并行缓冲开关读取(D②): 默认关 = 顺序写(与现状逐值同语义的零变化保底)。 */
+    /** 并行缓存开关读取(D②): 默认关 = 顺序写(与现状逐值同语义的零变化保底)。 */
     private boolean bufferParallelEnabled() {
         return getSharedPreferences(PLAYER_PREFS_FILE, MODE_PRIVATE)
                 .getBoolean(PREF_BUFFER_PARALLEL, false);
     }
 
-    /** 更多菜单 → 并行缓冲开关行: 点击翻转 → 落盘 → toast(文案 D② 定稿)。 */
+    /** 更多菜单 → 并行缓存开关行: 点击翻转 → 落盘 → toast(文案 D② 定稿)。 */
     private void toggleBufferParallel() {
         boolean next = !bufferParallelEnabled();
         getSharedPreferences(PLAYER_PREFS_FILE, MODE_PRIVATE).edit()
                 .putBoolean(PREF_BUFFER_PARALLEL, next).apply();
-        showCenterToast(next ? "并行缓冲已开启： 3 路并发写缓存" : "并行缓冲已关闭", 2000);
+        showCenterToast(next ? "并行缓存已开启： 3 路并发写缓存" : "并行缓存已关闭", 2000);
     }
 
     // ============================ 全量片源自取（启动只传当前源的配套，2026-12-18） ============================
