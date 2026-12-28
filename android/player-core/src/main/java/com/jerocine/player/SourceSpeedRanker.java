@@ -24,14 +24,15 @@ public final class SourceSpeedRanker {
     public static final int NONE = -1;
 
     /** 当前源成功时的切换门槛: 最优耗时须严格小于 current × 0.8(D⑧)。
- *  与 web 侧(stallFailover.FASTER_RATIO=0.6)阈值有意不同: 测量口径不同 ——
- *  Android 计「媒体清单 GET」、web 计「首片加载耗时」(抖动更大, margin 更宽), 各自独立调参。 */
+ *  与 web 侧(stallFailover.FASTER_RATIO=0.6)阈值有意不同: 两侧同口径(每 5 秒内容下载耗时,
+ *  见 SourceSpeedMeasure / web usePlaySpeedTest), margin 仍各自独立调参。 */
     static final double SWITCH_MARGIN = 0.8d;
 
     private SourceSpeedRanker() {}
 
     /**
      * 每源测速结果(D⑦): {@code {sourceIndex, ok, elapsedMs}}。
+     * elapsedMs 为「每 5 秒内容下载耗时（ms）」（2026-12-28 起, 同 web）; 越小越有余量。
      * 探测引擎产出、本类消费的共享值对象 —— 放这里让择优口径与结果形态同处声明。
      */
     public static final class Result {

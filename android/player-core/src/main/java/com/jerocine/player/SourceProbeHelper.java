@@ -5,8 +5,10 @@ import android.os.Looper;
 import android.util.Log;
 
 import com.jerocine.player.download.DownloadEngine;
+import com.jerocine.player.download.PlaylistSegments;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -24,6 +26,7 @@ import java.security.cert.X509Certificate;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
+import okio.BufferedSource;
 
 /**
  * 后台源测速引擎(buffer-perf 规格 D⑦) — <b>完全不阻塞起播路径</b>: 调用方在起播装载
@@ -34,13 +37,19 @@ import okhttp3.Response;
  * {@code min(curEp, size-1)}, 消「被测的集 ≠ 将播的集」)→ GET(UA 每请求显式
  * {@link PlayerActivity#MEDIA_UA}, D⑨④ 三处同串)→ master 下钻 ≤2 层
  * ({@link DownloadEngine#firstVariantUrl} + {@link PlayerUrls#hasMediaSegments},
- * 与播放/预取同深度)→ 计「媒体清单 GET 完成」耗时。清单口径而非分片口径:
- * 流量小、预算内必出结果、足够反映源站健康度/RTT。
+ * 与播放/预取同深度)→ 解析媒体清单, 取「靠中间的一片」下完（流式读, 最多
+ * {@link SourceSpeedMeasure#SAMPLE_BYTES} 字节, 按 Content-Length 外推）→ 按分片时长
+ * 归一到「每 {@link SourceSpeedMeasure#NORMALIZE_SECONDS} 秒内容要多少 ms 下载完」。
+ *
+ * <p>2026-12-28 口径与 web 端同步（{@code usePlaySpeedTest.measureLine}）：旧口径量
+ * 「媒体清单 GET」只有几十 KB、各源都很快差不出量级, 而卡不卡取决于下完一片要多久
+ * （实测同集首片 117KB vs 中段 985KB, 片长 2s~8s 不等, 不按片长归一就不可比）。
+ * 详情见 {@link SourceSpeedMeasure}。
  *
  * <p>预算与并发: 并行 ≤4(固定池 {@code min(4, 源数)}, 禁 cachedThreadPool ——
- * DownloadEngine OOM 教训红线); 单源 6s 总预算(callTimeout 按剩余预算递减,
- * 钻两层也不超支) + connectTimeout 6s + {@code retryOnConnectionFailure(false)}
- * (计时保真, 死源快速放弃)。
+ * DownloadEngine OOM 教训红线); 清单阶段 6s 总预算(callTimeout 按剩余预算递减,
+ * 钻两层也不超支) + 分片阶段另 8s 预算 + connectTimeout 6s +
+ * {@code retryOnConnectionFailure(false)} (计时保真, 死源快速放弃)。
  *
  * <p>client: 新建但 TLS 与播放侧同款(trust-all X509TrustManager + hostnameVerifier
  * 放宽, 镜像 {@code ApiClient.mediaOkhttp} 的传输策略) —— 老设备(Android 6, CA 库停在
@@ -48,7 +57,7 @@ import okhttp3.Response;
  * 会话切走。<b>不能</b> newBuilder 复用 mediaOkhttp: 其浏览器 UA 拦截器摘不掉, 而探测
  * 必须 UA 与播放一致。探测批结束即 shutdown 池与 client(对齐 BufferPrefetcher 泄漏教训)。
  *
- * <p>结果仅经回调交付, 会话内存、不落盘不上报; 全程 logcat tag {@code #TAG}。
+ * <p>结果经回调交付(会话内存) + 一轮结束由 {@link SourceSpeedReporter} 上报服务端样本; 全程 logcat tag {@code #TAG}。
  * 网络行为依赖真机 —— 不可 JVM 直测面(规格 §4.8), 以码审 + 真机清单覆盖。
  */
 final class SourceProbeHelper {
@@ -64,6 +73,13 @@ final class SourceProbeHelper {
      * 批时长代价 ≈ ceil(源数/4)×6s（24 源 ≈ 36s，后台跑不阻塞 UI/换播）。
      */
     private static final long PROBE_BUDGET_MS = 6_000L;
+    /**
+     * 分片阶段预算(ms)（2026-12-28 新口径）: 下完中间分片的采样字节（最多
+     * {@link SourceSpeedMeasure#SAMPLE_BYTES}）。和清单阶段分开计时 —— 死源仍在 6s 内
+     * 失败, 慢源多给一点时间把头 256KB 下完, 才量得出真实吞吐。
+     * 到点只把已读字节按比例外推（超慢 → 很大的值, 不是「测速失败」）。
+     */
+    private static final long SEGMENT_BUDGET_MS = 8_000L;
     /** 并行上限(D⑦ 指令拍板 4; 实际取 min(4, 源数))。 */
     private static final int MAX_PARALLEL = 4;
 
@@ -129,11 +145,12 @@ final class SourceProbeHelper {
                 futures.add(pool.submit(
                         () -> probeOne(client, sources.get(idx), idx, currentEpisode, curTitles)));
             }
-            // 每任务受 6s 预算硬约束, get 超时纯防御(超时按失败源入列, 不拖死整批)
+            // 每任务受「清单 6s + 分片 8s」预算硬约束, get 超时纯防御(超时按失败源入列, 不拖死整批)
             for (int i = 0; i < futures.size(); i++) {
                 SourceSpeedRanker.Result r;
                 try {
-                    r = futures.get(i).get(PROBE_BUDGET_MS * 4 + 2_000L, TimeUnit.MILLISECONDS);
+                    r = futures.get(i).get(PROBE_BUDGET_MS + SEGMENT_BUDGET_MS + 4_000L,
+                            TimeUnit.MILLISECONDS);
                 } catch (Exception e) {
                     Log.w(TAG, "probe future timeout/cancel, source=" + i, e);
                     r = new SourceSpeedRanker.Result(i, false, -1L);
@@ -157,14 +174,17 @@ final class SourceProbeHelper {
         postToMain(callback, results);
     }
 
-    /** 单源探测: 计「媒体清单 GET 完成」耗时; 任何异常都折成 ok=false 结果, 不外抛。 */
+    /**
+     * 单源探测: 下完「中间分片」的采样字节, 归一到「每 5 秒内容要多少 ms」（2026-12-28 与 web 同口径）;
+     * 任何异常都折成 ok=false 结果, 不外抛。
+     */
     private static SourceSpeedRanker.Result probeOne(OkHttpClient client,
                                                      PlayerSession.SourceData src,
                                                      int sourceIndex, int currentEpisode,
                                                      List<String> curTitles) {
-        long startNanos = System.nanoTime();
         String reason = "";
         boolean ok = false;
+        long measuredMs = -1L;
         String probedResolution = "";
         try {
             if (src == null || src.urls == null || src.urls.isEmpty()) {
@@ -177,7 +197,7 @@ final class SourceProbeHelper {
             int epIdx = PlaybackTarget.switchSourceAligned(
                     sourceIndex, currentEpisode, 0L, curTitles, src.titles, false).getEpisodeIndex();
             String url = src.urls.get(epIdx);
-            long deadlineNanos = startNanos + PROBE_BUDGET_MS * 1_000_000L;
+            long deadlineNanos = System.nanoTime() + PROBE_BUDGET_MS * 1_000_000L;
             // master 下钻 ≤2 层(D⑦): 初始 GET + 至多两次 firstVariantUrl 下钻,
             // 全程锁单源 6s 预算(每次 GET 的 callTimeout = 剩余预算)
             byte[] body = httpGet(client, url, deadlineNanos);
@@ -195,19 +215,73 @@ final class SourceProbeHelper {
             if (!PlayerUrls.hasMediaSegments(body)) {
                 throw new IOException("下钻 2 层仍非媒体清单");
             }
-            ok = true;
-            probedResolution = resolution;
+            // —— 分片阶段（2026-12-28 新口径, 同 web）: 解析媒体清单 → 取靠中间的一片 →
+            // 下完采样字节 → 按片长归一到「每 5 秒内容多少 ms」。
+            String playlistText = new String(body, StandardCharsets.UTF_8);
+            List<PlaylistSegments.Segment> segs = PlaylistSegments.parse(playlistText, url);
+            PlaylistSegments.Segment seg = SourceSpeedMeasure.pickMiddle(segs);
+            if (seg == null) throw new IOException("媒体清单无分片");
+            long segDeadlineNanos = System.nanoTime() + SEGMENT_BUDGET_MS * 1_000_000L;
+            measuredMs = measureSegment(client, seg, segDeadlineNanos);
+            ok = measuredMs > 0;
+            if (ok) probedResolution = resolution;
         } catch (Exception e) {
             reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         }
-        long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
         // 只记源名与耗时, 不记 URL(源站清单常带时效签名, 落日志等于扩散凭据 ——
         // 对齐 ErrorDiag/DownloadEngine 的日志脱敏口径)
         Log.i(TAG, "probe source=" + sourceIndex
                 + " name=" + (src != null ? src.name : "?")
-                + " ok=" + ok + " elapsedMs=" + elapsedMs
+                + " ok=" + ok + " per5sMs=" + measuredMs
                 + (ok ? "" : " reason=" + reason));
-        return new SourceSpeedRanker.Result(sourceIndex, ok, elapsedMs, ok ? probedResolution : "");
+        return new SourceSpeedRanker.Result(sourceIndex, ok, ok ? measuredMs : -1L,
+                ok ? probedResolution : "");
+    }
+
+    /**
+     * 分片下载测速（2026-12-28 新口径, 同 web {@code measureSegmentCost}）:
+     * 流式读最多 {@link SourceSpeedMeasure#SAMPLE_BYTES} 字节（按 Content-Length 外推整片耗时），
+     * 归一到「每 5 秒内容要多少 ms」。读到的字节数 &gt; 0 就算成功（哪怕读到一半超时 ——
+     * 超慢源给一个很大的数值, 比「测速失败」更有用）；一个字节都没读到才算失败(抛 IOException)。
+     */
+    private static long measureSegment(OkHttpClient base, PlaylistSegments.Segment seg,
+                                       long deadlineNanos) throws IOException {
+        long remainingMs = (deadlineNanos - System.nanoTime()) / 1_000_000L;
+        if (remainingMs <= 0) throw new IOException("分片测速预算耗尽");
+        OkHttpClient scoped = base.newBuilder()
+                .callTimeout(remainingMs, TimeUnit.MILLISECONDS)
+                .build();
+        Request req = new Request.Builder()
+                .url(seg.url)
+                .header("User-Agent", PlayerActivity.MEDIA_UA)
+                .build();
+        long t0 = System.nanoTime();
+        long bytes = 0;
+        long total = -1;
+        IOException err = null;
+        Response resp = null;
+        try {
+            resp = scoped.newCall(req).execute();
+            if (!resp.isSuccessful() || resp.body() == null) {
+                throw new IOException("HTTP " + resp.code());
+            }
+            total = resp.body().contentLength();
+            BufferedSource src = resp.body().source();
+            byte[] buf = new byte[64 * 1024];
+            while (bytes < SourceSpeedMeasure.SAMPLE_BYTES) {
+                int want = (int) Math.min(buf.length, SourceSpeedMeasure.SAMPLE_BYTES - bytes);
+                int n = src.read(buf, 0, want);
+                if (n <= 0) break;
+                bytes += n;
+            }
+        } catch (IOException e) {
+            err = e;
+        } finally {
+            if (resp != null) resp.close();
+        }
+        if (err != null && bytes <= 0) throw err;   // 一个字节都没读到 = 失败
+        long elapsedMs = Math.max(1L, (System.nanoTime() - t0) / 1_000_000L);
+        return SourceSpeedMeasure.normalize(elapsedMs, bytes, total, seg.durationSeconds);
     }
 
     /**

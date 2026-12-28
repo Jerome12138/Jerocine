@@ -19,7 +19,8 @@ import okhttp3.Response;
  * <p>fire-and-forget：独立守护线程发一次请求，任何失败静默（测速主流程不受影响）。
  * 带 sourceId（**采集源 id**，如 src_lz —— sources[].id 是「采集源id:playFrom」复合键，
  * 这里取 ':' 前段归一，否则服务端按采集源 id 校不中会整批丢弃）+ ok + elapsedMs
- * + resolution（探测解析到的分辨率，空不传）；不带 URL。
+ * （每 5 秒内容下载耗时 ms, 2026-12-28 与 web 同口径）+ resolution（探测解析到的分辨率，
+ * 空不传）；不带 URL。
  */
 public final class SourceSpeedReporter {
 
