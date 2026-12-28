@@ -175,8 +175,34 @@ func (r *appVersionRepo) Create(ctx context.Context, v *entity.AppVersion) error
 	return err
 }
 
-func (r *appVersionRepo) Delete(ctx context.Context, id int64) error {
-	return dbFrom(ctx, r.db).Where("id = ?", id).Delete(&entity.AppVersion{}).Error
+func (r *appVersionRepo) Get(ctx context.Context, id int64) (*entity.AppVersion, error) {
+	var v entity.AppVersion
+	err := dbFrom(ctx, r.db).Where("id = ?", id).First(&v).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, domain.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
+// ListActive 该渠道生效中的版本（version_code 降序；调用方按 uid/白名单筛）。
+func (r *appVersionRepo) ListActive(ctx context.Context, channel int8) ([]entity.AppVersion, error) {
+	var out []entity.AppVersion
+	err := dbFrom(ctx, r.db).Where("channel = ? AND active = 1", channel).
+		Order("version_code DESC").Find(&out).Error
+	return out, err
+}
+
+func (r *appVersionRepo) SetActive(ctx context.Context, id int64, active bool) error {
+	return dbFrom(ctx, r.db).Model(&entity.AppVersion{}).Where("id = ?", id).
+		Update("active", active).Error
+}
+
+func (r *appVersionRepo) UpdateChangelog(ctx context.Context, id int64, changelog string) error {
+	return dbFrom(ctx, r.db).Model(&entity.AppVersion{}).Where("id = ?", id).
+		Update("changelog", changelog).Error
 }
 
 // ---- files ----

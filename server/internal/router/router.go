@@ -224,7 +224,9 @@ func Register(r *gin.Engine, h *handler.Handlers, us *service.UserService, cfg *
 
 		mg.GET("/app-versions", h.ListVersions)
 		mg.POST("/app-versions", h.CreateVersion)
-		mg.DELETE("/app-versions/:id", h.DeleteVersion)
+		// 已发布的版本不允许删除（2026-12-28）：只有 生效/失效 与 改更新说明 两个操作
+		mg.PUT("/app-versions/:id/active", h.SetVersionActive)
+		mg.PATCH("/app-versions/:id", h.UpdateVersion)
 		mg.POST("/app-versions/apk", h.UploadApk)
 
 		mg.GET("/banners/effective", h.BoardBanners)

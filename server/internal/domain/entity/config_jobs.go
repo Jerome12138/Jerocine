@@ -252,6 +252,9 @@ type AppVersion struct {
 	Force       bool        `gorm:"column:force" json:"force"`
 	Whitelist   StringSlice `gorm:"column:whitelist;type:json" json:"whitelist"`
 	CreatedAt   int64       `gorm:"column:created_at;autoCreateTime:milli" json:"createdAt"`
+	// Active 是否生效（2026-12-28 / migration 000086）: 1=生效, 0=失效。
+	// 每个 (channel + 灰度白名单) 组同一时间只允许 1 条生效；发新版本自动让同组旧的失效。
+	Active bool `gorm:"column:active" json:"active"`
 }
 
 func (AppVersion) TableName() string { return "app_version" }

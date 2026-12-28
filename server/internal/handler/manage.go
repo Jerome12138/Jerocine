@@ -625,17 +625,50 @@ func (h *Handlers) CreateVersion(c *gin.Context) {
 	dto.Created(c, v)
 }
 
-func (h *Handlers) DeleteVersion(c *gin.Context) {
+// SetVersionActive PUT /manage/app-versions/:id/active —— 手动 生效 / 失效（2026-12-28）。
+//
+// 生效：同 (channel + 灰度名单) 组里其它生效的自动失效（组内同一时间只 1 条生效）；
+// 失效：只置 0（允许该组一时间没有生效版本，之后手动挑一条旧的再生效）。
+func (h *Handlers) SetVersionActive(c *gin.Context) {
 	id, ok := pathInt64(c, "id")
 	if !ok {
 		dto.Error(c, http.StatusBadRequest, "invalid id")
 		return
 	}
-	if err := h.Manage.DeleteVersion(c.Request.Context(), id); err != nil {
+	var req struct {
+		Active *bool `json:"active"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.Active == nil {
+		dto.Error(c, http.StatusUnprocessableEntity, "invalid body")
+		return
+	}
+	if err := h.Manage.SetVersionActive(c.Request.Context(), id, *req.Active); err != nil {
 		dto.Fail(c, err)
 		return
 	}
-	dto.NoContent(c)
+	dto.OK(c, gin.H{"id": id, "active": *req.Active})
+}
+
+// UpdateVersion PATCH /manage/app-versions/:id —— 目前只支持改「更新说明」。
+// 已发布的版本不允许删除（2026-12-28 用户），要改内容只能改说明。
+func (h *Handlers) UpdateVersion(c *gin.Context) {
+	id, ok := pathInt64(c, "id")
+	if !ok {
+		dto.Error(c, http.StatusBadRequest, "invalid id")
+		return
+	}
+	var req struct {
+		Changelog *string `json:"changelog"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.Changelog == nil {
+		dto.Error(c, http.StatusUnprocessableEntity, "invalid body")
+		return
+	}
+	if err := h.Manage.UpdateVersionChangelog(c.Request.Context(), id, *req.Changelog); err != nil {
+		dto.Fail(c, err)
+		return
+	}
+	dto.OK(c, gin.H{"id": id})
 }
 
 func (h *Handlers) UploadApk(c *gin.Context) {

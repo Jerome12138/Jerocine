@@ -375,10 +375,18 @@ type LiveChannelStateRepository interface {
 
 // AppVersionRepository APK 版本。
 type AppVersionRepository interface {
+	// Latest 该渠道 version_code 最大的一条（**不论生效/失效** —— 给「新构建号必须更大」的校验用）。
 	Latest(ctx context.Context, channel int8) (*entity.AppVersion, error)
 	List(ctx context.Context, page Page) ([]entity.AppVersion, int64, error)
 	Create(ctx context.Context, v *entity.AppVersion) error
-	Delete(ctx context.Context, id int64) error
+	// Get 按 id 取一条（可能不存在 → domain.ErrNotFound）。
+	Get(ctx context.Context, id int64) (*entity.AppVersion, error)
+	// ListActive 该渠道**生效中**（active=1）的全部记录，version_code 降序。
+	ListActive(ctx context.Context, channel int8) ([]entity.AppVersion, error)
+	// SetActive 只改生效状态（手工 生效/失效，以及同组旧版本自动失效都走这里）。
+	SetActive(ctx context.Context, id int64, active bool) error
+	// UpdateChangelog 只改更新说明（2026-12-28：「允许编辑版本的说明」）。
+	UpdateChangelog(ctx context.Context, id int64, changelog string) error
 }
 
 // FileRepository 图库元数据 (二进制走 BlobStore)。

@@ -13,12 +13,18 @@ import (
 	"server/internal/platform/blobstore"
 )
 
-// fakeVersionRepo 只实现本用例用到的两个方法（其余留空实现，接口由编译器校验）。
+// fakeVersionRepo 内存版 AppVersionRepository（只实现本文件用例用到的语义）。
 type fakeVersionRepo struct {
 	latest    *entity.AppVersion
 	latestErr error
 	created   []*entity.AppVersion
 	list      []entity.AppVersion
+	actives   []entity.AppVersion
+	byID      map[int64]*entity.AppVersion
+
+	activated   []int64 // SetActive(true) 的 id 记录
+	deactivated []int64 // SetActive(false) 的 id 记录
+	changelog   map[int64]string
 }
 
 func (f *fakeVersionRepo) Latest(_ context.Context, _ int8) (*entity.AppVersion, error) {
@@ -37,7 +43,39 @@ func (f *fakeVersionRepo) Create(_ context.Context, v *entity.AppVersion) error 
 	return nil
 }
 
-func (f *fakeVersionRepo) Delete(_ context.Context, _ int64) error { return nil }
+func (f *fakeVersionRepo) Get(_ context.Context, id int64) (*entity.AppVersion, error) {
+	if v, ok := f.byID[id]; ok {
+		return v, nil
+	}
+	return nil, domain.ErrNotFound
+}
+
+func (f *fakeVersionRepo) ListActive(_ context.Context, channel int8) ([]entity.AppVersion, error) {
+	var out []entity.AppVersion
+	for _, v := range f.actives {
+		if v.Channel == channel {
+			out = append(out, v)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeVersionRepo) SetActive(_ context.Context, id int64, active bool) error {
+	if active {
+		f.activated = append(f.activated, id)
+	} else {
+		f.deactivated = append(f.deactivated, id)
+	}
+	return nil
+}
+
+func (f *fakeVersionRepo) UpdateChangelog(_ context.Context, id int64, cl string) error {
+	if f.changelog == nil {
+		f.changelog = map[int64]string{}
+	}
+	f.changelog[id] = cl
+	return nil
+}
 
 // TestCreateVersionRejectsBadRecords 发版记录必须"能真的被客户端识别"（2026-12-15）。
 //
@@ -232,5 +270,202 @@ func TestUploadApkAcceptsParenFileName(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "apk", "Jerocine-TV-v1.2.0(1234).apk")); err != nil {
 		t.Fatalf("文件没落盘: %v", err)
+	}
+}
+
+// TestCreateVersionDeactivatesSameGroupOldActive 发新版本 → 同 (渠道+灰度名单) 组旧的生效版本自动失效（2026-12-28）。
+//
+// 组 = channel + 灰度白名单（按集合比，顺序/空白无关）；别的渠道、别的名单组的生效版本不受影响。
+// 新发布的版本默认 active=true（否则发完没人能收到更新）。
+func TestCreateVersionDeactivatesSameGroupOldActive(t *testing.T) {
+	ctx := context.Background()
+	repo := &fakeVersionRepo{actives: []entity.AppVersion{
+		{Id: 10, Channel: 0, Whitelist: entity.StringSlice{}, Active: true},
+		{Id: 11, Channel: 0, Whitelist: entity.StringSlice{"10001"}, Active: true},
+		{Id: 12, Channel: 1, Whitelist: entity.StringSlice{}, Active: true},
+	}}
+	s := &ManageService{versions: repo}
+
+	v := &entity.AppVersion{Channel: 0, VersionCode: 1300, VersionName: "1.3.0", ApkUrl: "https://x/a.apk"}
+	if err := s.CreateVersion(ctx, v); err != nil {
+		t.Fatalf("CreateVersion: %v", err)
+	}
+	if !v.Active {
+		t.Fatal("新发布的版本默认应生效")
+	}
+	if len(repo.deactivated) != 1 || repo.deactivated[0] != 10 {
+		t.Fatalf("应只让同组（channel 0 + 空名单）的旧版本 10 失效，got %v", repo.deactivated)
+	}
+
+	// 带名单的新版本 → 只顶掉同名单组（11）的生效版本，不影响别的组
+	repo2 := &fakeVersionRepo{actives: []entity.AppVersion{
+		{Id: 10, Channel: 0, Whitelist: entity.StringSlice{}, Active: true},
+		{Id: 11, Channel: 0, Whitelist: entity.StringSlice{"10001"}, Active: true},
+	}}
+	s2 := &ManageService{versions: repo2}
+	if err := s2.CreateVersion(ctx, &entity.AppVersion{
+		Channel: 0, VersionCode: 1301, VersionName: "1.3.1", ApkUrl: "https://x/a.apk",
+		Whitelist: entity.StringSlice{" 10001 "}, // 空白/顺序不影响同组判定
+	}); err != nil {
+		t.Fatalf("CreateVersion(white): %v", err)
+	}
+	if len(repo2.deactivated) != 1 || repo2.deactivated[0] != 11 {
+		t.Fatalf("应只让同名单组（10001）的 11 失效，got %v", repo2.deactivated)
+	}
+}
+
+// TestSetVersionActiveSwitchesWithinGroup 手动 生效/失效（2026-12-28）：
+// 设为生效 → 同组其它生效的自动失效（组内同一时间只 1 条生效）；设为失效 → 只置自己。
+func TestSetVersionActiveSwitchesWithinGroup(t *testing.T) {
+	ctx := context.Background()
+	old := &entity.AppVersion{Id: 20, Channel: 0, Whitelist: entity.StringSlice{"10001"}, Active: false}
+	repo := &fakeVersionRepo{
+		byID: map[int64]*entity.AppVersion{20: old},
+		actives: []entity.AppVersion{
+			{Id: 21, Channel: 0, Whitelist: entity.StringSlice{"10001"}, Active: true}, // 同组当前生效
+			{Id: 22, Channel: 0, Whitelist: entity.StringSlice{}, Active: true},        // 别的组
+		},
+	}
+	s := &ManageService{versions: repo}
+	if err := s.SetVersionActive(ctx, 20, true); err != nil {
+		t.Fatalf("SetVersionActive(true): %v", err)
+	}
+	if len(repo.deactivated) != 1 || repo.deactivated[0] != 21 {
+		t.Fatalf("激活旧版时应把同组当前生效的 21 失效（不影响 22），got %v", repo.deactivated)
+	}
+	if len(repo.activated) != 1 || repo.activated[0] != 20 {
+		t.Fatalf("应把 20 置生效，got %v", repo.activated)
+	}
+
+	// 设为失效只动自己
+	repo2 := &fakeVersionRepo{
+		byID:    map[int64]*entity.AppVersion{21: {Id: 21, Channel: 0, Active: true}},
+		actives: []entity.AppVersion{{Id: 21, Channel: 0, Active: true}},
+	}
+	s2 := &ManageService{versions: repo2}
+	if err := s2.SetVersionActive(ctx, 21, false); err != nil {
+		t.Fatalf("SetVersionActive(false): %v", err)
+	}
+	if len(repo2.deactivated) != 1 || repo2.deactivated[0] != 21 || len(repo2.activated) != 0 {
+		t.Fatalf("失效只置自己: deact=%v act=%v", repo2.deactivated, repo2.activated)
+	}
+}
+
+// TestSetVersionActiveMissingID 不存在的 id 返回 ErrNotFound（由 handler 转 404）。
+func TestSetVersionActiveMissingID(t *testing.T) {
+	s := &ManageService{versions: &fakeVersionRepo{}}
+	if err := s.SetVersionActive(context.Background(), 999, true); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("应返回 ErrNotFound，got %v", err)
+	}
+}
+
+// TestUpdateVersionChangelog 允许编辑「更新说明」（2026-12-28）；不存在的 id 拒绝。
+func TestUpdateVersionChangelog(t *testing.T) {
+	ctx := context.Background()
+	repo := &fakeVersionRepo{byID: map[int64]*entity.AppVersion{5: {Id: 5, Changelog: "旧说明"}}}
+	s := &ManageService{versions: repo}
+	if err := s.UpdateVersionChangelog(ctx, 5, "  新说明  "); err != nil {
+		t.Fatalf("UpdateVersionChangelog: %v", err)
+	}
+	if repo.changelog[5] != "新说明" {
+		t.Fatalf("应裁掉空白写入新说明，got %q", repo.changelog[5])
+	}
+	if err := s.UpdateVersionChangelog(ctx, 404, "x"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("不存在的 id 应 ErrNotFound，got %v", err)
+	}
+}
+
+// TestWhitelistGroupKey 灰度名单按集合比（顺序/空白/重复无关）；空名单与 nil 同组。
+func TestWhitelistGroupKey(t *testing.T) {
+	if whitelistGroupKey(entity.StringSlice{"10002", "10001"}) != whitelistGroupKey(entity.StringSlice{"10001", "10002", " 10001 "}) {
+		t.Fatal("顺序/空白/重复不影响分组")
+	}
+	if whitelistGroupKey(nil) != whitelistGroupKey(entity.StringSlice{}) {
+		t.Fatal("nil 与空名单同组")
+	}
+	if whitelistGroupKey(entity.StringSlice{"10001"}) == whitelistGroupKey(nil) {
+		t.Fatal("非空名单与空名单不是同组")
+	}
+}
+
+// TestLatestVersionPicksActiveVisible 公开面的版本下发（2026-12-28 active 语义）：
+// 只看生效记录；筛掉对该用户不可见的（非空名单+不在名单里）；剩下的取 version_code 最高的。
+// 没有可见的生效版本 → 兜底 v1.0（客户端比大小后不提示）。
+func TestLatestVersionPicksActiveVisible(t *testing.T) {
+	ctx := context.Background()
+	repo := &fakeVersionRepo{actives: []entity.AppVersion{
+		{Id: 1, Channel: 0, VersionCode: 1234, VersionName: "1.2.0", ApkUrl: "https://x/a.apk", Active: true},
+		{Id: 2, Channel: 0, VersionCode: 1235, VersionName: "1.3.0", ApkUrl: "https://x/b.apk", Active: true,
+			Whitelist: entity.StringSlice{"10001"}},
+		{Id: 3, Channel: 1, VersionCode: 999, VersionName: "0.9", ApkUrl: "https://x/c.apk", Active: true},
+	}}
+	s := &ConfigService{versions: repo, siteCfg: &fakeSiteCfgRepo{cfg: &entity.SiteConfig{Domain: "https://x"}}}
+
+	got := s.LatestVersion(ctx, 0, 10001)
+	if got.Id != 2 {
+		t.Fatalf("名单内用户应拿到名单版本（1235），got id=%d v=%d", got.Id, got.VersionCode)
+	}
+	got = s.LatestVersion(ctx, 0, 99999)
+	if got.Id != 1 {
+		t.Fatalf("名单外用户应拿到全量生效版本（1234），got id=%d v=%d", got.Id, got.VersionCode)
+	}
+	got = s.LatestVersion(ctx, 0, 0)
+	if got.Id != 1 {
+		t.Fatalf("匿名应拿到全量生效版本，got id=%d", got.Id)
+	}
+	got = s.LatestVersion(ctx, 1, 0)
+	if got.Id != 3 {
+		t.Fatalf("channel 1 应拿到自己的生效版本，got id=%d", got.Id)
+	}
+
+	// 没有生效版本 → 兜底 v1.0
+	repoEmpty := &fakeVersionRepo{}
+	s2 := &ConfigService{versions: repoEmpty, siteCfg: &fakeSiteCfgRepo{cfg: &entity.SiteConfig{}}}
+	got = s2.LatestVersion(ctx, 0, 0)
+	if got.VersionCode != 1 || got.VersionName != "1.0.0" {
+		t.Fatalf("无生效版本应兜底 v1.0，got v=%d %s", got.VersionCode, got.VersionName)
+	}
+}
+
+// TestVersionNameLess 版本号（点分数字）比较：和前端 compareVersionNames 同口径（缺位按 0）。
+func TestVersionNameLess(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{"1.1.9", "1.2.0", true},
+		{"1.2.0", "1.2.0", false},
+		{"1.2.1", "1.2.0", false},
+		{"1.2", "1.2.0", false},
+		{"1.10.0", "1.9.9", false},
+		{"v1.0.0", "1.0.1", true},
+		{"abc", "1.2.0", false}, // 解析不了不判
+		{"1.2.0", "", false},
+	}
+	for _, c := range cases {
+		if got := versionNameLess(c.a, c.b); got != c.want {
+			t.Fatalf("versionNameLess(%q,%q)=%v want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+// TestCreateVersionRejectsLowerVersionName 「版本号不能小于当前渠道版本」（2026-12-28 用户）。
+func TestCreateVersionRejectsLowerVersionName(t *testing.T) {
+	ctx := context.Background()
+	repo := &fakeVersionRepo{latest: &entity.AppVersion{VersionCode: 1234, VersionName: "1.2.0"}}
+	s := &ManageService{versions: repo}
+	err := s.CreateVersion(ctx, &entity.AppVersion{
+		Channel: 0, VersionCode: 1235, VersionName: "1.1.9", ApkUrl: "https://x/a.apk",
+	})
+	if !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Fatalf("版本号小于当前渠道版本应被拒，got %v", err)
+	}
+	// 相等（1.2.0）允许 —— 只要求「不能小于」
+	repo2 := &fakeVersionRepo{latest: &entity.AppVersion{VersionCode: 1234, VersionName: "1.2.0"}}
+	s2 := &ManageService{versions: repo2}
+	if err := s2.CreateVersion(ctx, &entity.AppVersion{
+		Channel: 0, VersionCode: 1235, VersionName: "1.2.0", ApkUrl: "https://x/a.apk",
+	}); err != nil {
+		t.Fatalf("版本号相等应允许，got %v", err)
 	}
 }

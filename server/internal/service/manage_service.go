@@ -1290,6 +1290,7 @@ func (s *ManageService) CreateVersion(ctx context.Context, v *entity.AppVersion)
 	}
 	v.VersionName = strings.TrimSpace(v.VersionName)
 	v.ApkUrl = strings.TrimSpace(v.ApkUrl)
+	v.Whitelist = normalizeWhitelist(v.Whitelist)
 	if v.VersionCode <= 0 || v.VersionName == "" || v.ApkUrl == "" {
 		return domain.ErrInvalidArgument
 	}
@@ -1302,10 +1303,140 @@ func (s *ManageService) CreateVersion(ctx context.Context, v *entity.AppVersion)
 	if latest != nil && v.VersionCode <= latest.VersionCode {
 		return domain.ErrInvalidArgument
 	}
-	return s.versions.Create(ctx, v)
+	// 版本号（点分数字）不能小于该渠道当前版本（2026-12-28 用户：版本号不能小于当前渠道版本）。
+	// 任一侧解析不了就跳过这层，不拿字符串瞎比。
+	if latest != nil && versionNameLess(v.VersionName, latest.VersionName) {
+		return domain.ErrInvalidArgument
+	}
+	// 2026-12-28：发布的新版本默认**生效**；同 (channel + 灰度名单) 组里旧的生效版本自动失效
+	// （「每个渠道+灰度名单同一时间只有 1 个处于生效状态」）。
+	v.Active = true
+	if err := s.versions.Create(ctx, v); err != nil {
+		return err
+	}
+	return s.deactivateVersionGroup(ctx, v.Channel, v.Whitelist, v.Id)
 }
-func (s *ManageService) DeleteVersion(ctx context.Context, id int64) error {
-	return s.versions.Delete(ctx, id)
+
+// SetVersionActive 手动控制一条版本的 生效 / 失效（2026-12-28）。
+//
+// 设为生效 → 同 (channel + 灰度名单) 组里其它生效的版本先自动失效（组内同一时间只 1 条生效）；
+// 设为失效 → 只把它自己置 0（允许该组一时间没有生效版本，等着手动再挑一条旧的生效）。
+func (s *ManageService) SetVersionActive(ctx context.Context, id int64, active bool) error {
+	v, err := s.versions.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if active {
+		if err := s.deactivateVersionGroup(ctx, v.Channel, v.Whitelist, v.Id); err != nil {
+			return err
+		}
+	}
+	return s.versions.SetActive(ctx, id, active)
+}
+
+// UpdateVersionChangelog 只改一条版本的「更新说明」（2026-12-28 用户：允许编辑版本的说明）。
+func (s *ManageService) UpdateVersionChangelog(ctx context.Context, id int64, changelog string) error {
+	if _, err := s.versions.Get(ctx, id); err != nil {
+		return err
+	}
+	return s.versions.UpdateChangelog(ctx, id, strings.TrimSpace(changelog))
+}
+
+// deactivateVersionGroup 把同 (channel + 灰度名单) 组里除 exceptID 之外的生效版本全部置失效。
+func (s *ManageService) deactivateVersionGroup(ctx context.Context, channel int8, wl entity.StringSlice, exceptID int64) error {
+	actives, err := s.versions.ListActive(ctx, channel)
+	if err != nil {
+		return err
+	}
+	want := whitelistGroupKey(wl)
+	for _, a := range actives {
+		if a.Id == exceptID {
+			continue
+		}
+		if whitelistGroupKey(a.Whitelist) != want {
+			continue
+		}
+		if err := s.versions.SetActive(ctx, a.Id, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// normalizeWhitelist 白名单规整：去空白、去空项、去重、升序（同组比较与落库都用这一份）。
+func normalizeWhitelist(w entity.StringSlice) entity.StringSlice {
+	out := make(entity.StringSlice, 0, len(w))
+	for _, x := range w {
+		t := strings.TrimSpace(x)
+		if t == "" {
+			continue
+		}
+		out = append(out, t)
+	}
+	sort.Strings(out)
+	// 去重（已排序，相邻比较即可）
+	uniq := out[:0]
+	for i, x := range out {
+		if i > 0 && x == out[i-1] {
+			continue
+		}
+		uniq = append(uniq, x)
+	}
+	return uniq
+}
+
+// versionNameLess 版本号（点分数字，如 1.2.0）比较：a 是否 < b。
+// 任一侧解析不了（含空串）返回 false —— 不做猜测，不拿字符串瞎比（跟前端同口径）。
+func versionNameLess(a, b string) bool {
+	pa, oka := parseVersionParts(a)
+	pb, okb := parseVersionParts(b)
+	if !oka || !okb {
+		return false
+	}
+	n := len(pa)
+	if len(pb) > n {
+		n = len(pb)
+	}
+	for i := 0; i < n; i++ {
+		x, y := 0, 0
+		if i < len(pa) {
+			x = pa[i]
+		}
+		if i < len(pb) {
+			y = pb[i]
+		}
+		if x != y {
+			return x < y
+		}
+	}
+	return false
+}
+
+// parseVersionParts "v1.2.0" → [1,2,0]；不是纯点分数字返回 false。
+func parseVersionParts(v string) ([]int, bool) {
+	t := strings.TrimSpace(v)
+	t = strings.TrimPrefix(strings.TrimPrefix(t, "v"), "V")
+	if t == "" {
+		return nil, false
+	}
+	segs := strings.Split(t, ".")
+	out := make([]int, 0, len(segs))
+	for _, s := range segs {
+		if s == "" {
+			return nil, false
+		}
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 0 {
+			return nil, false
+		}
+		out = append(out, n)
+	}
+	return out, true
+}
+
+// whitelistGroupKey 「渠道+灰度名单」分组的组内键：名单按集合比较（顺序无关、空白无关）。
+func whitelistGroupKey(w entity.StringSlice) string {
+	return strings.Join(normalizeWhitelist(w), ",")
 }
 
 // ---- 用户(委派 UserService) ----
