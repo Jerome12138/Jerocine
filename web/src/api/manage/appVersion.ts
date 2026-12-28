@@ -16,14 +16,14 @@ import type { AxiosRequestConfig } from 'axios'
  */
 export interface AppVersionRow {
   id: number
-  /** 0 = stable（全量） / 1 = beta */
+  /** 0 = stable（全量发布） / 1 = beta（灰度白名单发布） */
   channel: number
   versionCode: number
   versionName: string
   apkUrl: string
   changelog: string
   force: boolean
-  /** 灰度白名单：用户 ID 的字符串数组；空/null = 全量可见（老记录可能是 null） */
+  /** 灰度白名单：用户 ID 的字符串数组。beta 必须非空（灰度白名单发布）；stable 必须为空（全量发布） */
   whitelist?: string[] | null
   createdAt: number
   /** 是否生效（2026-12-28）：每个 channel + 灰度名单 组同一时间只 1 条生效 */
@@ -61,6 +61,7 @@ export const create = (
     apkUrl: string
     changelog: string
     force: boolean
+    /** channel=1（beta）必须非空；channel=0（stable）必须为空数组，否则服务端 422 */
     whitelist?: string[]
   },
   config?: AxiosRequestConfig

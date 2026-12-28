@@ -34,6 +34,23 @@ export function compareVersionNames(a: string, b: string): number | null {
 }
 
 /**
+ * 版本比较的**统一口径**（2026-12-28 用户：所有判断版本的地方都基于「版本号 + 构建号」两个字段）：
+ * 先比版本号（点分数字逐段比），版本号相等或解析不了（空串/带后缀）时退回比构建号。
+ * 与后端 `compareVersionPair`、安卓 `UpdateDecider` 同口径。
+ *
+ * 返回 -1 / 0 / 1（a 小于 / 等于 / 大于 b）。
+ */
+export function compareVersions(
+  a: { versionName: string; versionCode: number },
+  b: { versionName: string; versionCode: number }
+): number {
+  const cmp = compareVersionNames(a.versionName, b.versionName)
+  if (cmp !== null && cmp !== 0) return cmp
+  if (a.versionCode === b.versionCode) return 0
+  return a.versionCode < b.versionCode ? -1 : 1
+}
+
+/**
  * 版本号自动 +1：把**最后一段数字**加 1（1.2.0 → 1.2.1）。
  * 没数字 / 空串 → ''（不瞎编，界面留空让用户自己填）。
  */

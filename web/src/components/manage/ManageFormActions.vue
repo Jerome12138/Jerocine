@@ -42,8 +42,8 @@ interface Props {
   note?: string
   /**
    * 弹窗底部吸附（2026-12-28 用户：弹窗底部按钮应该独立于内容区，不能被滚动内容遮住）。
-   * 贴住滚动容器底部（sticky bottom-0），并用负外边距抵消 ManageSheet 内容区的 p-5，
-   * 做成一整条顶边框的底部操作条；内容再长按钮也恒可见。
+   * 贴住滚动容器底部（sticky），并用负外边距抵消 ManageSheet 内容区的 p-5，
+   * 做成一整条底部操作条（无分割线）；内容再长按钮也恒可见。
    */
   dock?: boolean
 }
@@ -128,16 +128,17 @@ const emit = defineEmits<{
 .jc-form-actions-bar__note {
   font-size: var(--jc-fs-badge);
 }
-/* 弹窗底部吸附条：贴住滚动容器底部 + 负外边距抵消 ManageSheet 内容区 p-5 → 整条顶边框 footer */
+/* 弹窗底部吸附条：贴住滚动容器底部 + 负外边距抵消 ManageSheet 内容区 p-5 → 整条 footer
+   2026-12-28 用户：不加分割线；按钮不能离弹窗底边太远（之前 bottom:0 会被内容区的下内距
+   顶上去，实测按钮距弹窗底边 40px → 现在用 bottom 负值抵消，16px）。 */
 .jc-form-actions-dock {
   position: sticky;
-  bottom: 0;
+  bottom: calc(var(--jc-space-5) * -1);
   z-index: 1;
   display: flex;
   justify-content: flex-end;
   margin: var(--jc-space-2) calc(var(--jc-space-5) * -1) calc(var(--jc-space-5) * -1);
-  padding: var(--jc-space-3) var(--jc-space-5) var(--jc-space-5);
-  border-top: 1px solid var(--jc-border-subtle);
+  padding: var(--jc-space-3) var(--jc-space-5) var(--jc-space-4);
   background: var(--jc-bg-surface);
 }
 </style>

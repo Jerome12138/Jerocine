@@ -15,8 +15,10 @@
  *   - 「更新说明」可编辑（`AppVersionChangelogDialog`）；
  *   - 页面骨架对齐用户管理页（flex-1 min-h-0 + ManageTable 占满高度 + 工具栏按钮）。
  *
- * 渠道：`stable` 是给所有客户端的全量通道；`beta` 只有显式请求 `channel=1` 的客户端才看得到。
- * 客户端默认读 stable，所以**日常发版选 stable**。beta 同样可以配灰度白名单。
+ * 渠道（2026-12-28）：`stable` = 全量发布（不配名单，所有客户端可见）；`beta` = 灰度白名单发布
+ * （**必须**选至少一个白名单用户，只有名单内的登录用户看得到）。客户端默认读 stable，
+ * 所以**日常发版选 stable**；发 beta 灰度后，全量发布一个不低于它的版本就会把它自动顶失效
+ * （按「版本号 + 构建号」一起判，同号时全量优先）。
  *
  * 下载链接（2026-12-27）：
  *   - 链接是服务端绝对化后的地址（与客户端 `/app/version/latest` 的 `apkUrl` 同一个函数），
@@ -248,7 +250,8 @@ async function openCreate(): Promise<void> {
     component: AppVersionFormDialog,
     props: { users: users.value },
     mobileMode: 'fullsheet',
-    width: '600px'
+    // 2026-12-28 用户：弹窗宽度可以宽一些（表单里有 版本号+构建号 / 安装包链接 / 白名单 多行内容）
+    width: '760px'
   })
   if (!payload) return
   await load(1)

@@ -12,6 +12,13 @@
  *   - 构建号不再有「+1 按钮」，手工填；必须大于当前渠道最大构建号；
  *   - 灰度白名单用下拉选择器（ManageUserPicker，系统已有用户名多选，不开放手输）；
  *   - 提交 → 成功 emit('confirm') 由页面重拉列表。
+ *
+ * 2026-12-28 追加：
+ *   - **灰度白名单只在 beta（灰度）渠道出现**：全量渠道（stable）不配名单（选 stable 时选择器隐藏且清空）；
+ *   - **beta 必须有白名单**（灰度白名单发布）：空名单提交时拦下，服务端同样 422；
+ *   - 渠道说明改成「stable 全量发布；beta 灰度白名单发布」；
+ *   - 说明文案改成「版本号 + 构建号一起判」；
+ *   - 底部按钮用 `ManageFormActions dock`（吸在滚动容器底部，不被内容区遮住）。
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { manageApi } from '@/api'
@@ -20,7 +27,7 @@ import type { AppVersionRow } from '@/api/manage/appVersion'
 import { CHANNEL_BETA, CHANNEL_STABLE } from '@/api/manage/appVersion'
 import { useSiteStore } from '@/stores/site'
 import { apkFileBase, apkFileName, resolveApkLink } from './appVersionLink'
-import { bumpLastNumber, compareVersionNames } from './appVersionName'
+import { bumpLastNumber, compareVersionNames, compareVersions } from './appVersionName'
 import { copyText } from '@/utils/clipboard'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 import BaseIcon from '@/components/base/BaseIcon.vue'
@@ -78,9 +85,12 @@ const form = reactive({
 const formApkLink = computed(() => resolveApkLink(form.apkUrl, apkBase()))
 
 const channelOptions = [
-  { label: 'stable（全量）', value: CHANNEL_STABLE },
-  { label: 'beta（灰度）', value: CHANNEL_BETA }
+  { label: 'stable（全量发布）', value: CHANNEL_STABLE },
+  { label: 'beta（灰度白名单）', value: CHANNEL_BETA }
 ]
+
+/** 只有 beta（灰度）渠道能配灰度名单；stable（全量）渠道不设名单（2026-12-28 用户） */
+const isGrayChannel = computed(() => form.channel === CHANNEL_BETA)
 
 /**
  * 该渠道当前最新的一条（versionCode 最大）—— 两个用途：
@@ -97,7 +107,7 @@ async function refreshLatest(): Promise<void> {
     const list = (res.list ?? []) as AppVersionRow[]
     const top = list
       .filter((r) => r.channel === form.channel)
-      .reduce<AppVersionRow | null>((m, r) => (!m || r.versionCode > m.versionCode ? r : m), null)
+      .reduce<AppVersionRow | null>((m, r) => (!m || compareVersions(r, m) > 0 ? r : m), null)
     maxCode.value = top?.versionCode ?? 0
     latestName.value = top?.versionName ?? ''
     // 版本号自动 = 当前渠道最新版本号 +1（最后一段数字 +1），如 1.2.0 → 1.2.1
@@ -110,7 +120,11 @@ async function refreshLatest(): Promise<void> {
   }
 }
 
-watch(() => form.channel, () => void refreshLatest())
+watch(() => form.channel, () => {
+  // 切到全量渠道时把已勾的灰度名单清掉：全量渠道不配名单（服务端也会 422 拒）
+  if (form.channel !== CHANNEL_BETA) form.whitelist = []
+  void refreshLatest()
+})
 onMounted(() => void refreshLatest())
 
 const uploading = ref(false)
@@ -181,6 +195,11 @@ function submit(): void {
     toast('error', `构建号必须大于当前渠道最大构建号 ${maxCode.value}`)
     return
   }
+  // beta（灰度白名单发布）必须有名单：空名单等于不经白名单直接全量（那是 stable 的语义，服务端也会 422）
+  if (isGrayChannel.value && !form.whitelist.length) {
+    toast('error', '灰度发布必须选择至少一个白名单用户')
+    return
+  }
   const payload: AppVersionCreatePayload = {
     channel: form.channel,
     versionCode: code,
@@ -188,7 +207,8 @@ function submit(): void {
     apkUrl: form.apkUrl,
     changelog: form.changelog.trim(),
     force: form.force,
-    whitelist: [...form.whitelist]
+    // 全量渠道不提交名单（选择器都藏了，这里再兵一道，避免旧状态漏出去）
+    whitelist: isGrayChannel.value ? [...form.whitelist] : []
   }
   void run({
     action: () => manageApi.appVersion.create(payload, { silent: true }),
@@ -201,14 +221,17 @@ function submit(): void {
 <template>
   <div class="flex flex-col gap-[var(--jc-space-4)]">
     <p class="text-xs text-secondary leading-relaxed">
-      客户端冷启动时查 <code class="text-primary">/app/version/latest</code>：发现比自己新的
-      <strong>构建号</strong> 就弹更新提示；<strong>强制更新</strong>不可跳过，
-      可选更新可点「忽略此版本」（同一版本不再打扰）。
+      客户端冷启动时查 <code class="text-primary">/app/version/latest</code>：
+      <strong>版本号 + 构建号一起判</strong>——版本号更大（或版本号相同、构建号更大）就弹更新提示；
+      <strong>强制更新</strong>不可跳过，可选更新可点「忽略此版本」（同一版本不再打扰）。
     </p>
 
     <!-- 渠道 + 强制更新（用户要求：强制更新放在渠道右侧） -->
     <ManageFormGrid>
-      <ManageFormField label="渠道">
+      <ManageFormField
+        label="渠道"
+        hint="stable 全量发布；beta 灰度白名单发布"
+      >
         <ManageSelect v-model="form.channel" :options="channelOptions" />
       </ManageFormField>
       <ManageFormField label="强制更新" hint="开启后客户端弹窗不可跳过（返回键也不行）">
@@ -274,12 +297,21 @@ function submit(): void {
     </ManageFormField>
 
     <ManageFormField
-      label="灰度白名单（可选）"
-      hint="从系统已有用户里选（可多选，依据=账号）。不选 = 所有客户端可见；选了则只有这些登录用户看得到本版本"
+      v-if="isGrayChannel"
+      label="灰度白名单"
+      hint="beta 灰度发布必须选至少一个用户（可多选，依据=账号）；只有名单内的登录用户看得到本版本"
     >
       <ManageUserPicker v-model="form.whitelist" :users="props.users" />
     </ManageFormField>
 
-    <ManageFormActions confirm-text="发布" cancel-text="取消" :busy="busy" confirm-type="button" @cancel="cancel" @confirm="submit" />
+    <ManageFormActions
+      dock
+      confirm-text="发布"
+      cancel-text="取消"
+      :busy="busy"
+      confirm-type="button"
+      @cancel="cancel"
+      @confirm="submit"
+    />
   </div>
 </template>

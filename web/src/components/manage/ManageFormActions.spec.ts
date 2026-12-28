@@ -147,3 +147,17 @@ describe('ManageFormActions 弹窗底部吸附（dock，2026-12-28）', () => {
     expect(w.find('.jc-form-actions-dock').exists()).toBe(false)
   })
 })
+
+describe('ManageFormActions 吸附条视觉（2026-12-28 用户反馈）', () => {
+  it('dock 不加分割线，且按钮距弹窗底边留 16px（bottom 用负的 --jc-space-5 抵消内容区下内距）', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { fileURLToPath } = await import('node:url')
+    const { dirname, resolve } = await import('node:path')
+    const here = dirname(fileURLToPath(import.meta.url))
+    const src = readFileSync(resolve(here, 'ManageFormActions.vue'), 'utf8')
+    const block = src.slice(src.indexOf('.jc-form-actions-dock {'), src.indexOf('</style>'))
+    expect(block, 'dock 不应再加 border-top 分割线').not.toContain('border-top')
+    expect(block).toContain('bottom: calc(var(--jc-space-5) * -1)')
+    expect(block).toContain('padding: var(--jc-space-3) var(--jc-space-5) var(--jc-space-4)')
+  })
+})

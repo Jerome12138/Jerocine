@@ -84,6 +84,22 @@ async function mountViewWithDialogHost(rows: Array<Record<string, unknown>> = [v
   return page
 }
 
+/** 弹窗里把渠道切到 beta（灰度）—— 灰度白名单选择器只在 beta 渠道出现（2026-12-28） */
+async function switchDialogChannelToBeta(): Promise<void> {
+  const trigger = Array.from(
+    document.body.querySelectorAll<HTMLButtonElement>('button[role="combobox"]')
+  ).find((b) => (b.textContent ?? '').includes('stable'))
+  expect(trigger, '应有渠道选择器').toBeTruthy()
+  trigger!.click()
+  await flushPromises()
+  const opt = Array.from(
+    document.body.querySelectorAll<HTMLButtonElement>('button[role="option"]')
+  ).find((b) => (b.textContent ?? '').includes('beta'))
+  expect(opt, '应能选到 beta 渠道').toBeTruthy()
+  opt!.click()
+  await flushPromises()
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
@@ -201,6 +217,10 @@ describe('AppVersionView 下载链接与列', () => {
     expect(manageDialogState.visible).toBe(true)
     expect(manageDialogState.title).toBe('新增版本')
     expect(manageDialogState.component).toBeTruthy()
+    // 默认渠道 = stable（全量）：不显示灰度白名单选择器（说明在渠道字段下）
+    expect(document.body.textContent).toContain('stable 全量发布；beta 灰度白名单发布')
+    // 切到 beta（灰度）才出现「灰度白名单」选择器（2026-12-28 用户）
+    await switchDialogChannelToBeta()
     expect(document.body.textContent).toContain('灰度白名单')
   })
 
@@ -222,7 +242,9 @@ describe('AppVersionView 下载链接与列', () => {
     expect(manageDialogState.visible).toBe(true)
     // 打开弹窗时补拉到了用户列表（第 2 次调用）→ 选择器展开能看到用户名
     expect(h.userList.mock.calls.length).toBeGreaterThanOrEqual(2)
-    const trigger = document.body.querySelector('.jc-user-picker__trigger') as HTMLButtonElement | null
+    // 选择器只在 beta（灰度）渠道出现
+    await switchDialogChannelToBeta()
+    const trigger = document.body.querySelector('.jc-user-picker button[role="combobox"]') as HTMLButtonElement | null
     expect(trigger).toBeTruthy()
     trigger!.click()
     await flushPromises()
