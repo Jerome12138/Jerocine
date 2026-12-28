@@ -44,7 +44,7 @@ import { toast } from '@/api/http'
 import { useViewMode } from '@/composables/useViewMode'
 import { measureLine, speedLabel } from '@/composables/usePlaySpeedTest'
 import { shouldStallFailover, pickStallTarget, STALL_THRESHOLD_MS } from '@/utils/stallFailover'
-import { createEscalation, noteStallOnset, shouldStartBoost, startBoost, isBoosted, boostDeferringFailover, boostIdleExpired, stopBoost, lanesWithBoost, BOOST_IDLE_MS } from '@/utils/stallEscalation'
+import { createEscalation, noteStallOnset, shouldStartBoost, startBoost, isBoosted, boostDeferringFailover, boostGraceRemainingMs, boostIdleExpired, stopBoost, lanesWithBoost, BOOST_IDLE_MS } from '@/utils/stallEscalation'
 import { alignEpisode, canAutoSwitch } from '@/utils/episodeAlign'
 import { useNetworkHint } from '@/composables/useNetworkHint'
 import { useLocalLikes } from '@/composables/useLocalLikes'
@@ -2228,13 +2228,20 @@ function resetStallEscalation(): void {
 /** 并行缓冲空闲计时：距上次卡顿满 BOOST_IDLE_MS → 自动退出（重新武装 = 每次新卡顿调一次） */
 function armBoostIdleTimer(): void {
   clearBoostIdleTimer()
+  // 按「距 lastOnsetAt 还差多久」排（不是固定 BOOST_IDLE_MS）: 计时器早触发/刚被续期时
+  // 到点复查若没到点就按剩余时间再排 —— 固定时长 + 不重排会让并行缓冲永远退不掉。
+  const wait = Math.max(1000, escalation.lastOnsetAt + BOOST_IDLE_MS - Date.now())
   boostIdleTimer = window.setTimeout(() => {
     boostIdleTimer = undefined
-    if (!boostIdleExpired(escalation, Date.now())) return
+    if (!isBoosted(escalation)) return
+    if (!boostIdleExpired(escalation, Date.now())) {
+      armBoostIdleTimer()
+      return
+    }
     escalation = stopBoost()
     laneBoost.value = false
     telemetry.track('action', { category: 'stall', action: 'parallel-end', label: currentSourceId.value })
-  }, BOOST_IDLE_MS)
+  }, wait)
 }
 
 /** 记录一次「卡顿起始」并按阶梯决定是否升级为并行缓冲。
@@ -2275,8 +2282,13 @@ watch(buffering, (b) => {
 async function onStallFire(): Promise<void> {
   if (!player.value?.video) return
   // 并行缓冲观察期：先不换源，给「并行补缓冲」一次机会；过了观察期仍卡 → 走原换源逻辑
-  if (boostDeferringFailover(escalation, Date.now())) {
+  const deferAt = Date.now()
+  if (boostDeferringFailover(escalation, deferAt)) {
     telemetry.track('action', { category: 'stall', action: 'parallel-defer', label: currentSourceId.value })
+    // ⚠ 必须重排：buffering 期间不会再发 waiting（watch 不会再触发），只 return 的话这段
+    //   长卡到点后没人再叫 onStallFire —— 看门狗换源对这次卡顿永久失效（一直转圈）。
+    const rest = Math.max(1000, boostGraceRemainingMs(escalation, deferAt))
+    stallTimer = window.setTimeout(onStallFire, rest)
     return
   }
   const buildCtx = () => {

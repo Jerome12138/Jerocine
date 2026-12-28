@@ -64,9 +64,18 @@ export function isBoosted(s: EscalationState): boolean {
   return s.boostedAt !== null
 }
 
+/** 并行缓冲观察期还剩多久（ms）；不在观察期内返回 0。
+ *  给「观察期内被挡下的换源评估」按剩余时间重排一次复查用 —— 长卡期间 buffering 不会
+ *  再翻 false→true（watch 不会再触发），只 return 不重排就再也走不到换源评估。 */
+export function boostGraceRemainingMs(s: EscalationState, now: number): number {
+  if (s.boostedAt === null) return 0
+  const left = BOOST_GRACE_MS - (now - s.boostedAt)
+  return left > 0 ? left : 0
+}
+
 /** 并行缓冲观察期内（距开启不足 BOOST_GRACE_MS）→ 先不换源 */
 export function boostDeferringFailover(s: EscalationState, now: number): boolean {
-  return s.boostedAt !== null && now - s.boostedAt < BOOST_GRACE_MS
+  return boostGraceRemainingMs(s, now) > 0
 }
 
 /** 并行缓冲空闲退出：距上次卡顿已满 BOOST_IDLE_MS */

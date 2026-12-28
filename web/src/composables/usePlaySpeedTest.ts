@@ -187,14 +187,17 @@ async function measureSegmentCost(seg: MediaSegment): Promise<number> {
     const resp = await fetch(seg.url, { signal: ctrl.signal, cache: 'no-store' })
     if (!resp.ok) return -1
     const total = Number(resp.headers?.get?.('content-length') ?? 0) || 0
+    // 读到一半超时/断流: readBounded 吞了错误 —— 按已读字节外推会得到一个很大的数值
+    // （超慢源、排最后），与安卓 SourceProbeHelper.measureSegment 同语义，不判「测速失败」
     const bytes = await readBounded(resp, SAMPLE_BYTES)
     const elapsed = performance.now() - t0
     if (bytes <= 0 || elapsed <= 0) return -1
     const fullMs = total > bytes ? (elapsed * total) / bytes : elapsed
     return Math.max(1, Math.round((fullMs * PER_SECONDS) / dur))
   } catch {
-    if (ctrl.signal.aborted) return -1 // 超时：慢到读不完，不必再兜底
-    // CORS 不可读 / 网络错 → 旧 TTFB 口径（同尺折算，偏乐观的下界）
+    // 拿到响应头之前就超时/失败（连个字节都没有）→ -1，不再走 TTFB 兜底
+    if (ctrl.signal.aborted) return -1
+    // CORS 不可读 / 网络错 → 旧 TTFB 口径（同尺折算，偏乐观的下界; 自带独立计时器）
     const ttfb = await measureTtfbNoCors(seg.url)
     return ttfb < 0 ? -1 : Math.max(1, Math.round((ttfb * PER_SECONDS) / dur))
   } finally {

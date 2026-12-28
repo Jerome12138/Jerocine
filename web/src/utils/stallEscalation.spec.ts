@@ -6,6 +6,7 @@ import {
   startBoost,
   isBoosted,
   boostDeferringFailover,
+  boostGraceRemainingMs,
   boostIdleExpired,
   stopBoost,
   lanesWithBoost,
@@ -70,6 +71,18 @@ describe('stallEscalation —— 观察期 / 退出', () => {
 
   it('未开启并行缓冲时从不延迟换源', () => {
     expect(boostDeferringFailover(createEscalation(), 999_999)).toBe(false)
+  })
+
+  it('boostGraceRemainingMs: 观察期剩余时间（被挡下的换源评估按它重排复查）', () => {
+    const { s, now } = boostAfter(STALL_COUNT_FOR_BOOST)
+    const boosted = startBoost(s, now)
+    expect(boostGraceRemainingMs(boosted, now)).toBe(BOOST_GRACE_MS)
+    expect(boostGraceRemainingMs(boosted, now + 12_000)).toBe(BOOST_GRACE_MS - 12_000)
+    // 观察期已过 → 0（不再重排，正常走换源评估）
+    expect(boostGraceRemainingMs(boosted, now + BOOST_GRACE_MS)).toBe(0)
+    expect(boostGraceRemainingMs(boosted, now + BOOST_GRACE_MS + 5_000)).toBe(0)
+    // 未开启 → 0
+    expect(boostGraceRemainingMs(createEscalation(), now)).toBe(0)
   })
 
   it('距上次卡顿满 BOOST_IDLE_MS 才空闲退出', () => {
