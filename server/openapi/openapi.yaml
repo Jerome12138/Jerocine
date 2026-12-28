@@ -290,7 +290,7 @@ components:
     # ---------------- 内容: 热榜筛选维度 ----------------
     HotBoardFilters:
       type: object
-      required: [boards, years, areas, languages]
+      required: [boards, years, areas, languages, pids]
       properties:
         boards:
           type: array
@@ -317,6 +317,10 @@ components:
           type: array
           items: { type: string }
           description: 在榜影片语言 (按量降序, 其它/其他 固定末尾)
+        pids:
+          type: array
+          items: { type: integer, format: int64 }
+          description: 在榜影片 (pid/cid 并集) 真实命中的分类 id; 前端据此只列有数据的分类
 
     # ---------------- 内容: 详情 ----------------
     PlayEpisode:

@@ -264,7 +264,7 @@ func (s *FilmService) HotBoardFilters(ctx context.Context) (*HotBoardFiltersData
 		boards = append(boards, BoardOption{Value: c.Name, Label: c.Label})
 	}
 	return &HotBoardFiltersData{
-		Boards: boards, Years: facets.Years, Areas: facets.Areas, Languages: facets.Languages,
+		Boards: boards, Years: facets.Years, Areas: facets.Areas, Languages: facets.Languages, Pids: facets.Pids,
 	}, nil
 }
 

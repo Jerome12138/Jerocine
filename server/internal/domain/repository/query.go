@@ -145,12 +145,14 @@ type HotBoardMember struct {
 	SBRank             int    `gorm:"column:sb_rank"`
 }
 
-// HotBoardFilterFacets 热榜筛选维度的服务端聚合部分(年份/地区/语言)。
+// HotBoardFilterFacets 热榜筛选维度的服务端聚合部分(年份/地区/语言/分类)。
 // 榜单维度(boards)由 service 以 douban.Collections 为唯一来源拼装, 不查库。
+// Pids 为在榜影片(pid/cid 并集)真实命中的分类 id, 前端据此只列「有数据」的分类。
 type HotBoardFilterFacets struct {
 	Years     []int
 	Areas     []string
 	Languages []string
+	Pids      []int64
 }
 
 // TagOption 单个筛选标签。

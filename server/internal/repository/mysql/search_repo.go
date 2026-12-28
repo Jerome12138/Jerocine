@@ -894,7 +894,10 @@ func (r *searchRepo) HotBoardPage(ctx context.Context, board string, spec reposi
 	}
 	q = r.excludeHidden(ctx, q)
 	if spec.Pid > 0 {
-		q = q.Where("m.pid = ?", spec.Pid)
+		// 一级分类口径与 Filter/TopByPidSorted 一致: pid=X(子分类影片) OR cid=X(直挂影片,
+		// 采集源 maccms type_id_1=0 的写法里 pid=0 只有 cid=X —— 只按 pid 查会整类漏光,
+		// 表现为「分类筛选(如短剧/AI漫剧)显示无数据」。
+		q = q.Where("(m.pid = ? OR m.cid = ?)", spec.Pid, spec.Pid)
 	}
 	if spec.Year > 0 {
 		q = q.Where("m.year = ?", spec.Year)
@@ -1003,5 +1006,23 @@ func (r *searchRepo) HotBoardFilterFacets(ctx context.Context) (*repository.HotB
 	if err != nil {
 		return nil, err
 	}
-	return &repository.HotBoardFilterFacets{Years: years, Areas: areas, Languages: langs}, nil
+	// 分类维度: 在榜影片里真实存在的分类 id(pid 与 cid 并集, 与 HotBoardPage 的
+	// (pid=? OR cid=?) 口径一致) —— 前端据此剔除「选了必然空」的分类(空分类/不在豆瓣榜的类)。
+	pidSet := map[int64]struct{}{}
+	var pidsP, pidsC []int64
+	if err := base().Where("pid > 0").Distinct().Pluck("pid", &pidsP).Error; err != nil {
+		return nil, err
+	}
+	if err := base().Where("cid > 0").Distinct().Pluck("cid", &pidsC).Error; err != nil {
+		return nil, err
+	}
+	for _, id := range append(pidsP, pidsC...) {
+		pidSet[id] = struct{}{}
+	}
+	pids := make([]int64, 0, len(pidSet))
+	for id := range pidSet {
+		pids = append(pids, id)
+	}
+	sort.Slice(pids, func(i, j int) bool { return pids[i] < pids[j] })
+	return &repository.HotBoardFilterFacets{Years: years, Areas: areas, Languages: langs, Pids: pids}, nil
 }

@@ -70,12 +70,14 @@ type BoardOption struct {
 	Label string `json:"label"`
 }
 
-// HotBoardFiltersData 热榜筛选维度: 榜单固定来自豆瓣 8 榜, 年份/地区/语言由在榜影片聚合。
+// HotBoardFiltersData 热榜筛选维度: 榜单固定来自豆瓣 8 榜, 年份/地区/语言/分类由在榜影片聚合。
 type HotBoardFiltersData struct {
 	Boards    []BoardOption `json:"boards"`
 	Years     []int         `json:"years"`
 	Areas     []string      `json:"areas"`
 	Languages []string      `json:"languages"`
+	// Pids 在榜影片(pid/cid 并集)真实命中的分类 id; 前端据此只列「有数据」的分类。
+	Pids []int64 `json:"pids"`
 }
 
 // BoardCandidate 轮播候选一位: 影片读模型 + 快照榜位/位次 + 候选分 + 大陆保底标记。
