@@ -1,8 +1,13 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, resolve } from 'node:path'
 import { mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import FilmRow from './FilmRow.vue'
 import type { FilmListItem } from '@/types/film'
+
+const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'FilmRow.vue'), 'utf8')
 
 const router = createRouter({
   history: createMemoryHistory(),
@@ -98,5 +103,24 @@ describe('FilmRow 子分类 tabs', () => {
     expect(w.findAll('.jc-film-row__item').length).toBeGreaterThan(0)
     expect(w.findAll('.jc-film-row__item .jc-skeleton-wrap').length).toBeGreaterThan(0)
     expect(w.findAll('a').length).toBe(0)
+  })
+})
+
+/**
+ * 2026-12-28 用户追加：
+ *  - tab 字号改 jc-fs-sm；
+ *  - 移动端不显示 tab（判据复用现有 768 断点，不新增）。
+ */
+describe('FilmRow tab 字号 / 移动端隐藏', () => {
+  it('tab 字号用 --jc-fs-sm（不是 fs-base）', () => {
+    const block = SRC.match(/\.jc-film-row__tab\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(block).toMatch(/font-size:\s*var\(--jc-fs-sm\)/)
+    expect(block).not.toMatch(/font-size:\s*var\(--jc-fs-base\)/)
+  })
+
+  it('移动端不显示 tab：scoped 样式里 max-width 767px 时 .jc-film-row__tabs display:none', () => {
+    const m = SRC.match(/@media \(max-width: 767px\) \{[\s\S]*?\.jc-film-row__tabs\s*\{[^}]*\}/)
+    expect(m, '应有 max-width:767px 的 .jc-film-row__tabs 隐藏规则').not.toBeNull()
+    expect(m![0]).toMatch(/display:\s*none/)
   })
 })

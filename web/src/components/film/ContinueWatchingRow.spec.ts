@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, resolve } from 'node:path'
 import { mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ContinueWatchingRow from './ContinueWatchingRow.vue'
@@ -112,5 +115,16 @@ describe('ContinueWatchingRow', () => {
     const links = w.findAllComponents(RouterLinkStub)
     const playLink = links.find((l) => String(l.props('to')).includes('/play?id=1'))
     expect(playLink).toBeTruthy()
+  })
+})
+
+/**
+ * 2026-12-28：区块大标题移动端字号小一档（fs-md@mobile → fs-lg@md+）。
+ */
+describe('ContinueWatchingRow 样式锁', () => {
+  const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'ContinueWatchingRow.vue'), 'utf8')
+
+  it('标题移动端用 fs-md，md 及以上回到 fs-lg', () => {
+    expect(src).toMatch(/jc-continue__title[^"]*text-\[length:var\(--jc-fs-md\)\][^"]*md:text-\[length:var\(--jc-fs-lg\)\]/)
   })
 })

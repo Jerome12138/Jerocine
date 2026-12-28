@@ -151,7 +151,7 @@ function getItemKey(item: Card, idx: number): string | number {
       :title="title"
       :more-to="moreTo"
       header-class="container-page flex items-end justify-between gap-[var(--jc-space-4)] mb-[var(--jc-space-3)]"
-      title-class="jc-film-row__title text-[length:var(--jc-fs-lg)] font-[var(--jc-fw-bold)] text-primary leading-[var(--jc-lh-snug)]"
+      title-class="jc-film-row__title text-[length:var(--jc-fs-md)] md:text-[length:var(--jc-fs-lg)] font-[var(--jc-fw-bold)] text-primary leading-[var(--jc-lh-snug)]"
     >
       <template v-if="props.tabs.length > 1" #tabs>
         <div
@@ -358,6 +358,12 @@ function getItemKey(item: Card, idx: number): string | number {
   overflow-x: auto;
   scrollbar-width: none;
   white-space: nowrap;
+  /* 2026-12-28 用户：移动端不显示 tab（判据复用现有 768 断点，不新增） */
+}
+@media (max-width: 767px) {
+  .jc-film-row__tabs {
+    display: none;
+  }
 }
 .jc-film-row__tabs::-webkit-scrollbar {
   display: none;
@@ -366,7 +372,7 @@ function getItemKey(item: Card, idx: number): string | number {
   padding: 0;
   border: none;
   background: transparent;
-  font-size: var(--jc-fs-base);
+  font-size: var(--jc-fs-sm);
   line-height: var(--jc-lh-snug);
   color: var(--jc-text-secondary);
   cursor: pointer;

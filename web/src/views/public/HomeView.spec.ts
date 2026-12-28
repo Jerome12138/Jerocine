@@ -138,3 +138,34 @@ describe('HomeView 行内子分类 tab', () => {
     expect(row.text()).toContain('动作片一')
   })
 })
+
+/**
+ * 2026-12-28 用户：首页去掉「猜你喜欢」模块。
+ */
+describe('HomeView 无猜你喜欢模块', () => {
+  it('不渲染猜你喜欢板块（aria-label=猜你喜欢 / 标题 / 推荐网格都不再出现）', async () => {
+    const w = await mountHome()
+    expect(w.find('[aria-label="猜你喜欢"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('猜你喜欢')
+    expect(w.find('.jc-home__recommend').exists()).toBe(false)
+  })
+})
+
+/**
+ * 2026-12-28 用户：移动端分类区块间距用 var(--jc-space-4)，md 及以上 var(--jc-space-6)。
+ */
+describe('HomeView 分类区块间距（移动端 space-4）', () => {
+  it('`.jc-home__rows` 基础 gap = space-4，≥768 覆盖为 space-6', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { fileURLToPath } = await import('node:url')
+    const { dirname, resolve } = await import('node:path')
+    const src = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), 'HomeView.vue'),
+      'utf8'
+    )
+    const base = src.match(/\.jc-home__rows\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(base).toMatch(/gap:\s*var\(--jc-space-4\)/)
+    const md = src.match(/@media \(min-width: 768px\)\s*\{[\s\S]*?\.jc-home__rows\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(md).toMatch(/gap:\s*var\(--jc-space-6\)/)
+  })
+})

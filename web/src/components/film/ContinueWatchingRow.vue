@@ -44,7 +44,7 @@ function epLabel(rec: HistoryRecord): string {
     <SectionHeader
       title="继续观看"
       header-class="container-page jc-continue__header flex items-end justify-between gap-[var(--jc-space-4)] mb-[var(--jc-space-3)]"
-      title-class="jc-continue__title text-[length:var(--jc-fs-lg)] font-[var(--jc-fw-bold)] text-primary leading-[var(--jc-lh-snug)]"
+      title-class="jc-continue__title text-[length:var(--jc-fs-md)] md:text-[length:var(--jc-fs-lg)] font-[var(--jc-fw-bold)] text-primary leading-[var(--jc-lh-snug)]"
     >
       <RouterLink
         to="/history"

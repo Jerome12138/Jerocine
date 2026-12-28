@@ -10,9 +10,7 @@ import { getLiveSources } from '@/api/live'
 import HeroCarousel from '@/components/film/HeroCarousel.vue'
 import FilmRow from '@/components/film/FilmRow.vue'
 import ContinueWatchingRow from '@/components/film/ContinueWatchingRow.vue'
-import FilmCard from '@/components/film/FilmCard.vue'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
-import SectionHeader from '@/components/base/SectionHeader.vue'
 import SkeletonGrid from '@/components/base/SkeletonGrid.vue'
 import BaseEmpty from '@/components/base/BaseEmpty.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
@@ -36,7 +34,7 @@ interface IndexState {
 }
 
 
-const { cols: listCols, limitToRows } = useGridRowsLimit()
+const { cols: listCols } = useGridRowsLimit()
 
 /** 000038: 金刚区直播卡仅按有无源决定显示(不受顶栏 liveNavEnabled 开关控制)。 */
 const hasLiveSources = ref(false)
@@ -150,23 +148,6 @@ function onCategoryTabChange(row: { pid: number }, tabId: number): void {
 
 /** 原始区块(未过滤) */
 const homeRows = computed<HomeRow[]>(() => state.value.data?.rows ?? [])
-
-/** 猜你喜欢: 合并各区块 latest 去重, 取 24 条(后端已排序, 不再前端 shuffle) */
-const recommendGrid = computed<Card[]>(() => {
-  const data = state.value.data
-  if (!data) return []
-  const merged: Card[] = []
-  const seen = new Set<number>()
-  for (const row of data.rows ?? []) {
-    for (const it of row.latest ?? []) {
-      if (!seen.has(it.mid)) {
-        seen.add(it.mid)
-        merged.push(it)
-      }
-    }
-  }
-  return merged.slice(0, 24)
-})
 
 async function loadIndex(silent = false): Promise<void> {
   // silent = 不置 loading（"只刷数据"时避免整页骨架闪一下，观感等同重载）
@@ -339,31 +320,6 @@ onBeforeUnmount(() => {
             description="后端尚未返回分类影片列表。"
           />
         </div>
-
-        <!-- 猜你喜欢瀑布流 (bilibili 风格底部推荐) -->
-        <section
-          v-if="recommendGrid.length"
-          class="jc-home__recommend container-page"
-          aria-label="猜你喜欢"
-        >
-          <!-- 区块标题(W1e): header/h2 类经 props 整组传入(本页为 items-baseline/fs-xl 变体,
-               与默认 items-end/fs-lg 不同, 故整组显式给出), 右侧 tip 走插槽(父作用域 scoped 生效) -->
-          <SectionHeader
-            title="猜你喜欢"
-            header-class="jc-home__recommend-header flex items-baseline justify-between gap-[var(--jc-space-3)] mb-[var(--jc-space-5)]"
-            title-class="jc-home__recommend-title text-[length:var(--jc-fs-xl)] font-[var(--jc-fw-bold)] text-primary"
-          >
-            <span class="jc-home__recommend-tip">基于浏览数据混合推荐</span>
-          </SectionHeader>
-          <div class="jc-home__recommend-grid">
-            <FilmCard
-              v-for="(item, idx) in limitToRows(recommendGrid)"
-              :key="String(item.mid ?? idx) + '-' + idx"
-              :item="item"
-              :show-title-below="true"
-            />
-          </div>
-        </section>
     </template>
   </div>
 </template>
@@ -384,31 +340,12 @@ onBeforeUnmount(() => {
   gap: var(--jc-list-gap);
 }
 
-/* 猜你喜欢瀑布流 */
-.jc-home__recommend {
-  padding-block: var(--jc-space-8) var(--jc-space-16);
-}
-
-/* 区块标题的 __recommend-header/__recommend-title 样式已随 W1e 收敛进 SectionHeader
-   (值以 uno 工具类等价承载; 钩子类保留供全局选择器命中) */
-
-.jc-home__recommend-tip {
-  font-size: var(--jc-fs-xs);
-  color: var(--jc-text-muted);
-}
-
-.jc-home__recommend-grid {
-  display: grid;
-  /* 列数/间距取自 theme.css 的全站统一阶梯（与上方横滚行同列数: 3/4/5/6/7/8/9） */
-  grid-template-columns: repeat(var(--jc-list-cols), minmax(0, 1fr));
-  gap: var(--jc-list-gap);
-}
-
 /* 主内容 rows 容器 (单列流式, 不再有 aside) */
 .jc-home__rows {
   display: flex;
   flex-direction: column;
-  gap: var(--jc-space-6);
+  /* 2026-12-28 用户：移动端区块间距用 space-4，md 及以上 space-6 */
+  gap: var(--jc-space-4);
   padding-block: var(--jc-space-6) var(--jc-space-8);
   /* 沉浸式(2026-10-10): 轮播背景图下探尾压在本区背后, hero 是定位元素会盖住
    * 本区的静态内容, 抬 z 让继续观看/榜单卡片压回背景之上(位置不变) */
@@ -417,7 +354,7 @@ onBeforeUnmount(() => {
 }
 
 @media (min-width: 768px) {
-  /* 分类区域之间的间距 2026-12-28 用户：改小一点，统一 var(--jc-space-6)（原 md 档是 space-10） */
+  /* 分类区域之间的间距 2026-12-28 用户：改小一点，md+ 统一 var(--jc-space-6)（原 md 档是 space-10） */
   .jc-home__rows {
     gap: var(--jc-space-6);
   }
