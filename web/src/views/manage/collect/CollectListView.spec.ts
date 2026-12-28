@@ -46,7 +46,11 @@ vi.mock('@/api', () => ({
 
 vi.mock('@/api/http', () => ({ toast: h.toast }))
 vi.mock('@/composables/useConfirm', () => ({ confirm: h.confirm }))
-vi.mock('@/composables/usePlaySpeedTest', () => ({ measureLine: h.measureLine }))
+vi.mock('@/composables/usePlaySpeedTest', async (importOriginal) => {
+  // 只桩掉触网函数 measureLine；speedLabel 等纯函数用真实实现（展示口径与线上一致）
+  const actual = await importOriginal<typeof import('@/composables/usePlaySpeedTest')>()
+  return { ...actual, measureLine: h.measureLine }
+})
 
 function row(over: Partial<CollectSource> = {}): CollectSource {
   return {
@@ -431,7 +435,7 @@ describe('CollectListView 表单校验', () => {
     ])
     h.list.mockResolvedValue([row(), row({ id: 'src_b', name: '源B' })])
     const w = await mountView()
-    expect(w.text()).toContain('P90 980ms')
+    expect(w.text()).toContain('P90 196ms/每秒')
     // 源B 无样本 → 无 P90 标签
     const trB = w.findAll('tbody tr').find((tr) => tr.text().includes('源B'))!
     expect(trB.text()).not.toContain('P90')

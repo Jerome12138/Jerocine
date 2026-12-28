@@ -4,6 +4,7 @@ import {
   resolveMediaPlaylist,
   parseMediaSegments,
   pickMeasureSegment,
+  speedLabel,
   PER_SECONDS,
   SAMPLE_BYTES
 } from './usePlaySpeedTest'
@@ -173,5 +174,18 @@ describe('usePlaySpeedTest — 新口径：每 5 秒内容下载耗时', () => {
     expect(await measureLine('https://cdn.example.com/a/index.m3u8')).toBe(-1)
     installFetch({ text: () => '#EXTM3U\n#EXT-X-ENDLIST\n' })
     expect(await measureLine('https://cdn.example.com/a/index.m3u8')).toBe(-1)
+  })
+})
+
+describe('speedLabel — 展示折到每秒（Nms/每秒）', () => {
+  it('每 5 秒 ms ÷ 5 四舍五入', () => {
+    expect(speedLabel(1048)).toBe('210ms/每秒')
+    expect(speedLabel(500)).toBe('100ms/每秒')
+    expect(speedLabel(100)).toBe('20ms/每秒')
+  })
+
+  it('极小值下限 1ms（不出现 0ms）', () => {
+    expect(speedLabel(1)).toBe('1ms/每秒')
+    expect(speedLabel(2)).toBe('1ms/每秒')
   })
 })

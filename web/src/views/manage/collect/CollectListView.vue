@@ -20,7 +20,7 @@ import BaseTag from '@/components/base/BaseTag.vue'
 import BaseIcon from '@/components/base/BaseIcon.vue'
 import { confirm } from '@/composables/useConfirm'
 import { useAsyncAction } from '@/composables/useAsyncAction'
-import { measureLine } from '@/composables/usePlaySpeedTest'
+import { measureLine, speedLabel } from '@/composables/usePlaySpeedTest'
 import { toast } from '@/api/http'
 import { formatDateTime } from '@/utils/format'
 
@@ -58,8 +58,8 @@ const badges = computed<Record<string, Badge>>(() => {
       h.message,
       `已采集 ${h.collected} / 目录 ${h.total} 片`,
       `采集 ${h.latencyMs > 0 ? `${h.latencyMs}ms` : '未测'}`,
-      `播放 ${h.playLatencyWeb > 0 ? `${h.playLatencyWeb}ms` : '未测'}`,
-      ...(h.p90Samples > 0 && h.p90Ms > 0 ? [`P90 ${h.p90Ms}ms（近30天 ${h.p90Samples} 次）`] : []),
+      `播放 ${h.playLatencyWeb > 0 ? speedLabel(h.playLatencyWeb) : '未测'}`,
+      ...(h.p90Samples > 0 && h.p90Ms > 0 ? [`P90 ${speedLabel(h.p90Ms)}（近30天 ${h.p90Samples} 次）`] : []),
       ...(h.dominantResolution ? [`主分辨率 ${h.dominantResolution}`] : []),
       ...(h.tier && TIER_INFO[h.tier] ? [`档位 ${TIER_INFO[h.tier]!.label}`] : []),
       `成功 ${h.okCount}/${h.probes}`,
@@ -211,7 +211,7 @@ async function runPlayTest(row: CollectSource): Promise<void> {
     }
     await manageApi.collect.recordPlayLatency(row.id, ms, { silent: true })
     await loadHealth()
-    toast('success', `「${row.name}」播放测速 ${ms}ms（每 5 秒内容）`)
+    toast('success', `「${row.name}」播放测速 ${speedLabel(ms)}`)
   } catch (e: unknown) {
     toast('error', e instanceof Error ? e.message : '播放测速失败')
   } finally {
@@ -430,9 +430,9 @@ function playLatInfo(id: string): { text: string; variant: LatVariant; title: st
   if (!h || !(h.playLatencyWeb > 0)) return { text: '—', variant: 'default', title: '尚未测播放' }
   const when = h.playCheckedAt ? new Date(h.playCheckedAt).toLocaleString() : ''
   return {
-    text: `▶${h.playLatencyWeb}ms`,
+    text: `▶${speedLabel(h.playLatencyWeb)}`,
     variant: h.playLatencyWeb < 1500 ? 'success' : 'warning',
-    title: `浏览器端视频加载延时 · ${when}`
+    title: `浏览器端测播放（每 5 秒内容下载耗时，展示折每秒）· ${when}`
   }
 }
 
@@ -443,9 +443,9 @@ function p90LatInfo(id: string): { text: string; variant: LatVariant; title: str
   if (!h || !(h.p90Samples > 0) || !(h.p90Ms > 0)) return null
   const res = h.dominantResolution ? ` · 主分辨率 ${h.dominantResolution}` : ''
   return {
-    text: `P90 ${h.p90Ms}ms`,
+    text: `P90 ${speedLabel(h.p90Ms)}`,
     variant: h.p90Ms < 2500 ? 'success' : 'warning',
-    title: `近30天 ${h.p90Samples} 次播放侧测速的延时 P90（播放/播放器）${res}`
+    title: `近30天 ${h.p90Samples} 次播放侧测速的 P90（每 5 秒内容下载耗时，展示折每秒；播放/播放器）${res}`
   }
 }
 

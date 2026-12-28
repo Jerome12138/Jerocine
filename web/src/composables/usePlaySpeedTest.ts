@@ -202,6 +202,12 @@ async function measureSegmentCost(seg: MediaSegment): Promise<number> {
   }
 }
 
+/** 展示文案：归一到「每秒」—— 1048（每 5 秒）→「210ms/每秒」（2026-12-28 用户口径：简写） */
+export function speedLabel(msPer5s: number): string {
+  const perSec = Math.max(1, Math.round(msPer5s / PER_SECONDS))
+  return `${perSec}ms/每秒`
+}
+
 /**
  * 单线路测速。返回「每 5 秒内容需要多少 ms 下载完」(越小越好)，失败返回 -1：
  *   读清单（master 下钻一层）→ 取中间分片 → 下载计时 → 按分片时长归一。

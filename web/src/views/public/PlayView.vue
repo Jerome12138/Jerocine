@@ -42,7 +42,7 @@ import { useHistoryStore } from '@/stores/history'
 import { useSiteStore } from '@/stores/site'
 import { toast } from '@/api/http'
 import { useViewMode } from '@/composables/useViewMode'
-import { measureLine } from '@/composables/usePlaySpeedTest'
+import { measureLine, speedLabel } from '@/composables/usePlaySpeedTest'
 import { shouldStallFailover, pickStallTarget, STALL_THRESHOLD_MS } from '@/utils/stallFailover'
 import { createEscalation, noteStallOnset, shouldStartBoost, startBoost, isBoosted, boostDeferringFailover, boostIdleExpired, stopBoost, lanesWithBoost, BOOST_IDLE_MS } from '@/utils/stallEscalation'
 import { alignEpisode, canAutoSwitch } from '@/utils/episodeAlign'
@@ -680,7 +680,7 @@ async function testLines(quiet = false): Promise<void> {
     const ok = results.filter((r) => r.ms >= 0).sort((a, b) => a.ms - b.ms)
     if (ok.length) {
       const name = sources.find((s) => s.id === ok[0]!.id)?.name ?? ''
-      toast('success', `播放测速完成, 最快线路: ${name}（每 5 秒内容 ${ok[0]!.ms}ms）`)
+      toast('success', `播放测速完成, 最快线路: ${name}（${speedLabel(ok[0]!.ms)}）`)
     } else {
       toast('warning', '播放测速完成, 当前集无可用 m3u8 线路')
     }
