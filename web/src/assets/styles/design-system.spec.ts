@@ -99,6 +99,20 @@ describe('设计令牌 & 主题（两套：dark / light）', () => {
       expect(body).not.toContain("localStorage.getItem('jc-theme')")
     }
   })
+
+  // 2026-12-28 用户：管理后台整页刷新时先给一个整页加载动效（之前一直是白屏）。
+  // 占位必须在 #app 内 —— Vue 挂载时会把 #app 里内容清空（app.mount 前 textContent=''），
+  // 所以不需要额外的隐藏/移除逻辑；写在外面反而要手动删。
+  it('index.html 首屏启动占位（boot splash）在 #app 内，且带旋转动画与亮色适配', () => {
+    const html = readFileSync(resolve(SRC, '../index.html'), 'utf8')
+    const app = html.match(/<div id="app">([\s\S]*?)<\/div>\s*<script/)
+    expect(app, 'index.html 应有 <div id="app"> 容器').not.toBeNull()
+    expect(app![1]).toContain('jc-boot')
+    expect(app![1]).toContain('jc-boot__spinner')
+    expect(app![1]).toContain('jc-boot__text')
+    expect(html).toContain('@keyframes jc-boot-spin')
+    expect(html).toContain('html[data-theme="light"] .jc-boot__spinner')
+  })
 })
 
 describe('颜色字面量零容忍（唯一允许 hex/rgb 的位置是 theme.css）', () => {

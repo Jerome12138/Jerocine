@@ -47,10 +47,57 @@
       #app {
         min-height: 100vh;
       }
+      /* 首屏启动占位（2026-12-28）：整页刷新时 JS/路由就绪前不再白屏。
+         Vue 挂载时会把 #app 内内容清空（app.mount 前 textContent=''），这里不需要额外隐藏逻辑；
+         主色/文字色写死与服务端 theme.css 的 --jc-action（#9b49e7）与亮/暗两套底一致。 */
+      .jc-boot {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+      }
+      .jc-boot__spinner {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        border: 3px solid rgba(255, 255, 255, 0.14);
+        border-top-color: #9b49e7;
+        animation: jc-boot-spin 0.8s linear infinite;
+      }
+      .jc-boot__text {
+        margin: 0;
+        font-size: 13px;
+        letter-spacing: 0.04em;
+        color: rgba(255, 255, 255, 0.6);
+      }
+      html[data-theme="light"] .jc-boot__spinner {
+        border-color: rgba(15, 18, 22, 0.12);
+        border-top-color: #9b49e7;
+      }
+      html[data-theme="light"] .jc-boot__text {
+        color: rgba(15, 18, 22, 0.55);
+      }
+      @keyframes jc-boot-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .jc-boot__spinner {
+          animation: none;
+        }
+      }
     </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="jc-boot" role="status" aria-live="polite">
+        <div class="jc-boot__spinner" aria-hidden="true"></div>
+        <p class="jc-boot__text">正在加载…</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
