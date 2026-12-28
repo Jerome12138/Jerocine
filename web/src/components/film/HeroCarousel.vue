@@ -19,8 +19,8 @@ interface Props {
   /** 是否显示左右箭头 */
   showArrows?: boolean
   /**
-   * 沉浸式(2026-10-10 评审定稿): 盒子几何与盒内一切(文字/按钮/右侧竖海报/箭头/
-   * 指示条)完全维持原版; 只把图片从"圆角框内显示"改为铺满页面顶部全宽背景 ——
+   * 沉浸式(2026-10-10 评审定稿): 盒子几何与盒内一切(文字/按钮/箭头/指示条)完全
+   * 维持原版; 只把图片从"圆角框内显示"改为铺满页面顶部全宽背景 ——
    * 图片元素 breakout 出盒子(铺满视口宽、顶到页头下缘、高度=盒高+下探量,
    * 下探尾压在继续观看区背后, 底部渐隐入页面底色)。仅 ≥1024 档生效。
    */
@@ -239,16 +239,6 @@ function onHeroImgLoad(e: Event, src: string): void {
         <div class="jc-hero__mask-right absolute inset-0 pointer-events-none" />
         <div class="jc-hero__mask-bottom absolute inset-0 pointer-events-none" />
         <div class="jc-hero__mask-left absolute inset-0 pointer-events-none hidden md:block" />
-        <!-- 竖海报在蒙版之后: 恒定处于阴影上方。此前 z-index:1 在过渡期间被 slide 的
-             opacity(<1) 层叠上下文困在蒙版下、过渡结束又逃逸到外层蒙版上 —— 即用户
-             看到的"先压到阴影下方、再被挪到上方"的闪变; 移入 slide 内靠 DOM 顺序
-             定层序, 与过渡状态无关 -->
-        <div
-          v-if="it.cover"
-          class="jc-hero__poster"
-          :style="{ backgroundImage: `url(${JSON.stringify(it.cover)})` }"
-          aria-hidden="true"
-        />
       </div>
     </div>
 
@@ -338,6 +328,51 @@ function onHeroImgLoad(e: Event, src: string): void {
         />
       </button>
     </div>
+
+    <!-- 缩略图指示条（≥1024 专用，2026-12-28 用户：缩略图放轮播区域右下角（不是背景右下角），
+         指示标并进来，去掉左右切换按钮；<1024 仍用原有左右箭头 + 底部指示条）。
+         每张缩略图 = 一个 slide（竖图 cover，缺则回退横图 poster）+ 片名，当前张放大高亮、
+         底部带自动推进进度条；>5 张时末尾才出「下一张 >」按钮（2026-12-28 用户：没超 5 张不加按钮）。 -->
+    <div
+      v-if="total > 1"
+      class="jc-hero__thumbs absolute bottom-[var(--jc-space-5)] right-[var(--jc-gutter-desktop)]"
+    >
+      <button
+        v-for="(it, i) in items"
+        :key="i"
+        class="jc-hero__thumb"
+        :class="i === current ? 'jc-hero__thumb--active' : ''"
+        :aria-label="`go to slide ${i + 1}: ${it.name}`"
+        :aria-current="i === current ? 'true' : 'false'"
+        data-focusable="true"
+        tabindex="0"
+        @click.stop="go(i)"
+      >
+        <span
+          class="jc-hero__thumb-poster"
+          :style="{ backgroundImage: `url(${JSON.stringify(it.cover || it.poster || '')})` }"
+          aria-hidden="true"
+        >
+          <span
+            v-if="i === current"
+            :key="progressTick"
+            class="jc-hero__thumb-progress"
+            :style="{ animationDuration: effectiveInterval + 'ms', animationPlayState: paused ? 'paused' : 'running' }"
+          />
+        </span>
+        <span class="jc-hero__thumb-title">{{ it.name }}</span>
+      </button>
+      <button
+        v-if="total > 5"
+        class="jc-hero__thumb-next"
+        aria-label="next slide"
+        data-focusable="true"
+        tabindex="0"
+        @click.stop="next"
+      >
+        <BaseIcon name="chevron-right" size="20px" />
+      </button>
+    </div>
   </section>
 </template>
 
@@ -401,6 +436,21 @@ function onHeroImgLoad(e: Event, src: string): void {
   }
 }
 
+/* 2026-12-28 用户：轮播区域高度随 2048 / 2200 两档视口分别加高 50px
+   （右下角缩略图条高 133px+片名，加高后不至于压到左侧文案） */
+@media (min-width: 2048px) {
+  .jc-hero {
+    min-height: calc(clamp(340px, 30vh, 400px) + 50px);
+    max-height: calc(clamp(340px, 34vh, 440px) + 50px);
+  }
+}
+@media (min-width: 2200px) {
+  .jc-hero {
+    min-height: calc(clamp(340px, 30vh, 400px) + 100px);
+    max-height: calc(clamp(340px, 34vh, 440px) + 100px);
+  }
+}
+
 /* 横屏小高度设备（手机横屏 / 平板横屏低分辨率）：限制 max-height 防 hero 过高顶走列表 */
 @media (orientation: landscape) and (max-height: 600px) {
   .jc-hero {
@@ -420,28 +470,7 @@ function onHeroImgLoad(e: Event, src: string): void {
   transition: opacity var(--jc-dur-slow) var(--jc-ease-out);
 }
 
-/* 默认隐藏竖海报(移动/平板轮播更矮, 不需); 宽屏(≥1024)在右侧展示完整竖海报,
- * 规避封面被 21/9 横幅裁掉竖图信息的问题. */
-.jc-hero__poster {
-  display: none;
-}
-@media (min-width: 1024px) {
-  .jc-hero__poster {
-    display: block;
-    position: absolute;
-    top: 50%;
-    right: clamp(32px, 5vw, 96px);
-    transform: translateY(-50%);
-    height: 80%;
-    aspect-ratio: 2 / 3;
-    border-radius: var(--jc-radius-lg);
-    background-color: var(--jc-bg-elevated);
-    background-size: cover;
-    background-position: center;
-    box-shadow: 0 16px 48px var(--jc-shadow-tint);
-    z-index: 1;
-  }
-}
+/* 竖海报（.jc-hero__poster）已于 2026-12-28 被右下角缩略图指示条取代（用户：按截图改） */
 
 .jc-hero__mask-bottom {
   background-image: var(--jc-mask-hero-bottom);
@@ -466,6 +495,8 @@ function onHeroImgLoad(e: Event, src: string): void {
 @media (min-width: 1024px) {
   .jc-hero__content {
     padding-bottom: 64px;
+    /* ≥1024 左右箭头已隐藏（2026-12-28）→ 左边距回到容器 gutter，与下方区块对齐 */
+    padding-left: var(--jc-gutter-desktop);
   }
 }
 
@@ -476,6 +507,13 @@ function onHeroImgLoad(e: Event, src: string): void {
 @media (min-width: 768px) {
   .jc-hero__info {
     max-width: min(640px, 60%);
+  }
+}
+
+/* ≥1024 右下角是缩略图指示条（5 张 × 100px + 间隙 + > ≈ 568px）→ 左侧文案收窄，避开重叠 */
+@media (min-width: 1024px) {
+  .jc-hero__info {
+    max-width: min(640px, calc(100% - 580px));
   }
 }
 
@@ -572,6 +610,124 @@ function onHeroImgLoad(e: Event, src: string): void {
   }
 }
 
+/* 缩略图指示条（≥1024 专用）—— 默认隐藏，<1024 继续用左右箭头 + 底部指示条 */
+.jc-hero__thumbs {
+  display: none;
+  z-index: 3;
+  align-items: flex-end;
+  gap: var(--jc-space-2);
+}
+
+/* 2026-12-28 用户：≥1024 去掉左右切换按钮、底部指示条，指示标并入右下角缩略图条 */
+@media (min-width: 1024px) {
+  .jc-hero__thumbs {
+    display: flex;
+  }
+  .jc-hero__arrow,
+  .jc-hero__bars {
+    display: none;
+  }
+}
+
+.jc-hero__thumb {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  /* 2026-12-28 用户：片名宽度不超过卡片宽度（按钮宽 = 缩略图宽 100px，超长省略） */
+  width: 100px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0.62;
+  transform-origin: bottom center;
+  transition:
+    opacity var(--jc-dur-fast) var(--jc-ease-standard),
+    transform var(--jc-dur-base) var(--jc-ease-standard);
+}
+.jc-hero__thumb:hover {
+  opacity: 0.9;
+}
+.jc-hero__thumb--active {
+  opacity: 1;
+  transform: scale(1.1);
+}
+.jc-hero__thumb:focus-visible {
+  outline: none;
+}
+.jc-hero__thumb:focus-visible .jc-hero__thumb-poster {
+  box-shadow: 0 0 0 2px var(--jc-brand-cyan);
+}
+
+.jc-hero__thumb-poster {
+  position: relative;
+  display: block;
+  /* 2026-12-28 用户：缩略图太小 → 宽 100px（3:4 → 高 133） */
+  width: 100px;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--jc-radius-md);
+  background-color: var(--jc-bg-elevated);
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 6px 18px var(--jc-shadow-tint);
+  overflow: hidden;
+}
+
+/* 当前张底部自动推进进度条（同底部指示条同款 brand 渐变） */
+.jc-hero__thumb-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background-image: var(--jc-brand-gradient);
+  transform: scaleX(0);
+  transform-origin: left center;
+  animation-name: jc-hero-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  animation-iteration-count: 1;
+}
+
+.jc-hero__thumb-title {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  font-size: var(--jc-fs-xs);
+  line-height: var(--jc-lh-snug);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--jc-text-on-media);
+}
+
+/* 末尾的「下一张」（取代原右箭头；竖居中于缩略图区） */
+.jc-hero__thumb-next {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-bottom: calc(var(--jc-fs-xs) * var(--jc-lh-snug) + 4px);
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--jc-text-on-media);
+  cursor: pointer;
+  transition: background-color var(--jc-dur-fast) var(--jc-ease-standard);
+}
+.jc-hero__thumb-next:hover {
+  background-color: var(--jc-scrim);
+}
+.jc-hero__thumb-next:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--jc-brand-cyan);
+}
+
 /* 指示条 (横条 + 当前条进度填充) */
 .jc-hero__bars {
   z-index: 3;
@@ -645,7 +801,7 @@ function onHeroImgLoad(e: Event, src: string): void {
  *     不够(窄窗) → 下沉底边贴盒底(top:0), 模块区域完整覆盖、零裁切。
  *     正常态整图零裁切等比缩放; 高度超出 1000px 上限时宽度同步收窄居中,
  *     两侧露页面底色由蒙版贴图缘渐隐。定位包含块是 slide(=盒子), 盒内其它
- *     元素不受影响(右侧竖海报仍锚定 slide, ≥1024 才显示, 位置与原版一致);
+ *     元素不受影响（盒内文字/右下角缩略图条都锚定盒子，不受图片 breakout 影响）;
  *   · breakout 图必须 pointer-events:none —— 图层覆盖到页头区域后会截胡
  *     nav 的悬停/点击(点击会落到 section 的 gotoDetail);
  *   · 页头可读性: PublicHeader 的 jc-header--top 自带 var(--jc-scrim)→透明
