@@ -424,27 +424,37 @@ function apiLatInfo(id: string): { text: string; variant: LatVariant; title: str
   return { text: '—', variant: 'default', title }
 }
 
-// 「播放」列: 浏览器端直连 CDN 的视频加载延时(真实用户网络)
+// 播放侧测速的显示阈值（2026-12-29 随测速口径重标定）：值是「每 5 秒内容下载耗时 ms」
+//   ≤ GOOD（≥2 倍余量，与档位「优选」同门槛）→ 绿；> POOR（追不上实时播放）→ 红；之间黄。
+const SPEED_GOOD_MS = 2500
+const SPEED_POOR_MS = 5000
+
+function speedVariant(per5sMs: number): LatVariant {
+  if (per5sMs <= SPEED_GOOD_MS) return 'success'
+  return per5sMs > SPEED_POOR_MS ? 'danger' : 'warning'
+}
+
+// 「播放」列: 浏览器端直连 CDN 的测播放（每 5 秒内容下载耗时，真实用户网络）
 function playLatInfo(id: string): { text: string; variant: LatVariant; title: string } {
   const h = health[id]
   if (!h || !(h.playLatencyWeb > 0)) return { text: '—', variant: 'default', title: '尚未测播放' }
   const when = h.playCheckedAt ? new Date(h.playCheckedAt).toLocaleString() : ''
   return {
     text: `▶${speedLabel(h.playLatencyWeb)}`,
-    variant: h.playLatencyWeb < 1500 ? 'success' : 'warning',
+    variant: speedVariant(h.playLatencyWeb),
     title: `浏览器端测播放 · 每秒内容下载耗时 · ${when}`
   }
 }
 
-// 「P90」标记: 近 30 天测速样本(采集 API / 浏览器测播放 / 安卓播放器源测速)的延时 P90。
-// 无样本不渲染(不占位假 0); 阈值同播放延时: <1500 正常(绿) 否则警告。
+// 「P90」标记: 近 30 天播放侧测速样本(浏览器测播放 / 安卓播放器源测速)的 P90。
+// 无样本不渲染(不占位假 0); 阈值同播放列。
 function p90LatInfo(id: string): { text: string; variant: LatVariant; title: string } | null {
   const h = health[id]
   if (!h || !(h.p90Samples > 0) || !(h.p90Ms > 0)) return null
   const res = h.dominantResolution ? ` · 主分辨率 ${h.dominantResolution}` : ''
   return {
     text: `P90 ${speedLabel(h.p90Ms)}`,
-    variant: h.p90Ms < 2500 ? 'success' : 'warning',
+    variant: speedVariant(h.p90Ms),
     title: `近30天 ${h.p90Samples} 次播放侧测速的 P90 · 每秒内容下载耗时 · 播放/播放器${res}`
   }
 }

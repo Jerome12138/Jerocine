@@ -124,7 +124,7 @@ type SourceHealth struct {
 	ApiCheckedAt     int64  `gorm:"column:api_checked_at" json:"apiCheckedAt"`     // 采集速度(服务端 API)检测时间(ms)
 	PlayCheckedAt    int64  `gorm:"column:play_checked_at" json:"playCheckedAt"`   // 播放速度(浏览器端)检测时间(ms)
 	SampleM3u8       string `gorm:"column:sample_m3u8" json:"sampleM3u8"`          // 最近探测解析到的样本 m3u8(端侧播放测速用)
-	PlayLatencyWeb   int64  `gorm:"column:play_latency_web" json:"playLatencyWeb"` // 浏览器端实测视频加载延时(0=未测)
+	PlayLatencyWeb   int64  `gorm:"column:play_latency_web" json:"playLatencyWeb"` // 浏览器端测播放: 每 5 秒内容下载耗时 ms(2026-12-28 口径; 0=未测)
 	UpdatedAt        int64  `gorm:"column:updated_at" json:"updatedAt"`
 }
 
@@ -132,7 +132,8 @@ func (SourceHealth) TableName() string { return "source_health" }
 
 // SourceSpeedSample 采集源测速样本 (table: source_speed_sample) — 每次测速一条, 滚动保留 30 天。
 // Kind: api=服务端测采集 / play=浏览器端测播放 / app=安卓播放器源测速。
-// 用途: 每源延时 P90(采集源管理页标记); 旧样本由健康巡检验时清理。
+// 用途: 每源测速 P90(采集源管理页标记/档位); 旧样本由健康巡检验时清理。
+// 口径: play/app 自 2026-12-28 起为「每 5 秒内容下载耗时 ms」(api 仍为采集接口延时, 不入 P90 口径)。
 type SourceSpeedSample struct {
 	Id        int64  `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
 	SourceId  string `gorm:"column:source_id" json:"sourceId"`

@@ -100,7 +100,9 @@ func TestSourceTierOf(t *testing.T) {
 		{"720p 但 P90 不够快 → 普通", 3000, 6, "1280x720", SourceTierNormal},
 		{"分辨率未知 → 不评优选(普通)", 1200, 6, "", SourceTierNormal},
 		{"P90 偏慢 → 普通", 3500, 10, "1920x1080", SourceTierNormal},
-		{"P90>6000 → 较差", 7000, 10, "1920x1080", SourceTierPoor},
+		{"P90>5000(追不上实时) → 较差", 7000, 10, "1920x1080", SourceTierPoor},
+		{"较差界限: 5000 整仍算普通(未超实时临界)", 5000, 10, "1920x1080", SourceTierNormal},
+		{"P90 刚过实时临界 5001 → 较差", 5001, 10, "1920x1080", SourceTierPoor},
 		{"分辨率<480p → 较差", 900, 10, "640x360", SourceTierPoor},
 		{"实测 1080x608 → 普通(不低于480)", 900, 10, "1080x608", SourceTierNormal},
 

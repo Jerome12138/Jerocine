@@ -691,7 +691,7 @@ type SourceHealthView struct {
 	PlayLatencyWeb int64  `json:"playLatencyWeb"`
 	PlayCheckedAt  int64  `json:"playCheckedAt"`
 	SampleM3u8     string `json:"sampleM3u8"` // 样本 m3u8(端侧播放测速用)
-	// 测速样本 P90(2026-12-25): 近 30 天「播放侧(app/play)成功」样本的 P90 延时与样本数(0=无样本)。
+	// 测速样本 P90(2026-12-25; 口径 2026-12-28 起 = 每 5 秒内容下载耗时 ms): 近 30 天「播放侧(app/play)成功」样本的 P90 与样本数(0=无样本)。
 	P90Ms      int64 `json:"p90Ms"`
 	P90Samples int   `json:"p90Samples"`
 	// DominantResolution 主要分辨率(2026-12-25): app 测速样本里出现最多的分辨率(如 1920x1080); 空=无样本。
@@ -700,12 +700,15 @@ type SourceHealthView struct {
 	Tier string `json:"tier"`
 }
 
-// ---- 采集源质量档位（2026-12-25）----
+// ---- 采集源质量档位（2026-12-25；阈值 2026-12-29 随测速口径重标定）----
 //
-// 依据近 30 天「播放侧」测速样本的 P90 延时 + 主要分辨率给采集源分档：
+// 依据近 30 天「播放侧」测速样本的 P90 + 主要分辨率给采集源分档。
 //
-//	preferred 优选：样本充足 且 P90 <= 2500ms 且 主分辨率 >= 1080p
-//	poor      较差：P90 > 6000ms 或 主分辨率 < 720p
+// 口径（2026-12-28 起 web/安卓同尺）：样本值 = 「每 5 秒内容需要多少 ms 下载完」，
+// 5000ms = 追不上实时播放的临界（5 秒的内容要 5 秒才下完）；越小余量越大。
+//
+//	preferred 优选：样本充足 且 P90 <= 2500ms（≥2 倍余量）且 主分辨率 >= 720p
+//	poor      较差：P90 > 5000ms（追不上实时，必卡）或 主分辨率 < 480p
 //	normal    普通：其余（含分辨率未知）
 //	unknown   未评：播放侧成功样本 < 5（样本极少时 P90 等于最大值，不足以代表常态）
 //
@@ -717,9 +720,9 @@ const (
 	SourceTierUnknown   = "unknown"
 
 	sourceTierMinSamples      = 5
-	sourceTierPreferredP90Ms  = 2500
+	sourceTierPreferredP90Ms  = 2500 // 每 5 秒内容下载耗时 ≤2500ms = ≥2 倍余量
 	sourceTierPreferredHeight = 720
-	sourceTierPoorP90Ms       = 6000
+	sourceTierPoorP90Ms       = 5000 // >5000ms = 追不上实时播放（5 秒内容要 >5 秒下完）
 	sourceTierPoorHeight      = 480
 )
 
