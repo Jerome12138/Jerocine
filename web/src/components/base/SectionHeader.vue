@@ -10,6 +10,7 @@ import BaseIcon from './BaseIcon.vue'
  *   (FilmRow/继续观看行/猜你喜欢 的页面钩子类必须逐字保留); 缺省 = 组件默认类。
  * - 默认插槽: 右侧内容整体替换「更多›」链接(继续观看行带 hover 的链接 / 猜你喜欢 tip
  *   等差异形态); 插槽内容在调用方作用域编译, 页面 scoped 样式(如 hover)继续生效。
+ * - tabs 槽(2026-12-28): 渲染在标题右边(lead 组内)，用于行内子分类 tab（FilmRow）。
  * - bare: 只渲染裸 h2(RelatedList 形态, 无 header 包装与右侧区)。
  */
 withDefaults(
@@ -38,10 +39,15 @@ withDefaults(
     v-else
     :class="headerClass || 'flex items-end justify-between gap-[var(--jc-space-4)] mb-[var(--jc-space-3)]'"
   >
-    <h2
-      v-if="title"
-      :class="titleClass || 'text-[length:var(--jc-fs-lg)] font-[var(--jc-fw-bold)] text-primary leading-[var(--jc-lh-snug)]'"
-    >{{ title }}</h2>
+    <!-- 左侧组：标题 + 紧贴标题的 tabs 槽（2026-12-28：首页各分类/热榜标题右边加子分类 tab）。
+         tabs 槽未使用时，lead 组里只有 h2，与旧结构视觉一致。 -->
+    <div class="jc-section-header__lead flex items-center gap-[var(--jc-space-3)] min-w-0">
+      <h2
+        v-if="title"
+        :class="titleClass || 'text-[length:var(--jc-fs-lg)] font-[var(--jc-fw-bold)] text-primary leading-[var(--jc-lh-snug)]'"
+      >{{ title }}</h2>
+      <slot name="tabs" />
+    </div>
     <slot>
       <RouterLink
         v-if="moreTo"

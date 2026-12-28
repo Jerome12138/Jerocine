@@ -93,3 +93,20 @@ describe('SectionHeader', () => {
     expect(w.find('header').exists()).toBe(true)
   })
 })
+
+describe('SectionHeader tabs 槽（2026-12-28 首页行内子分类）', () => {
+  it('tabs 槽渲染在标题右侧（lead 组内，h2 之后），不影响右侧更多链接', () => {
+    const w = mount(SectionHeader, {
+      props: { title: '重磅热播', moreTo: '/classify' },
+      global: { stubs },
+      slots: { tabs: '<div class="tabs-stub">全部 电视剧</div>' }
+    })
+    const lead = w.find('.jc-section-header__lead')
+    expect(lead.exists()).toBe(true)
+    expect(lead.find('h2').exists()).toBe(true)
+    expect(lead.find('.tabs-stub').exists()).toBe(true)
+    // 更多链接仍在右侧（lead 之外）
+    expect(w.find('a').exists()).toBe(true)
+    expect(lead.find('a').exists()).toBe(false)
+  })
+})

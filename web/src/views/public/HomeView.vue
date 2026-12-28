@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { filmApi } from '@/api'
+import { toast } from '@/api/http'
 import { useViewMode } from '@/composables/useViewMode'
 import { useGridRowsLimit } from '@/composables/useGridRowsLimit'
+import { useRowTabs, type RowTab } from '@/composables/useRowTabs'
 import { useUIStore } from '@/stores'
 import { getLiveSources } from '@/api/live'
 import HeroCarousel from '@/components/film/HeroCarousel.vue'
@@ -96,8 +98,55 @@ const rows = computed(() => {
   if (!data) return []
   return (data.rows ?? [])
     .filter((r) => r.hot?.length || r.latest?.length)
-    .map((r) => ({ pid: r.nav.id, title: r.nav.name, items: r.hot?.length ? r.hot : r.latest }))
+    .map((r) => ({
+      pid: r.nav.id,
+      title: r.nav.name,
+      items: r.hot?.length ? r.hot : r.latest,
+      tabs: childTabs(r.nav.id)
+    }))
 })
+
+/* ============ 行内子分类 tab（2026-12-28 用户） ============
+ * 标题右边加子分类名称，点击后该行影片列表换成对应数据；**懒加载**（不随首页首屏拉，
+ * 点后再请求，带 loading 骨架），拉过的 tab 缓存起来不重复拉。 */
+const ROW_TAB_SIZE = 14 // 与后端首页行条数 pages.Home 一致
+const { stateOf: rowTabState, select: selectRowTab } = useRowTabs()
+
+/** 一级分类（「热门榜单」行的 tab）：全部 + 各顶级分类 */
+const hotRowTabs = computed<RowTab[]>(() => {
+  const cats = state.value.data?.categories ?? []
+  if (cats.length <= 1) return []
+  return [{ id: 0, name: '全部' }, ...cats.map((c) => ({ id: c.id, name: c.name }))]
+})
+
+/** 某分类的子分类（分类行的 tab）：全部 + 该分类的 children；没 children 就不显示 tab */
+function childTabs(pid: number): RowTab[] {
+  const node = state.value.data?.categories?.find((c) => c.id === pid)
+  const kids = node?.children ?? []
+  if (!kids.length) return []
+  return [{ id: 0, name: '全部' }, ...kids.map((c) => ({ id: c.id, name: c.name }))]
+}
+
+/** 热门榜单行 tab 切换：tabId 是顶级分类 id（pid=tabId，不传 category） */
+function onHotTabChange(tabId: number): void {
+  void selectRowTab('hot', tabId, async () => {
+    const res = await filmApi.getFilms({ pid: tabId, sort: 'hot', size: ROW_TAB_SIZE })
+    return (res.list ?? []) as Card[]
+  }).catch(() => toast('error', '加载失败，请稍后重试'))
+}
+
+/** 分类行 tab 切换：pid = 行所属一级分类，category = 子分类 id */
+function onCategoryTabChange(row: { pid: number }, tabId: number): void {
+  void selectRowTab(`c${row.pid}`, tabId, async () => {
+    const res = await filmApi.getFilms({
+      pid: row.pid,
+      category: tabId,
+      sort: 'hot',
+      size: ROW_TAB_SIZE
+    })
+    return (res.list ?? []) as Card[]
+  }).catch(() => toast('error', '加载失败，请稍后重试'))
+}
 
 /** 原始区块(未过滤) */
 const homeRows = computed<HomeRow[]>(() => state.value.data?.rows ?? [])
@@ -267,14 +316,22 @@ onBeforeUnmount(() => {
             v-if="topRanking.length"
             title="🔥 热门榜单"
             more-link="/hotBoard"
-            :items="topRanking"
+            :items="rowTabState('hot').items ?? topRanking"
+            :tabs="hotRowTabs"
+            :active-tab="rowTabState('hot').active"
+            :loading="rowTabState('hot').loading"
+            @tab-change="onHotTabChange"
           />
           <FilmRow
             v-for="row in rows"
             :key="row.pid + '-' + row.title"
             :title="row.title"
             :more-link="{ path: '/filmClassify', query: { Pid: row.pid } }"
-            :items="row.items"
+            :items="rowTabState('c' + row.pid).items ?? row.items"
+            :tabs="row.tabs"
+            :active-tab="rowTabState('c' + row.pid).active"
+            :loading="rowTabState('c' + row.pid).loading"
+            @tab-change="(id) => onCategoryTabChange(row, id)"
           />
           <BaseEmpty
             v-if="!rows.length"
@@ -360,8 +417,9 @@ onBeforeUnmount(() => {
 }
 
 @media (min-width: 768px) {
+  /* 分类区域之间的间距 2026-12-28 用户：改小一点，统一 var(--jc-space-6)（原 md 档是 space-10） */
   .jc-home__rows {
-    gap: var(--jc-space-10);
+    gap: var(--jc-space-6);
   }
 }
 </style>

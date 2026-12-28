@@ -47,3 +47,56 @@ describe('FilmRow', () => {
     expect(() => mount(FilmRow, { props: { items: [], title: 'X' }, global: { plugins: [router] } })).not.toThrow()
   })
 })
+
+/**
+ * 行内子分类 tab（2026-12-28 用户：标题右边加子分类名称，点击后该行列表换成对应数据，懒加载 + loading）。
+ */
+describe('FilmRow 子分类 tabs', () => {
+  const TABS = [
+    { id: 0, name: '全部' },
+    { id: 11, name: '动作片' },
+    { id: 12, name: '喜剧片' }
+  ]
+
+  it('传 tabs（>1 项）→ 渲染在标题右边；当前项高亮 + aria-selected', () => {
+    const w = mount(FilmRow, {
+      props: { items, title: '电影', tabs: TABS, activeTab: 11 },
+      global: { plugins: [router] }
+    })
+    const tabs = w.findAll('.jc-film-row__tab')
+    expect(tabs.map((t) => t.text())).toEqual(['全部', '动作片', '喜剧片'])
+    expect(w.find('.jc-film-row__tabs').attributes('role')).toBe('tablist')
+    expect(tabs[1]!.classes()).toContain('jc-film-row__tab--active')
+    expect(tabs[1]!.attributes('aria-selected')).toBe('true')
+    expect(tabs[0]!.attributes('aria-selected')).toBe('false')
+  })
+
+  it('不传 tabs / 只有 1 项 → 不渲染 tab 条', () => {
+    const w = mount(FilmRow, { props: { items, title: 'X' }, global: { plugins: [router] } })
+    expect(w.find('.jc-film-row__tabs').exists()).toBe(false)
+    const w2 = mount(FilmRow, {
+      props: { items, title: 'X', tabs: [{ id: 0, name: '全部' }] },
+      global: { plugins: [router] }
+    })
+    expect(w2.find('.jc-film-row__tabs').exists()).toBe(false)
+  })
+
+  it('点 tab → emit tab-change(id)', async () => {
+    const w = mount(FilmRow, {
+      props: { items, title: '电影', tabs: TABS },
+      global: { plugins: [router] }
+    })
+    await w.findAll('.jc-film-row__tab')[2]!.trigger('click')
+    expect(w.emitted('tab-change')).toEqual([[12]])
+  })
+
+  it('loading → 显示骨架卡、不渲染影片卡', () => {
+    const w = mount(FilmRow, {
+      props: { items: [], title: '电影', tabs: TABS, loading: true },
+      global: { plugins: [router] }
+    })
+    expect(w.findAll('.jc-film-row__item').length).toBeGreaterThan(0)
+    expect(w.findAll('.jc-film-row__item .jc-skeleton-wrap').length).toBeGreaterThan(0)
+    expect(w.findAll('a').length).toBe(0)
+  })
+})

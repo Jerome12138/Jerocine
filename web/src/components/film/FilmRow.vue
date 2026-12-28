@@ -2,7 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Card } from '@/types/film'
 import FilmCard from './FilmCard.vue'
+import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import SectionHeader from '@/components/base/SectionHeader.vue'
+import type { RowTab } from '@/composables/useRowTabs'
 
 interface Props {
   title?: string
@@ -11,13 +13,36 @@ interface Props {
   items: Card[]
   /** key 字段名，默认 id */
   itemKey?: keyof Card
+  /** 子分类 tab（2026-12-28）：空/未传 = 不显示 */
+  tabs?: RowTab[]
+  /** 当前选中 tab id（0 = 全部） */
+  activeTab?: number
+  /** tab 数据加载中 → 显示骨架卡（2026-12-28 懒加载） */
+  loading?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   title: '',
   moreLink: '',
-  itemKey: 'mid'
+  itemKey: 'mid',
+  tabs: () => [],
+  activeTab: 0,
+  loading: false
 })
+
+const emit = defineEmits<{ (e: 'tab-change', id: number): void }>()
+
+/** 加载中的骨架张数 = 当前可见列数向上取整（读 --jc-rail-cols，与真实列数同阶梯） */
+const skelCount = ref(7)
+watch(
+  () => props.loading,
+  (v) => {
+    if (!v) return
+    const raw = getComputedStyle(document.documentElement).getPropertyValue('--jc-rail-cols')
+    const n = Math.ceil(parseFloat(raw) || 7)
+    skelCount.value = Math.max(1, n)
+  }
+)
 
 const scrollEl = ref<HTMLElement | null>(null)
 const viewportEl = ref<HTMLElement | null>(null)
@@ -127,7 +152,28 @@ function getItemKey(item: Card, idx: number): string | number {
       :more-to="moreTo"
       header-class="container-page flex items-end justify-between gap-[var(--jc-space-4)] mb-[var(--jc-space-3)]"
       title-class="jc-film-row__title text-[length:var(--jc-fs-lg)] font-[var(--jc-fw-bold)] text-primary leading-[var(--jc-lh-snug)]"
-    />
+    >
+      <template v-if="props.tabs.length > 1" #tabs>
+        <div
+          class="jc-film-row__tabs"
+          role="tablist"
+          :aria-label="title ? `${title} 子分类` : '子分类'"
+        >
+          <button
+            v-for="t in props.tabs"
+            :key="t.id"
+            type="button"
+            role="tab"
+            class="jc-film-row__tab"
+            :class="t.id === props.activeTab ? 'jc-film-row__tab--active' : ''"
+            :aria-selected="t.id === props.activeTab ? 'true' : 'false'"
+            data-focusable="true"
+            tabindex="0"
+            @click="emit('tab-change', t.id)"
+          >{{ t.name }}</button>
+        </div>
+      </template>
+    </SectionHeader>
 
     <div
       ref="viewportEl"
@@ -145,15 +191,27 @@ function getItemKey(item: Card, idx: number): string | number {
       >
         <!-- 左侧缩进（与页面 gutter 对齐） -->
         <div class="jc-film-row__edge shrink-0" aria-hidden="true" />
-        <div
-          v-for="(item, idx) in items"
-          :key="getItemKey(item, idx)"
-          class="jc-film-row__item shrink-0"
-        >
-          <slot name="item" :item="item" :index="idx">
-            <FilmCard :item="item" :show-title-below="true" />
-          </slot>
-        </div>
+        <!-- tab 懒加载中（2026-12-28）：同一套列宽公式下的骨架卡 -->
+        <template v-if="props.loading">
+          <div
+            v-for="i in skelCount"
+            :key="'sk' + i"
+            class="jc-film-row__item shrink-0"
+          >
+            <BaseSkeleton shape="rect" ratio="3/4" width="100%" />
+          </div>
+        </template>
+        <template v-else>
+          <div
+            v-for="(item, idx) in items"
+            :key="getItemKey(item, idx)"
+            class="jc-film-row__item shrink-0"
+          >
+            <slot name="item" :item="item" :index="idx">
+              <FilmCard :item="item" :show-title-below="true" />
+            </slot>
+          </div>
+        </template>
         <div class="jc-film-row__edge shrink-0" aria-hidden="true" />
       </div>
 
@@ -288,4 +346,43 @@ function getItemKey(item: Card, idx: number): string | number {
   }
 }
 
+/* 行内子分类 tab（2026-12-28）：紧贴标题右侧，前面一条竖线分隔；
+   窄屏横向可滚（不换行），当前项 primary 加粗，其余 secondary。 */
+.jc-film-row__tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--jc-space-4);
+  min-width: 0;
+  padding-left: var(--jc-space-4);
+  border-left: 1px solid var(--jc-border-default);
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+.jc-film-row__tabs::-webkit-scrollbar {
+  display: none;
+}
+.jc-film-row__tab {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: var(--jc-fs-base);
+  line-height: var(--jc-lh-snug);
+  color: var(--jc-text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--jc-dur-fast) var(--jc-ease-standard);
+}
+.jc-film-row__tab:hover {
+  color: var(--jc-text-primary);
+}
+.jc-film-row__tab--active {
+  color: var(--jc-text-primary);
+  font-weight: var(--jc-fw-semibold);
+}
+.jc-film-row__tab:focus-visible {
+  outline: none;
+  box-shadow: var(--jc-shadow-focus-ring);
+  border-radius: var(--jc-radius-sm);
+}
 </style>
