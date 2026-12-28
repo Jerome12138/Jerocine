@@ -117,14 +117,23 @@ const filterGroups = computed<FilterGroup[]>(() => {
   })
 
   // 2. 分类(全部 + nav 一级分类; 隐藏分类天然不在 nav 里)
+  //    只列「在榜影片真实有数据」的分类(filters.pids, pid/cid 并集): 空分类(如采集源里
+  //    一部片都没有的「演员」)与不在豆瓣榜的分类(如「AI漫剧」)天然剔除, 避免选了必然空态。
+  //    当前选中的分类即使不在 pids 里也保留选项(URL 带过来时不静默丢选中)。
+  const boardPids = filters.value?.pids ? new Set(filters.value.pids) : null
+  const pidOptions = navStore.list
+    .filter((c) => !boardPids || boardPids.has(c.id))
+    .map((c) => ({ value: String(c.id), label: c.name }))
+  const curPid = cur('Pid')
+  if (curPid && !pidOptions.some((o) => o.value === curPid)) {
+    const picked = navStore.findById(Number(curPid))
+    pidOptions.push({ value: curPid, label: picked?.name ?? `分类 ${curPid}` })
+  }
   groups.push({
     key: 'Pid',
     title: '分类',
-    options: [
-      { value: '', label: '全部' },
-      ...navStore.list.map((c) => ({ value: String(c.id), label: c.name }))
-    ],
-    current: cur('Pid')
+    options: [{ value: '', label: '全部' }, ...pidOptions],
+    current: curPid
   })
 
   // 3. 年份 / 4. 地区 / 5. 语言(全部 + filters 聚合选项)

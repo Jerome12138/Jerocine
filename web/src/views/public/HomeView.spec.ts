@@ -65,6 +65,17 @@ describe('HomeView 行内子分类 tab', () => {
     expect(rows[2]!.find('.jc-film-row__tabs').exists()).toBe(false)
   })
 
+  it('空分类（hot/latest 都空的行，如「演员」）不占热门榜单 tab', async () => {
+    vi.mocked(filmApi.getHome).mockResolvedValue({
+      ...HOME,
+      categories: [...HOME.categories, { id: 41, pid: 0, name: '演员', children: [] }],
+      rows: [...HOME.rows, { nav: { id: 41, pid: 0, name: '演员' }, hot: [], latest: [] }]
+    } as never)
+    const w = await mountHome()
+    const row = w.findAll('.jc-film-row')[0]!
+    expect(row.findAll('.jc-film-row__tab').map((t) => t.text())).toEqual(['全部', '电影', '电视剧'])
+  })
+
   it('首屏不预拉子分类数据（懒加载）', async () => {
     await mountHome()
     expect(filmApi.getFilms).not.toHaveBeenCalled()

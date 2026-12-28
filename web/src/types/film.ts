@@ -215,12 +215,14 @@ export interface HotBoardOption {
   label: string
 }
 
-/** GET /hotboard/filters 响应: 榜单固定 8 榜, 年份/地区/语言由在榜影片聚合 */
+/** GET /hotboard/filters 响应: 榜单固定 8 榜, 年份/地区/语言/分类由在榜影片聚合 */
 export interface HotBoardFilters {
   boards: HotBoardOption[]
   years: number[]
   areas: string[]
   languages: string[]
+  /** 在榜影片 (pid/cid 并集) 真实命中的分类 id; 缺省时前端不裁剪分类选项 */
+  pids?: number[]
 }
 
 /** GET /hotboard 查询参数(小写, 对齐后端 query) */

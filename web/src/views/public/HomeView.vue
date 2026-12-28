@@ -110,11 +110,11 @@ const rows = computed(() => {
 const ROW_TAB_SIZE = 14 // 与后端首页行条数 pages.Home 一致
 const { stateOf: rowTabState, select: selectRowTab } = useRowTabs()
 
-/** 一级分类（「热门榜单」行的 tab）：全部 + 各顶级分类 */
+/** 一级分类（「热门榜单」行的 tab）：全部 + 有影片的一级分类（空分类如「演员」不占位） */
 const hotRowTabs = computed<RowTab[]>(() => {
-  const cats = state.value.data?.categories ?? []
-  if (cats.length <= 1) return []
-  return [{ id: 0, name: '全部' }, ...cats.map((c) => ({ id: c.id, name: c.name }))]
+  const list = rows.value
+  if (list.length <= 1) return []
+  return [{ id: 0, name: '全部' }, ...list.map((r) => ({ id: r.pid, name: r.title }))]
 })
 
 /** 某分类的子分类（分类行的 tab）：全部 + 该分类的 children；没 children 就不显示 tab */
