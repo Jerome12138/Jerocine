@@ -204,6 +204,7 @@ class AppUpdateFlow(
             latest = latest,
             ignoredVersionCode = prefs.ignoredVersionCode(),
             manual = manual,
+            currentVersionName = currentVersionName(),
         )
         if (!decision.available || latest == null) return false
 

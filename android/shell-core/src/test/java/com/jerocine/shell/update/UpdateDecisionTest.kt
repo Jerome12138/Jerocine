@@ -57,6 +57,75 @@ class UpdateDecisionTest {
         assertFalse(UpdateDecider.decide(1137, null).available)
     }
 
+    // ---- 2026-12-28：版本号 + 构建号一起判 ----
+
+    @Test
+    fun sameCodeButHigherVersionNamePrompts() {
+        // 构建号相同、版本号更大（服务端异常数据 / 手动改过版本号）—— 算新版本
+        val d = UpdateDecider.decide(
+            1137,
+            AppVersion(versionCode = 1137, versionName = "1.2.1", apkUrl = "https://x/a.apk"),
+            currentVersionName = "1.2.0",
+        )
+        assertTrue(d.available)
+    }
+
+    @Test
+    fun higherCodeButLowerVersionNameDoesNotPrompt() {
+        // 版本号更小就不算新版本（不给用户"降级更新"）
+        val d = UpdateDecider.decide(
+            1137,
+            AppVersion(versionCode = 1200, versionName = "1.1.9", apkUrl = "https://x/a.apk"),
+            currentVersionName = "1.2.0",
+        )
+        assertFalse(d.available)
+    }
+
+    @Test
+    fun sameVersionNameFallsBackToCode() {
+        // 版本号相同 → 看构建号
+        val newer = UpdateDecider.decide(
+            1137,
+            AppVersion(versionCode = 1138, versionName = "1.2.0", apkUrl = "https://x/a.apk"),
+            currentVersionName = "1.2.0",
+        )
+        assertTrue(newer.available)
+        val same = UpdateDecider.decide(
+            1137,
+            AppVersion(versionCode = 1137, versionName = "1.2.0", apkUrl = "https://x/a.apk"),
+            currentVersionName = "1.2.0",
+        )
+        assertFalse(same.available)
+    }
+
+    @Test
+    fun unparsableCurrentVersionNameFallsBackToCode() {
+        // 老包 versionName 为空 / 带后缀（解析不了）→ 退回只看构建号
+        val d = UpdateDecider.decide(
+            1137,
+            AppVersion(versionCode = 1138, versionName = "1.2.0", apkUrl = "https://x/a.apk"),
+            currentVersionName = "",
+        )
+        assertTrue(d.available)
+        val d2 = UpdateDecider.decide(
+            1137,
+            AppVersion(versionCode = 1138, versionName = "1.2.0", apkUrl = "https://x/a.apk"),
+            currentVersionName = "1.2.0-debug",
+        )
+        assertTrue(d2.available)
+    }
+
+    @Test
+    fun compareVersionNamesSameAsWeb() {
+        // 与 web compareVersionNames 同口径：缺位按 0、允许 v 前缀、解析不了返回 null
+        assertEquals(0, UpdateDecider.compareVersionNames("1.2", "1.2.0"))
+        assertEquals(-1, UpdateDecider.compareVersionNames("1.1.9", "1.2.0"))
+        assertEquals(1, UpdateDecider.compareVersionNames("1.10.0", "1.9.9"))
+        assertEquals(-1, UpdateDecider.compareVersionNames("v1.0.0", "1.0.1"))
+        assertNull(UpdateDecider.compareVersionNames("abc", "1.2.0"))
+        assertNull(UpdateDecider.compareVersionNames("1.2.0", ""))
+    }
+
     @Test
     fun parsesResponseWithUnknownFieldsIgnored() {
         // `shellPolicy` 字段已从 AppVersion 移除。
