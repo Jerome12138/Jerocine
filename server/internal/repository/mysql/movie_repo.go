@@ -231,20 +231,25 @@ func (r *movieRepo) UpdateDbScore(ctx context.Context, mid int64, dbScore float6
 	})
 }
 
-// syncShadowDbMeta 把 movie（真相源）的 db_id/db_score 同步到 movie_search。
+// syncShadowDbMeta 把 movie（真相源）的 db_score / db_id_src 同步到 movie_search。
 // 只更新不一致的行，按主键 join，代价与批次大小成正比。
+//
+// ⚠ movie_search **没有 db_id 列**（db_id 只在真相源 movie，见 ApplyHot 注释）；
+// 早期版本这里写了 `SET s.db_id = m.db_id` → 每次采集 upsert 后同步都 1054 报错
+// （只记日志，静默失败），首页读 movie_search 的评分因此一直停留在旧值。
 func syncShadowDbMeta(db *gorm.DB, mids []int64) error {
 	if len(mids) == 0 {
 		return nil
 	}
 	return db.Exec(
 		"UPDATE movie_search s JOIN movie m ON m.mid = s.mid "+
-			"SET s.db_id = m.db_id, s.db_score = m.db_score "+
-			"WHERE m.mid IN ? AND (s.db_id <> m.db_id OR s.db_score <> m.db_score)",
+			"SET s.db_score = m.db_score, s.db_id_src = m.db_id_src "+
+			"WHERE m.mid IN ? AND (s.db_score <> m.db_score OR s.db_id_src <> m.db_id_src)",
 		mids).Error
 }
 
 // SetDouban 手工写入豆瓣 id/评分（movie + movie_search 同事务）。
+// db_id 只写 movie（影子表无此列）；movie_search 只同步 db_score / db_id_src。
 func (r *movieRepo) SetDouban(ctx context.Context, mid int64, dbId int64, dbScore float64) error {
 	return dbFrom(ctx, r.db).Transaction(func(tx *gorm.DB) error {
 		mv := map[string]any{"db_id": dbId, "db_id_src": int8(entity.DbIdSrcManual)}
@@ -254,7 +259,8 @@ func (r *movieRepo) SetDouban(ctx context.Context, mid int64, dbId int64, dbScor
 		if err := tx.Model(&entity.Movie{}).Where("mid = ?", mid).UpdateColumns(mv).Error; err != nil {
 			return err
 		}
-		sv := map[string]any{"db_id": dbId}
+		// 注：movie_search 没有 db_id 列（写了会 1054 → 事务回滚、接口报错），只同步评分与来源标记。
+		sv := map[string]any{"db_id_src": int8(entity.DbIdSrcManual)}
 		if dbScore > 0 {
 			sv["db_score"] = dbScore
 		}
