@@ -59,7 +59,6 @@ function epLabel(rec: HistoryRecord): string {
 
     <div class="jc-continue__viewport">
       <div class="jc-continue__scroll" data-focus-zone="rail">
-        <div class="jc-continue__edge" aria-hidden="true" />
         <FilmCard
           v-for="rec in recent"
           :key="rec.id"
@@ -110,10 +109,13 @@ function epLabel(rec: HistoryRecord): string {
   gap: var(--jc-rail-gap);
   overflow-x: auto;
   scroll-snap-type: x mandatory;
-  /* 2026-12-28 修「有时候继续观看的影片太靠左被截断」（本地/云端历史切换 → 列表重渲染后）:
-     mandatory 吸附 + 没有 scroll-padding 时，吸附点按「item start 对齐滚动口左沿」算，会把首部
-     缩进 edge 滚出去（scrollLeft 变 edge）。加 scroll-padding-left = edge，吸附点回到 0。 */
-  scroll-padding-left: var(--jc-rail-edge);
+  /* 2026-12-29 根因修复：首部缩进不能当滚动内容里的占位块。
+     原写法是「滚动区里最前面放一个宽=edge 的占位 div」+ 后面靠 scroll-padding-left 把吸附点
+     推回 0；但 flex 的 gap 会额外加在占位块与首卡之间，吸附点实际按 edge+gap 算，
+     且凹下去靠 scroll-padding 算吸附点本身就不可靠（实测仍会停在把首卡顶到左沿/被裁的位置）。
+     现在把缩进移出滚动区：滚动容器自己 margin-left = edge → 首卡在 scrollLeft=0 时
+     自然与标题对齐，任何吸附点（含浏览器重算）都只会落在 0 / k×(卡宽+间距) 这些整位上。 */
+  margin-left: var(--jc-rail-edge);
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   /* 与 FilmRow 同理: overflow-x:auto 会把 overflow-y 强制算成 auto,
@@ -135,10 +137,11 @@ function epLabel(rec: HistoryRecord): string {
   flex-shrink: 0;
   scroll-snap-align: start;
   /* 与 FilmRow 同一公式（必须逐字一致, 否则首页各横滚行卡片不同宽）:
-     (100% - 1×edge - 可见卡间 gap 道数 × 卡间距) / 列数
-     "只扣 1 个 edge"的原因见 FilmRow 内注释。 */
+     (100% - 可见卡间 gap 道数 × 卡间距) / 列数
+     —— 首部缩进已改到滚动容器 margin-left（不在滚动内容里），
+     所以 100% 已经是「容器宽 - edge」，不再从分子里扣 edge。 */
   width: calc(
-    (100% - var(--jc-rail-edge) - var(--jc-rail-gaps) * var(--jc-rail-gap)) /
+    (100% - var(--jc-rail-gaps) * var(--jc-rail-gap)) /
       var(--jc-rail-cols)
   );
 }

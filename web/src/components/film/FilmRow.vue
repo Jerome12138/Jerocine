@@ -189,8 +189,7 @@ function getItemKey(item: Card, idx: number): string | number {
         class="jc-film-row__scroll flex overflow-x-auto scroll-smooth"
         data-focus-zone="rail"
       >
-        <!-- 左侧缩进（与页面 gutter 对齐） -->
-        <div class="jc-film-row__edge shrink-0" aria-hidden="true" />
+        <!-- （左侧缩进已移到滚动容器自身的 margin-left：不能再当滚动内容里的占位块，见 style 注释） -->
         <!-- tab 懒加载中（2026-12-28）：同一套列宽公式下的骨架卡 -->
         <template v-if="props.loading">
           <div
@@ -247,11 +246,12 @@ function getItemKey(item: Card, idx: number): string | number {
 
 .jc-film-row__scroll {
   scroll-snap-type: x mandatory;
-  /* 2026-12-28 修「有时候继续观看的影片太靠左被截断」（本地/云端历史切换后列表重渲染）:
-     mandatory 吸附没有 scroll-padding 时，吸附点按「item start 对齐滚动口左沿」算 →
-     把首部缩进 edge 滚出去（scrollLeft 变 edge），首卡贴到左沿/被裁。
-     加 scroll-padding-left = edge，吸附点回到 scrollLeft 0。 */
-  scroll-padding-left: var(--jc-rail-edge);
+  /* 2026-12-29 根因修复（同 ContinueWatchingRow）：首部缩进不能在滚动内容里。
+     之前用「滚动区第一个 div 宽=edge」+ scroll-padding-left=edge；但 flex 的 gap 也加在
+     占位块与首卡之间（吸附点实际按 edge+gap 算），且靠 scroll-padding 算吸附点不可靠
+     （实测仍会停在把首卡顶到左沿的位置）。改成滚动容器 margin-left = edge：
+     首部缩进永远在滚动区外，scrollLeft=0 就是正确对齐，任何重算吸附都只会落到整位。 */
+  margin-left: var(--jc-rail-edge);
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   gap: var(--jc-rail-gap);
@@ -272,19 +272,14 @@ function getItemKey(item: Card, idx: number): string | number {
 .jc-film-row__item {
   scroll-snap-align: start;
   /* 列宽基准 = 滚动容器宽度(100%), 不用 100vw。
-     公式 = (100% - 1×edge - 可见卡间 gap 道数 × 卡间距) / 列数
+     公式 = (100% - 可见卡间 gap 道数 × 卡间距) / 列数
+     —— 首部缩进已移到滚动容器 margin-left（不在滚动内容里），
+     100% 已经是「容器宽 - edge」，不再从分子里扣 edge。
 
-     为什么只扣 1 个 edge（而非左右各一个）:
-       初始 scrollLeft=0 时视口内只有"左侧 edge 占位", 右侧没有东西占位,
-       可用宽 = 100% - edge。要让末尾正好露出列数的小数部分 f,
-       即 (m+f)×c + m×gap = 100% - edge（m=整数部分, m 也正好是可见卡间的 gap 道数）。
-       早期误扣 2×edge, 实际露出变成 edge + f×c —— 多出一个 gutter, 且该 gutter 是固定
-       px 而卡片宽随屏宽变化, 于是"露出比例"看起来在 0.3~0.5 张之间飘。已修正。
-
-     整数档(列数=6)时 6×c + 5×gap = 100% - edge, 第 6 张右边缘正好落在视口右边界,
-       即一行恰好 6 张完整卡片。 */
+     （旧版写法的来历，仅作记录：以前首部缩进是滚动内容里的占位 div，所以当时要从
+     分子里扣 1 个 edge；还曾误扣 2 个 edge 导致末尾露出比例飘，已修正。） */
   width: calc(
-    (100% - var(--jc-rail-edge) - var(--jc-rail-gaps) * var(--jc-rail-gap)) /
+    (100% - var(--jc-rail-gaps) * var(--jc-rail-gap)) /
       var(--jc-rail-cols)
   );
 }

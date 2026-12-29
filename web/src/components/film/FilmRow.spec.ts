@@ -125,11 +125,16 @@ describe('FilmRow tab 字号 / 移动端隐藏', () => {
   })
 })
 
-describe('FilmRow 吸附轨 scroll-padding（2026-12-28 修首卡太靠左被裁）', () => {
-  it('滚动容器有 scroll-padding-left: var(--jc-rail-edge)，与 ContinueWatchingRow 同款', () => {
+describe('FilmRow 吸附轨首部缩进（2026-12-29 根因修：缩进移出滚动内容）', () => {
+  it('滚动容器用 margin-left: var(--jc-rail-edge)，不再用 scroll-padding / 内容内占位块', () => {
     const block = SRC.match(/\.jc-film-row__scroll\s*\{[^}]*\}/)?.[0] ?? ''
     expect(block).toMatch(/scroll-snap-type:\s*x mandatory/)
-    expect(block).toMatch(/scroll-padding-left:\s*var\(--jc-rail-edge\)/)
+    expect(block).toMatch(/margin-left:\s*var\(--jc-rail-edge\)/)
+    expect(SRC).not.toMatch(/scroll-padding-left\s*:/)
+    // 模板里不再有首部占位块（尾部占位块保留, 末尾能滑到左侧对齐）
+    const tpl = SRC.slice(SRC.indexOf('<template>'), SRC.indexOf('<style'))
+    expect(tpl).not.toMatch(/jc-film-row__edge[^>]*\/>\s*(<!--|\s*<template)/)
+    expect(tpl).toMatch(/jc-film-row__edge shrink-0/)
   })
 
   it('行标题移动端 fs-md，md 及以上 fs-lg（2026-12-28 用户：移动端大标题小一档）', () => {
