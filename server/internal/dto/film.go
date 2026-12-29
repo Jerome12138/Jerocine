@@ -111,6 +111,9 @@ type PlaySource struct {
 	// Resolution 主分辨率(2026-12-25): 近 30 天 app 测速样本里出现最多的分辨率(如 1920x1080);
 	// 空/缺省 = 无样本/未解析到（源列表展示用）。
 	Resolution string `json:"resolution,omitempty"`
+	// Label 采集源标签(2026-12-29): 后台采集源页维护的线路说明（如「高清」「播放快/高清」）;
+	// 空/缺省 = 未填。端侧要展示时直接用（服务端先下发）。
+	Label string `json:"label,omitempty"`
 }
 
 func toEpisodes(eps []entity.Episode, epids []string) []Episode {

@@ -205,10 +205,8 @@ export interface CollectSource {
   uri: string
   /** 站点网址(可选, 后台展示/点名称跳转用) */
   siteUrl?: string
-  /** 标签（ncat 等外部站对源线路的标记，如「蓝光3」；后台可编辑，后续供 web/安卓展示） */
+  /** 标签（线路说明，如「高清」「播放快/高清」「香港加速」；后台可编辑，公开接口 sources[].label 已下发） */
   label?: string
-  /** 副标签（如「高清」「播放快/高清」「香港加速」） */
-  subLabel?: string
   /** 接口返回类型 0=json 1=xml */
   resultModel: CollectResultModel
   /** 站点等级 0=主站 1=附属 */

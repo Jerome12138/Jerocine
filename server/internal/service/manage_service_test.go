@@ -336,31 +336,28 @@ func (f *fakeSourceUpsertRepo) Upsert(_ context.Context, s *entity.CollectSource
 	return nil
 }
 
-// TestUpsertSource_LabelTrimAndLimit: 标签/副标签首尾空白裁掉后透传; 超 32 字返回
+// TestUpsertSource_LabelTrimAndLimit: 标签首尾空白裁掉后透传; 超 32 字返回
 // ErrSourceLabelTooLong(列宽 VARCHAR(32), 不拦住会变成 MySQL 1406 的 500)。
 func TestUpsertSource_LabelTrimAndLimit(t *testing.T) {
 	repo := &fakeSourceUpsertRepo{}
 	ms := &ManageService{sources: repo}
 	ctx := context.Background()
 
-	src := &entity.CollectSource{Id: "src_yz", Name: "优质", Uri: "https://a/x", Label: " 蓝光3 ", SubLabel: " 高清 "}
+	src := &entity.CollectSource{Id: "src_yz", Name: "优质", Uri: "https://a/x", Label: " 高清 "}
 	if err := ms.UpsertSource(ctx, src); err != nil {
 		t.Fatalf("合法标签不应报错: %v", err)
 	}
-	if repo.last == nil || repo.last.Label != "蓝光3" || repo.last.SubLabel != "高清" {
+	if repo.last == nil || repo.last.Label != "高清" {
 		t.Fatalf("标签应 trim 后透传: %+v", repo.last)
 	}
 
 	ok32 := strings.Repeat("蓝", 32)
-	if err := ms.UpsertSource(ctx, &entity.CollectSource{Id: "src_yz", Name: "n", Uri: "https://a/x", Label: ok32, SubLabel: ok32}); err != nil {
+	if err := ms.UpsertSource(ctx, &entity.CollectSource{Id: "src_yz", Name: "n", Uri: "https://a/x", Label: ok32}); err != nil {
 		t.Fatalf("32 字应允许: %v", err)
 	}
 	bad33 := strings.Repeat("蓝", 33)
 	if err := ms.UpsertSource(ctx, &entity.CollectSource{Id: "src_yz", Name: "n", Uri: "https://a/x", Label: bad33}); !errors.Is(err, domain.ErrSourceLabelTooLong) {
 		t.Fatalf("标签 33 字应拒, got %v", err)
-	}
-	if err := ms.UpsertSource(ctx, &entity.CollectSource{Id: "src_yz", Name: "n", Uri: "https://a/x", SubLabel: bad33}); !errors.Is(err, domain.ErrSourceLabelTooLong) {
-		t.Fatalf("副标签 33 字应拒, got %v", err)
 	}
 }
 

@@ -434,7 +434,7 @@ func (h *Handlers) Play(c *gin.Context) {
 	}, 120)
 }
 
-// applySourceMeta 给 sources[] 挂采集源质量画像（2026-12-25）：tier（质量档位）+ resolution（主分辨率）。
+// applySourceMeta 给 sources[] 挂采集源画像：tier（质量档位）+ resolution（主分辨率）+ label（标签）。
 // sources[].id 形如「采集源id:playFrom」（见 dto.toSources），按 ':' 前段去 SourceMetaMap 查。
 // Manage 缺失 / 无样本 → 全部不挂（Tier 空 = 未评，Resolution 空 = 未知，客户端不收紧）。
 func (h *Handlers) applySourceMeta(ctx context.Context, sources []dto.PlaySource) {
@@ -453,6 +453,7 @@ func (h *Handlers) applySourceMeta(ctx context.Context, sources []dto.PlaySource
 		if m, ok := meta[sid]; ok {
 			sources[i].Tier = m.Tier
 			sources[i].Resolution = m.Resolution
+			sources[i].Label = m.Label
 		}
 	}
 }

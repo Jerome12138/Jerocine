@@ -160,6 +160,49 @@ func TestListHealthFillsTierAndResolution(t *testing.T) {
 	}
 }
 
+// fakeLabelSources 返回带标签的采集源（验证 SourceMetaMap 的 label 来自 collect_source）。
+type fakeLabelSources struct{ list []entity.CollectSource }
+
+func (f *fakeLabelSources) List(context.Context, bool) ([]entity.CollectSource, error) {
+	return f.list, nil
+}
+func (f *fakeLabelSources) Get(context.Context, string) (*entity.CollectSource, error) { return nil, nil }
+func (f *fakeLabelSources) ExistsByUri(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+func (f *fakeLabelSources) Upsert(context.Context, *entity.CollectSource) error { return nil }
+func (f *fakeLabelSources) Delete(context.Context, string) error                { return nil }
+
+// TestSourceMetaMapIncludesLabel 公开 sources[].label 的数据来源: 标签取自 collect_source,
+// 没有播放侧样本的源也要带 label; tier / 分辨率仍只在有样本时出现（无样本不挂）。
+func TestSourceMetaMapIncludesLabel(t *testing.T) {
+	repo := &p90Repo{p90: []entity.SourceSpeedP90{{SourceId: "src_a", P90Ms: 1200, Samples: 9}}}
+	svc := &ManageService{
+		sources: &fakeLabelSources{list: []entity.CollectSource{
+			{Id: "src_a", Name: "A", Label: "播放快/高清"},
+			{Id: "src_b", Name: "B", Label: "高清"},
+			{Id: "src_c", Name: "C"}, // 未填标签
+		}},
+		speedSamples: repo,
+	}
+	m := svc.SourceMetaMap(context.Background())
+	if m["src_a"].Label != "播放快/高清" {
+		t.Fatalf("src_a label=%q", m["src_a"].Label)
+	}
+	if m["src_a"].Tier == "" {
+		t.Fatal("src_a 有样本应挂 tier")
+	}
+	if m["src_b"].Label != "高清" {
+		t.Fatalf("src_b 无样本也要有 label: %+v", m["src_b"])
+	}
+	if m["src_b"].Tier != "" || m["src_b"].Resolution != "" {
+		t.Fatalf("src_b 无样本不应挂 tier/分辨率: %+v", m["src_b"])
+	}
+	if _, ok := m["src_c"]; ok {
+		t.Fatalf("无标签无样本的源不应进表: %+v", m["src_c"])
+	}
+}
+
 // TestListHealthFillsP90 健康列表面板把仓储算好的 P90 映射到对应源。
 func TestListHealthFillsP90(t *testing.T) {
 	repo := &p90Repo{p90: []entity.SourceSpeedP90{

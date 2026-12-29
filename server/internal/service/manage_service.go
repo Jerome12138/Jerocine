@@ -31,7 +31,7 @@ var collectSourceIDRe = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
 // siteURLRe 站点网址规则(选填): http/https 绝对 URL。
 var siteURLRe = regexp.MustCompile(`^https?://\S+$`)
 
-// sourceLabelMaxLen 采集源标签/副标签最大字数（与 collect_source.label VARCHAR(32) 对齐）。
+// sourceLabelMaxLen 采集源标签最大字数（与 collect_source.label VARCHAR(32) 对齐）。
 const sourceLabelMaxLen = 32
 
 // ManageService 后台 CRUD 编排(瘦层: 委派仓储 + 缓存失效)。
@@ -510,10 +510,9 @@ func (s *ManageService) UpsertSource(ctx context.Context, src *entity.CollectSou
 	if src.SiteUrl != "" && !siteURLRe.MatchString(src.SiteUrl) {
 		return domain.ErrInvalidSourceID // 站点网址选填, 填了必须是 http(s):// URL
 	}
-	// 标签/副标签（2026-12-29）: 列宽 VARCHAR(32), 超长直接拒（否则 MySQL 严格模式报 1406 变成 500）
+	// 标签（2026-12-29）: 列宽 VARCHAR(32), 超长直接拒（否则 MySQL 严格模式报 1406 变成 500）
 	src.Label = strings.TrimSpace(src.Label)
-	src.SubLabel = strings.TrimSpace(src.SubLabel)
-	if runeLen(src.Label) > sourceLabelMaxLen || runeLen(src.SubLabel) > sourceLabelMaxLen {
+	if runeLen(src.Label) > sourceLabelMaxLen {
 		return domain.ErrSourceLabelTooLong
 	}
 	dup, err := s.sources.ExistsByUri(ctx, src.Uri, src.Id)
@@ -800,22 +799,34 @@ func (s *ManageService) speedSummary(ctx context.Context) sourceSpeedSummary {
 	return out
 }
 
-// SourceMeta 单源质量画像（2026-12-25）：公开接口 sources[] 用（tier + 主分辨率）。
+// SourceMeta 单源画像（2026-12-25 质量档位 + 2026-12-29 标签）：公开接口 sources[] 用。
 type SourceMeta struct {
 	Tier       string
 	Resolution string
+	// Label 采集源标签（如「高清」「播放快/高清」）: 后台采集源页维护, 端侧要展示时直接用。
+	Label string
 }
 
-// SourceMetaMap 采集源 id → 质量画像（近 30 天播放侧样本；没有样本的源不出现在表里）。
-// 供公开接口给每部片子的 sources[] 挂 tier / resolution（web/安卓统一消费）。
+// SourceMetaMap 采集源 id → 画像（标签 + 近 30 天播放侧样本的 tier / 主分辨率）。
+// 供公开接口给每部片子的 sources[] 挂 label / tier / resolution（web/安卓统一消费）。
+// 标签来自 collect_source（没样本也有）; tier / 分辨率只有近 30 天有播放侧样本的源才有。
 func (s *ManageService) SourceMetaMap(ctx context.Context) map[string]SourceMeta {
 	sum := s.speedSummary(ctx)
 	out := make(map[string]SourceMeta, len(sum.p90))
-	for id, p90 := range sum.p90 {
-		out[id] = SourceMeta{
-			Tier:       sourceTierOf(p90, sum.samples[id], sum.domRes[id]),
-			Resolution: sum.domRes[id],
+	if s.sources != nil {
+		if srcs, err := s.sources.List(ctx, false); err == nil {
+			for _, src := range srcs {
+				if src.Label != "" {
+					out[src.Id] = SourceMeta{Label: src.Label}
+				}
+			}
 		}
+	}
+	for id, p90 := range sum.p90 {
+		m := out[id]
+		m.Tier = sourceTierOf(p90, sum.samples[id], sum.domRes[id])
+		m.Resolution = sum.domRes[id]
+		out[id] = m
 	}
 	return out
 }

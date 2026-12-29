@@ -27,8 +27,8 @@ var (
 	ErrMasterUndeletable = errors.New("主站不可删除，请先将其等级改为附属")
 	// ErrSourceDisabled 对已停用的源触发采集(StartCollect 400)。
 	ErrSourceDisabled = errors.New("该源已停用，请先启用后再采集")
-	// ErrSourceLabelTooLong 采集源标签超长: 标签/副标签列宽 32 字(UpsertSource 400)。
-	ErrSourceLabelTooLong = errors.New("标签/副标签最长各 32 字")
+	// ErrSourceLabelTooLong 采集源标签超长: 标签列宽 32 字(UpsertSource 400)。
+	ErrSourceLabelTooLong = errors.New("标签最长 32 字")
 	// ---- 采集任务控制 ----
 	// ErrJobNotFound 暂停/继续/取消的目标任务不存在(已被 GC / 从未启动 / 已结束)。
 	ErrJobNotFound = errors.New("采集任务不存在或已结束，请刷新")

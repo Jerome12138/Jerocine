@@ -10,7 +10,7 @@ import (
 	"server/internal/domain/entity"
 )
 
-// TestSourceRepoUpsert_UpdatesLabel 锁住采集源 upsert 的更新列: 标签/副标签必须在
+// TestSourceRepoUpsert_UpdatesLabel 锁住采集源 upsert 的更新列: 标签必须在
 // ON DUPLICATE KEY UPDATE 里（否则后台编辑保存后标签不生效）; 而 grade_score / created_at
 // 属于服务端管辖字段, 不得进更新列（编辑/启停会把人工优先级静默清零）。
 func TestSourceRepoUpsert_UpdatesLabel(t *testing.T) {
@@ -21,7 +21,7 @@ func TestSourceRepoUpsert_UpdatesLabel(t *testing.T) {
 	mock.ExpectCommit()
 
 	src := &entity.CollectSource{Id: "src_yz", Name: "优质", Uri: "https://api.yzzy-api.com/inc/apijson.php",
-		Label: "蓝光3", SubLabel: "高清"}
+		Label: "高清"}
 	if err := repo.Upsert(context.Background(), src); err != nil {
 		t.Fatalf("upsert: %v", err)
 	}
@@ -31,10 +31,8 @@ func TestSourceRepoUpsert_UpdatesLabel(t *testing.T) {
 		t.Fatalf("期望走 ON DUPLICATE KEY UPDATE: %s", sql)
 	}
 	update := sql[idx:]
-	for _, col := range []string{"label", "sub_label"} {
-		if !strings.Contains(update, col) {
-			t.Fatalf("更新子句缺 %s: %s", col, update)
-		}
+	if !strings.Contains(update, "label") {
+		t.Fatalf("更新子句缺 label: %s", update)
 	}
 	for _, banned := range []string{"grade_score", "created_at"} {
 		if strings.Contains(update, banned) {
