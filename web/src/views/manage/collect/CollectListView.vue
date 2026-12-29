@@ -79,28 +79,36 @@ const badges = computed<Record<string, Badge>>(() => {
   return m
 })
 
-// 健康度汇总
+// 健康度汇总（按列表行遍历: health 里可能有已删源的幽灵条目, 不能按 health 键数;
+// 另外「已停采」= 健康检查自动停采(suppressed/down), 手动停用(state=1) 是另一档「停用」）
 const healthSummary = computed(() => {
   let healthy = 0
   let degraded = 0
   let down = 0
-  for (const id in health) {
-    const h = health[id]
-    if (!h) continue
+  let untested = 0
+  for (const r of rows.value) {
+    const h = health[r.id]
+    if (!h) {
+      untested++
+      continue
+    }
     if (h.suppressed || h.status === 'down') down++
     else if (h.status === 'degraded') degraded++
     else if (h.status === 'healthy') healthy++
+    else untested++
   }
-  const untested = rows.value.length - (healthy + degraded + down)
-  return { healthy, degraded, down, untested: untested > 0 ? untested : 0 }
+  const disabled = rows.value.filter((r) => !r.state).length
+  return { healthy, degraded, down, untested, disabled }
 })
 
 // ---- 健康状态筛选（2026-12-18：原页头「健康/降级/已停采/未测」汇总挪进表格工具栏，做成可点的筛选 chip）----
-type HealthFilter = 'all' | 'healthy' | 'degraded' | 'down' | 'untested'
+// disabled 档（2026-12-29 新增）: 手动停用的源（state=1）—— 被自动停采的源停用后也在这一档,
+// 因为它可能又被巡检测通（suppressed 清零）而掉出「已停采」。
+type HealthFilter = 'all' | 'healthy' | 'degraded' | 'down' | 'untested' | 'disabled'
 const healthFilter = ref<HealthFilter>('all')
 
 /** 单源健康档（与 healthSummary 同口径：suppressed/down → 已停采；无记录 → 未测） */
-function healthStateOf(id: string): Exclude<HealthFilter, 'all'> {
+function healthStateOf(id: string): Exclude<HealthFilter, 'all' | 'disabled'> {
   const h = health[id]
   if (!h) return 'untested'
   if (h.suppressed || h.status === 'down') return 'down'
@@ -119,6 +127,7 @@ const healthTabs = computed<TabItem<HealthFilter>[]>(() => {
   add('healthy', '健康', s.healthy)
   add('degraded', '降级', s.degraded)
   add('down', '已停采', s.down)
+  add('disabled', '停用', s.disabled)
   add('untested', '未测', s.untested)
   return tabs
 })
@@ -143,7 +152,9 @@ const displayRows = computed<CollectSource[]>(() => {
   const base =
     healthFilter.value === 'all'
       ? rows.value
-      : rows.value.filter((r) => healthStateOf(r.id) === healthFilter.value)
+      : healthFilter.value === 'disabled'
+        ? rows.value.filter((r) => !r.state)
+        : rows.value.filter((r) => healthStateOf(r.id) === healthFilter.value)
   if (sortMode.value === 'default') return base
   const rank = (id: string): number => {
     const h = health[id]

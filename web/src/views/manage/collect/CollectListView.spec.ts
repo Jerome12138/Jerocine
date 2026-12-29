@@ -159,6 +159,29 @@ describe('CollectListView 采集源列表', () => {
     w.unmount()
   })
 
+  it('筛选 chip 加「停用」: 手动停用(state=1) 的源能在该档找到（健康检查已测通、掉出「已停采」后）', async () => {
+    // 淘片式场景: 手动停用 + 健康 healthy（巡检把它测通了, suppressed 已清零）
+    h.list.mockResolvedValue([
+      row({ id: 'src_a', name: '源A' }),
+      row({ id: 'src_tp', name: '淘片', state: false })
+    ])
+    h.health.mockResolvedValue([
+      healthRow(),
+      healthRow({ id: 'src_tp', name: '淘片', state: false, status: 'healthy', suppressed: false })
+    ])
+    const w = await mountView()
+    expect(w.text()).toMatch(/停用\s*1/)
+    await btn(w, /停用\s*1/)!.trigger('click')
+    await flushPromises()
+    const trs = w.findAll('tbody tr').map((tr) => tr.text())
+    expect(trs.length).toBe(1)
+    expect(trs[0]).toContain('淘片')
+    await btn(w, /全部/)!.trigger('click')
+    await flushPromises()
+    expect(w.findAll('tbody tr').length).toBe(2)
+    w.unmount()
+  })
+
   it('表格默认 fit 高度自适应模式(jc-table--fit) + 派生列经 render 渲染', async () => {
     const w = await mountView()
     // fit 模式: 根 section 挂 jc-table--fit
