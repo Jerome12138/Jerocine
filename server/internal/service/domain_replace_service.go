@@ -72,13 +72,14 @@ func ResolveDomainSource(in string) (DomainSource, string) {
 
 // DomainFetchResult 拉取结果
 type DomainFetchResult struct {
-	Source    string `json:"source"`
-	SourceKey string `json:"sourceKey"`
-	New       int    `json:"new"`
-	Merged    int    `json:"merged"`  // 目标变更、旧行被标 merged 的条数
-	Skipped   int    `json:"skipped"` // 与库内完全一致，跳过
-	Rejected  int    `json:"rejected"`
-	FetchedAt int64  `json:"fetchedAt"`
+	Source      string `json:"source"`
+	SourceKey   string `json:"sourceKey"`
+	New         int    `json:"new"`
+	Merged      int    `json:"merged"`      // 目标变更、旧行被标 merged 的条数
+	Skipped     int    `json:"skipped"`     // 与库内完全一致，跳过
+	AutoSkipped int    `json:"autoSkipped"` // 受影响检查为空 ⇒ 自动标「无需替换」的条数
+	Rejected    int    `json:"rejected"`
+	FetchedAt   int64  `json:"fetchedAt"`
 }
 
 // DomainPreviewResult 影响面预览（**只读**）
@@ -168,20 +169,68 @@ func (s *FilmService) FetchDomainRules(ctx context.Context, sourceURL string) (D
 	for _, r := range rules {
 		dr := domainRuleFromParsed(r, sourceURL, now)
 		// 插入 + 旧行归档在同一事务里：要么一起生效，要么都不生效。
-		created, _, merged, uerr := s.search.InsertDomainRuleWithMerge(ctx, dr)
+		created, id, merged, uerr := s.search.InsertDomainRuleWithMerge(ctx, dr)
 		if uerr != nil {
 			return res, uerr
 		}
 		if !created {
 			// 完全一致 ⇒ 跳过（不写任何字段、不动状态）
 			res.Skipped++
-			continue
+		} else {
+			res.New++
+			res.Merged += int(merged)
 		}
-		res.New++
-		res.Merged += int(merged)
+		// 受影响检查（2026-12-29）：库里没有这个旧域名 ⇒ 直接标「无需替换」，不占人工待处理。
+		// 新增的和库里已存在的 pending 都查一遍（后者可能是上一轮拉取后数据又被替换/清过）。
+		if skipped, serr := s.autoSkipRuleIfNoHit(ctx, id, r.Field, "master", "", r.FromHost); serr == nil && skipped {
+			res.AutoSkipped++
+		}
 	}
 	invalidateDomainStats()
 	return res, nil
+}
+
+// domainAutoSkipNote 受影响检查为空时自动打的状态备注（与人工标「无需替换」可区分）。
+const domainAutoSkipNote = "库内无此旧域名，自动标记无需替换"
+
+// domainRuleHitCount 规则在当前库里的命中行数（只读）。下载/未知字段本库不存 ⇒ 恒 0。
+// 口径与「影响面预览」完全一致（PreviewDomainRule 走的就是这两个 Count）。
+func (s *FilmService) domainRuleHitCount(ctx context.Context, field, scope, sourceCode, fromHost string) (int64, error) {
+	switch field {
+	case macrep.FieldPic:
+		return s.search.CountCoverHost(ctx, fromHost)
+	case macrep.FieldPlay:
+		sites, err := s.search.PlaySiteIDs(ctx, scope != "slave", sourceCode)
+		if err != nil {
+			return 0, err
+		}
+		return s.search.CountPlayHost(ctx, sites, fromHost)
+	}
+	return 0, nil
+}
+
+// autoSkipRuleIfNoHit 受影响检查（2026-12-29 用户要求：拉取后先看有没有受影响的，没有就直接标
+// 「无需替换」，有受影响才留「待处理」）。只动 pending 的规则 —— 已执行/已拒绝/已被取代的
+// 尊重既有结论。返回 true = 这次把它标成了 skipped。
+func (s *FilmService) autoSkipRuleIfNoHit(ctx context.Context, id int64, field, scope, sourceCode, fromHost string) (bool, error) {
+	rule, err := s.search.GetDomainRule(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	if rule.State != "pending" {
+		return false, nil
+	}
+	hits, err := s.domainRuleHitCount(ctx, field, scope, sourceCode, fromHost)
+	if err != nil {
+		return false, err
+	}
+	if hits > 0 {
+		return false, nil
+	}
+	if err := s.search.SetDomainRuleState(ctx, id, "skipped", domainAutoSkipNote); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // 规则统计缓存：全量聚合在规则表变大后会变贵，列表页每 10s 最多算一次；
@@ -563,7 +612,7 @@ func (s *FilmService) UpsertManualDomainRule(ctx context.Context, in DomainManua
 	if tg := fieldTarget(field); tg.Column == "" && !tg.Executable {
 		state, note = "skipped", tg.Note
 	}
-	created, _, _, err := s.search.InsertDomainRuleWithMerge(ctx, repository.DomainRule{
+	created, id, _, err := s.search.InsertDomainRuleWithMerge(ctx, repository.DomainRule{
 		Field: field, FieldLabel: fieldLabel(field), RuleType: ruleTypeOf(field),
 		Scope: scope, SourceCode: code,
 		SourceKey: "manual", SourceURL: "",
@@ -578,6 +627,8 @@ func (s *FilmService) UpsertManualDomainRule(ctx context.Context, in DomainManua
 	if !created {
 		return fmt.Errorf("已存在相同规则（%s %s → %s），如需改目标请编辑那一条", field, from, to)
 	}
+	// 与拉取同一口径：库里没有这个旧域名 ⇒ 直接标「无需替换」（有受影响才留待处理）
+	_, _ = s.autoSkipRuleIfNoHit(ctx, id, field, scope, code, from)
 	invalidateDomainStats()
 	return nil
 }

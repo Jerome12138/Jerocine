@@ -38,7 +38,7 @@ async function pull(key: string): Promise<void> {
     const r = await manageApi.system.fetchDomainRules(key)
     toast(
       'success',
-      `拉取完成：新增 ${r.new}、目标变更 ${r.merged}、一致跳过 ${r.skipped}、拒收 ${r.rejected}`
+      `拉取完成：新增 ${r.new}（其中 ${r.autoSkipped ?? 0} 条无受影响已标无需替换）、目标变更 ${r.merged}、一致跳过 ${r.skipped}、拒收 ${r.rejected}`
     )
     emit('confirm', true)
   } catch (e) {

@@ -1,9 +1,11 @@
 package service
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"server/internal/domain/repository"
 	"server/internal/macrep"
 )
 
@@ -102,5 +104,91 @@ func TestDomainRuleFromParsed_DownFieldSkipped(t *testing.T) {
 	pic := domainRuleFromParsed(macrep.Rule{Field: macrep.FieldPic, FromHost: "a.com", ToHost: "b.com"}, "https://www.lzizy.com/x", 1)
 	if pic.State != "pending" {
 		t.Fatalf("封面应为 pending, got %q", pic.State)
+	}
+}
+
+// ---- 受影响检查（2026-12-29）：库里没有旧域名 ⇒ 自动标「无需替换」，有受影响才留「待处理」 ----
+
+type fakeDomainSearch struct {
+	repository.SearchRepository
+	state    string
+	note     string
+	hits     int64
+	sites    []string
+	queried  bool
+	stateSet int
+}
+
+func (f *fakeDomainSearch) GetDomainRule(_ context.Context, id int64) (*repository.DomainRule, error) {
+	return &repository.DomainRule{ID: id, State: f.state}, nil
+}
+func (f *fakeDomainSearch) SetDomainRuleState(_ context.Context, _ int64, state, note string) error {
+	f.state, f.note = state, note
+	f.stateSet++
+	return nil
+}
+func (f *fakeDomainSearch) CountCoverHost(_ context.Context, _ string) (int64, error) {
+	f.queried = true
+	return f.hits, nil
+}
+func (f *fakeDomainSearch) PlaySiteIDs(_ context.Context, master bool, code string) ([]string, error) {
+	f.queried = true
+	if master {
+		return []string{"src_lz"}, nil
+	}
+	return f.sites, nil
+}
+func (f *fakeDomainSearch) CountPlayHost(_ context.Context, _ []string, _ string) (int64, error) {
+	f.queried = true
+	return f.hits, nil
+}
+
+func TestAutoSkipRuleIfNoHit(t *testing.T) {
+	// 1) 待处理 + 库里没有该旧域名 ⇒ 标 skipped 并写备注
+	fs := &fakeDomainSearch{state: "pending", hits: 0}
+	svc := &FilmService{search: fs}
+	skipped, err := svc.autoSkipRuleIfNoHit(context.Background(), 7, macrep.FieldPic, "master", "", "old.example.com")
+	if err != nil || !skipped {
+		t.Fatalf("0 命中应自动跳过: skipped=%v err=%v", skipped, err)
+	}
+	if fs.state != "skipped" || fs.note != domainAutoSkipNote {
+		t.Fatalf("状态/备注不对: state=%q note=%q", fs.state, fs.note)
+	}
+
+	// 2) 待处理 + 有受影响 ⇒ 保持 pending，不写状态
+	fs = &fakeDomainSearch{state: "pending", hits: 12}
+	svc = &FilmService{search: fs}
+	skipped, err = svc.autoSkipRuleIfNoHit(context.Background(), 7, macrep.FieldPic, "master", "", "old.example.com")
+	if err != nil || skipped || fs.stateSet != 0 {
+		t.Fatalf("有受影响不应跳过: skipped=%v stateSet=%d err=%v", skipped, fs.stateSet, err)
+	}
+
+	// 3) 已执行 / 已拒绝 / 已被取代 / 已跳过 ⇒ 尊重既有结论，连查都不查
+	for _, st := range []string{"applied", "rejected", "merged", "skipped"} {
+		fs = &fakeDomainSearch{state: st, hits: 0}
+		svc = &FilmService{search: fs}
+		skipped, _ = svc.autoSkipRuleIfNoHit(context.Background(), 7, macrep.FieldPic, "master", "", "old.example.com")
+		if skipped || fs.queried || fs.stateSet != 0 {
+			t.Fatalf("状态 %s 不应被复查/改写", st)
+		}
+	}
+
+	// 4) 播放规则同样按命中数判定（主站 / 从站都走 PlaySiteIDs + CountPlayHost）
+	fs = &fakeDomainSearch{state: "pending", hits: 3}
+	svc = &FilmService{search: fs}
+	if skipped, _ = svc.autoSkipRuleIfNoHit(context.Background(), 8, macrep.FieldPlay, "slave", "src_sn", "v.old.com"); skipped {
+		t.Fatal("播放规则有命中不应跳过")
+	}
+	fs = &fakeDomainSearch{state: "pending", hits: 0}
+	svc = &FilmService{search: fs}
+	if skipped, _ = svc.autoSkipRuleIfNoHit(context.Background(), 8, macrep.FieldPlay, "slave", "src_sn", "v.old.com"); !skipped {
+		t.Fatal("播放规则 0 命中应自动跳过")
+	}
+
+	// 5) 下载字段本库不存 ⇒ 命中恒 0（不会被当成"有受影响"）
+	fs = &fakeDomainSearch{state: "pending", hits: 99}
+	svc = &FilmService{search: fs}
+	if n, _ := svc.domainRuleHitCount(context.Background(), macrep.FieldDown, "master", "", "x.com"); n != 0 {
+		t.Fatalf("下载字段命中应恒 0, got %d", n)
 	}
 }

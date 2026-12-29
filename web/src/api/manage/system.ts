@@ -195,6 +195,8 @@ export interface DomainFetchResult {
   merged: number
   /** 与库内完全一致、跳过的条数 */
   skipped: number
+  /** 受影响检查为空、自动标「无需替换」的条数 */
+  autoSkipped?: number
   rejected: number
   fetchedAt: number
 }
