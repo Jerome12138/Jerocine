@@ -38,6 +38,7 @@
 - 边框：`--jc-border-subtle` / `-default` / `-strong` / `-ctrl` / `-ctrl-focus`
 - 状态：`--jc-success(--soft)` / `--jc-warning(--soft)` / `--jc-danger(--soft)` / `--jc-info(--soft)`
 - 强调：`--jc-brand-primary(-hover/-active/-soft)` / `--jc-brand-purple(-soft/-strong)` / `--jc-brand-cyan(-soft/-strong)`
+  · 品牌渐变：`--jc-brand-gradient(-hover)`（紫→青，按钮/徽标用）；`--jc-brand-gradient-logo`（紫→粉，**只给站名字标 LogoMark**）
 - 媒体叠层（两主题同值）：`--jc-text-on-media(-2/-3/-4)` / `--jc-border-on-media(-subtle/-strong)` /
   `--jc-on-media-hover` / `--jc-on-media-active` / `--jc-scrim(-soft/-strong)`
   · **半透明白只有 0.14(hover) / 0.24(active) 两档**；要更实的白底用 `--jc-on-accent`（实心白）/ `--jc-text-on-media(-2/-3/-4 = 1/0.82/0.62/0.45)`。

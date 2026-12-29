@@ -74,6 +74,8 @@
   --jc-brand-cyan: #4ad1e5;
   --jc-brand-gradient: linear-gradient(135deg, #9b49e7 0%, #4ad1e5 100%);
   --jc-brand-gradient-hover: linear-gradient(135deg, #b366f5 0%, #6ee0f0 100%);
+  /* 站名字标（LogoMark）专用渐变：紫 → 粉（2026-12-18 令牌化时被写成紫→紫，渐变丢了，2026-12-29 补回） */
+  --jc-brand-gradient-logo: linear-gradient(135deg, #9b49e7 0%, #ff5cc4 100%);
 
   /* ---------- 主行动色 action（管理端交互主色 = 品牌紫，2026-12-19 回紫；与品牌渐变紫端同源） ----------
    * 承担：主按钮 / 选中态 / 激活态 / 悬停强调条 / 聚焦（focus）。品牌红 --jc-brand-primary 只做前台标识色，
@@ -392,6 +394,7 @@
   --jc-brand-cyan: #0e7490;
   --jc-brand-gradient: linear-gradient(135deg, #7c3aed 0%, #0ea5e9 100%);
   --jc-brand-gradient-hover: linear-gradient(135deg, #6d28d9 0%, #0284c7 100%);
+  --jc-brand-gradient-logo: linear-gradient(135deg, #7c3aed 0%, #ff5cc4 100%);
 
   /* ---------- 主行动色 action（同暗色块：品牌紫） ---------- */
   --jc-action: #7c3aed;
