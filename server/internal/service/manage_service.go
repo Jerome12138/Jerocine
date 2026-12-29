@@ -155,7 +155,7 @@ func (s *ManageService) UploadImage(ctx context.Context, fileName string, data [
 //	    "把 .html 改名成 .apk"。</li>
 //
 // </ol>
-func (s *ManageService) UploadApk(ctx context.Context, fileName string, data []byte) (url string, md5 string, err error) {
+func (s *ManageService) UploadApk(ctx context.Context, fileName string, data []byte) (url string, md5Sum string, err error) {
 	base := path.Base(strings.ReplaceAll(fileName, "\\", "/"))
 	if !strings.HasSuffix(strings.ToLower(base), ".apk") {
 		return "", "", fmt.Errorf("%w: 只接受 .apk 安装包", domain.ErrInvalidArgument)

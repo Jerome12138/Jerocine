@@ -111,19 +111,26 @@ func TestDomainRuleFromParsed_DownFieldSkipped(t *testing.T) {
 
 type fakeDomainSearch struct {
 	repository.SearchRepository
+	rule     repository.DomainRule // GetDomainRule 返回的规则（State 等）
 	state    string
 	note     string
 	hits     int64
-	sites    []string
 	queried  bool
 	stateSet int
+	// 记录 PlaySiteIDs 收到的 (master, code) —— 锁「按规则行自己的 scope/source_code 数命中」
+	lastMaster bool
+	lastCode   string
 }
 
 func (f *fakeDomainSearch) GetDomainRule(_ context.Context, id int64) (*repository.DomainRule, error) {
-	return &repository.DomainRule{ID: id, State: f.state}, nil
+	r := f.rule
+	r.ID = id
+	r.State = f.state
+	return &r, nil
 }
 func (f *fakeDomainSearch) SetDomainRuleState(_ context.Context, _ int64, state, note string) error {
-	f.state, f.note = state, note
+	f.state = state
+	f.note = note
 	f.stateSet++
 	return nil
 }
@@ -133,10 +140,11 @@ func (f *fakeDomainSearch) CountCoverHost(_ context.Context, _ string) (int64, e
 }
 func (f *fakeDomainSearch) PlaySiteIDs(_ context.Context, master bool, code string) ([]string, error) {
 	f.queried = true
+	f.lastMaster, f.lastCode = master, code
 	if master {
 		return []string{"src_lz"}, nil
 	}
-	return f.sites, nil
+	return []string{"src_sn"}, nil
 }
 func (f *fakeDomainSearch) CountPlayHost(_ context.Context, _ []string, _ string) (int64, error) {
 	f.queried = true
@@ -144,10 +152,14 @@ func (f *fakeDomainSearch) CountPlayHost(_ context.Context, _ []string, _ string
 }
 
 func TestAutoSkipRuleIfNoHit(t *testing.T) {
+	ctx := context.Background()
+	picRule := repository.DomainRule{Field: macrep.FieldPic, Scope: "master", FromHost: "old.example.com"}
+	playRule := repository.DomainRule{Field: macrep.FieldPlay, Scope: "master", FromHost: "v.old.com"}
+
 	// 1) 待处理 + 库里没有该旧域名 ⇒ 标 skipped 并写备注
-	fs := &fakeDomainSearch{state: "pending", hits: 0}
+	fs := &fakeDomainSearch{rule: picRule, state: "pending", hits: 0}
 	svc := &FilmService{search: fs}
-	skipped, err := svc.autoSkipRuleIfNoHit(context.Background(), 7, macrep.FieldPic, "master", "", "old.example.com")
+	skipped, err := svc.autoSkipRuleIfNoHit(ctx, 7)
 	if err != nil || !skipped {
 		t.Fatalf("0 命中应自动跳过: skipped=%v err=%v", skipped, err)
 	}
@@ -156,39 +168,61 @@ func TestAutoSkipRuleIfNoHit(t *testing.T) {
 	}
 
 	// 2) 待处理 + 有受影响 ⇒ 保持 pending，不写状态
-	fs = &fakeDomainSearch{state: "pending", hits: 12}
+	fs = &fakeDomainSearch{rule: picRule, state: "pending", hits: 12}
 	svc = &FilmService{search: fs}
-	skipped, err = svc.autoSkipRuleIfNoHit(context.Background(), 7, macrep.FieldPic, "master", "", "old.example.com")
+	skipped, err = svc.autoSkipRuleIfNoHit(ctx, 7)
 	if err != nil || skipped || fs.stateSet != 0 {
 		t.Fatalf("有受影响不应跳过: skipped=%v stateSet=%d err=%v", skipped, fs.stateSet, err)
 	}
 
 	// 3) 已执行 / 已拒绝 / 已被取代 / 已跳过 ⇒ 尊重既有结论，连查都不查
 	for _, st := range []string{"applied", "rejected", "merged", "skipped"} {
-		fs = &fakeDomainSearch{state: st, hits: 0}
+		fs = &fakeDomainSearch{rule: picRule, state: st, hits: 0}
 		svc = &FilmService{search: fs}
-		skipped, _ = svc.autoSkipRuleIfNoHit(context.Background(), 7, macrep.FieldPic, "master", "", "old.example.com")
+		skipped, _ = svc.autoSkipRuleIfNoHit(ctx, 7)
 		if skipped || fs.queried || fs.stateSet != 0 {
 			t.Fatalf("状态 %s 不应被复查/改写", st)
 		}
 	}
 
-	// 4) 播放规则同样按命中数判定（主站 / 从站都走 PlaySiteIDs + CountPlayHost）
-	fs = &fakeDomainSearch{state: "pending", hits: 3}
+	// 4) 播放规则同样按命中数判定
+	fs = &fakeDomainSearch{rule: playRule, state: "pending", hits: 3}
 	svc = &FilmService{search: fs}
-	if skipped, _ = svc.autoSkipRuleIfNoHit(context.Background(), 8, macrep.FieldPlay, "slave", "src_sn", "v.old.com"); skipped {
+	if skipped, _ = svc.autoSkipRuleIfNoHit(ctx, 8); skipped {
 		t.Fatal("播放规则有命中不应跳过")
 	}
-	fs = &fakeDomainSearch{state: "pending", hits: 0}
+	fs = &fakeDomainSearch{rule: playRule, state: "pending", hits: 0}
 	svc = &FilmService{search: fs}
-	if skipped, _ = svc.autoSkipRuleIfNoHit(context.Background(), 8, macrep.FieldPlay, "slave", "src_sn", "v.old.com"); !skipped {
+	if skipped, _ = svc.autoSkipRuleIfNoHit(ctx, 8); !skipped {
 		t.Fatal("播放规则 0 命中应自动跳过")
 	}
 
-	// 5) 下载字段本库不存 ⇒ 命中恒 0（不会被当成"有受影响"）
-	fs = &fakeDomainSearch{state: "pending", hits: 99}
+	// 5) 命中口径必须取**规则行自己**的 scope/source_code（2026-12-29 审查）：
+	//    拉取时 created=false 命中的可能是人工录入的从站规则 —— 按公告的 master/"" 去数会把
+	//    一条其实有命中的从站规则错标成「无需替换」。
+	slaveRule := repository.DomainRule{
+		Field: macrep.FieldPlay, Scope: "slave", SourceCode: "src_sn", FromHost: "v.old.com",
+	}
+	fs = &fakeDomainSearch{rule: slaveRule, state: "pending", hits: 0}
 	svc = &FilmService{search: fs}
-	if n, _ := svc.domainRuleHitCount(context.Background(), macrep.FieldDown, "master", "", "x.com"); n != 0 {
+	if _, _ = svc.autoSkipRuleIfNoHit(ctx, 9); fs.lastMaster || fs.lastCode != "src_sn" {
+		t.Fatalf("应按规则自己的从站口径数命中: master=%v code=%q", fs.lastMaster, fs.lastCode)
+	}
+	// scope 为空的历史行按主站（与 toDomainRuleView 同口径）
+	fs = &fakeDomainSearch{rule: repository.DomainRule{Field: macrep.FieldPlay, FromHost: "v.old.com"},
+		state: "pending", hits: 1}
+	svc = &FilmService{search: fs}
+	if _, _ = svc.autoSkipRuleIfNoHit(ctx, 10); !fs.lastMaster {
+		t.Fatal("scope 为空应按主站口径")
+	}
+
+	// 6) 下载字段本库不存 ⇒ 命中恒 0（不会被当成"有受影响"）
+	fs = &fakeDomainSearch{rule: repository.DomainRule{Field: macrep.FieldDown, FromHost: "x.com"}, state: "pending", hits: 99}
+	svc = &FilmService{search: fs}
+	if skipped, _ = svc.autoSkipRuleIfNoHit(ctx, 11); !skipped {
+		t.Fatal("下载字段命中恒 0 ⇒ 应自动跳过")
+	}
+	if n, _ := svc.domainRuleHitCount(ctx, macrep.FieldDown, "master", "", "x.com"); n != 0 {
 		t.Fatalf("下载字段命中应恒 0, got %d", n)
 	}
 }

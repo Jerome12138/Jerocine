@@ -182,7 +182,7 @@ func (s *FilmService) FetchDomainRules(ctx context.Context, sourceURL string) (D
 		}
 		// 受影响检查（2026-12-29）：库里没有这个旧域名 ⇒ 直接标「无需替换」，不占人工待处理。
 		// 新增的和库里已存在的 pending 都查一遍（后者可能是上一轮拉取后数据又被替换/清过）。
-		if skipped, serr := s.autoSkipRuleIfNoHit(ctx, id, r.Field, "master", "", r.FromHost); serr == nil && skipped {
+		if skipped, serr := s.autoSkipRuleIfNoHit(ctx, id); serr == nil && skipped {
 			res.AutoSkipped++
 		}
 	}
@@ -212,7 +212,12 @@ func (s *FilmService) domainRuleHitCount(ctx context.Context, field, scope, sour
 // autoSkipRuleIfNoHit 受影响检查（2026-12-29 用户要求：拉取后先看有没有受影响的，没有就直接标
 // 「无需替换」，有受影响才留「待处理」）。只动 pending 的规则 —— 已执行/已拒绝/已被取代的
 // 尊重既有结论。返回 true = 这次把它标成了 skipped。
-func (s *FilmService) autoSkipRuleIfNoHit(ctx context.Context, id int64, field, scope, sourceCode, fromHost string) (bool, error) {
+//
+// 命中口径一律取**规则行自己的** field/scope/source_code/from_host（不从调用方传）：
+// 拉取时 created=false 分支命中的是库里已存在的同 (field, from_host, to_host) 行，
+// 它可能是人工录入的从站规则（scope=slave / source_code 非空）—— 若按拉取公告的
+// master/"" 去数，会把一条其实有命中的从站规则错标成「无需替换」。
+func (s *FilmService) autoSkipRuleIfNoHit(ctx context.Context, id int64) (bool, error) {
 	rule, err := s.search.GetDomainRule(ctx, id)
 	if err != nil {
 		return false, err
@@ -220,7 +225,11 @@ func (s *FilmService) autoSkipRuleIfNoHit(ctx context.Context, id int64, field, 
 	if rule.State != "pending" {
 		return false, nil
 	}
-	hits, err := s.domainRuleHitCount(ctx, field, scope, sourceCode, fromHost)
+	scope := rule.Scope
+	if scope == "" {
+		scope = "master" // 历史行/缺省按主站（与 toDomainRuleView 同口径）
+	}
+	hits, err := s.domainRuleHitCount(ctx, rule.Field, scope, rule.SourceCode, rule.FromHost)
 	if err != nil {
 		return false, err
 	}
@@ -628,7 +637,7 @@ func (s *FilmService) UpsertManualDomainRule(ctx context.Context, in DomainManua
 		return fmt.Errorf("已存在相同规则（%s %s → %s），如需改目标请编辑那一条", field, from, to)
 	}
 	// 与拉取同一口径：库里没有这个旧域名 ⇒ 直接标「无需替换」（有受影响才留待处理）
-	_, _ = s.autoSkipRuleIfNoHit(ctx, id, field, scope, code, from)
+	_, _ = s.autoSkipRuleIfNoHit(ctx, id)
 	invalidateDomainStats()
 	return nil
 }
