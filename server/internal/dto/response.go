@@ -83,7 +83,7 @@ func mapStatus(err error) int {
 	case errors.Is(err, domain.ErrInvalidArgument), errors.Is(err, domain.ErrInvalidSourceID),
 		errors.Is(err, domain.ErrInvalidMove), errors.Is(err, domain.ErrCodeInvalid),
 		errors.Is(err, domain.ErrCodeExpired), errors.Is(err, domain.ErrResetTokenInvalid),
-		errors.Is(err, domain.ErrSourceDisabled):
+		errors.Is(err, domain.ErrSourceDisabled), errors.Is(err, domain.ErrSourceLabelTooLong):
 		return http.StatusBadRequest
 	case errors.Is(err, domain.ErrConflict), errors.Is(err, domain.ErrEmailTaken),
 		errors.Is(err, domain.ErrUserNameTaken), errors.Is(err, domain.ErrSourceUriTaken),

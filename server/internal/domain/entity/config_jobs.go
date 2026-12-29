@@ -30,7 +30,12 @@ type CollectSource struct {
 	Name string `gorm:"column:name" json:"name"`
 	Uri  string `gorm:"column:uri" json:"uri"`
 	// SiteUrl 站点网址(可选, 仅后台展示/点名称跳转用), 空 = 未填。
-	SiteUrl      string `gorm:"column:site_url" json:"siteUrl"`
+	SiteUrl string `gorm:"column:site_url" json:"siteUrl"`
+	// Label 标签（2026-12-29）: 外部来源站（ncat 等）对该源线路的标记名, 如「蓝光3」「FF线路」。
+	// SubLabel 副标签: 标签的补充描述, 如「高清」「播放快/高清」「香港加速」。
+	// 后端仅存/透传（后台可编辑）; 后续供 web / 安卓在源列表展示。
+	Label        string `gorm:"column:label" json:"label"`
+	SubLabel     string `gorm:"column:sub_label" json:"subLabel"`
 	ResultModel  int8   `gorm:"column:result_model" json:"resultModel"`
 	Grade        int8   `gorm:"column:grade" json:"grade"`
 	SyncPictures bool   `gorm:"column:sync_pictures" json:"syncPictures"`

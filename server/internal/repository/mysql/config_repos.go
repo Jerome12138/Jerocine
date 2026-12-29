@@ -63,7 +63,7 @@ func (r *sourceRepo) Upsert(ctx context.Context, s *entity.CollectSource) error 
 	return dbFrom(ctx, r.db).Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "id"}},
 		DoUpdates: clause.AssignmentColumns([]string{
-			"name", "uri", "site_url", "result_model", "grade",
+			"name", "uri", "site_url", "label", "sub_label", "result_model", "grade",
 			"sync_pictures", "collect_type", "interval_ms", "state", "updated_at",
 		}),
 	}).Create(s).Error

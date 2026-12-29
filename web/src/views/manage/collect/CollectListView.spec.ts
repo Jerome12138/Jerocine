@@ -464,6 +464,21 @@ describe('CollectListView 表单校验', () => {
     w.unmount()
   })
 
+  it('标签/副标签: 列表渲染 ncat 标记（有才渲染, 空不占位）', async () => {
+    h.list.mockResolvedValue([
+      row({ id: 'src_a', name: '源A', label: '蓝光3', subLabel: '高清' }),
+      row({ id: 'src_b', name: '源B' })
+    ])
+    h.health.mockResolvedValue([healthRow(), healthRow({ id: 'src_b', name: '源B' })])
+    const w = await mountView()
+    const trA = w.findAll('tbody tr').find((tr) => tr.text().includes('源A'))!
+    const trB = w.findAll('tbody tr').find((tr) => tr.text().includes('源B'))!
+    expect(trA.text()).toContain('蓝光3')
+    expect(trA.text()).toContain('高清')
+    expect(trB.text()).not.toContain('蓝光3')
+    w.unmount()
+  })
+
   it('测速列显示主分辨率标签（有才渲染, 空不占位）', async () => {
     h.health.mockResolvedValue([
       healthRow({ dominantResolution: '1920x1080', tier: 'preferred' }),
@@ -475,6 +490,51 @@ describe('CollectListView 表单校验', () => {
     const trB = w.findAll('tbody tr').find((tr) => tr.text().includes('源B'))!
     expect(trA.text()).toContain('1920x1080')
     expect(trB.text()).not.toContain('1920x1080')
+    w.unmount()
+  })
+})
+
+describe('CollectListView 标签/副标签编辑', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    h.list.mockResolvedValue([row({ label: 'LZ线路', subLabel: '标清' })])
+    h.health.mockResolvedValue([])
+    h.confirm.mockResolvedValue(true)
+  })
+
+  it('编辑弹窗回填标签并随 update 提交（首尾空白裁掉）', async () => {
+    const w = await mountView()
+    await btn(w, '编辑')!.trigger('click')
+    await flushPromises()
+    const inputs = w.findAll('input').filter((i) => i.isVisible())
+    // 顺序: 名称 / 采集 URI / 站点网址 / 标签 / 副标签
+    const labelInput = inputs.find((i) => (i.element as HTMLInputElement).placeholder.includes('蓝光3'))!
+    const subInput = inputs.find((i) => (i.element as HTMLInputElement).placeholder === '例如：高清')!
+    expect((labelInput.element as HTMLInputElement).value).toBe('LZ线路')
+    expect((subInput.element as HTMLInputElement).value).toBe('标清')
+    await labelInput.setValue(' 蓝光3 ')
+    await subInput.setValue(' 高清 ')
+    await btn(w, '保存')!.trigger('click')
+    await flushPromises()
+    await flushPromises()
+    expect(h.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'src_a', label: '蓝光3', subLabel: '高清' })
+    )
+    w.unmount()
+  })
+
+  it('标签超 32 字内联报错不提交', async () => {
+    const w = await mountView()
+    await btn(w, '编辑')!.trigger('click')
+    await flushPromises()
+    const inputs = w.findAll('input').filter((i) => i.isVisible())
+    const labelInput = inputs.find((i) => (i.element as HTMLInputElement).placeholder.includes('蓝光3'))!
+    await labelInput.setValue('蓝'.repeat(33))
+    await btn(w, '保存')!.trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('标签/副标签最长各 32 字')
+    expect(h.update).not.toHaveBeenCalled()
     w.unmount()
   })
 })

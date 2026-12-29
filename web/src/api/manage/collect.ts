@@ -11,6 +11,9 @@ interface SourceDTO {
   uri: string
   /** 站点网址(可选) */
   siteUrl?: string
+  /** 标签/副标签（ncat 等外部站对源线路的标记；后台可编辑，后续供 web/安卓展示） */
+  label?: string
+  subLabel?: string
   resultModel: number
   grade: number
   syncPictures: boolean
@@ -26,6 +29,8 @@ const toView = (d: SourceDTO): CollectSource => ({
   name: d.name,
   uri: d.uri,
   siteUrl: d.siteUrl || '',
+  label: d.label || '',
+  subLabel: d.subLabel || '',
   resultModel: d.resultModel as CollectSource['resultModel'],
   grade: d.grade as CollectSource['grade'],
   syncPictures: d.syncPictures,
@@ -40,6 +45,8 @@ const toDTO = (v: CollectSource): SourceDTO => ({
   name: v.name,
   uri: v.uri,
   siteUrl: (v.siteUrl ?? '').trim(),
+  label: (v.label ?? '').trim(),
+  subLabel: (v.subLabel ?? '').trim(),
   resultModel: v.resultModel,
   grade: v.grade,
   syncPictures: v.syncPictures,

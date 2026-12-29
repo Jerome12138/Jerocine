@@ -31,6 +31,9 @@ var collectSourceIDRe = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
 // siteURLRe 站点网址规则(选填): http/https 绝对 URL。
 var siteURLRe = regexp.MustCompile(`^https?://\S+$`)
 
+// sourceLabelMaxLen 采集源标签/副标签最大字数（与 collect_source.label VARCHAR(32) 对齐）。
+const sourceLabelMaxLen = 32
+
 // ManageService 后台 CRUD 编排(瘦层: 委派仓储 + 缓存失效)。
 // 注: cron 实际调度注册、采集源深度校验、手动加片的多源补全 与采集引擎耦合, 留待引擎里程碑接入。
 type ManageService struct {
@@ -506,6 +509,12 @@ func (s *ManageService) UpsertSource(ctx context.Context, src *entity.CollectSou
 	}
 	if src.SiteUrl != "" && !siteURLRe.MatchString(src.SiteUrl) {
 		return domain.ErrInvalidSourceID // 站点网址选填, 填了必须是 http(s):// URL
+	}
+	// 标签/副标签（2026-12-29）: 列宽 VARCHAR(32), 超长直接拒（否则 MySQL 严格模式报 1406 变成 500）
+	src.Label = strings.TrimSpace(src.Label)
+	src.SubLabel = strings.TrimSpace(src.SubLabel)
+	if runeLen(src.Label) > sourceLabelMaxLen || runeLen(src.SubLabel) > sourceLabelMaxLen {
+		return domain.ErrSourceLabelTooLong
 	}
 	dup, err := s.sources.ExistsByUri(ctx, src.Uri, src.Id)
 	if err != nil {

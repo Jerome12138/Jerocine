@@ -304,12 +304,14 @@ const COLLECT_TYPE_OPTIONS = [
   { value: 4, label: '网站' }
 ]
 
-// siteUrl 在 CollectSource 上可选, 表单里恒有值 → 收窄为必有字符串(ManageInput 需要)
-const form = reactive<CollectSource & { siteUrl: string }>({
+// siteUrl/label/subLabel 在 CollectSource 上可选, 表单里恒有值 → 收窄为必有字符串(ManageInput 需要)
+const form = reactive<CollectSource & { siteUrl: string; label: string; subLabel: string }>({
   id: '',
   name: '',
   uri: '',
   siteUrl: '',
+  label: '',
+  subLabel: '',
   resultModel: 0,
   grade: 1,
   syncPictures: false,
@@ -509,6 +511,8 @@ function resetForm(): void {
   form.name = ''
   form.uri = ''
   form.siteUrl = ''
+  form.label = ''
+  form.subLabel = ''
   form.resultModel = 0
   form.grade = 1
   form.syncPictures = false
@@ -530,8 +534,10 @@ function openEdit(row: CollectSource): void {
   editing.value = row
   // 深拷贝，防止表单编辑直接污染列表 row
   Object.assign(form, { ...row })
-  // 旧数据可能无 siteUrl 字段, 归一为字符串
+  // 旧数据可能无 siteUrl / label / subLabel 字段, 归一为字符串
   form.siteUrl = row.siteUrl ?? ''
+  form.label = row.label ?? ''
+  form.subLabel = row.subLabel ?? ''
   formError.value = ''
   dialogOpen.value = true
 }
@@ -570,6 +576,13 @@ async function saveForm(): Promise<boolean> {
     return false
   }
   form.siteUrl = siteUrl
+  // 标签/副标签（ncat 等外部站对源线路的标记）: 去空白后最多 32 字(与后端 sourceLabelMaxLen 对齐)
+  form.label = (form.label ?? '').trim()
+  form.subLabel = (form.subLabel ?? '').trim()
+  if ([...form.label].length > 32 || [...form.subLabel].length > 32) {
+    formError.value = '标签/副标签最长各 32 字'
+    return false
+  }
   // 多主站防护: 服务端不校验 grade=0 唯一, 误设双主站后两个都因主站禁删而卡死
   if (form.grade === 0) {
     const currentMaster = rows.value.find((r) => r.grade === 0 && r.id !== form.id)
@@ -869,6 +882,15 @@ onMounted(() => {
             :title="`打开站点网址: ${row.siteUrl}`"
           >{{ row.name }}</a>
           <span v-else class="font-[var(--jc-fw-medium)] text-primary">{{ row.name }}</span>
+          <BaseTag
+            v-if="row.label"
+            variant="purple"
+            size="xs"
+            :title="`标签（ncat 等外部站对源线路的标记）: ${row.label}${row.subLabel ? ' · ' + row.subLabel : ''}`"
+          >
+            {{ row.label }}
+          </BaseTag>
+          <span v-if="row.subLabel" class="text-xs text-[var(--jc-text-muted)]">{{ row.subLabel }}</span>
           <BaseTag variant="default" size="xs" title="接口返回类型">
             {{ row.resultModel === 0 ? 'JSON' : 'XML' }}
           </BaseTag>
@@ -970,6 +992,15 @@ onMounted(() => {
         hint="可选, 源站官网链接; 填了之后列表里站点名可点击跳转"
       >
         <ManageInput v-model="form.siteUrl" placeholder="https://example.com" />
+      </ManageFormField>
+      <ManageFormField
+        label="标签"
+        hint="外部站（如 ncat）对该源线路的标记, 如「蓝光3」「FF线路」; 最长 32 字, 可留空"
+      >
+        <ManageInput v-model="form.label" placeholder="例如：蓝光3" />
+      </ManageFormField>
+      <ManageFormField label="副标签" hint="标签的补充描述, 如「高清」「播放快/高清」「香港加速」; 最长 32 字">
+        <ManageInput v-model="form.subLabel" placeholder="例如：高清" />
       </ManageFormField>
       <ManageFormField label="返回类型" required>
         <ManageSelect
