@@ -341,8 +341,8 @@ const DEFAULT_INTERVAL = 3000
 // 采集片数 / 标签 / 测速 为派生列, 无对应 CollectSource 字段 —— Column.key 已放宽为 string,
 // 直接声明派生列并用 render 内联渲染(替代旧 sentinel key + #cell 字符串匹配 + as 断言 hack)。
 // 名称列保留 #cell 插槽(富链接内容), 状态列 render 走 StatusTag。
-// 测速 2026-12-29 拆列: 采集延时(服务端打 API) / 播放测速(浏览器直连 CDN) /
-// P90(近 30 天播放侧样本) / 档位(档位 + 主分辨率) —— 原来挤在一列里要横向读 5 个标签。
+// 测速 2026-12-29 拆列: 采集延时(服务端打 API) / 播放测速(最近一次 + 近 30 天 P90 同列) /
+// 档位(档位 + 主分辨率) —— 原来一列挤着 5 个标签。
 const columns: Column<CollectSource>[] = [
   { key: 'name', label: '名称' },
   {
@@ -387,14 +387,22 @@ const columns: Column<CollectSource>[] = [
   {
     key: 'playLat',
     label: '播放测速',
-    width: '100px',
-    render: (row) => latTag(playLatInfo(row.id))
-  },
-  {
-    key: 'p90',
-    label: 'P90',
-    width: '100px',
-    render: (row) => latTag(p90LatInfo(row.id))
+    width: '150px',
+    // 同一列两枚: 最近一次浏览器测播放（playLatencyWeb） + 近 30 天播放侧样本的 P90。
+    // 样本少（≤10 条）时 P90 的最近秩正好取到最大值，看起来会跟「最近一次」一样，属正常。
+    render: (row) => {
+      const last = playLatInfo(row.id)
+      const p90 = p90LatInfo(row.id)
+      if (!last && !p90) return h('span', { class: 'text-muted' }, '—')
+      const children = []
+      if (last) children.push(latTag(last))
+      if (p90) {
+        children.push(
+          h(BaseTag, { variant: p90.variant, size: 'xs', title: p90.title }, () => `P90 ${p90.text}`)
+        )
+      }
+      return h('div', { class: 'flex items-center gap-[var(--jc-space-1)] flex-wrap' }, children)
+    }
   },
   {
     key: 'tier',
@@ -485,7 +493,7 @@ function playLatInfo(id: string): { text: string; variant: LatVariant; title: st
   return {
     text: speedLabel(h.playLatencyWeb),
     variant: speedVariant(h.playLatencyWeb),
-    title: `浏览器端测播放 · 每 5 秒内容下载耗时 · ${when}`
+    title: `最近一次浏览器端测播放 · 每 5 秒内容下载耗时 · ${when}`
   }
 }
 
@@ -498,7 +506,9 @@ function p90LatInfo(id: string): { text: string; variant: LatVariant; title: str
   return {
     text: speedLabel(h.p90Ms),
     variant: speedVariant(h.p90Ms),
-    title: `近30天 ${h.p90Samples} 次播放侧测速的 P90 · 每 5 秒内容下载耗时 · 播放/播放器${res}`
+    title:
+      `近30天 ${h.p90Samples} 次播放侧测速（浏览器测播放 + 安卓播放器测速）的 P90 · 每 5 秒内容下载耗时` +
+      `${h.p90Samples <= 10 ? ' · 样本 ≤10 时 P90 即最大值' : ''}${res}`
   }
 }
 

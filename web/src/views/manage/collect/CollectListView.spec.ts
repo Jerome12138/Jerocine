@@ -459,7 +459,7 @@ describe('CollectListView 表单校验', () => {
     w.unmount()
   })
 
-  it('P90 列: 有样本才渲染, 无样本占位「—」', async () => {
+  it('播放测速列里的 P90: 有样本才渲染, 无样本只有「—」', async () => {
     h.health.mockResolvedValue([
       healthRow({ p90Ms: 980, p90Samples: 12 }),
       healthRow({ id: 'src_b', name: '源B', p90Ms: 0, p90Samples: 0 })
@@ -468,26 +468,30 @@ describe('CollectListView 表单校验', () => {
     const w = await mountView()
     const trA = w.findAll('tbody tr').find((tr) => tr.text().includes('源A'))!
     const trB = w.findAll('tbody tr').find((tr) => tr.text().includes('源B'))!
-    expect(trA.text()).toContain('196ms') // 980ms / 5 = 196ms
-    expect(trB.text()).not.toContain('196ms')
+    expect(trA.text()).toContain('P90 196ms') // 980ms / 5 = 196ms
+    expect(trB.text()).not.toContain('P90')
     w.unmount()
   })
 
-  it('列拆分: 名称/标签/采集片数/采集延时/播放测速/P90/档位/状态/更新时间 各自一列', async () => {
+  it('列拆分: 名称/标签/采集片数/采集延时/播放测速/档位/状态/更新时间 各自一列（P90 与播放测速同列）', async () => {
     h.health.mockResolvedValue([
       healthRow({ latencyMs: 120, playLatencyWeb: 900, p90Ms: 980, p90Samples: 12, tier: 'preferred', dominantResolution: '1920x1080' })
     ])
     h.list.mockResolvedValue([row({ label: '高清' })])
     const w = await mountView()
     const headers = w.findAll('thead th').map((th) => th.text().trim())
-    expect(headers).toEqual(['名称', '标签', '采集片数', '采集延时', '播放测速', 'P90', '档位', '状态', '更新时间', '操作'])
+    expect(headers).toEqual(['名称', '标签', '采集片数', '采集延时', '播放测速', '档位', '状态', '更新时间', '操作'])
     const tr = w.find('tbody tr')
-    // 各测速值落在各自列: 采集 120ms / 播放 180ms(900/5) / P90 196ms(980/5)
+    // 采集 120ms 落「采集延时」列; 播放 180ms(900/5) 与 P90 196ms(980/5) 同在「播放测速」列
     expect(tr.text()).toContain('120ms')
     expect(tr.text()).toContain('180ms')
-    expect(tr.text()).toContain('196ms')
+    expect(tr.text()).toContain('P90 196ms')
     expect(tr.text()).toContain('优选')
     expect(tr.text()).toContain('1920x1080')
+    // 两枚标签在同一个 td 里
+    const tds = tr.findAll('td')
+    const playCell = tds.find((td) => td.text().includes('180ms'))!
+    expect(playCell.text()).toContain('P90 196ms')
     w.unmount()
   })
 
