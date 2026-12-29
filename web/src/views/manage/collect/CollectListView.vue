@@ -79,14 +79,20 @@ const badges = computed<Record<string, Badge>>(() => {
   return m
 })
 
-// 健康度汇总（按列表行遍历: health 里可能有已删源的幽灵条目, 不能按 health 键数;
-// 另外「已停采」= 健康检查自动停采(suppressed/down), 手动停用(state=1) 是另一档「停用」）
+// 健康度汇总（按列表行遍历: health 里可能有已删源的幽灵条目, 不能按 health 键数）
+// 各档互斥、合计 = 全部（2026-12-29）: 「停用」优先 —— 手动停用的源（state=1）一律归「停用」,
+// 不再同时算进「健康」或「已停采」; 它是否被健康检查自动停采看该行「采集片数」列的徽标。
 const healthSummary = computed(() => {
   let healthy = 0
   let degraded = 0
   let down = 0
   let untested = 0
+  let disabled = 0
   for (const r of rows.value) {
+    if (!r.state) {
+      disabled++
+      continue
+    }
     const h = health[r.id]
     if (!h) {
       untested++
@@ -97,7 +103,6 @@ const healthSummary = computed(() => {
     else if (h.status === 'healthy') healthy++
     else untested++
   }
-  const disabled = rows.value.filter((r) => !r.state).length
   return { healthy, degraded, down, untested, disabled }
 })
 
@@ -107,9 +112,10 @@ const healthSummary = computed(() => {
 type HealthFilter = 'all' | 'healthy' | 'degraded' | 'down' | 'untested' | 'disabled'
 const healthFilter = ref<HealthFilter>('all')
 
-/** 单源健康档（与 healthSummary 同口径：suppressed/down → 已停采；无记录 → 未测） */
-function healthStateOf(id: string): Exclude<HealthFilter, 'all' | 'disabled'> {
-  const h = health[id]
+/** 单源档位（与 healthSummary 同口径、互斥: 停用 > 已停采 > 降级 > 健康 > 未测） */
+function healthStateOf(row: CollectSource): Exclude<HealthFilter, 'all'> {
+  if (!row.state) return 'disabled'
+  const h = health[row.id]
   if (!h) return 'untested'
   if (h.suppressed || h.status === 'down') return 'down'
   if (h.status === 'degraded') return 'degraded'
@@ -152,9 +158,7 @@ const displayRows = computed<CollectSource[]>(() => {
   const base =
     healthFilter.value === 'all'
       ? rows.value
-      : healthFilter.value === 'disabled'
-        ? rows.value.filter((r) => !r.state)
-        : rows.value.filter((r) => healthStateOf(r.id) === healthFilter.value)
+      : rows.value.filter((r) => healthStateOf(r) === healthFilter.value)
   if (sortMode.value === 'default') return base
   const rank = (id: string): number => {
     const h = health[id]
@@ -334,11 +338,26 @@ const form = reactive<CollectSource & { siteUrl: string; label: string }>({
 // 新增源默认值: 附属站 + 采集间隔 3000ms
 const DEFAULT_INTERVAL = 3000
 
-// 采集片数 / 测速 为健康度派生列, 无对应 CollectSource 字段 —— Column.key 已放宽为 string,
+// 采集片数 / 标签 / 测速 为派生列, 无对应 CollectSource 字段 —— Column.key 已放宽为 string,
 // 直接声明派生列并用 render 内联渲染(替代旧 sentinel key + #cell 字符串匹配 + as 断言 hack)。
 // 名称列保留 #cell 插槽(富链接内容), 状态列 render 走 StatusTag。
+// 测速 2026-12-29 拆列: 采集延时(服务端打 API) / 播放测速(浏览器直连 CDN) /
+// P90(近 30 天播放侧样本) / 档位(档位 + 主分辨率) —— 原来挤在一列里要横向读 5 个标签。
 const columns: Column<CollectSource>[] = [
   { key: 'name', label: '名称' },
+  {
+    key: 'label',
+    label: '标签',
+    width: '100px',
+    render: (row) =>
+      row.label
+        ? h(
+            BaseTag,
+            { variant: 'purple', size: 'xs', title: `标签（线路说明）: ${row.label}` },
+            () => row.label
+          )
+        : h('span', { class: 'text-muted' }, '—')
+  },
   {
     key: 'collected',
     label: '采集片数',
@@ -360,34 +379,40 @@ const columns: Column<CollectSource>[] = [
     }
   },
   {
-    key: 'health',
-    label: '测速',
-    width: '300px',
+    key: 'apiLat',
+    label: '采集延时',
+    width: '100px',
+    render: (row) => latTag(apiLatInfo(row.id))
+  },
+  {
+    key: 'playLat',
+    label: '播放测速',
+    width: '100px',
+    render: (row) => latTag(playLatInfo(row.id))
+  },
+  {
+    key: 'p90',
+    label: 'P90',
+    width: '100px',
+    render: (row) => latTag(p90LatInfo(row.id))
+  },
+  {
+    key: 'tier',
+    label: '档位',
+    width: '150px',
     render: (row) => {
       const tier = tierInfo(row.id)
-      const p90 = p90LatInfo(row.id)
       const res = resInfo(row.id)
-      const children = [
-        ...(tier
-          ? [h(BaseTag, { variant: tier.variant, size: 'xs', title: tier.title }, () => tier.text)]
-          : []),
-        ...(res
-          ? [h(BaseTag, { variant: 'default', size: 'xs', title: res.title }, () => res.text)]
-          : []),
-        h(
-          BaseTag,
-          { variant: apiLatInfo(row.id).variant, size: 'xs', title: apiLatInfo(row.id).title },
-          () => apiLatInfo(row.id).text
-        ),
-        h(
-          BaseTag,
-          { variant: playLatInfo(row.id).variant, size: 'xs', title: playLatInfo(row.id).title },
-          () => playLatInfo(row.id).text
-        )
-      ]
-      if (p90) {
+      if (!tier && !res) return h('span', { class: 'text-muted' }, '—')
+      const children = []
+      if (tier) {
         children.push(
-          h(BaseTag, { variant: p90.variant, size: 'xs', title: p90.title }, () => p90.text)
+          h(BaseTag, { variant: tier.variant, size: 'xs', title: tier.title }, () => tier.text)
+        )
+      }
+      if (res) {
+        children.push(
+          h(BaseTag, { variant: 'default', size: 'xs', title: res.title }, () => res.text)
         )
       }
       return h('div', { class: 'flex items-center gap-[var(--jc-space-1)] flex-wrap' }, children)
@@ -408,6 +433,12 @@ const columns: Column<CollectSource>[] = [
   }
 ]
 
+// 测速单元格: 有值渲染标签, 无值占位「—」（不再靠「有没有标签」判断列宽）
+function latTag(info: { text: string; variant: LatVariant; title: string } | null) {
+  if (!info || info.text === '—') return h('span', { class: 'text-muted' }, '—')
+  return h(BaseTag, { variant: info.variant, size: 'xs', title: info.title }, () => info.text)
+}
+
 // 采集片数文案: 已采 / 总(目录)
 function collectedText(id: string): string {
   const h = health[id]
@@ -419,21 +450,21 @@ function collectedText(id: string): string {
 type LatVariant = 'success' | 'warning' | 'danger' | 'default'
 
 // 「采集」列: 服务端打采集 API 的延时
-function apiLatInfo(id: string): { text: string; variant: LatVariant; title: string } {
+function apiLatInfo(id: string): { text: string; variant: LatVariant; title: string } | null {
   const h = health[id]
-  if (!h) return { text: '—', variant: 'default', title: '尚未测采集' }
+  if (!h) return null
   const api = h.latencyMs > 0 ? h.latencyMs : 0
   const when = h.apiCheckedAt ? new Date(h.apiCheckedAt).toLocaleString() : ''
   const title = `服务端采集 API 延时 · ${when}`
-  if (h.suppressed || h.status === 'down') return { text: '采·不可达', variant: 'danger', title }
+  if (h.suppressed || h.status === 'down') return { text: '不可达', variant: 'danger', title }
   if (api > 0) {
     return {
-      text: `采${api}ms`,
+      text: `${api}ms`,
       variant: h.status === 'degraded' ? 'warning' : 'success',
       title
     }
   }
-  return { text: '—', variant: 'default', title }
+  return null
 }
 
 // 播放侧测速的显示阈值（2026-12-29 随测速口径重标定）：值是「每 5 秒内容下载耗时 ms」
@@ -447,14 +478,14 @@ function speedVariant(per5sMs: number): LatVariant {
 }
 
 // 「播放」列: 浏览器端直连 CDN 的测播放（每 5 秒内容下载耗时，真实用户网络）
-function playLatInfo(id: string): { text: string; variant: LatVariant; title: string } {
+function playLatInfo(id: string): { text: string; variant: LatVariant; title: string } | null {
   const h = health[id]
-  if (!h || !(h.playLatencyWeb > 0)) return { text: '—', variant: 'default', title: '尚未测播放' }
+  if (!h || !(h.playLatencyWeb > 0)) return null
   const when = h.playCheckedAt ? new Date(h.playCheckedAt).toLocaleString() : ''
   return {
-    text: `▶${speedLabel(h.playLatencyWeb)}`,
+    text: speedLabel(h.playLatencyWeb),
     variant: speedVariant(h.playLatencyWeb),
-    title: `浏览器端测播放 · 每秒内容下载耗时 · ${when}`
+    title: `浏览器端测播放 · 每 5 秒内容下载耗时 · ${when}`
   }
 }
 
@@ -465,9 +496,9 @@ function p90LatInfo(id: string): { text: string; variant: LatVariant; title: str
   if (!h || !(h.p90Samples > 0) || !(h.p90Ms > 0)) return null
   const res = h.dominantResolution ? ` · 主分辨率 ${h.dominantResolution}` : ''
   return {
-    text: `P90 ${speedLabel(h.p90Ms)}`,
+    text: speedLabel(h.p90Ms),
     variant: speedVariant(h.p90Ms),
-    title: `近30天 ${h.p90Samples} 次播放侧测速的 P90 · 每秒内容下载耗时 · 播放/播放器${res}`
+    title: `近30天 ${h.p90Samples} 次播放侧测速的 P90 · 每 5 秒内容下载耗时 · 播放/播放器${res}`
   }
 }
 
@@ -877,7 +908,7 @@ onMounted(() => {
 
     <template #cell="{ row }">
       <!-- 名称列: 名称(有站点网址时可点跳转) + 类型/角色徽标 + URI 副行 -->
-      <!-- (状态/采集片数/测速列已改 Column.render, 不再走插槽) -->
+      <!-- (标签/状态/采集片数/测速各列已改 Column.render, 不再走插槽) -->
       <div class="flex flex-col gap-[var(--jc-space-1)] min-w-0">
         <div class="flex items-center gap-[var(--jc-space-2)] flex-wrap">
           <a
@@ -889,14 +920,6 @@ onMounted(() => {
             :title="`打开站点网址: ${row.siteUrl}`"
           >{{ row.name }}</a>
           <span v-else class="font-[var(--jc-fw-medium)] text-primary">{{ row.name }}</span>
-          <BaseTag
-            v-if="row.label"
-            variant="purple"
-            size="xs"
-            :title="`标签（线路说明）: ${row.label}`"
-          >
-            {{ row.label }}
-          </BaseTag>
           <BaseTag variant="default" size="xs" title="接口返回类型">
             {{ row.resultModel === 0 ? 'JSON' : 'XML' }}
           </BaseTag>

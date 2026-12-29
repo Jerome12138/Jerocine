@@ -170,12 +170,20 @@ describe('CollectListView 采集源列表', () => {
       healthRow({ id: 'src_tp', name: '淘片', state: false, status: 'healthy', suppressed: false })
     ])
     const w = await mountView()
+    // 各档互斥: 停用优先 —— 淘片算「停用」, 不再同时算进「健康」
     expect(w.text()).toMatch(/停用\s*1/)
+    expect(w.text()).toMatch(/健康\s*1/)
     await btn(w, /停用\s*1/)!.trigger('click')
     await flushPromises()
     const trs = w.findAll('tbody tr').map((tr) => tr.text())
     expect(trs.length).toBe(1)
     expect(trs[0]).toContain('淘片')
+    // 「健康」档里只有启用中的源A, 不含停用的淘片
+    await btn(w, /健康\s*1/)!.trigger('click')
+    await flushPromises()
+    const healthyRows = w.findAll('tbody tr').map((tr) => tr.text())
+    expect(healthyRows.length).toBe(1)
+    expect(healthyRows[0]).toContain('源A')
     await btn(w, /全部/)!.trigger('click')
     await flushPromises()
     expect(w.findAll('tbody tr').length).toBe(2)
@@ -186,9 +194,9 @@ describe('CollectListView 采集源列表', () => {
     const w = await mountView()
     // fit 模式: 根 section 挂 jc-table--fit
     expect(w.find('section').classes()).toContain('jc-table--fit')
-    // 采集片数派生列(collected) / 测速列(health) 数据照常渲染
+    // 采集片数派生列(collected) / 采集延时列(health) 数据照常渲染
     expect(w.text()).toContain('8/100')
-    expect(w.text()).toContain('采120ms')
+    expect(w.text()).toContain('120ms')
     w.unmount()
   })
 
@@ -451,17 +459,35 @@ describe('CollectListView 表单校验', () => {
     w.unmount()
   })
 
-  it('测速列标记 P90 延时: 有样本才渲染, 无样本不占位', async () => {
+  it('P90 列: 有样本才渲染, 无样本占位「—」', async () => {
     h.health.mockResolvedValue([
       healthRow({ p90Ms: 980, p90Samples: 12 }),
       healthRow({ id: 'src_b', name: '源B', p90Ms: 0, p90Samples: 0 })
     ])
     h.list.mockResolvedValue([row(), row({ id: 'src_b', name: '源B' })])
     const w = await mountView()
-    expect(w.text()).toContain('P90 196ms')
-    // 源B 无样本 → 无 P90 标签
+    const trA = w.findAll('tbody tr').find((tr) => tr.text().includes('源A'))!
     const trB = w.findAll('tbody tr').find((tr) => tr.text().includes('源B'))!
-    expect(trB.text()).not.toContain('P90')
+    expect(trA.text()).toContain('196ms') // 980ms / 5 = 196ms
+    expect(trB.text()).not.toContain('196ms')
+    w.unmount()
+  })
+
+  it('列拆分: 名称/标签/采集片数/采集延时/播放测速/P90/档位/状态/更新时间 各自一列', async () => {
+    h.health.mockResolvedValue([
+      healthRow({ latencyMs: 120, playLatencyWeb: 900, p90Ms: 980, p90Samples: 12, tier: 'preferred', dominantResolution: '1920x1080' })
+    ])
+    h.list.mockResolvedValue([row({ label: '高清' })])
+    const w = await mountView()
+    const headers = w.findAll('thead th').map((th) => th.text().trim())
+    expect(headers).toEqual(['名称', '标签', '采集片数', '采集延时', '播放测速', 'P90', '档位', '状态', '更新时间', '操作'])
+    const tr = w.find('tbody tr')
+    // 各测速值落在各自列: 采集 120ms / 播放 180ms(900/5) / P90 196ms(980/5)
+    expect(tr.text()).toContain('120ms')
+    expect(tr.text()).toContain('180ms')
+    expect(tr.text()).toContain('196ms')
+    expect(tr.text()).toContain('优选')
+    expect(tr.text()).toContain('1920x1080')
     w.unmount()
   })
 
