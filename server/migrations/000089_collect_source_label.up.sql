@@ -1,7 +1,9 @@
 -- 000089 采集源标签（ncat 等来源站对源线路的标记, 2026-12-29）:
 --   label     主标签（如「蓝光3」「FF线路」「LZ线路」）
 --   sub_label 副标签（如「高清」「播放快/高清」「香港加速」「720P」）
--- 后台采集源页展示且可编辑; 后续供 web / 安卓展示。
+-- 后台采集源页展示且可编辑; 公开接口 sources[].label 下发。
+-- 注: 同一天 000090 已把口径收敛为「只留线路说明一层」—— sub_label 的内容搬进 label 后删列，
+-- 所以本迁移里 label 填的线路名（蓝光3 / FF线路 …）只是过场，最终库里只剩 sub_label 那层。
 ALTER TABLE collect_source
   ADD COLUMN label     VARCHAR(32) NOT NULL DEFAULT '' COMMENT '标签(如 蓝光3/FF线路)',
   ADD COLUMN sub_label VARCHAR(32) NOT NULL DEFAULT '' COMMENT '副标签(如 高清/播放快/香港加速)';

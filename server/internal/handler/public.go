@@ -436,7 +436,8 @@ func (h *Handlers) Play(c *gin.Context) {
 
 // applySourceMeta 给 sources[] 挂采集源画像：tier（质量档位）+ resolution（主分辨率）+ label（标签）。
 // sources[].id 形如「采集源id:playFrom」（见 dto.toSources），按 ':' 前段去 SourceMetaMap 查。
-// Manage 缺失 / 无样本 → 全部不挂（Tier 空 = 未评，Resolution 空 = 未知，客户端不收紧）。
+// 三者的取数口径不同（见 ManageService.SourceMetaMap）：label 来自 collect_source（填了就有），
+// tier / resolution 只有近 30 天有播放侧样本的源才有 —— 无样本时 Tier 空 = 未评、Resolution 空 = 未知。
 func (h *Handlers) applySourceMeta(ctx context.Context, sources []dto.PlaySource) {
 	if h.Manage == nil || len(sources) == 0 {
 		return

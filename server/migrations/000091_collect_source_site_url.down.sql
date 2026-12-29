@@ -27,4 +27,4 @@ UPDATE collect_source SET site_url = '' WHERE id = 'src_xg'   AND site_url = 'ht
 UPDATE collect_source SET site_url = '' WHERE id = 'src_xl'   AND site_url = 'https://xinlangzy.com/';
 UPDATE collect_source SET site_url = '' WHERE id = 'src_yy'   AND site_url = 'https://yayazy.net/';
 UPDATE collect_source SET site_url = '' WHERE id = 'src_yz'   AND site_url = 'https://www.yzzy.tv/';
-UPDATE collect_source SET site_url = '' WHERE id = 'src_zd'   AND site_url = 'https://www.zuidazy.com/';
+UPDATE collect_source SET site_url = '' WHERE id = 'src_zd'   AND site_url = 'https://zuida.xyz/';

@@ -1,6 +1,7 @@
 -- 000091 采集源补站点网址（2026-12-29；同日复核后改成「源站官网」，不再用 API 主机根）:
 -- 后台点名称跳转用。取值均为 2026-12-29 实测能打开、标题对得上的源站官网
--- （最大源 api.zuidapi.com 根页会自动跳百度 → 改 www.zuidazy.com；其余 api 主机根同理）。
+-- （最大源 api.zuidapi.com 根页会自动跳百度 → 改站点自述的资源站域名 zuida.xyz；
+--   www.zuidazy.com 走 Cloudflare 质询、脚本拿不到 200，故不用）。
 -- src_db / src_kk 两个源站域名已挂（HTTP 503 停放 / TLS reset），不填。
 UPDATE collect_source SET site_url = 'https://360zy.com/'             WHERE id = 'src_360';
 UPDATE collect_source SET site_url = 'https://www.bdzy.com/'          WHERE id = 'src_bd';
@@ -30,4 +31,4 @@ UPDATE collect_source SET site_url = 'https://xgzy.tv/'               WHERE id =
 UPDATE collect_source SET site_url = 'https://xinlangzy.com/'         WHERE id = 'src_xl';
 UPDATE collect_source SET site_url = 'https://yayazy.net/'            WHERE id = 'src_yy';
 UPDATE collect_source SET site_url = 'https://www.yzzy.tv/'           WHERE id = 'src_yz';
-UPDATE collect_source SET site_url = 'https://www.zuidazy.com/'       WHERE id = 'src_zd';
+UPDATE collect_source SET site_url = 'https://zuida.xyz/'            WHERE id = 'src_zd';
