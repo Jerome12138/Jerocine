@@ -21,6 +21,8 @@ export interface AppVersionRow {
   versionCode: number
   versionName: string
   apkUrl: string
+  /** APK 文件 MD5（小写 32 位）；空/缺省 = 未知（老记录）。安卓端复用已下载缓存包前用它校验 */
+  md5?: string
   changelog: string
   force: boolean
   /** 灰度白名单：用户 ID 的字符串数组。beta 必须非空（灰度白名单发布）；stable 必须为空（全量发布） */
@@ -59,6 +61,8 @@ export const create = (
     versionCode: number
     versionName: string
     apkUrl: string
+    /** 上传接口现算的 APK MD5（小写 32 位）；手填 URL 时不传（服务端允许为空） */
+    md5?: string
     changelog: string
     force: boolean
     /** channel=1（beta）必须非空；channel=0（stable）必须为空数组，否则服务端 422 */
@@ -82,15 +86,22 @@ export const updateChangelog = (id: number, changelog: string, config?: AxiosReq
   http.patch<unknown, void>(`/manage/app-versions/${id}`, { changelog }, config)
 
 /** POST /manage/app-versions/apk 上传安装包（multipart），返回可直接写进 apkUrl 的地址 */
+/** 上传结果：地址 + 服务端现算的 MD5（2026-12-29，安卓端复用缓存包前拿它校验） */
+export interface UploadApkResult {
+  url: string
+  /** 小写 32 位；老服务端不返回时为空串（不阻断上传） */
+  md5: string
+}
+
 export const uploadApk = async (
   file: File,
   onProgress?: (progress: number) => void,
   signal?: AbortSignal
-): Promise<string> => {
+): Promise<UploadApkResult> => {
   const form = new FormData()
   // 字段名要与后端 readUpload 的约定一致（后端按第一个文件字段读取）
   form.append('file', file)
-  const res = await http.post<unknown, { url: string }>('/manage/app-versions/apk', form, {
+  const res = await http.post<unknown, { url: string; md5?: string }>('/manage/app-versions/apk', form, {
     // 上传进度由调用方行内表达，不要逐个弹 toast
     silent: true,
     signal,
@@ -100,5 +111,5 @@ export const uploadApk = async (
     }
   })
   if (!res?.url) throw new Error('上传成功但未返回安装包地址')
-  return res.url
+  return { url: res.url, md5: res.md5 ?? '' }
 }

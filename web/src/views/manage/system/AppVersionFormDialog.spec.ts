@@ -293,4 +293,32 @@ describe('AppVersionFormDialog 新增版本弹窗', () => {
     expect(w.emitted('cancel')).toBeTruthy()
     expect(h.create).not.toHaveBeenCalled()
   })
+
+  // 2026-12-29：上传接口现算的 md5 随建版本记录一起提交（安卓端复用已下载缓存包前拿它校验）
+  it('上传 APK 拿到 md5 → 提交时带上 md5；手改 apkUrl 后 md5 作废（空串）', async () => {
+    const MD5 = '098f6bcd4621d373cade4e832627b4f6'
+    const URL = 'https://web.example.com/filestore/apk/Jerocine-TV-v1.2.1(1235).apk'
+    h.uploadApk.mockResolvedValue({ url: URL, md5: MD5 })
+    const w = mountDialog()
+    await flushPromises()
+
+    const fileInput = w.find('input[type="file"]')
+    const file = new File([new Uint8Array([1, 2, 3])], 'Jerocine-TV-v1.2.1(1235).apk')
+    Object.defineProperty(fileInput.element, 'files', { value: [file], configurable: true })
+    await fileInput.trigger('change')
+    await flushPromises()
+
+    const inputs = textInputs(w)
+    await inputs[1]!.setValue('1235')
+    await submitBtn(w).trigger('click')
+    await flushPromises()
+    expect(h.create).toHaveBeenCalledWith(expect.objectContaining({ apkUrl: URL, md5: MD5 }), { silent: true })
+
+    // 手改 URL 后：上传时算的 md5 已不对应这份文件 → 不再提交
+    h.create.mockClear()
+    await inputs[2]!.setValue('https://other.example.com/other.apk')
+    await submitBtn(w).trigger('click')
+    await flushPromises()
+    expect(h.create).toHaveBeenCalledWith(expect.objectContaining({ md5: '' }), { silent: true })
+  })
 })

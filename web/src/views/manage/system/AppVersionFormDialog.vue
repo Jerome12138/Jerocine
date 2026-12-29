@@ -46,6 +46,8 @@ export interface AppVersionCreatePayload {
   versionCode: number
   versionName: string
   apkUrl: string
+  /** 上传接口现算的 APK MD5（小写 32 位）；手填 URL 时为空串（服务端允许为空） */
+  md5: string
   changelog: string
   force: boolean
   whitelist: string[]
@@ -131,6 +133,9 @@ const uploading = ref(false)
 const uploadProgress = ref(0)
 const pickedName = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
+/** 最近一次上传得到的地址与 MD5：只有 apkUrl 仍是这个上传结果时才提交 md5（手改 URL 后作废） */
+let uploadedUrl = ''
+let uploadedMd5 = ''
 
 function pickApk(): void {
   fileInput.value?.click()
@@ -149,7 +154,11 @@ async function onFilePicked(e: Event): Promise<void> {
   uploadProgress.value = 0
   pickedName.value = file.name
   try {
-    form.apkUrl = await manageApi.appVersion.uploadApk(file, (p) => (uploadProgress.value = p))
+    const up = await manageApi.appVersion.uploadApk(file, (p) => (uploadProgress.value = p))
+    form.apkUrl = up.url
+    // 2026-12-29：上传时服务端现算的 md5，随建版本记录一起提交（安卓端复用缓存包前校验）
+    uploadedMd5 = up.md5
+    uploadedUrl = up.url
     toast('success', '安装包已上传')
   } catch (err: unknown) {
     pickedName.value = ''
@@ -205,6 +214,8 @@ function submit(): void {
     versionCode: code,
     versionName: name,
     apkUrl: form.apkUrl,
+    // 手填/改过 URL 时上传时算的 md5 就不再对应这份文件 → 不提交（服务端允许为空）
+    md5: form.apkUrl === uploadedUrl ? uploadedMd5 : '',
     changelog: form.changelog.trim(),
     force: form.force,
     // 全量渠道不提交名单（选择器都藏了，这里再兵一道，避免旧状态漏出去）

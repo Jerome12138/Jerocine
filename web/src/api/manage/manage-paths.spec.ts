@@ -427,16 +427,23 @@ describe('manage appVersion(APK 自升级) api → /manage/app-versions', () => 
     expect((appVersion as Record<string, unknown>).remove).toBeUndefined()
   })
 
-  it('uploadApk → POST /manage/app-versions/apk（multipart, 字段名 file）并返回 url', async () => {
-    h.postResult = { url: 'https://x/Jerocine.apk' }
+  it('uploadApk → POST /manage/app-versions/apk（multipart, 字段名 file）并返回 url + md5', async () => {
+    h.postResult = { url: 'https://x/Jerocine.apk', md5: '098f6bcd4621d373cade4e832627b4f6' }
     const file = new File([new Uint8Array([1, 2, 3])], 'Jerocine.apk')
-    const url = await appVersion.uploadApk(file)
+    const res = await appVersion.uploadApk(file)
     const call = h.calls[0]!
     expect(call.method).toBe('POST')
     expect(call.url).toBe('/manage/app-versions/apk')
     const body = call.body as FormData
     expect(body.get('file')).toBeInstanceOf(File)
-    expect(url).toBe('https://x/Jerocine.apk')
+    expect(res).toEqual({ url: 'https://x/Jerocine.apk', md5: '098f6bcd4621d373cade4e832627b4f6' })
+  })
+
+  it('uploadApk：老服务端不返回 md5 时给空串（不阻断上传）', async () => {
+    h.postResult = { url: 'https://x/Jerocine.apk' }
+    const file = new File([new Uint8Array([1])], 'a.apk')
+    const res = await appVersion.uploadApk(file)
+    expect(res).toEqual({ url: 'https://x/Jerocine.apk', md5: '' })
   })
 
   it('uploadApk 返回空 url 视为失败（不能静默吞掉）', async () => {
