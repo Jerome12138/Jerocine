@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useHistoryStore } from '@/stores'
 import { recordToCard, buildPlayLink, type HistoryRecord } from '@/stores/history'
@@ -22,6 +22,19 @@ const historyStore = useHistoryStore()
 const { list } = storeToRefs(historyStore)
 
 const recent = computed(() => list.value.slice(0, 12))
+
+/* 2026-12-29：本地历史→云端历史换源时列表 keyed 换序（同一批 mid 只是顺序/条数变了），
+ * Vue 会把已有卡片节点搬来搬去 —— Chrome 的 snap 吸附会“粘住”原先吸附的那张卡（snap target
+ * sticking），把 scrollLeft 挪到一个奇怪的位置（实测 672 / 352，都不是 0 也不是整位）→ 首卡被裁。
+ * 换源后本来就应该回到行首，所以序列一变就显式把轨道拉回 0（同批同序的静默刷新不触发）。 */
+const scrollEl = ref<HTMLElement | null>(null)
+watch(
+  () => recent.value.map((r) => r.id).join(','),
+  () => {
+    if (scrollEl.value) scrollEl.value.scrollLeft = 0
+  },
+  { flush: 'post' }
+)
 
 function pct(currentTime?: number, duration?: number): number {
   return progressPercent(currentTime, duration)
@@ -58,7 +71,7 @@ function epLabel(rec: HistoryRecord): string {
     </SectionHeader>
 
     <div class="jc-continue__viewport">
-      <div class="jc-continue__scroll" data-focus-zone="rail">
+      <div ref="scrollEl" class="jc-continue__scroll" data-focus-zone="rail">
         <FilmCard
           v-for="rec in recent"
           :key="rec.id"

@@ -143,3 +143,23 @@ describe('FilmRow 吸附轨首部缩进（2026-12-29 根因修：缩进移出滚
     )
   })
 })
+
+/**
+ * 2026-12-29：换 tab / 换数据（keyed 换序）后 Chrome 的 snap 吸附会把 scrollLeft 挪到非整位
+ * → 首卡被裁。修：key 序列变了就把轨道拉回 0（同序列的静默刷新不动）。
+ */
+describe('FilmRow 数据变更后行首归位', () => {
+  it('items 的 key 序列变化 → scrollLeft 归零；同序列（仅同数据新数组）不重置', async () => {
+    const w = mount(FilmRow, { props: { items }, global: { plugins: [router] } })
+    const el = w.find('.jc-film-row__scroll').element as HTMLElement
+    el.scrollLeft = 400
+
+    // 同序列（同批 mid 新数组）→ 不动
+    await w.setProps({ items: items.map((it) => ({ ...it })) })
+    expect(el.scrollLeft).toBe(400)
+
+    // 换序 / 换批 → 回到行首
+    await w.setProps({ items: [...items].reverse() })
+    expect(el.scrollLeft).toBe(0)
+  })
+})

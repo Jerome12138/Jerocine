@@ -128,6 +128,18 @@ watch(
   { flush: 'post' }
 )
 
+/* 2026-12-29：换 tab / 换数据后行首必须归位。keyed 列表换序时 Vue 会搬动已有卡片节点,
+ * Chrome 的 snap 吸附会“粘住”原先吸附的那张卡（snap target sticking），把 scrollLeft 挪到
+ * 一个非整位的位置 → 首卡被裁（实测 672 / 352）。只在 key 序列变了才归零（同序静默刷新不动）。 */
+watch(
+  () =>
+    props.loading ? 'sk' : props.items.map((it, idx) => getItemKey(it, idx)).join(','),
+  () => {
+    if (scrollEl.value) scrollEl.value.scrollLeft = 0
+  },
+  { flush: 'post' }
+)
+
 const moreTo = computed(() => {
   if (!props.moreLink) return null
   return typeof props.moreLink === 'string'

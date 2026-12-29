@@ -116,6 +116,30 @@ describe('ContinueWatchingRow', () => {
     const playLink = links.find((l) => String(l.props('to')).includes('/play?id=1'))
     expect(playLink).toBeTruthy()
   })
+
+  /**
+   * 2026-12-29：本地历史→云端历史换源（同一批 mid 换序/换条数）→ Vue keyed 换序搬节点 →
+   * Chrome 的 snap 吸附「粘住」旧卡把 scrollLeft 挪到非整位 → 首卡被裁。
+   * 修：序列（id 列表）一变就把轨道拉回 0。
+   */
+  it('列表 id 序列变化（本地→云端换源）后 scrollLeft 归零；同序列的静默刷新不动', async () => {
+    const store = useHistoryStore()
+    store.record({ id: '1', name: '片A', link: '/play?id=1', episode: '第1集', timeStamp: 100 })
+    store.record({ id: '2', name: '片B', link: '/play?id=2', episode: '第1集', timeStamp: 200 })
+    const w = mount(ContinueWatchingRow, mountOpts)
+    const el = w.find('.jc-continue__scroll').element as HTMLElement
+    el.scrollLeft = 500
+
+    // 同序列（只是进度/时间微调, 顺序不变）→ 不归零, 不打断用户浏览
+    store.record({ id: '2', name: '片B', link: '/play?id=2', episode: '第1集', timeStamp: 300 })
+    await w.vm.$nextTick()
+    expect(el.scrollLeft).toBe(500)
+
+    // 换源：多了一条新片（序列变了）→ 回到行首
+    store.record({ id: '9', name: '片C', link: '/play?id=9', episode: '第1集', timeStamp: 999 })
+    await w.vm.$nextTick()
+    expect(el.scrollLeft).toBe(0)
+  })
 })
 
 /**
