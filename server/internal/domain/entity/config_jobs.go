@@ -246,12 +246,16 @@ func (c *SiteConfig) AfterFind(*gorm.DB) error {
 }
 
 // AppVersion APK 自升级版本 (table: app_version)。
+//
+// Md5（2026-12-29）：APK 文件的 MD5（小写 32 位），安卓端「复用已下载的缓存包」前拿它
+// 校验字节一致（对不上就重新下载）；空 = 未知（老记录），客户端退回版本号 + 签名校验。
 type AppVersion struct {
 	Id          int64       `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
 	Channel     int8        `gorm:"column:channel" json:"channel"` // 0 stable / 1 beta
 	VersionCode int         `gorm:"column:version_code" json:"versionCode"`
 	VersionName string      `gorm:"column:version_name" json:"versionName"`
 	ApkUrl      string      `gorm:"column:apk_url" json:"apkUrl"`
+	Md5         string      `gorm:"column:md5" json:"md5"` // APK 文件 MD5（小写 32 位, migration 000092）; 空 = 未知
 	Changelog   string      `gorm:"column:changelog" json:"changelog"`
 	Force       bool        `gorm:"column:force" json:"force"`
 	Whitelist   StringSlice `gorm:"column:whitelist;type:json" json:"whitelist"`

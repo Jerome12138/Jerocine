@@ -28,7 +28,7 @@ func TestVersionInfoKeepsLegacyShape(t *testing.T) {
 	}
 	for _, k := range []string{
 		"id", "channel", "versionCode", "versionName", "apkUrl",
-		"changelog", "force", "whitelist", "createdAt",
+		"changelog", "force", "whitelist", "createdAt", "md5",
 	} {
 		if _, ok := top[k]; !ok {
 			t.Fatalf("既有字段丢失或层级被改: %s（实际顶层键: %v）", k, keys(top))

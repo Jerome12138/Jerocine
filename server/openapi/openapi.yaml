@@ -541,6 +541,9 @@ components:
         versionCode: { type: integer }
         versionName: { type: string }
         apkUrl: { type: string }
+        md5:
+          type: string
+          description: APK 文件 MD5（小写 32 位）。安卓端复用已下载的缓存包前校验字节一致；空 = 未知
         changelog: { type: string }
         force: { type: boolean, description: 是否强制升级（true = 客户端弹窗不可跳过） }
         channel: { type: integer, enum: [0, 1], description: 0 stable（全量发布）/ 1 beta（灰度白名单发布） }
@@ -4330,7 +4333,8 @@ paths:
               schema:
                 type: object
                 properties:
-                  apkUrl: { type: string }
+                  url: { type: string }
+                  md5: { type: string, description: 上传字节的 MD5（小写 32 位）；建版本记录时回传存进 app_version.md5 }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Unprocessable' }
 

@@ -1,0 +1,1 @@
+ALTER TABLE app_version DROP COLUMN md5;

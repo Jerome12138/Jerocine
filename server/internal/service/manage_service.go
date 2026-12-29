@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"crypto/md5"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -153,17 +155,42 @@ func (s *ManageService) UploadImage(ctx context.Context, fileName string, data [
 //	    "把 .html 改名成 .apk"。</li>
 //
 // </ol>
-func (s *ManageService) UploadApk(ctx context.Context, fileName string, data []byte) (string, error) {
+func (s *ManageService) UploadApk(ctx context.Context, fileName string, data []byte) (url string, md5 string, err error) {
 	base := path.Base(strings.ReplaceAll(fileName, "\\", "/"))
 	if !strings.HasSuffix(strings.ToLower(base), ".apk") {
-		return "", fmt.Errorf("%w: 只接受 .apk 安装包", domain.ErrInvalidArgument)
+		return "", "", fmt.Errorf("%w: 只接受 .apk 安装包", domain.ErrInvalidArgument)
 	}
-	// zip 本地文件头：PK（空 zip 是 PK，正常 APK 不会为空）
 	if len(data) < 4 || data[0] != 0x50 || data[1] != 0x4b ||
 		!(data[2] == 0x03 && data[3] == 0x04 || data[2] == 0x05 && data[3] == 0x06) {
-		return "", fmt.Errorf("%w: 文件内容不是 zip/apk", domain.ErrInvalidArgument)
+		return "", "", fmt.Errorf("%w: 文件内容不是 zip/apk", domain.ErrInvalidArgument)
 	}
-	return s.blob.Save(ctx, "apk/"+base, data)
+	url, err = s.blob.Save(ctx, "apk/"+base, data)
+	if err != nil {
+		return "", "", err
+	}
+	// md5（2026-12-29）：从本次上传的字节现算，给管理端随建版本记录一起提交（存 app_version.md5）；
+	// 安卓端「复用已下载的缓存包」前拿它校验字节一致（对不上就重新下载）。
+	return url, md5HexBytes(data), nil
+}
+
+// md5HexBytes 字节的 MD5，小写十六进制（与安卓侧 MessageDigest("MD5") 输出一致）。
+func md5HexBytes(b []byte) string {
+	sum := md5.Sum(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// isMD5Hex 是否 32 位小写十六进制 MD5。
+func isMD5Hex(s string) bool {
+	if len(s) != 32 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // DashboardData 仪表盘统计。
@@ -1320,8 +1347,13 @@ func (s *ManageService) CreateVersion(ctx context.Context, v *entity.AppVersion)
 	}
 	v.VersionName = strings.TrimSpace(v.VersionName)
 	v.ApkUrl = strings.TrimSpace(v.ApkUrl)
+	v.Md5 = strings.ToLower(strings.TrimSpace(v.Md5))
 	v.Whitelist = normalizeWhitelist(v.Whitelist)
 	if v.VersionCode <= 0 || v.VersionName == "" || v.ApkUrl == "" {
+		return domain.ErrInvalidArgument
+	}
+	// md5 选填；写了就必须是 32 位十六进制（写错 = 客户端缓存校验永远不过 → 每次都重新下载）
+	if v.Md5 != "" && !isMD5Hex(v.Md5) {
 		return domain.ErrInvalidArgument
 	}
 	// 同渠道不允许出现"不比自己现有最大号更大"的记录：客户端按 versionCode 单调递增判定，

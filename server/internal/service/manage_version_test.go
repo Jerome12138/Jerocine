@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"server/internal/domain"
@@ -147,10 +148,10 @@ func TestUploadApkRejectsNonApk(t *testing.T) {
 	s := &ManageService{}
 	zipHead := []byte{0x50, 0x4b, 0x03, 0x04, 0x14, 0x00}
 
-	if _, err := s.UploadApk(context.Background(), "evil.html", zipHead); err == nil {
+	if _, _, err := s.UploadApk(context.Background(), "evil.html", zipHead); err == nil {
 		t.Fatal("非 .apk 后缀必须被拒")
 	}
-	if _, err := s.UploadApk(context.Background(), "a.apk", []byte("<html>hi")); err == nil {
+	if _, _, err := s.UploadApk(context.Background(), "a.apk", []byte("<html>hi")); err == nil {
 		t.Fatal("后缀对但内容不是 zip 必须被拒")
 	}
 }
@@ -261,12 +262,16 @@ func TestUploadApkAcceptsParenFileName(t *testing.T) {
 	s := &ManageService{blob: blobstore.NewLocal(dir, "/filestore/")}
 	zipHead := []byte{0x50, 0x4b, 0x03, 0x04, 0x14, 0x00}
 
-	got, err := s.UploadApk(context.Background(), "Jerocine-TV-v1.2.0(1234).apk", zipHead)
+	got, md5, err := s.UploadApk(context.Background(), "Jerocine-TV-v1.2.0(1234).apk", zipHead)
 	if err != nil {
 		t.Fatalf("带括号的发版包名应能上传，got err=%v", err)
 	}
 	if got != "/filestore/apk/Jerocine-TV-v1.2.0(1234).apk" {
 		t.Fatalf("返回地址 = %q", got)
+	}
+	// 2026-12-29：上传时现算 md5（小写 32 位十六进制），给管理端随建版本记录提交
+	if md5 != md5HexBytes(zipHead) || len(md5) != 32 {
+		t.Fatalf("md5 = %q, want %q", md5, md5HexBytes(zipHead))
 	}
 	if _, err := os.Stat(filepath.Join(dir, "apk", "Jerocine-TV-v1.2.0(1234).apk")); err != nil {
 		t.Fatalf("文件没落盘: %v", err)
@@ -629,5 +634,37 @@ func TestCreateVersionRejectsLowerVersionName(t *testing.T) {
 		Channel: 0, VersionCode: 1235, VersionName: "1.2.0", ApkUrl: "https://x/a.apk",
 	}); err != nil {
 		t.Fatalf("版本号相等应允许，got %v", err)
+	}
+}
+
+// TestCreateVersionMd5 md5 校验（2026-12-29）：写了就必须是 32 位十六进制（写错会让客户端
+// 缓存校验永远不过 → 每次都重新下载）；大小写不敏感（统一存小写）；空 = 未知，允许（老记录）。
+func TestCreateVersionMd5(t *testing.T) {
+	ctx := context.Background()
+	okMd5 := "098f6bcd4621d373cade4e832627b4f6"
+
+	// 写错（长度/非十六进制）→ 拒
+	for _, bad := range []string{"abc", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "098f6bcd4621d373cade4e832627b4f"} {
+		s := &ManageService{versions: &fakeVersionRepo{latestErr: domain.ErrNotFound}}
+		err := s.CreateVersion(ctx, &entity.AppVersion{VersionCode: 1208, VersionName: "1.2.0", ApkUrl: "https://x/a.apk", Md5: bad})
+		if !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Fatalf("md5=%q 应被拒（ErrInvalidArgument），实际 %v", bad, err)
+		}
+	}
+
+	// 大写统一成小写
+	s := &ManageService{versions: &fakeVersionRepo{latestErr: domain.ErrNotFound}}
+	v := &entity.AppVersion{VersionCode: 1208, VersionName: "1.2.0", ApkUrl: "https://x/a.apk", Md5: "  " + strings.ToUpper(okMd5) + " "}
+	if err := s.CreateVersion(ctx, v); err != nil {
+		t.Fatalf("合法 md5 应放行，实际 %v", err)
+	}
+	if v.Md5 != okMd5 {
+		t.Fatalf("md5 应裁空白并转小写，实际 %q", v.Md5)
+	}
+
+	// 空 = 未知，允许（老记录/手工补录）
+	s2 := &ManageService{versions: &fakeVersionRepo{latestErr: domain.ErrNotFound}}
+	if err := s2.CreateVersion(ctx, &entity.AppVersion{VersionCode: 1208, VersionName: "1.2.0", ApkUrl: "https://x/a.apk"}); err != nil {
+		t.Fatalf("md5 为空应放行（选填），实际 %v", err)
 	}
 }

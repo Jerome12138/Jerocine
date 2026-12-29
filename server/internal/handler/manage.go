@@ -677,12 +677,12 @@ func (h *Handlers) UploadApk(c *gin.Context) {
 	if !ok {
 		return
 	}
-	url, err := h.Manage.UploadApk(c.Request.Context(), name, data)
+	url, md5, err := h.Manage.UploadApk(c.Request.Context(), name, data)
 	if err != nil {
 		dto.Fail(c, err)
 		return
 	}
-	dto.Created(c, gin.H{"url": url})
+	dto.Created(c, gin.H{"url": url, "md5": md5})
 }
 
 // ---- 榜单热度 ----
