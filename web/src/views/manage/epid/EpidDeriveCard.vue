@@ -197,8 +197,19 @@ function derive(mode: 'fill' | 'rebuild'): void {
   void run({
     confirm:
       mode === 'rebuild'
-        ? { title: '清空重建集名归一？', okText: '清空重建', danger: true }
-        : { title: '开始补缺/更新？', okText: '开始' },
+        ? {
+            title: '清空重建集名归一？',
+            desc:
+              '先清空派生表再全量重算（规则升级后用）。\n重建期间出参没有集身份，各端自动回退实时解析，不影响播放；指标会先归零再涨回来。',
+            okText: '清空重建',
+            danger: true
+          }
+        : {
+            title: '开始补缺 / 更新？',
+            desc:
+              '补齐、更新「集内容变过」的源行，不动已有结果；与采集收尾的自动触发互斥。\n一次最多跑 60 分钟，没跑完可再点一次续跑（已完成的不会丢）。',
+            okText: '开始'
+          },
     action: () =>
       manageApi.epid.deriveAll(mode, { batch: DERIVE_BATCH, timeoutMin: DERIVE_TIMEOUT_MIN }),
     successMsg: '已排队，稍后自动刷新指标',

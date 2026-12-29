@@ -36,6 +36,18 @@ describe('BaseDialog', () => {
     w.unmount()
   })
 
+  it('hideBody=true → 不渲染默认插槽（正文区）', async () => {
+    const w = mount(BaseDialog, {
+      props: { visible: true, title: 'T', hideBody: true },
+      slots: { default: '<p>正文</p>' },
+      attachTo: document.body
+    })
+    await w.vm.$nextTick()
+    expect(document.body.textContent).toContain('T')
+    expect(document.body.textContent).not.toContain('正文')
+    w.unmount()
+  })
+
   it('面板 maxWidth=94vw 窄口兜底(D⑦), 调用点 width 仍原样生效', async () => {
     const w = mount(BaseDialog, {
       props: { visible: true, title: 'T', width: '880px' },

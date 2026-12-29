@@ -23,7 +23,7 @@ describe('BaseConfirmDialog', () => {
 
   it('confirm() 调用 → dialog 显示 title', async () => {
     const w = mount(BaseConfirmDialog, { attachTo: document.body })
-    confirm({ title: '删除这条记录?' })
+    confirm({ title: '删除这条记录?', desc: '删除后不可恢复' })
     await w.vm.$nextTick()
     expect(document.body.textContent).toContain('删除这条记录?')
     answerConfirm(false)
@@ -32,7 +32,7 @@ describe('BaseConfirmDialog', () => {
 
   it('danger=true → 确认按钮变 danger variant', async () => {
     const w = mount(BaseConfirmDialog, { attachTo: document.body })
-    confirm({ title: 'X', danger: true })
+    confirm({ title: 'X', desc: '后果说明', danger: true })
     await w.vm.$nextTick()
     // BaseButton danger variant 应被使用
     expect(document.body.textContent).toContain('X')
@@ -54,9 +54,18 @@ describe('BaseConfirmDialog', () => {
     w.unmount()
   })
 
+  it('desc 为空 → 不渲染正文区（避免只剩标题 + 一条空 padding 带，看着像空弹窗）', async () => {
+    const w = mount(BaseConfirmDialog, { attachTo: document.body })
+    confirm({ title: 'X', desc: '' })
+    await w.vm.$nextTick()
+    expect(document.body.querySelector('p')).toBeNull()
+    answerConfirm(false)
+    w.unmount()
+  })
+
   it('点击 cancel → resolve(false)', async () => {
     const w = mount(BaseConfirmDialog, { attachTo: document.body })
-    const p = confirm({ title: 'X' })
+    const p = confirm({ title: 'X', desc: '后果说明' })
     await w.vm.$nextTick()
     // 找 cancel 按钮 (含 cancelText)
     const buttons = document.body.querySelectorAll('button')
@@ -69,7 +78,7 @@ describe('BaseConfirmDialog', () => {
 
   it('点击 ok → resolve(true)', async () => {
     const w = mount(BaseConfirmDialog, { attachTo: document.body })
-    const p = confirm({ title: 'X' })
+    const p = confirm({ title: 'X', desc: '后果说明' })
     await w.vm.$nextTick()
     const buttons = document.body.querySelectorAll('button')
     const okBtn = Array.from(buttons).find(b => b.textContent?.includes('确认'))

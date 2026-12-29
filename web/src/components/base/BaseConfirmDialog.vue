@@ -26,6 +26,7 @@ watch(
     :width="confirmState.small ? '360px' : '420px'"
     :compact-title="confirmState.small"
     :close-on-overlay="false"
+    :hide-body="!confirmState.desc"
     @update:visible="(v) => !v && answerConfirm(false)"
   >
     <!-- 正文（2026-12-28 用户：确认弹窗正文太大）—— 统一用正文字号 --jc-fs-base(16px)，

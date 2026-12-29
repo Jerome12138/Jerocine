@@ -298,6 +298,23 @@ describe('EpidDeriveCard 集名归一', () => {
     w.unmount()
   })
 
+  it('两个操作确认弹窗都带正文 desc（不是只剩标题的空壳弹窗）', async () => {
+    const w = await mountCard()
+    const fillBtn = w.findAll('button').find((b) => b.text().trim() === '补缺')!
+    await fillBtn.trigger('click')
+    await flushPromises()
+    expect(h.confirm).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: '开始补缺 / 更新？', desc: expect.stringContaining('源行') })
+    )
+    const rebuildBtn = w.findAll('button').find((b) => b.text().trim() === '清空重建')!
+    await rebuildBtn.trigger('click')
+    await flushPromises()
+    expect(h.confirm).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: '清空重建集名归一？', desc: expect.stringContaining('先清空派生表'), danger: true })
+    )
+    w.unmount()
+  })
+
   it('派生中: 状态显示「正在补缺」', async () => {
     h.report.mockResolvedValue(
       report({ deriving: true, onlyProgress: true, status: { ...report().status, running: true, mode: 'fill' } })

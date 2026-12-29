@@ -16,6 +16,8 @@ interface Props {
   showClose?: boolean
   /** 紧凑标题（比默认小一档，轻量弹窗用） */
   compactTitle?: boolean
+  /** 不渲染正文区（确认框没有正文时用：否则正文区只剩上下 padding，撑出一条空白带） */
+  hideBody?: boolean
   /** Teleport 目标（默认 body）。播放器内弹窗（如弹幕设置）传播放器容器，全屏时可见 */
   teleportTo?: string | HTMLElement
 }
@@ -27,6 +29,7 @@ const props = withDefaults(defineProps<Props>(), {
   width: '480px',
   showClose: true,
   compactTitle: false,
+  hideBody: false,
   teleportTo: 'body'
 })
 
@@ -144,6 +147,7 @@ const wrapStyle = computed(() => ({
           </header>
 
           <div
+            v-if="!props.hideBody"
             class="overflow-auto text-[length:var(--jc-fs-md)] text-secondary"
             :class="props.compactTitle
               ? 'px-[var(--jc-space-5)] py-[var(--jc-space-3)]'

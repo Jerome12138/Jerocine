@@ -15,7 +15,7 @@ import type { ConfirmOptions } from '@/composables/useConfirm'
  * 用法:
  *   const { busy, run } = useAsyncAction()
  *   await run({
- *     confirm: { title: '删除？', okText: '删除', danger: true },
+ *     confirm: { title: '删除？', desc: '删除后不可恢复', okText: '删除', danger: true },
  *     action: () => manageApi.film.softDelete(row.mid, { silent: true }),
  *     successMsg: '已移入回收站',
  *     after: () => paged.load(),

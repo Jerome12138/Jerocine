@@ -12,7 +12,8 @@ import { reactive } from 'vue'
 
 export interface ConfirmOptions {
   title: string
-  desc?: string
+  /** 正文：写清操作后果（必填 —— 没有正文的确认框只剩标题 + 两个按钮，看着像空弹窗） */
+  desc: string
   okText?: string
   cancelText?: string
   /** 是否走危险样式（红色按钮） */
