@@ -147,6 +147,16 @@ describe('样式防呆：CSS 层叠陷阱', () => {
     expect(steps['2560']).toBeUndefined()
   })
 
+  it('播放页跟全站一起加宽、右栏（选集栏）宽度不变（2026-12-29 用户）', () => {
+    // 去掉原来 1600 的单独封顶 + 播放器 1280 居中封顶 → 页面走全站容器阶梯；
+    // 右栏在宽屏固定 393px（= 旧 1600 封顶时的 fr 换算值），多出来的宽度给左列（播放器）。
+    const play = read('../../views/public/PlayView.vue')
+    const root = play.match(/\.jc-play-view\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(root).not.toMatch(/max-width:\s*1600px/)
+    expect(play).not.toMatch(/\.jc-player-wrap\s*\{[^}]*max-width:\s*1280px/)
+    expect(play).toMatch(/@media \(min-width: 1920px\) \{[\s\S]*?\.jc-play-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) 393px/)
+  })
+
   it('骨架网格跟列数阶梯走（2026-12-28）：HomeView 骨架行不再写死 2/4/7 列，改 var(--jc-list-cols)', () => {
     const home = read('../../views/public/HomeView.vue')
     const block = home.match(/\.jc-home__row-skeleton\s*\{[^}]*\}/)?.[0] ?? ''
