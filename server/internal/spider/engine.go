@@ -581,7 +581,7 @@ func (e *Engine) SearchPreview(ctx context.Context, src *entity.CollectSource, w
 	}
 	for _, d := range ds {
 		hits = append(hits, SearchHit{
-			SourceVodID: d.VodID, Name: d.VodName, Alias: d.VodSub,
+			SourceVodID: int64(d.VodID), Name: d.VodName, Alias: d.VodSub,
 			Year:     parseYear(d.VodPubDate, string(d.VodYear)),
 			TypeName: d.TypeName, Remarks: d.VodRemarks, Cover: d.VodPic, Episodes: jsonEpisodeCount(d),
 		})

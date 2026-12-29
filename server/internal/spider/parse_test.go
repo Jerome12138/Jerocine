@@ -95,8 +95,8 @@ func TestBuildPlaySources_MasterVsSlave(t *testing.T) {
 		if ps.Mid == nil || *ps.Mid != 7 || ps.MatchKey != wantKey || ps.SiteId != "src_lz" {
 			t.Fatalf("master ps: %+v", ps)
 		}
-		if ps.SourceVodID != d.VodID { // 去重统计依赖源站影片ID落在每行
-			t.Fatalf("master SourceVodID = %d, want %d", ps.SourceVodID, d.VodID)
+		if ps.SourceVodID != int64(d.VodID) { // 去重统计依赖源站影片ID落在每行
+			t.Fatalf("master SourceVodID = %d, want %d", ps.SourceVodID, int64(d.VodID))
 		}
 	}
 	// slave: dbid>0 → 额外按 hash(dbid) 再存一份 → 2 组 × 2 key = 4 行, mid 为 nil
@@ -109,8 +109,8 @@ func TestBuildPlaySources_MasterVsSlave(t *testing.T) {
 			t.Fatalf("slave should have nil mid: %+v", ps)
 		}
 		// 双键 4 行同属一部片, 共享同一 source_vod_id → CountBySite 可去重为 1 片
-		if ps.SourceVodID != d.VodID {
-			t.Fatalf("slave SourceVodID = %d, want %d", ps.SourceVodID, d.VodID)
+		if ps.SourceVodID != int64(d.VodID) {
+			t.Fatalf("slave SourceVodID = %d, want %d", ps.SourceVodID, int64(d.VodID))
 		}
 	}
 }

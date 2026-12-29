@@ -76,3 +76,48 @@ func TestBadJSONBody_PlainTextIncludesSnippet(t *testing.T) {
 		t.Fatalf("错误应带上源返回原文, got %v", err)
 	}
 }
+
+// 优质资源库(yzzy apijson)把 id 类数字全发成 JSON 字符串、把时间/豆瓣字段发成 null ——
+// 整页解析不能因此失败(实测 vod_id="112603" / type_id="66" / vod_hits="105" / type_id_1=4)。
+func TestFilmDetail_StringIDs(t *testing.T) {
+	body := `{"code":1,"pagecount":5655,"total":113093,"list":[
+		{"vod_id":"112603","type_id":"66","type_id_1":4,"type_name":"国产动漫","vod_name":"符文灵姝",
+		 "vod_year":"2026","vod_hits":"105","vod_score":"5.2","vod_time":"2026-12-29 10:09:46",
+		 "vod_time_add":null,"vod_douban_id":null,"vod_douban_score":null,
+		 "vod_play_from":"1080zyk","vod_play_note":"",
+		 "vod_play_url":"第01集$https://player.yzzyvip-35.com/a/index.m3u8#第02集$https://player.yzzyvip-35.com/b/index.m3u8"}]}`
+	var dp filmDetailPage
+	if err := json.Unmarshal([]byte(body), &dp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(dp.List) != 1 {
+		t.Fatalf("list n = %d", len(dp.List))
+	}
+	d := dp.List[0]
+	if int64(d.VodID) != 112603 || int64(d.TypeID) != 66 || int64(d.TypeID1) != 4 || int64(d.VodHits) != 105 {
+		t.Fatalf("id fields: %+v", d)
+	}
+	if int64(d.VodTimeAdd) != 0 || int64(d.VodDouBanID) != 0 {
+		t.Fatalf("null 数值字段应为 0: time_add=%d douban=%d", d.VodTimeAdd, d.VodDouBanID)
+	}
+	m := toMovie(d)
+	if m.Mid != 112603 || m.Cid != 66 || m.Pid != 4 || m.Year != 2026 {
+		t.Fatalf("toMovie: %+v", m)
+	}
+	if n := jsonEpisodeCount(d); n != 2 {
+		t.Fatalf("jsonEpisodeCount = %d, want 2", n)
+	}
+
+	// 分类列表 / 列表页同源也是字符串数字(优质: class.type_id="1", list.vod_id="112340")。
+	var lp filmListPage
+	if err := json.Unmarshal([]byte(`{"code":1,"class":[{"type_id":"1","type_name":"电影"}],"list":[{"vod_id":"112340","vod_name":"片","type_id":"1"}]}`), &lp); err != nil {
+		t.Fatalf("filmListPage unmarshal: %v", err)
+	}
+	cats := parseCategories(lp.Class)
+	if len(cats) != 1 || cats[0].Id != 1 || cats[0].Name != "电影" {
+		t.Fatalf("parseCategories: %+v", cats)
+	}
+	if lp.List[0].VodID != 112340 {
+		t.Fatalf("filmBrief.VodID = %d", lp.List[0].VodID)
+	}
+}

@@ -21,16 +21,16 @@ var rePubDate = regexp.MustCompile(`^([0-9]{4})(?:-([0-9]{2}))?(?:-([0-9]{2}))?`
 // toMovie 把 maccms 详情映射为领域影片实体。
 func toMovie(d filmDetail) *entity.Movie {
 	return &entity.Movie{
-		Mid: d.VodID, Cid: d.TypeID, Pid: d.TypeID1, Name: d.VodName, SubTitle: d.VodSub,
+		Mid: int64(d.VodID), Cid: int64(d.TypeID), Pid: int64(d.TypeID1), Name: d.VodName, SubTitle: d.VodSub,
 		CName: d.TypeName, EnName: d.VodEn, Initial: d.VodLetter, ClassTag: d.VodClass,
 		Area: d.VodArea, Language: d.VodLang, Year: parseYear(d.VodPubDate, string(d.VodYear)),
 		PubDate: parsePubDate(d.VodPubDate),
 		Actor:   d.VodActor, Director: d.VodDirector, Writer: d.VodWriter, Content: d.VodContent,
-		DbId: d.VodDouBanID, DbScore: parseScore(string(d.VodDouBanScore), string(d.VodScore)), Hits: d.VodHits,
+		DbId: int64(d.VodDouBanID), DbScore: parseScore(string(d.VodDouBanScore), string(d.VodScore)), Hits: int64(d.VodHits),
 		State: d.VodState, Remarks: d.VodRemarks, Cover: d.VodPic,
 		PlayFrom:     splitNonEmpty(d.VodPlayFrom, firstNonEmpty(d.VodPlayNote, "$$$")),
 		DownFrom:     d.VodDownFrom,
-		ReleaseStamp: d.VodTimeAdd, UpdateStamp: parseTimeUnix(d.VodTime),
+		ReleaseStamp: int64(d.VodTimeAdd), UpdateStamp: parseTimeUnix(d.VodTime),
 	}
 }
 
@@ -111,7 +111,7 @@ func buildPlaySources(d filmDetail, siteId string, mid *int64) []entity.MoviePla
 	}
 	keys := []string{domain.GenerateHashKey(d.VodName)}
 	if mid == nil && d.VodDouBanID > 0 && !cmt { // O6：解说不生成豆瓣 key，避免与正片合并
-		keys = append(keys, domain.GenerateHashKey(d.VodDouBanID))
+		keys = append(keys, domain.GenerateHashKey(int64(d.VodDouBanID)))
 	}
 	// 上游元数据（000052，2026-11-14）：**可空**落库，存量行不回填（不触发全库重采）。
 	// 用途：判定双写副本时直接用 `hash(source_name)` / `hash(source_douban_id)` 得到两个键，
@@ -138,7 +138,7 @@ func buildPlaySources(d filmDetail, siteId string, mid *int64) []entity.MoviePla
 		}
 		for _, g := range groups {
 			out = append(out, entity.MoviePlaySource{
-				Mid: mid, SiteId: siteId, MatchKey: k, SourceVodID: d.VodID,
+				Mid: mid, SiteId: siteId, MatchKey: k, SourceVodID: int64(d.VodID),
 				PlayFrom: g.Name, Episodes: g.Episodes, DupCopy: dup,
 				SourceName: srcName, SourceDoubanID: srcDouban,
 			})
@@ -176,7 +176,7 @@ func xmlEpisodeCount(v videoDetail) int {
 func parseCategories(list []filmClass) []entity.Category {
 	out := make([]entity.Category, 0, len(list))
 	for i, c := range list {
-		out = append(out, entity.Category{Id: c.TypeID, Pid: c.TypePid, Name: c.TypeName, Show: true, SidebarShow: true, FilmVisible: true, Sort: i})
+		out = append(out, entity.Category{Id: int64(c.TypeID), Pid: int64(c.TypePid), Name: c.TypeName, Show: true, SidebarShow: true, FilmVisible: true, Sort: i})
 	}
 	return out
 }
