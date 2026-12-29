@@ -17,6 +17,8 @@ data class AppVersion(
     @SerialName("versionCode") val versionCode: Long = 0,
     @SerialName("versionName") val versionName: String = "",
     @SerialName("apkUrl") val apkUrl: String = "",
+    /** APK 文件 MD5（小写 32 位，2026-12-29）：复用已下载缓存包前校验字节一致；空 = 老服务端/老记录 */
+    @SerialName("md5") val md5: String = "",
     @SerialName("changelog") val changelog: String = "",
     @SerialName("force") val force: Boolean = false,
     @SerialName("whitelist") val whitelist: List<String> = emptyList(),

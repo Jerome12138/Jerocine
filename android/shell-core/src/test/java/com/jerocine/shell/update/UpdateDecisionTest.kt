@@ -189,4 +189,13 @@ class UpdateDecisionTest {
         val p = AppVersion.parse(fresh)
         assertEquals(1138, p!!.versionCode)
     }
+
+    @Test
+    fun parsesMd5AndDefaultsToEmptyWhenAbsent() {
+        // 2026-12-29：md5 是追加字段（安卓端复用已下载缓存包前校验）；老服务端不返回时按空串（= 未知）
+        val withMd5 = """{"id":1,"versionCode":1235,"apkUrl":"https://x/a.apk","md5":"098f6bcd4621d373cade4e832627b4f6"}"""
+        assertEquals("098f6bcd4621d373cade4e832627b4f6", AppVersion.parse(withMd5)!!.md5)
+        val legacy = """{"id":1,"versionCode":1235,"apkUrl":"https://x/a.apk"}"""
+        assertEquals("", AppVersion.parse(legacy)!!.md5)
+    }
 }

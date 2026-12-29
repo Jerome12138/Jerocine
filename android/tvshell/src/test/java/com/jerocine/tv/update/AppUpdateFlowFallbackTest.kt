@@ -83,7 +83,13 @@ class AppUpdateFlowFallbackTest {
         /** cachedApk 的替身返回值（null = 没缓存包 → 走下载）。 */
         var cached: File? = null
 
-        override fun cachedApk(versionName: String?, versionCode: Long): File? = cached
+        /** 最近一次 cachedApk 收到的 md5（验「接口下发的 md5 有没有传到校验那一步」）。 */
+        var lastCachedMd5: String? = null
+
+        override fun cachedApk(versionName: String?, versionCode: Long, md5: String?): File? {
+            lastCachedMd5 = md5
+            return cached
+        }
 
         /** 非 null 时 download() 立即按失败回调（测「下载失败/中断要有提示」）。 */
         var downloadError: String? = null
@@ -418,8 +424,10 @@ class AppUpdateFlowFallbackTest {
         spy.cached = tempApk()
         spy.installStarted = true
         spy.canInstall = true
-        flow.startDownload(version(), force = false)
+        val v = version().copy(md5 = "098f6bcd4621d373cade4e832627b4f6")
+        flow.startDownload(v, force = false)
         assertEquals("有缓存包就不该重新下载", 0, spy.downloadCalls)
         assertEquals("直接走安装（复用缓存包）", 1, spy.installCalls)
+        assertEquals("接口下发的 md5 要传到缓存校验那一步", "098f6bcd4621d373cade4e832627b4f6", spy.lastCachedMd5)
     }
 }

@@ -145,8 +145,24 @@ class ApkUpdaterIntentTest {
         }
         shadowOf(activity.packageManager).setPackageArchiveInfo(apk.absolutePath, info)
 
-        assertNotNull("版本/包名/签名都对 → 复用", updater.cachedApk("1.2.0", 1234))
-        assertNull("versionCode 不一致（同名不同构建号）→ 不复用", updater.cachedApk("1.2.0", 1235))
-        assertNull("没有缓存文件 → 不复用", updater.cachedApk("1.3.0", 1234))
+        assertNotNull("版本/包名/签名都对 → 复用", updater.cachedApk("1.2.0", 1234, ""))
+        assertNull("versionCode 不一致（同名不同构建号）→ 不复用", updater.cachedApk("1.2.0", 1235, ""))
+        assertNull("没有缓存文件 → 不复用", updater.cachedApk("1.3.0", 1234, ""))
+
+        // 2026-12-29 用户：复用已下载的包要看 md5 —— 接口下发了 md5 就必须一致
+        val good = ApkUpdater.fileMd5Hex(apk)
+        assertNotNull("md5 一致 → 复用", updater.cachedApk("1.2.0", 1234, good))
+        assertNotNull("md5 大小写不敏感", updater.cachedApk("1.2.0", 1234, good!!.uppercase()))
+        assertNull("md5 对不上（文件被换过/下载不完整）→ 不复用", updater.cachedApk("1.2.0", 1234, "0".repeat(32)))
+        assertNull("md5 为空串以外写错（不是 32 位）→ 也不复用", updater.cachedApk("1.2.0", 1234, "abc"))
+    }
+
+    @Test
+    fun `fileMd5Hex 输出小写 32 位且与已知 md5 一致`() {
+        val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val f = File(activity.cacheDir, "abc.txt").apply { writeText("abc") }
+        // md5("abc") = 900150983cd24fb0d6963f7d28e17f72
+        assertEquals("900150983cd24fb0d6963f7d28e17f72", ApkUpdater.fileMd5Hex(f))
+        assertEquals(32, ApkUpdater.fileMd5Hex(f)!!.length)
     }
 }

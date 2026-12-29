@@ -314,8 +314,8 @@ class AppUpdateFlow(
 
     /** 下载（不先卡授权 —— 授权与否只在装的时候作提示/引导）。 */
     internal fun startDownload(latest: AppVersion, force: Boolean) {
-        // 2026-12-29：同版本已下载且验签通过的缓存包直接复用（安装失败后重试不重新下载）
-        val cached = updater.cachedApk(latest.versionName, latest.versionCode)
+        // 2026-12-29：同版本已下载、md5 对得上且验签通过的缓存包直接复用（安装失败后重试不重新下载）
+        val cached = updater.cachedApk(latest.versionName, latest.versionCode, latest.md5)
         if (cached != null) {
             Log.i(TAG, "复用已下载并验签的安装包（跳过下载）: " + cached.absolutePath)
             proceedInstall(cached, latest, force)

@@ -403,10 +403,14 @@ public class ApkUpdater {
      * 同名不同构建号的包不能拿来装）、签名与已装一致。任一不满足返回 null（调用方走下载）。
      */
     @SuppressWarnings("deprecation")
-    public File cachedApk(String versionName, long versionCode) {
+    public File cachedApk(String versionName, long versionCode, String md5) {
         File f = new File(new File(activity.getCacheDir(), UPDATE_DIR),
                 com.jerocine.shell.update.UpdateNaming.INSTANCE.apkFileName(versionName));
         if (!f.isFile() || f.length() <= 0) return null;
+        // md5 校验（2026-12-29 用户：复用已下载的包要看 md5）：接口下发了 md5 就必须一致。
+        // 空 = 老服务端/老记录 → 跳过这道，退回版本号 + 签名校验。
+        String want = md5 == null ? "" : md5.trim().toLowerCase();
+        if (!want.isEmpty() && !want.equals(fileMd5Hex(f))) return null;
         PackageManager pm = activity.getPackageManager();
         PackageInfo ai = pm.getPackageArchiveInfo(f.getAbsolutePath(), 0);
         if (ai == null || !activity.getPackageName().equals(ai.packageName)) return null;
@@ -418,6 +422,27 @@ public class ApkUpdater {
         }
         if (code != versionCode) return null;
         return verifySameSigner(f) ? f : null;
+    }
+
+    /** 文件 MD5，小写 32 位十六进制；读失败返回 null（调用方按「不通过」处理）。 */
+    public static String fileMd5Hex(File f) {
+        try (InputStream in = new FileInputStream(f)) {
+            MessageDigest md = MessageDigest.getInstance("MD5");
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                md.update(buf, 0, n);
+            }
+            byte[] dig = md.digest();
+            StringBuilder sb = new StringBuilder(dig.length * 2);
+            for (byte b : dig) {
+                sb.append(Character.forDigit((b >> 4) & 0xF, 16));
+                sb.append(Character.forDigit(b & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** 用保存后的公共 URI 再发一次安装器（「尝试打开安装包」按钮用）。 */
