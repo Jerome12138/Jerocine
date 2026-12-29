@@ -327,6 +327,24 @@ public class ApkUpdater {
         }
     }
 
+    /**
+     * 交给安装器的地址形态：**API<24 用 file://**（2026-12-29，坚果投影仪 Android 6 实测）。
+     *
+     * <p>原因：`content://` 会落到厂商安装器的 `InstallStaging`，它把包拷进自己的私有目录
+     * （`/data/user/0/<installer>/no_backup/packageXXX.apk`），系统 `defcontainer`（uid u0a3）
+     * 读不到 → `Permission denied` → `INSTALL_FAILED_INVALID_APK`（returnCode -2）。
+     * 而 `file:` 直连 `PackageInstallerActivity`（不走 staging），defcontainer 直接按路径读，
+     * 实测能装上。API 24+ 不允许 file://（FileUriExposedException），仍用 FileProvider。
+     */
+    public static boolean useFileUriForInstaller(int sdkInt) {
+        return sdkInt < Build.VERSION_CODES.N;
+    }
+
+    /** 实例接缝：单测可覆写固定到「API<24」分支（离线测试环境没有 Android 6 的 Robolectric jar）。 */
+    protected boolean useFileUriForInstaller() {
+        return useFileUriForInstaller(Build.VERSION.SDK_INT);
+    }
+
     /** 安装器 Intent 的形状（抽成静态方法便于单测）：data+type、NEW_TASK、读授权、clipData。 */
     @SuppressWarnings("deprecation")
     public static Intent installIntent(String action, Uri uri) {
@@ -349,6 +367,11 @@ public class ApkUpdater {
      * 所以授权只作提示（壳层看 [canInstallPackages] 决定是否给 toast），不当闸门。
      */
     public InstallLaunchResult install(File apk) {
+        if (useFileUriForInstaller()) {
+            // 缓存目录是 0700、包是 0600 —— 不给权限 file:// 别人（安装器 / defcontainer）也读不了
+            makeReadableForInstaller(apk);
+            return launchInstaller(Uri.fromFile(apk));
+        }
         Uri uri;
         try {
             uri = FileProvider.getUriForFile(
@@ -360,6 +383,41 @@ public class ApkUpdater {
             return new InstallLaunchResult(false, null, attempts);
         }
         return launchInstaller(uri);
+    }
+
+    /** API<24 的 file:// 路线：目录给「可穿越」（o+x）、包给「可读」（o+r）；不给目录读权限（别人列不出内容）。 */
+    private static void makeReadableForInstaller(File apk) {
+        File dir = apk.getParentFile();
+        if (dir != null) {
+            //noinspection ResultOfMethodCallIgnored
+            dir.setExecutable(true, false);
+        }
+        //noinspection ResultOfMethodCallIgnored
+        apk.setReadable(true, false);
+    }
+
+    /**
+     * 同版本「已下载且验签通过」的缓存包（2026-12-29）：安装失败后重试时用它跳过重新下载。
+     *
+     * <p>要同时满足：文件在、包名一致、**versionCode 等于目标版本**（文件名只带 versionName，
+     * 同名不同构建号的包不能拿来装）、签名与已装一致。任一不满足返回 null（调用方走下载）。
+     */
+    @SuppressWarnings("deprecation")
+    public File cachedApk(String versionName, long versionCode) {
+        File f = new File(new File(activity.getCacheDir(), UPDATE_DIR),
+                com.jerocine.shell.update.UpdateNaming.INSTANCE.apkFileName(versionName));
+        if (!f.isFile() || f.length() <= 0) return null;
+        PackageManager pm = activity.getPackageManager();
+        PackageInfo ai = pm.getPackageArchiveInfo(f.getAbsolutePath(), 0);
+        if (ai == null || !activity.getPackageName().equals(ai.packageName)) return null;
+        long code;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            code = ai.getLongVersionCode();
+        } else {
+            code = ai.versionCode;
+        }
+        if (code != versionCode) return null;
+        return verifySameSigner(f) ? f : null;
     }
 
     /** 用保存后的公共 URI 再发一次安装器（「尝试打开安装包」按钮用）。 */
@@ -598,8 +656,12 @@ public class ApkUpdater {
                 part.delete();
                 throw e;
             }
-            // 全程用 FileProvider URI 交给安装器：API 24+ 用 file:// 会抛 FileUriExposedException
-            Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + FILE_PROVIDER_SUFFIX, dst);
+            // API<24 用 file://（同 install() 的原因：content:// 会走厂商安装器的 InstallStaging，
+            // 它的私有目录拷贝在坚果投影仪上 defcontainer 读不了）；API 24+ 用 file:// 会抛
+            // FileUriExposedException，仍用 FileProvider URI。
+            Uri uri = useFileUriForInstaller(Build.VERSION.SDK_INT)
+                    ? Uri.fromFile(dst)
+                    : FileProvider.getUriForFile(activity, activity.getPackageName() + FILE_PROVIDER_SUFFIX, dst);
             Log.i(TAG, "安装包已保存到公共下载目录 " + dst.getAbsolutePath());
             return new SaveResult(true, uri.toString(), null);
         } catch (Exception e) {

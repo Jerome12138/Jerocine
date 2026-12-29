@@ -75,7 +75,15 @@ class AppUpdateFlowFallbackTest {
             return InstallLaunchResult(true, "view", listOf("view: OK"))
         }
 
-        override fun canInstallPackages(): Boolean = false
+        override fun canInstallPackages(): Boolean = canInstall
+
+        /** 默认 false（未授权）；新用例可改 true。 */
+        var canInstall = false
+
+        /** cachedApk 的替身返回值（null = 没缓存包 → 走下载）。 */
+        var cached: File? = null
+
+        override fun cachedApk(versionName: String?, versionCode: Long): File? = cached
 
         /** 非 null 时 download() 立即按失败回调（测「下载失败/中断要有提示」）。 */
         var downloadError: String? = null
@@ -344,4 +352,74 @@ class AppUpdateFlowFallbackTest {
         assertTrue("取消不是失败，不弹失败框", !textsOf(after).contains("保存安装包失败"))
     }
 
+    /**
+     * 2026-12-29：拉起过系统安装器、回到 App 版本号没变（没装上 —— 坚果投影仪厂商安装器把包
+     * 拷进私有目录后 defcontainer 读不了，报 INSTALL_FAILED_INVALID_APK）—— 不能静默结束，
+     * 要弹「安装未完成」+ 主按钮「重新安装」（复用缓存包，**不重新下载**）。
+     */
+    @Test
+    fun `安装器拉起后回到 App 版本没变 弹安装未完成 重新安装不重新下载`() {
+        val (_, spy, flow) = newFlow()
+        spy.installStarted = true
+        spy.canInstall = true
+        val apk = tempApk()
+        flow.proceedInstall(apk, version(), force = false)
+        assertEquals("拉起安装器后不弹别的窗（用户在系统安装器里）", null, latestDialog())
+
+        flow.onHostResumed()
+        val d = latestDialog()
+        assertNotNull("没装上回到 App 必须有可见的下一步（以前这里什么都不弹）", d)
+        val text = textsOf(d!!)
+        assertTrue(text.contains("安装未完成"))
+        assertEquals("重新安装", jcButtonText(d, com.jerocine.player.R.id.jc_dialog_positive))
+        assertEquals("保存安装包", jcButtonText(d, com.jerocine.player.R.id.jc_dialog_negative))
+
+        val installsBefore = spy.installCalls
+        clickJcButton(d, com.jerocine.player.R.id.jc_dialog_positive) // 「重新安装」
+        assertEquals("重新安装 = 再拉一次安装器（同一份缓存包）", installsBefore + 1, spy.installCalls)
+        assertEquals("重新安装不重新下载", 0, spy.downloadCalls)
+    }
+
+    @Test
+    fun `安装未完成且缓存包不在 主按钮改重新下载`() {
+        val (_, spy, flow) = newFlow()
+        spy.installStarted = true
+        spy.canInstall = true
+        val apk = tempApk()
+        flow.proceedInstall(apk, version(), force = false)
+        apk.delete()
+        flow.onHostResumed()
+
+        val d = latestDialog()!!
+        val text = textsOf(d)
+        assertTrue(text.contains("安装未完成"))
+        assertEquals("重新下载", jcButtonText(d, com.jerocine.player.R.id.jc_dialog_positive))
+        assertEquals("忽略此版本", jcButtonText(d, com.jerocine.player.R.id.jc_dialog_negative))
+        assertTrue("没包可存，不应再出现保存安装包", !text.contains("保存安装包"))
+        clickJcButton(d, com.jerocine.player.R.id.jc_dialog_positive)
+        assertEquals(1, spy.downloadCalls)
+    }
+
+    @Test
+    fun `版本号已变（装上了）回到 App 不再弹安装未完成`() {
+        val (_, spy, flow) = newFlow()
+        spy.installStarted = true
+        spy.canInstall = true
+        // 目标版本号 0 <= 已安装（Robolectric 下读到 0）→ 视为已装上
+        val installed = AppVersion(versionCode = 0, versionName = "1.2.0", apkUrl = "https://x/a.apk", changelog = "", channel = 0)
+        flow.proceedInstall(tempApk(), installed, force = false)
+        flow.onHostResumed()
+        assertEquals("装上了就不该再弹「安装未完成」", null, latestDialog())
+    }
+
+    @Test
+    fun `有同版本已验签的缓存包时 立即更新不重新下载 直接拉安装器`() {
+        val (_, spy, flow) = newFlow()
+        spy.cached = tempApk()
+        spy.installStarted = true
+        spy.canInstall = true
+        flow.startDownload(version(), force = false)
+        assertEquals("有缓存包就不该重新下载", 0, spy.downloadCalls)
+        assertEquals("直接走安装（复用缓存包）", 1, spy.installCalls)
+    }
 }

@@ -166,4 +166,40 @@ class UpdatePromptTest {
         assertFalse("强更不可忽略", forced.canCancel)
         assertEquals("知道了", forced.cancelLabel)
     }
+
+    /**
+     * 2026-12-29：拉起过安装器、回到 App 却发现没装上（坚果投影仪厂商安装器失败）——
+     * 不能再静默结束，要给「重新安装（用缓存包，不重新下）/ 保存安装包」两个出口。
+     */
+    @Test
+    fun `安装未完成 给重新安装与保存安装包 不静默`() {
+        val opt = UpdatePrompt.installFailed("Jerocine", force = false)
+        assertEquals("安装未完成", opt.title)
+        assertTrue(opt.message.contains("Jerocine"))
+        assertTrue("主按钮要写明是重新安装", opt.confirmLabel.contains("重新安装"))
+        assertTrue("要说清不会重新下载", opt.message.contains("不会重新下载"))
+        assertTrue("要有保存兜底", opt.message.contains("下载/Jerocine"))
+        assertEquals("保存安装包", opt.cancelLabel)
+        assertTrue(opt.canCancel)
+        assertFalse("普通人看不懂 adb，文案里不许出现", opt.message.contains("adb"))
+
+        val forced = UpdatePrompt.installFailed("Jerocine", force = true)
+        assertFalse("强更不允许取消", forced.canCancel)
+        assertEquals("强更也要有出口：保存安装包", "保存安装包", forced.cancelLabel)
+        assertEquals("重新安装", forced.confirmLabel)
+    }
+
+    @Test
+    fun `安装未完成且缓存包不在 主按钮改重新下载`() {
+        val opt = UpdatePrompt.installFailedNoPackage("Jerocine", force = false)
+        assertEquals("安装未完成", opt.title)
+        assertEquals("重新下载", opt.confirmLabel)
+        assertEquals("忽略此版本", opt.cancelLabel)
+        assertTrue(opt.message.contains("安装包已经不在了"))
+        assertFalse("没包可存，不能再出现保存安装包", opt.message.contains("保存安装包"))
+
+        val forced = UpdatePrompt.installFailedNoPackage("Jerocine", force = true)
+        assertFalse(forced.canCancel)
+        assertEquals("知道了", forced.cancelLabel)
+    }
 }

@@ -58,6 +58,7 @@ object UpdatePrompt {
     private const val RETRY_SAVE_LABEL = "重试保存"
     private const val KNOW_LABEL = "知道了"
     private const val REDOWNLOAD_LABEL = "重新下载"
+    private const val REINSTALL_LABEL = "重新安装"
 
     /**
      * @param latest 服务端下发的最新版本（调用方已确认 apkUrl 非空）
@@ -118,6 +119,44 @@ object UpdatePrompt {
             "上次下载的安装包已经不在了（系统清理了缓存）。可以点「$REDOWNLOAD_LABEL」重新下载，下完会再试一次安装。"
         return Content(
             title = "还没允许安装应用",
+            message = message,
+            canCancel = !force,
+            cancelLabel = if (force) KNOW_LABEL else IGNORE_LABEL,
+            confirmLabel = REDOWNLOAD_LABEL,
+        )
+    }
+
+    /**
+     * 拉起过系统安装器、回到 App 却发现没装上（2026-12-29，坚果投影仪实测：厂商安装器的
+     * `InstallStaging` 把包拷进私有目录后 defcontainer 读不了 → INSTALL_FAILED_INVALID_APK）。
+     *
+     * 以前这种情形回到 App 什么都不弹 —— 用户只看到「安装失败」却不知道下一步。
+     * 主按钮「重新安装」：**复用已下载的缓存包**，不重新下载；副按钮「保存安装包」：
+     * 存到「下载/Jerocine」用文件管理点开装（这条在坚果上实测能装上）。
+     */
+    fun installFailed(appLabel: String, force: Boolean): Content {
+        val dir = UpdateSaveFallback.USER_LABEL
+        val message = "系统安装器已经打开，但「$appLabel」没有装上。\n\n" +
+            "可以点「$REINSTALL_LABEL」再试一次（用的是已经下载好的安装包，不会重新下载）。\n\n" +
+            "如果还是装不上，可以点「$SAVE_INSTALLER_LABEL」，把安装包存到「$dir」，之后用「文件管理」找到它点开安装。"
+        return Content(
+            title = "安装未完成",
+            message = message,
+            canCancel = !force,
+            cancelLabel = SAVE_INSTALLER_LABEL,
+            confirmLabel = REINSTALL_LABEL,
+        )
+    }
+
+    /**
+     * 同 [installFailed]，但**缓存包已经不在了**（被系统清掉）：主按钮改「重新下载」，
+     * 不再出现「保存安装包」（没包可存）。
+     */
+    fun installFailedNoPackage(appLabel: String, force: Boolean): Content {
+        val message = "系统安装器已经打开，但「$appLabel」没有装上。\n\n" +
+            "上次下载的安装包已经不在了（系统清理了缓存）。可以点「$REDOWNLOAD_LABEL」重新下载，下完会再试一次安装。"
+        return Content(
+            title = "安装未完成",
             message = message,
             canCancel = !force,
             cancelLabel = if (force) KNOW_LABEL else IGNORE_LABEL,

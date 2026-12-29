@@ -107,6 +107,16 @@ class AppUpdateFlow(
         val atMs: Long,
     )
 
+    /**
+     * 刚拉起过系统安装器（2026-12-29）：回到 App 时版本号还没变 = 没装上。
+     *
+     * <p>为什么需要它：拉起安装器后我们就不再持有流程（用户在系统安装器里点）。
+     * 装上时进程会被系统替换，这里根本走不到；装失败（如坚果投影仪厂商安装器把包
+     * 拷进私有目录后 defcontainer 读不了）回到 App 以前什么都不弹 —— 用户只看到
+     * 「安装失败」却不知道下一步。
+     */
+    private var pendingAfterInstaller: PendingInstall? = null
+
     /** 当前已安装的 versionCode（读 PackageManager，不依赖 BuildConfig —— 库模块拿不到） */
     fun currentVersionCode(): Long {
         return try {
@@ -176,6 +186,10 @@ class AppUpdateFlow(
      * - 已授权且包还在 → 直接接着装；包被清掉 → 重新下。
      */
     fun onHostResumed() {
+        pendingAfterInstaller?.let { p ->
+            pendingAfterInstaller = null
+            handleAfterInstaller(p)
+        }
         val pending = pendingAfterSettings ?: return
         pendingAfterSettings = null
         if (now() - pending.atMs > PENDING_TTL_MS) {
@@ -193,6 +207,51 @@ class AppUpdateFlow(
             return
         }
         showPermissionStillBlocked(pending.version, pending.force, apk)
+    }
+
+    /**
+     * 拉起过系统安装器、回到 App 了（2026-12-29）：版本号没变 → 没装上，给可见的下一步。
+     *
+     * - 版本已变（装上了）→ 什么都不做（多数情况下进程已被替换，根本走不到这里）；
+     * - 超过 [PENDING_TTL_MS] 才回来 → 不打扰（可能用户自己去干了别的）；
+     * - 否则弹「安装未完成」：主按钮「重新安装」用**同一份缓存包**（不重新下载），
+     *   副按钮「保存安装包」存到「下载/Jerocine」用文件管理点开装（坚果上实测能装上）。
+     */
+    private fun handleAfterInstaller(p: PendingInstall) {
+        if (currentVersionCode() >= p.version.versionCode) return
+        if (now() - p.atMs > PENDING_TTL_MS) return
+        val apk = p.apkPath?.let { File(it) }?.takeIf { it.exists() }
+        showInstallFailed(p.version, p.force, apk)
+    }
+
+    /**
+     * 「安装未完成」弹窗（2026-12-29）：主按钮重新安装（同一份缓存包，不重新下载）/ 缓存包不在时重新下载；
+     * 副按钮保存安装包（缓存包不在时是忽略此版本 / 知道了）。
+     */
+    private fun showInstallFailed(latest: AppVersion, force: Boolean, apk: File?) {
+        val content = if (apk == null) UpdatePrompt.installFailedNoPackage(appLabel(), force)
+        else UpdatePrompt.installFailed(appLabel(), force)
+        var acted = false
+        val dialog = JcDialog.message(activity)
+            .title(content.title)
+            .message(content.message)
+            .cancelable(content.canCancel)
+            .confirmButton(content.confirmLabel) {
+                acted = true
+                if (apk != null) proceedInstall(apk, latest, force) // 同一份缓存包，不重新下载
+                else startDownload(latest, force)
+            }
+        if (content.cancelLabel != null) {
+            dialog.cancelButton(content.cancelLabel) {
+                acted = true
+                if (apk != null) saveFallback(apk, latest, force)
+                else if (!force) markIgnored(latest.versionCode)
+            }
+        }
+        val shown = dialog.show()
+        if (content.canCancel) {
+            shown.setOnDismissListener { if (!acted) markIgnored(latest.versionCode) }
+        }
     }
 
     /**
@@ -255,6 +314,13 @@ class AppUpdateFlow(
 
     /** 下载（不先卡授权 —— 授权与否只在装的时候作提示/引导）。 */
     internal fun startDownload(latest: AppVersion, force: Boolean) {
+        // 2026-12-29：同版本已下载且验签通过的缓存包直接复用（安装失败后重试不重新下载）
+        val cached = updater.cachedApk(latest.versionName, latest.versionCode)
+        if (cached != null) {
+            Log.i(TAG, "复用已下载并验签的安装包（跳过下载）: " + cached.absolutePath)
+            proceedInstall(cached, latest, force)
+            return
+        }
         val progressDialog = buildProgressDialog()
         progressDialog.show()
         updater.download(
@@ -310,6 +376,10 @@ class AppUpdateFlow(
             // 用户从安装器回来看到的就是「去设置 / 保存安装包」的下一步。
             if (!updater.canInstallPackages()) {
                 showPermissionStillBlocked(latest, force, apk)
+            } else {
+                // 2026-12-29：记下「刚拉起过安装器」——回到 App 时版本号还没变 = 没装上，
+                // 在 onHostResumed 里给「重新安装 / 保存安装包」的可见下一步（不静默结束）。
+                pendingAfterInstaller = PendingInstall(latest, force, apk.absolutePath, now())
             }
             return
         }

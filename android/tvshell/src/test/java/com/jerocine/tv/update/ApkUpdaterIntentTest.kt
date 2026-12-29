@@ -2,13 +2,17 @@ package com.jerocine.tv.update
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.net.Uri
+import android.os.Build
 import com.jerocine.player.update.ApkUpdater
 import com.jerocine.shell.update.InstallPermissionNav
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import java.io.File
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -88,5 +92,61 @@ class ApkUpdaterIntentTest {
         assertTrue("探活为空不能直接判死，应照试 startActivity 并成功", result.opened)
         val started = shadowOf(activity).nextStartedActivity
         assertEquals("真正发出的就是第一条路线", first.action, started?.action)
+    }
+
+    /**
+     * 2026-12-29（坚果投影仪 Android 6 实测）：content:// 会走厂商安装器的 InstallStaging，
+     * 它把包拷进私有目录后 defcontainer 读不了 → INSTALL_FAILED_INVALID_APK。
+     * API<24 改用 file:// 直连 PackageInstallerActivity（绕过 staging）。
+     */
+    @Test
+    fun `API 小于 24 用 file URI，24 及以上仍用 content`() {
+        assertTrue(ApkUpdater.useFileUriForInstaller(21))
+        assertTrue(ApkUpdater.useFileUriForInstaller(23))
+        assertFalse("API 24+ 用 file:// 会抛 FileUriExposedException", ApkUpdater.useFileUriForInstaller(24))
+        assertFalse(ApkUpdater.useFileUriForInstaller(34))
+    }
+
+    /** 覆写成「API<24 分支」的替身（离线测试环境没有 Android 6 的 Robolectric jar）。 */
+    private class FileUriUpdater(activity: Activity) : ApkUpdater(activity) {
+        override fun useFileUriForInstaller(): Boolean = true
+    }
+
+    @Test
+    fun `API 小于 24 分支用 file URI 拉起安装器（坚果上才装得上）`() {
+        val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val updater = FileUriUpdater(activity)
+        val dir = File(activity.cacheDir, "updates").apply { mkdirs() }
+        val apk = File(dir, "Jerocine-1.2.0.apk").apply { writeText("x") }
+
+        val r = updater.install(apk)
+        assertTrue("应拉起安装器", r.started)
+        val it = shadowOf(activity).nextStartedActivity
+        assertEquals("API<24 必须是 file://（绕过厂商 InstallStaging）", "file", it.data!!.scheme)
+        assertEquals(Uri.fromFile(apk), it.data)
+        assertEquals("application/vnd.android.package-archive", it.type)
+        assertTrue(it.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    }
+
+    /** verifySameSigner 真读签名（假文件在 Robolectric 里过不了）→ 覆写成 true，只测其余判定。 */
+    private class SignerOkUpdater(activity: Activity) : ApkUpdater(activity) {
+        override fun verifySameSigner(apk: File): Boolean = true
+    }
+
+    @Test
+    fun `cachedApk 只认同版本同包名且签名一致的缓存包`() {
+        val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val updater = SignerOkUpdater(activity)
+        val dir = File(activity.cacheDir, "updates").apply { mkdirs() }
+        val apk = File(dir, "Jerocine-1.2.0.apk").apply { writeText("x") }
+        val info = PackageInfo().apply {
+            packageName = activity.packageName
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) longVersionCode = 1234 else versionCode = 1234
+        }
+        shadowOf(activity.packageManager).setPackageArchiveInfo(apk.absolutePath, info)
+
+        assertNotNull("版本/包名/签名都对 → 复用", updater.cachedApk("1.2.0", 1234))
+        assertNull("versionCode 不一致（同名不同构建号）→ 不复用", updater.cachedApk("1.2.0", 1235))
+        assertNull("没有缓存文件 → 不复用", updater.cachedApk("1.3.0", 1234))
     }
 }
