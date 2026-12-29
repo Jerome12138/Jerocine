@@ -165,4 +165,21 @@ class ApkUpdaterIntentTest {
         assertEquals("900150983cd24fb0d6963f7d28e17f72", ApkUpdater.fileMd5Hex(f))
         assertEquals(32, ApkUpdater.fileMd5Hex(f)!!.length)
     }
+
+    /**
+     * 2026-12-29 用户：下载后也要校验 md5（md5Matches 是「缓存复用」与「下载后校验」共用的唯一口径）。
+     */
+    @Test
+    fun `md5Matches 空期望不校验 大小写不敏感 不符即不过`() {
+        val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val f = File(activity.cacheDir, "md5-check.txt").apply { writeText("abc") }
+        val good = "900150983cd24fb0d6963f7d28e17f72"
+
+        assertTrue("期望为空（老服务端/老记录）→ 不校验", ApkUpdater.md5Matches(f, null))
+        assertTrue("期望为空串 → 不校验", ApkUpdater.md5Matches(f, "  "))
+        assertTrue("一致 → 通过", ApkUpdater.md5Matches(f, good))
+        assertTrue("大写也认（大小写不敏感）", ApkUpdater.md5Matches(f, good.uppercase()))
+        assertFalse("不一致 → 不通过", ApkUpdater.md5Matches(f, "0".repeat(32)))
+        assertFalse("读不到文件 → 不通过", ApkUpdater.md5Matches(File(activity.cacheDir, "nope.bin"), good))
+    }
 }

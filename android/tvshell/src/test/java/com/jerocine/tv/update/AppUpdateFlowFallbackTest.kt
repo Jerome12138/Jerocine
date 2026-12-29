@@ -95,13 +95,25 @@ class AppUpdateFlowFallbackTest {
         var downloadError: String? = null
         var downloadCalls = 0
 
+        /** 最近一次 download() 收到的期望 md5（验接口下发的 md5 传下去了）。 */
+        var lastDownloadMd5: String? = null
+
+        /** true 时 download() 回调 onChecksumMismatch（测「下载后 md5 不符要报错」）。 */
+        var checksumMismatch = false
+
         override fun download(
             url: String,
             versionName: String,
+            md5: String?,
             progress: ApkUpdater.ProgressListener?,
             callback: ApkUpdater.DownloadCallback?,
         ) {
             downloadCalls++
+            lastDownloadMd5 = md5
+            if (checksumMismatch) {
+                callback?.onChecksumMismatch(md5 ?: "", "00000000000000000000000000000000")
+                return
+            }
             callback?.onFailure(downloadError ?: "下载失败：未配置的替身回调")
         }
     }
@@ -429,5 +441,30 @@ class AppUpdateFlowFallbackTest {
         assertEquals("有缓存包就不该重新下载", 0, spy.downloadCalls)
         assertEquals("直接走安装（复用缓存包）", 1, spy.installCalls)
         assertEquals("接口下发的 md5 要传到缓存校验那一步", "098f6bcd4621d373cade4e832627b4f6", spy.lastCachedMd5)
+    }
+
+    /**
+     * 2026-12-29 用户：正常下载后也要校验 MD5，不符给异常提示（不是网络失败的文案）。
+     */
+    @Test
+    fun `下载后 md5 校验不符 弹安装包校验失败 不拉安装器`() {
+        val (_, spy, flow) = newFlow()
+        spy.checksumMismatch = true
+        spy.installStarted = true
+        spy.canInstall = true
+        val v = version().copy(md5 = "098f6bcd4621d373cade4e832627b4f6")
+        flow.startDownload(v, force = false)
+
+        assertEquals("下载时要把期望 md5 传下去", "098f6bcd4621d373cade4e832627b4f6", spy.lastDownloadMd5)
+        assertEquals("校验不过绝不能去装", 0, spy.installCalls)
+        val d = latestDialog()
+        assertNotNull("md5 不符必须有可见提示", d)
+        val text = textsOf(d!!)
+        assertTrue(text.contains("安装包校验失败"))
+        assertTrue("要说明原因（MD5 不一致）", text.contains("MD5"))
+        assertTrue("要说明已删除这份包", text.contains("已删除"))
+        assertTrue("期望/实际 md5 要摆出来", text.contains("098f6bcd4621d373cade4e832627b4f6"))
+        assertTrue(text.contains("00000000000000000000000000000000"))
+        assertEquals(0, spy.saveCalls)
     }
 }

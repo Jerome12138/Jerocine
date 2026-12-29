@@ -326,6 +326,7 @@ class AppUpdateFlow(
         updater.download(
             latest.apkUrl,
             latest.versionName,
+            latest.md5,
             { downloaded, total ->
                 progressDialog.setProgress(DownloadProgress(downloaded, total))
             },
@@ -341,6 +342,18 @@ class AppUpdateFlow(
                     // fail() 只把原因写进进度窗文案随即关窗 → 用户什么也看不到。
                     // 这里再弹一个明确的结果框（2026-12-27 用户：下载失败/中断要有提示，不静默）。
                     showDownloadFailed(message)
+                }
+
+                // 2026-12-29 用户：下载后也要校验 MD5，不符给异常提示（不是网络失败，单独弹）
+                override fun onChecksumMismatch(expected: String, actual: String) {
+                    progressDialog.dismiss()
+                    val content = UpdatePrompt.checksumFailed(expected, actual)
+                    JcDialog.message(activity)
+                        .title(content.title)
+                        .message(content.message)
+                        .cancelable(content.canCancel)
+                        .confirmButton(content.confirmLabel)
+                        .show()
                 }
             },
         )

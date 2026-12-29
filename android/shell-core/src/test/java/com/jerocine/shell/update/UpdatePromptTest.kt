@@ -202,4 +202,24 @@ class UpdatePromptTest {
         assertFalse(forced.canCancel)
         assertEquals("知道了", forced.cancelLabel)
     }
+
+    /**
+     * 2026-12-29 用户：下载后 md5 校验不符 → 异常提示（跟网络失败区分开，写明已删除、期望/实际）。
+     */
+    @Test
+    fun `安装包 md5 校验失败 单独提示 写明已删除与期望实际`() {
+        val c = UpdatePrompt.checksumFailed("098F6BCD4621D373CADE4E832627B4F6", "00000000000000000000000000000000")
+        assertEquals("安装包校验失败", c.title)
+        assertTrue(c.message.contains("MD5"))
+        assertTrue("要说明已删除这份包", c.message.contains("已删除"))
+        assertTrue("期望值转小写摆出来", c.message.contains("098f6bcd4621d373cade4e832627b4f6"))
+        assertTrue(c.message.contains("00000000000000000000000000000000"))
+        assertTrue("不是网络失败：不提「检查网络」", !c.message.contains("检查网络"))
+        assertEquals("知道了", c.confirmLabel)
+        assertTrue(c.canCancel)
+
+        // 空值不摆「（期望 —，实际 —）」这类没信息量的括号
+        val blank = UpdatePrompt.checksumFailed("", "")
+        assertFalse(blank.message.contains("期望"))
+    }
 }

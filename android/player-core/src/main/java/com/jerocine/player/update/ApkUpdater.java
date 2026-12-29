@@ -73,6 +73,14 @@ public class ApkUpdater {
 
         /** @param message 已本地化、可直接展示的原因 */
         void onFailure(String message);
+
+        /**
+         * 下载完成但 MD5 与服务器下发的不一致（2026-12-29）：文件已删，不能拿去装。
+         * 默认退回 onFailure，壳层可以单独弹一个更准确的提示。
+         */
+        default void onChecksumMismatch(String expected, String actual) {
+            onFailure("安装包校验失败（MD5 不一致），请重试下载");
+        }
     }
 
     private static final String TAG = "ApkUpdater";
@@ -193,9 +201,12 @@ public class ApkUpdater {
     public void download(
             final String url,
             final String versionName,
+            final String md5,
             final ProgressListener progress,
             final DownloadCallback callback) {
         cancel();
+        // 服务端下发的期望 MD5（小写）；空 = 老服务端/老记录 → 跳过这道校验
+        final String wantMd5 = md5 == null ? "" : md5.trim().toLowerCase();
         final File dir = new File(activity.getCacheDir(), UPDATE_DIR);
         if (!dir.exists() && !dir.mkdirs()) {
             callback.onFailure("无法创建下载目录");
@@ -260,6 +271,18 @@ public class ApkUpdater {
                         return;
                     }
                     main.post(() -> {
+                        // 下载后校验 MD5（2026-12-29 用户）：不只看缓存包 —— 新下的包也要对得上，
+                        // 对不上就删掉并报错（下载不完整/被中间页篡改），绝不拿去装。
+                        if (!wantMd5.isEmpty()) {
+                            String gotMd5 = fileMd5Hex(dst);
+                            if (!wantMd5.equals(gotMd5)) {
+                                Log.w(TAG, "安装包 MD5 校验失败: 期望=" + wantMd5 + " 实际=" + gotMd5);
+                                //noinspection ResultOfMethodCallIgnored
+                                dst.delete();
+                                callback.onChecksumMismatch(wantMd5, gotMd5 == null ? "" : gotMd5);
+                                return;
+                            }
+                        }
                         if (!verifySameSigner(dst)) {
                             //noinspection ResultOfMethodCallIgnored
                             dst.delete();
@@ -409,8 +432,7 @@ public class ApkUpdater {
         if (!f.isFile() || f.length() <= 0) return null;
         // md5 校验（2026-12-29 用户：复用已下载的包要看 md5）：接口下发了 md5 就必须一致。
         // 空 = 老服务端/老记录 → 跳过这道，退回版本号 + 签名校验。
-        String want = md5 == null ? "" : md5.trim().toLowerCase();
-        if (!want.isEmpty() && !want.equals(fileMd5Hex(f))) return null;
+        if (!md5Matches(f, md5)) return null;
         PackageManager pm = activity.getPackageManager();
         PackageInfo ai = pm.getPackageArchiveInfo(f.getAbsolutePath(), 0);
         if (ai == null || !activity.getPackageName().equals(ai.packageName)) return null;
@@ -422,6 +444,16 @@ public class ApkUpdater {
         }
         if (code != versionCode) return null;
         return verifySameSigner(f) ? f : null;
+    }
+
+    /**
+     * 期望 MD5（空/缺省 = 不校验）与文件实际 MD5 是否一致（大小写不敏感）。
+     * 缓存包复用与下载后校验共用的唯一口径。
+     */
+    public static boolean md5Matches(File f, String wantMd5) {
+        String want = wantMd5 == null ? "" : wantMd5.trim().toLowerCase();
+        if (want.isEmpty()) return true;
+        return want.equals(fileMd5Hex(f));
     }
 
     /** 文件 MD5，小写 32 位十六进制；读失败返回 null（调用方按「不通过」处理）。 */

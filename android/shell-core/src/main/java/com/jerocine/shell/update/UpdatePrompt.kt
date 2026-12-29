@@ -241,6 +241,30 @@ object UpdatePrompt {
         )
     }
 
+    /**
+     * 安装包校验失败（MD5 与服务器下发的不一致，2026-12-29）。
+     *
+     * 下载完成后的异常：文件已删除、不能拿去装。文案要跟网络失败区分开 ——
+     * 这不是网络问题，重新下载通常就好；不写技术参数，但告知已删除。
+     */
+    fun checksumFailed(expected: String, actual: String): Content {
+        val exp = expected.trim().lowercase()
+        val act = actual.trim().lowercase()
+        val detail = if (exp.isNotEmpty() || act.isNotEmpty()) {
+            "\n\n（期望 ${exp.ifEmpty { "—" }}，实际 ${act.ifEmpty { "—" }}）"
+        } else {
+            ""
+        }
+        return Content(
+            title = "安装包校验失败",
+            message = "下载的安装包与服务器上的不一致（MD5 校验未通过），可能下载不完整。" +
+                "\n\n已删除这份安装包，请重新点「检查更新」再试。" + detail,
+            canCancel = true,
+            cancelLabel = null,
+            confirmLabel = "知道了",
+        )
+    }
+
     /** 字节 → 人类可读（与下载进度共用同一套进位，避免两处数字对不上）。 */
     fun formatSize(bytes: Long): String {
         if (bytes <= 0) return "0 B"
