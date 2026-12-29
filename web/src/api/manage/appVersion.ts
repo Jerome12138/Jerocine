@@ -85,8 +85,7 @@ export const setActive = (id: number, active: boolean, config?: AxiosRequestConf
 export const updateChangelog = (id: number, changelog: string, config?: AxiosRequestConfig): Promise<void> =>
   http.patch<unknown, void>(`/manage/app-versions/${id}`, { changelog }, config)
 
-/** POST /manage/app-versions/apk 上传安装包（multipart），返回可直接写进 apkUrl 的地址 */
-/** 上传结果：地址 + 服务端现算的 MD5（2026-12-29，安卓端复用缓存包前拿它校验） */
+/** 上传结果：可直接写进 apkUrl 的地址 + 服务端现算的 MD5（2026-12-29，安卓端复用缓存包前拿它校验） */
 export interface UploadApkResult {
   url: string
   /** 小写 32 位；老服务端不返回时为空串（不阻断上传） */

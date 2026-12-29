@@ -80,7 +80,8 @@ const badges = computed<Record<string, Badge>>(() => {
 })
 
 // 健康度汇总（按列表行遍历: health 里可能有已删源的幽灵条目, 不能按 health 键数）
-// 各档互斥、合计 = 全部（2026-12-29）: 「停用」优先 —— 手动停用的源（state=1）一律归「停用」,
+// 各档互斥、合计 = 全部（2026-12-29）: 「停用」优先 —— 手动停用的源（视图模型 state=false,
+// 后端列 state=1）一律归「停用」,
 // 不再同时算进「健康」或「已停采」; 它是否被健康检查自动停采看该行「采集片数」列的徽标。
 const healthSummary = computed(() => {
   let healthy = 0
@@ -107,7 +108,8 @@ const healthSummary = computed(() => {
 })
 
 // ---- 健康状态筛选（2026-12-18：原页头「健康/降级/已停采/未测」汇总挪进表格工具栏，做成可点的筛选 chip）----
-// disabled 档（2026-12-29 新增）: 手动停用的源（state=1）—— 被自动停采的源停用后也在这一档,
+// disabled 档（2026-12-29 新增）: 手动停用的源（视图模型 state=false / 后端 state=1）——
+// 被自动停采的源停用后也在这一档,
 // 因为它可能又被巡检测通（suppressed 清零）而掉出「已停采」。
 type HealthFilter = 'all' | 'healthy' | 'degraded' | 'down' | 'untested' | 'disabled'
 const healthFilter = ref<HealthFilter>('all')

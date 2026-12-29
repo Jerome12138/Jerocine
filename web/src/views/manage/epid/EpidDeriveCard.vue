@@ -246,6 +246,12 @@ onMounted(() => {
   void loadAll()
   void loadOverrides()
 })
+
+/** 右上角「刷新」：指标 + 源头校正一起重拉（校正失败提示里写的就是点它重试）。 */
+function refreshAll(): void {
+  void loadAll()
+  void loadOverrides()
+}
 </script>
 
 <template>
@@ -289,7 +295,7 @@ onMounted(() => {
     <!-- ===== 任务与进度（重建过程中的数据） ===== -->
     <ManagePanel title="任务与进度" desc="把同一部片各源的集名归一出统一身份，供切源 / 续播定位。任务异步执行；没跑完点「补缺」续跑即可（不要点「清空重建」）。">
       <template #actions>
-        <ManageButton variant="ghost" :disabled="busy" @click="loadAll">刷新</ManageButton>
+        <ManageButton variant="ghost" :disabled="busy" @click="refreshAll">刷新</ManageButton>
         <ManageButton variant="primary" :loading="busy" @click="derive('fill')">补缺</ManageButton>
         <ManageButton variant="danger" :loading="busy" @click="derive('rebuild')">清空重建</ManageButton>
       </template>

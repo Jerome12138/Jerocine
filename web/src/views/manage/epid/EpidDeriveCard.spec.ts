@@ -323,4 +323,19 @@ describe('EpidDeriveCard 集名归一', () => {
     expect(w.text()).toContain('正在补缺')
     w.unmount()
   })
+
+  // 2026-12-29 审查：校正失败提示写的是「点「刷新」重试」，但「刷新」只拉指标不拉校正 → 错误永远不消
+  it('「刷新」同时重拉指标与源头校正（校正失败后可恢复）', async () => {
+    h.overridesList.mockRejectedValueOnce(new Error('boom'))
+    const w = await mountCard()
+    expect(w.text()).toContain('校正状态拉取失败')
+
+    const btn = w.findAll('button').find((b) => b.text().trim() === '刷新')!
+    await btn.trigger('click')
+    await flushPromises()
+    expect(h.overridesList).toHaveBeenCalledTimes(2)
+    expect(w.text()).not.toContain('校正状态拉取失败')
+    expect(w.text()).toContain('按裁定：')
+    w.unmount()
+  })
 })
