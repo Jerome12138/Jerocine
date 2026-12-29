@@ -169,14 +169,110 @@ describe('EpidDeriveCard 集名归一', () => {
     w.unmount()
   })
 
-  it('剔除过程/口径细节: 不再出现游标/批次/时长上限/来源分布/空 epid 形态/严格口径', async () => {
+  it('四张卡带数值比：对齐槽/槽、片/片、部/部、行/行', async () => {
     const w = await mountCard()
     const text = w.text()
-    for (const gone of ['游标', '每批源行数', '单次时长上限', '期号来源', '空 epid 的集名形态', '严格口径', '按分类']) {
+    expect(text).toContain('900 / 1,000 槽')
+    expect(text).toContain('180 / 200 片')
+    expect(text).toContain('80 / 100 部')
+    expect(text).toContain('900 / 1,000 行')
+    w.unmount()
+  })
+
+  it('剔除的仍是调规则时才看的细节：游标/参数输入/严格口径/按分类/空 epid 形态/d 覆盖率', async () => {
+    const w = await mountCard()
+    const text = w.text()
+    for (const gone of ['游标', '每批源行数', '单次时长上限', '严格口径', '按分类', '空 epid 的集名形态', 'd 覆盖率']) {
       expect(text).not.toContain(gone)
     }
-    // 也没有两个参数输入框
+    // 也没有参数输入框
     expect(w.findAll('input').length).toBe(0)
+    w.unmount()
+  })
+
+  it('最终数据保留：派生行数 / 空 epid / 集覆盖率 / 身份来源分布', async () => {
+    h.report.mockResolvedValue(
+      report({
+        derivedRows: 1234,
+        emptyEpidRows: 56,
+        coverage: { derivedRows: 1234, sourceEpisodes: 1400, pct: 88.1 },
+        byFromSrc: { self: 900, bridge: 200, anchor: 100, none: 34 }
+      })
+    )
+    const w = await mountCard()
+    const text = w.text()
+    expect(text).toContain('1,234')
+    expect(text).toContain('56')
+    expect(text).toContain('88.1%')
+    expect(text).toContain('自带期号')
+    expect(text).toContain('他源桥接')
+    expect(text).toContain('锚点推算')
+    expect(text).toContain('推不出')
+    w.unmount()
+  })
+
+  it('过程数据（本轮扫过/重建/速率/预计还需）只在派生中显示；空闲时不渲染陈旧 0', async () => {
+    const w = await mountCard()
+    expect(w.text()).not.toContain('本轮扫过')
+    w.unmount()
+
+    h.report.mockResolvedValue(
+      report({
+        deriving: true,
+        onlyProgress: true,
+        status: {
+          ...report().status,
+          running: true,
+          mode: 'rebuild',
+          hotPhase: true,
+          scanned: 5000,
+          rebuilt: 4800,
+          batches: 10,
+          elapsedSec: 125,
+          scanRate: 12.5,
+          rebuildRate: 9.8
+        }
+      })
+    )
+    const w2 = await mountCard()
+    const t = w2.text()
+    expect(t).toContain('正在清空重建')
+    expect(t).toContain('热门趟')
+    expect(t).toContain('本轮扫过')
+    expect(t).toContain('5,000')
+    expect(t).toContain('4,800')
+    expect(t).toContain('10 批')
+    expect(t).toContain('已跑')
+    expect(t).toContain('预计还需')
+    w2.unmount()
+  })
+
+  it('有说明卡：讲作用 + 四个指标怎么算', async () => {
+    const w = await mountCard()
+    const text = w.text()
+    expect(text).toContain('集名归一是什么')
+    expect(text).toContain('统一身份')
+    expect(text).toContain('集槽')
+    expect(text).toContain('源行')
+    w.unmount()
+  })
+
+  it('源头校正恢复三维统计：按裁定 / 按状态 / 按来源', async () => {
+    h.overridesList.mockResolvedValue({
+      enabled: true,
+      list: [],
+      stats: {
+        byVerdict: [{ name: 'corrected', n: 3 }],
+        byStatus: [{ name: 'active', n: 2 }],
+        byProvenance: [{ name: 'human', n: 3 }]
+      }
+    })
+    const w = await mountCard()
+    const text = w.text()
+    expect(text).toContain('按裁定：')
+    expect(text).toContain('按状态：')
+    expect(text).toContain('按来源：')
+    expect(text).toContain('human=3')
     w.unmount()
   })
 
