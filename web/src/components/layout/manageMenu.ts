@@ -15,7 +15,7 @@ export interface ManageMenuGroup {
 
 /**
  * 分组五段（2026-12-18 定）：概览 / 内容 / 采集与任务 / 用户 / 系统。
- *  - 直播源挪到「采集源」正下方；集身份、域名替换从内容/系统并入「采集与任务」；
+ *  - 直播源挪到「采集源」正下方；集名归一、域名替换从内容/系统并入「采集与任务」；
  *  - 采集失败列表(/manage/collect/failures)不再进菜单（路由仍可达；面包屑归「采集与任务」组）；
  *  - 用户管理/注册审核/在线会话从「系统」拆出，单独成「用户」组；
  *  - 采集任务页(CollectJobsView)已删（功能被任务中心「近期任务」覆盖），菜单不再有该项。
@@ -42,7 +42,7 @@ export const MANAGE_MENU_GROUPS: ManageMenuGroup[] = [
       { path: '/manage/collect', label: '采集源', icon: 'line-download' },
       { path: '/manage/live', label: '直播源', icon: 'line-play-circle' },
       { path: '/manage/system/domain-replace', label: '域名替换', icon: 'line-refresh' },
-      { path: '/manage/epid', label: '集身份', icon: 'line-layers' },
+      { path: '/manage/epid', label: '集名归一', icon: 'line-layers' },
       { path: '/manage/tasks', label: '任务中心', icon: 'line-clock' }
     ]
   },

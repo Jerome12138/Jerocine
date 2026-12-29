@@ -78,7 +78,7 @@ describe('ManageSidebar variant', () => {
     const hrefs = Array.from(aside.querySelectorAll('a')).map((a) => a.getAttribute('href'))
     // 2026-12-18 菜单调整：采集失败列表不再显示在菜单（路由仍可达）
     expect(hrefs).not.toContain('/manage/collect/failures')
-    // 直播源挪到采集源正下方；域名替换、集身份并入「采集与任务」
+    // 直播源挪到采集源正下方；域名替换、集名归一并入「采集与任务」
     const idx = (h: string) => hrefs.indexOf(h)
     expect(idx('/manage/live')).toBe(idx('/manage/collect') + 1)
     const grabIdx = hrefs.indexOf('/manage/collect')
@@ -89,7 +89,7 @@ describe('ManageSidebar variant', () => {
       Array.from(g.querySelectorAll('.jc-mside__item')).map((it) => it.textContent?.trim())
     )
     expect(itemTexts[1]).toEqual(['影片列表', '分类管理', '首页轮播'])
-    expect(itemTexts[2]).toEqual(['采集源', '直播源', '域名替换', '集身份', '任务中心'])
+    expect(itemTexts[2]).toEqual(['采集源', '直播源', '域名替换', '集名归一', '任务中心'])
     // 「用户」组单独列出 3 项；「系统」组只剩系统/文件/组件样式
     expect(itemTexts[3]).toEqual(['用户管理', '注册审核', '在线会话'])
     expect(itemTexts[4]).toEqual(['系统设置', 'APK 版本', '文件上传', '文件库', '组件样式'])

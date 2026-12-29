@@ -34,7 +34,7 @@ describe('manageMenu：菜单数据 + 面包屑分组匹配', () => {
     expect(matchManageMenuGroup('/manage/film/')).toBe('内容')
   })
 
-  it('2026-12-18 菜单调整：直播源/域名替换/集身份归「采集与任务」；失败列表不在菜单但面包屑仍归该组', () => {
+  it('2026-12-18 菜单调整：直播源/域名替换/集名归一归「采集与任务」；失败列表不在菜单但面包屑仍归该组', () => {
     expect(matchManageMenuGroup('/manage/live')).toBe('采集与任务')
     expect(matchManageMenuGroup('/manage/system/domain-replace')).toBe('采集与任务')
     expect(matchManageMenuGroup('/manage/epid')).toBe('采集与任务')

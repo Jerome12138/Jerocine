@@ -4,54 +4,59 @@ import { manageApi } from '@/api'
 import { toast } from '@/api/http'
 import type { EpidFunnelReport, EpidOverrideListResp, EpidReport } from '@/api/manage/epid'
 import ManageButton from '@/components/manage/ManageButton.vue'
+import ManageCard from '@/components/manage/ManageCard.vue'
 import ManagePanel from '@/components/manage/ManagePanel.vue'
-import ManageInput from '@/components/manage/ManageInput.vue'
 import BaseSkeleton from '@/components/base/BaseSkeleton.vue'
 import { useAsyncAction } from '@/composables/useAsyncAction'
 
 /**
- * 集身份（epid）派生卡片（后台运维）。
+ * 集名归一（epid 派生）—— 后台单页主卡片。
  *
- * 一键把全库"集身份"重新派生：`fill` 补缺/更新（不动已有），`rebuild` 清空重建（规则升级后用）。
- * 派生表 `movie_episode_epid` 是**单向派生**物（真相源是 `movie_play_source.episodes_json`）
- * ⇒ 清空/重建都不影响站点可用：出参没有 epid 时，端侧自动回退到实时解析（方案 §4.6）。
+ * 2026-12-29 重整（用户：页面太乱、剔除管理者不关心的数据、进来就要看到指标）：
+ *   · **只留 4 个结果指标**（进入即拉，不等按钮）：集级对齐率 / 片级对齐率 / 影片完整度 / 源行已归一；
+ *   · 剔除的是**过程与口径细节**：每批源行数 / 时长上限 / 本轮扫过·重建·速率·预计还需 / 游标 /
+ *     严格口径对照 / 期号来源分布 / 按分类对齐 / 空 epid 形态 / d 覆盖率 / 口径版本 —— 这些是调规则时看的，
+ *     平时没人看（要看历史口径去 Harness 文档）。
+ *   · 操作只留三颗：补缺（不动已有）/ 清空重建 / 刷新。参数用默认值（batch 500、上限 60 分钟）。
  *
- * 参数（本卡片可调）：
- *   `batch`      每批源行数（默认 500；调小 ⇒ 单批更短、对线上读的抖动更小，代价是总时长更长）
- *   `timeoutMin` 单次任务时长上限（默认 60，上限 240）—— 到点自动停；**没跑完请再点「补缺」续跑**
- *                （补缺会从表头快速跳过已完成的，只补差；**不要**再点「清空重建」）
- *
- * ---- 进度口径（2026-11-11 线上事故后重做）----
- * 旧版把「精确 COUNT」当进度读数，派生表涨到 590 万行后 `COUNT(*)` 要 19.2s、
- * `COUNT(DISTINCT src_row_id)` 要 8.6s ⇒ 撞穿接口的每项超时、被降级成 **0**
- * ⇒ 管理员看到 `0 / 0` 以为数据丢了 ✗。
- * 现在：
- *   · **影片完整度**（= 该片全部源行都已派生的影片数 / 影片总数）是**主口径**——不碰 `episodes_json`
- *     巨列，且与 §4.8 门槛的"成熟"判据同一个定义 ⇒ 看它就能预判门槛能不能过；代价 10~14s，走后台 60s 快照。
- *   · 全库计数（派生行数 / 已派生源行 / 源行总数）走**写侧计数器 + 缓存**，O(1)。
- *   · 本轮扫过/重建/速率/预计剩余是**内存计数**，0 成本。
- * ⚠️ **游标不要当进度看**：源行 id 有大量空洞，且"长尾趟"会快速跳过已完成的区间
- * （实测游标 57% 时真实覆盖已 91%）⇒ 只作技术细节展示。
- * ⚠️ 指标**不随页面自动加载**（重型查询慢）⇒ 由用户点「刷新指标」按需拉取；触发派生后也会自动刷新一次。
- * 写操作口径：useAsyncAction + { silent: true }，成功/失败文案由 run 单点负责。
+ * 数据来源（都是**读快照**，秒回；不在这里现算重型查询）：
+ *   · 对齐率 = `GET /manage/epid/alignment/funnel` 快照（独立于派生进度）
+ *   · 完整度 / 源行覆盖 = `GET /manage/epid/report` 的 progress（写侧计数器 + 后台快照）
+ * 派生任务异步执行、与采集收尾的自动触发互斥；没跑完再点「补缺」续跑（不要再点「清空重建」）。
  */
 const loading = ref(false)
 const loadError = ref(false)
 const report = ref<EpidReport | null>(null)
-const batch = ref(500)
-const timeoutMin = ref(60)
+const funnel = ref<EpidFunnelReport | null>(null)
+const funnelError = ref('')
 const { busy, run } = useAsyncAction()
 
-async function load(): Promise<void> {
-  loading.value = true
-  loadError.value = false
+/** 派生参数用默认值（2026-12-29 起页面上不再暴露这两个技术参数） */
+const DERIVE_BATCH = 500
+const DERIVE_TIMEOUT_MIN = 60
+
+async function loadReport(): Promise<void> {
   try {
     report.value = await manageApi.epid.report()
+    loadError.value = false
   } catch {
     loadError.value = true
-  } finally {
-    loading.value = false
   }
+}
+
+async function loadFunnel(): Promise<void> {
+  funnelError.value = ''
+  try {
+    funnel.value = await manageApi.epid.alignmentFunnel({ silent: true })
+  } catch {
+    funnelError.value = '对齐率快照读取失败'
+  }
+}
+
+async function loadAll(): Promise<void> {
+  loading.value = true
+  await Promise.all([loadReport(), loadFunnel()])
+  loading.value = false
 }
 
 function pct(v: number | null | undefined): string {
@@ -62,18 +67,7 @@ function num(v: number | null | undefined): string {
   return typeof v === 'number' && Number.isFinite(v) ? v.toLocaleString('zh-CN') : '—'
 }
 
-/** 秒 → 人类可读（"1h2m" / "3m20s" / "45s"）。 */
-function dur(sec: number | null | undefined): string {
-  if (typeof sec !== 'number' || !Number.isFinite(sec) || sec <= 0) return '—'
-  const h = Math.floor(sec / 3600)
-  const m = Math.floor((sec % 3600) / 60)
-  const s = Math.round(sec % 60)
-  if (h > 0) return `${h}h${m}m`
-  if (m > 0) return `${m}m${s}s`
-  return `${s}s`
-}
-
-/** 毫秒时间戳 → "N 秒前 / N 分钟前"（0 或非数 ⇒ 空串）。 */
+/** 毫秒时间戳 → "N 秒前 / N 分钟前 / N 小时前"（0 或非数 ⇒ 空串）。 */
 function ago(ms: number | null | undefined): string {
   if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return ''
   const d = Math.max(0, Math.round((Date.now() - ms) / 1000))
@@ -82,66 +76,66 @@ function ago(ms: number | null | undefined): string {
   return `${Math.round(d / 3600)} 小时前`
 }
 
-function clampInt(v: number, lo: number, hi: number, dflt: number): number {
-  const n = Math.floor(Number(v))
-  if (!Number.isFinite(n) || n <= 0) return dflt
-  return Math.min(Math.max(n, lo), hi)
-}
-
 const prog = computed(() => report.value?.progress ?? null)
 
-/** 影片完整度百分比（null = 还没有快照 ⇒ 显示"计算中"）。 */
+/** 对齐率快照可用（没有快照时 pending=true，不能当 0% 渲染） */
+const funnelReady = computed(() => !!funnel.value && !funnel.value.pending && !!funnel.value.all)
+
+const slotPctText = computed(() => (funnelReady.value ? pct(funnel.value!.all.slotPct) : '—'))
+const mkPctText = computed(() => (funnelReady.value ? pct(funnel.value!.all.mkPct) : '—'))
+
+/** 影片完整度（该片全部源行都已归一 / 影片总数） */
 const moviePct = computed<number | null>(() => {
   const p = prog.value
   if (!p || !p.movieTotal) return null
   return (p.movieComplete * 100) / p.movieTotal
 })
+const moviePctText = computed(() => (moviePct.value === null ? '—' : pct(moviePct.value)))
 
-/** 进度条宽度（内联 style；UnoCSS 不能静态提取动态 class）。 */
-const barWidth = computed(() => {
-  const v = moviePct.value
-  if (v === null) return '0%'
-  return `${Math.min(100, Math.max(0, v)).toFixed(1)}%`
+/** 源行已归一（已派生过的源行 / 源行总数） */
+const srcCoverPct = computed<number | null>(() => {
+  const p = prog.value
+  if (!p || !p.srcRows) return null
+  return (p.derivedSrcRows * 100) / p.srcRows
+})
+const srcCoverText = computed(() => (srcCoverPct.value === null ? '—' : pct(srcCoverPct.value)))
+
+/** 指标副标题：对齐率快照时间 + 口径（一行小字，不铺开成一块） */
+const snapshotHint = computed(() => {
+  const f = funnel.value
+  if (!f || f.pending) return ''
+  const t = f.computedAt ? ago(new Date(f.computedAt).getTime()) : ''
+  return t ? `对齐率快照 ${t}` : ''
 })
 
-/**
- * 重型指标本轮**是否算过**。
- * `onlyProgress=true`（任务进行中）时，对齐率/分层/成熟度/形态/覆盖率都不是"算出来是 0"而是**没算**
- * ⇒ 必须显示为"—/进行中"，不能渲染成 0.0% 误导（这正是上一版让人以为数据丢了的原因之一）。
- */
-const heavy = computed(() => !!report.value && !report.value.onlyProgress)
-
-/** 本轮速率文案。 */
-const rateTxt = computed(() => {
-  const st = report.value?.status
-  if (!st || st.elapsedSec <= 0) return '—'
-  const r = (v: number) => (v > 0 ? `${v.toFixed(1)}/s` : '0/s')
-  return `扫 ${r(st.scanRate)} · 重建 ${r(st.rebuildRate)}`
+const deriving = computed(() => !!report.value?.deriving)
+const modeLabel = computed(() => {
+  const m = report.value?.status?.mode
+  return m === 'rebuild' ? '清空重建' : '补缺'
 })
 
 function derive(mode: 'fill' | 'rebuild'): void {
-  const b = clampInt(batch.value, 100, 5000, 500)
-  const t = clampInt(timeoutMin.value, 1, 240, 60)
-  batch.value = b
-  timeoutMin.value = t
   void run({
     confirm:
       mode === 'rebuild'
-        ? { title: '清空重建派生表？', okText: '清空重建', danger: true }
-        : { title: '开始补缺/更新派生？', okText: '开始' },
-    action: () => manageApi.epid.deriveAll(mode, { batch: b, timeoutMin: t }),
-    successMsg: `已排队（${mode}，batch=${b}，上限 ${t} 分钟）`,
-    after: load
+        ? { title: '清空重建集名归一？', okText: '清空重建', danger: true }
+        : { title: '开始补缺/更新？', okText: '开始' },
+    action: () =>
+      manageApi.epid.deriveAll(mode, { batch: DERIVE_BATCH, timeoutMin: DERIVE_TIMEOUT_MIN }),
+    successMsg: '已排队，稍后自动刷新指标',
+    after: loadAll
   })
 }
 
-function refresh(): void {
-  void load()
+function refreshFunnelSnapshot(): void {
+  // 触发后台单飞计算（全量 ~9 分钟）；完成后点「刷新」重取快照即可
+  manageApi.epid.alignmentFunnelRefresh({ silent: true }).then(
+    () => toast('success', '对齐率快照后台重算已触发（约 9 分钟），完成后点「刷新」'),
+    () => toast('warning', '触发失败（可能已有重算在跑）')
+  )
 }
 
-// ===== 源头校正（裁定台账 movie_epid_override）: 2026-12-18 起改为「只读：状态 + 统计」 =====
-// 台账明细表与导入已从页面撤下（用户要求：只显示状态和统计）；
-// 这里只拉 overridesList 的 enabled + stats 展示，不提供导入/应用/开关等操作入口。
+// ===== 源头校正（裁定台账）: 只读 —— 开关状态 + 统计 =====
 const ov = ref<EpidOverrideListResp | null>(null)
 const ovLoading = ref(false)
 const ovError = ref(false)
@@ -158,308 +152,81 @@ async function loadOverrides(): Promise<void> {
   }
 }
 
-// ===== D7（2026-11-20 拍板）：分层漏斗升为主口径 —— 头条对齐率读漏斗快照，严格口径降为对照 =====
-// 语义基线（用户定）：位置是各源自己的编号噪声，身份按 epid 对齐（锚干净即对齐）；
-// 快照独立于派生进度（pending/computedAt/truncated 见契约），派生期间展示上一份快照。
-const funnel = ref<EpidFunnelReport | null>(null)
-const funnelError = ref('')
-
-async function loadFunnel(): Promise<void> {
-  funnelError.value = ''
-  try {
-    funnel.value = await manageApi.epid.alignmentFunnel({ silent: true })
-  } catch {
-    funnelError.value = '漏斗快照读取失败（服务端未生成或接口异常）'
-  }
-}
-
-function refreshFunnelSnapshot(): void {
-  // 触发后台单飞计算（全量 ~9 分钟）；完成后点「重取」/「刷新指标」重取快照即可
-  manageApi.epid.alignmentFunnelRefresh({ silent: true }).then(
-    () => toast('success', '漏斗快照后台刷新已触发（约 9 分钟），完成后重取'),
-    () => toast('warning', '触发失败（可能已有刷新在跑）')
-  )
-}
-
 onMounted(() => {
+  void loadAll()
   void loadOverrides()
-  void loadFunnel()
 })
 </script>
 
 <template>
-  <ManagePanel class="gap-[var(--jc-space-5)]">
-    <template #desc>
-      把"整片所有源的集名"归一出集身份（自带期号 → 他源桥接 → 锚点），落派生表供切源/续播定位。
-      任务**异步**执行、与采集收尾的自动触发互斥；期间可随时刷新看进度。
-      到点自动停；**没跑完请再点「补缺」续跑**（不要再点「清空重建」）。
-    </template>
-
-    <div class="flex flex-wrap items-end gap-[var(--jc-space-4)] text-sm">
-      <label class="flex flex-col gap-1">
-        <span class="text-muted">每批源行数（100~5000）</span>
-        <ManageInput
-          v-model="batch"
-          type="number"
-          min="100"
-          max="5000"
-          step="100"
-          class="w-[9rem]"
-        />
-      </label>
-      <label class="flex flex-col gap-1">
-        <span class="text-muted">单次时长上限（分钟，1~240）</span>
-        <ManageInput
-          v-model="timeoutMin"
-          type="number"
-          min="1"
-          max="240"
-          step="10"
-          class="w-[9rem]"
-        />
-      </label>
+  <div class="flex flex-col gap-[var(--jc-space-4)]">
+    <!-- ===== 结果指标（进入即拉；四张卡一眼看完） ===== -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[var(--jc-space-3)]">
+      <ManageCard :value="slotPctText" label="集级对齐率" icon="line-layers" tone="purple" />
+      <ManageCard :value="mkPctText" label="片级对齐率" icon="line-film" tone="brand" />
+      <ManageCard :value="moviePctText" label="影片完整度" icon="line-chart" tone="success" />
+      <ManageCard :value="srcCoverText" label="源行已归一" icon="line-list" tone="cyan" />
     </div>
 
-    <BaseSkeleton v-if="loading" shape="rect" height="160px" />
-    <p v-else-if="loadError" class="text-sm text-muted">指标拉取失败（点「刷新指标」重试）</p>
-    <p v-else-if="!report" class="text-sm text-muted">
-      指标未加载（重型查询慢，故按需拉取）—— 点「刷新指标」查看。
-    </p>
-
-    <div v-else class="flex flex-col gap-[var(--jc-space-4)] text-sm">
-      <!-- ===== 主口径：影片完整度（任务进行中也给，来自后台快照）===== -->
-      <div>
-        <div class="flex flex-wrap items-baseline justify-between gap-2">
-          <span class="text-muted">影片完整度（该片全部源行都已派生 / 影片总数）</span>
-          <span class="font-[var(--jc-fw-semibold)]">
-            {{ moviePct === null ? '计算中…' : pct(moviePct) }}
-          </span>
-        </div>
-        <div
-          class="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--jc-progress-bg)]"
-          role="progressbar"
-          :aria-valuenow="moviePct === null ? undefined : Math.round(moviePct)"
-          aria-valuemin="0"
-          aria-valuemax="100"
-        >
-          <div class="h-full rounded-full bg-[var(--jc-info)]" :style="{ width: barWidth }" />
-        </div>
-        <div class="mt-1 text-muted">
-          <template v-if="prog && prog.movieTotal > 0">
-            完整 {{ num(prog.movieComplete) }} / {{ num(prog.movieTotal) }} 部；还缺
-            <span class="font-[var(--jc-fw-semibold)]">{{ num(prog.movieTotal - prog.movieComplete) }}</span>
-            部影片 ·
-            <span class="font-[var(--jc-fw-semibold)]">{{ num(prog.missingSrcRows) }}</span> 个源行
-            <span v-if="prog.movieStatStale">（展示 {{ ago(prog.movieStatAt) }}的快照，后台刷新中）</span>
-            <span v-else-if="prog.movieStatAt > 0">（{{ ago(prog.movieStatAt) }}采样）</span>
-          </template>
-          <template v-else>
-            计算中…（这条要按影片聚合，一次约 10s ⇒ 走后台刷新，稍后再点「刷新指标」）
-          </template>
-        </div>
-      </div>
-
-      <!-- ===== 本轮任务（内存计数，0 成本）—— 仅派生中渲染进度类读数（空闲时它们全是陈旧 0）===== -->
-      <dl class="grid grid-cols-2 gap-[var(--jc-space-3)]">
-        <div>
-          <dt class="text-muted">任务状态</dt>
-          <dd>
-            {{ report.deriving ? '派生中' : report.status.running ? '在跑' : '空闲' }}
-            <span v-if="report.deriving">
-              （{{ report.status.mode }} / {{ report.status.hotPhase ? '热门趟' : '长尾趟' }}）
-            </span>
-          </dd>
-        </div>
-        <template v-if="report.deriving">
-          <div>
-            <dt class="text-muted">本轮扫过 / 重建</dt>
-            <dd>
-              {{ num(report.status.scanned) }} / {{ num(report.status.rebuilt) }} 源行（{{ num(report.status.batches) }} 批）
-            </dd>
-          </div>
-          <div>
-            <dt class="text-muted">本轮速率 / 已跑</dt>
-            <dd>{{ rateTxt }} · {{ dur(report.status.elapsedSec) }}</dd>
-          </div>
-          <div>
-            <dt class="text-muted">预计还需（按重建速率，下界）</dt>
-            <dd>{{ prog && prog.etaSec > 0 ? dur(prog.etaSec) : '—' }}</dd>
-          </div>
-        </template>
-        <div v-else>
-          <dt class="text-muted">进度类指标</dt>
-          <dd class="text-muted">空闲态 —— 本轮扫过 / 速率 / 预计还需只在派生中有意义</dd>
-        </div>
-      </dl>
-
-      <!-- ===== 全库计数（写侧计数器 O(1) + 缓存）===== -->
-      <dl class="grid grid-cols-2 gap-[var(--jc-space-3)]">
-        <div>
-          <dt class="text-muted">派生行数 / 空 epid</dt>
-          <dd>{{ num(prog?.derivedRows ?? report.derivedRows) }} / {{ heavy ? num(report.emptyEpidRows) : '—' }}</dd>
-        </div>
-        <div>
-          <dt class="text-muted">源行覆盖（已派生 / 总数）</dt>
-          <dd>
-            {{ num(prog?.derivedSrcRows) }} / {{ num(prog?.srcRows) }}
-            <span v-if="prog && prog.srcRows > 0" class="text-muted">（还缺 {{ num(prog.remainSrcRows) }}）</span>
-          </dd>
-        </div>
-      </dl>
-      <p v-if="prog && !prog.countingAvailable" class="text-muted">
-        ⚠️ 全库计数器尚未初始化（首次会上报后再刷新一次即可看到确切值）。
-      </p>
-
-      <p class="text-muted">
-        游标 {{ num(report.status.cursor) }} —— <span class="font-[var(--jc-fw-semibold)]">不要拿它当进度</span>：
-        源行 id 有大量空洞，且长尾趟会快速跳过已完成的区间（实测游标 57% 时真实覆盖已 91%）。
-      </p>
-
-      <!-- ===== 重型指标：任务进行中一律"未算"，不渲染成 0 ===== -->
-      <!-- ===== 对齐率主口径：分层漏斗（D7 2026-11-20 拍板）——快照独立于派生进度，恒可展示 ===== -->
-      <div>
-        <dt class="text-muted">
-          对齐率（<span class="font-[var(--jc-fw-semibold)]">分层漏斗 · 主口径</span>；
-          D7 拍板：位置是各源编号噪声，身份按 epid 对齐——锚干净即对齐）
-        </dt>
-        <dd v-if="funnelError" class="text-muted">⚠️ {{ funnelError }}</dd>
-        <dd v-else-if="!funnel || funnel.pending" class="text-muted">
-          漏斗快照未生成 ——
-          <ManageButton @click="refreshFunnelSnapshot">刷新漏斗快照</ManageButton>（后台单飞 ~9 分钟）
-        </dd>
-        <dd v-else-if="funnel.all">
-          集级 <span class="font-[var(--jc-fw-semibold)]">{{ pct(funnel.all.slotPct) }}</span>
-          · 片级 <span class="font-[var(--jc-fw-semibold)]">{{ pct(funnel.all.mkPct) }}</span>
-          <span class="text-muted">
-            （{{ num(funnel.all.mksAligned) }}/{{ num(funnel.all.mksTotal) }} 片零未对齐 ·
-            快照 {{ funnel.computedAt ? ago(new Date(funnel.computedAt).getTime()) : '—' }} ·
-            口径 {{ funnel.policyVersion }}<template v-if="funnel.truncated"> · ⚠️截断</template>）
-          </span>
-          <ManageButton class="ml-2" @click="refreshFunnelSnapshot">重算</ManageButton>
-        </dd>
-        <dd class="text-muted">
-          d 覆盖率（纯日期槽中日期被 ≥2 源覆盖）：
-          {{ num(funnel?.all?.dSlotsCross ?? 0) }}/{{ num(funnel?.all?.dSlotsTotal ?? 0) }}
-        </dd>
-      </div>
-
-      <p v-if="report.onlyProgress" class="text-muted">
-        对齐率 / 分类对齐 / 空形态 / 覆盖率：<span class="font-[var(--jc-fw-semibold)]">任务进行中不计算</span>
-        （分母里混着"还没跑到"的片，读数无判定意义）—— 跑完再点「刷新指标」。
-      </p>
-      <template v-else>
-        <p v-if="report.metricsAt > 0" class="text-muted">
-          重型指标采样：{{ ago(report.metricsAt) }}
-          <span v-if="report.metricsStale">（后台刷新中，当前展示的是上一份快照）</span>
-        </p>
-        <p v-else class="text-muted">
-          重型指标正在后台计算（每条 10~33s，共 5 条）—— 稍后点「刷新指标」即可。
-        </p>
-        <dl class="grid grid-cols-2 gap-[var(--jc-space-3)]">
-          <div v-if="!report.onlyProgress">
-            <dt class="text-muted">对照 · 严格口径（epid 全等冲突率；片级 = 零分歧片占比）</dt>
-            <dd>
-              集级 {{ pct(report.classAlignmentAll?.slotPct ?? 0) }}
-              <span class="text-muted">
-                （{{ num(report.classAlignmentAll?.alignedSlots) }}/{{ num(report.classAlignmentAll?.totalSlots) }} 槽位对齐）
-              </span>
-              · 片级 {{ pct(report.classAlignmentAll?.mkPct ?? 0) }}
-              <span class="text-muted">
-                （{{ num(report.classAlignmentAll?.alignedMks) }}/{{ num(report.classAlignmentAll?.totalMks) }} 片零分歧）
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt class="text-muted">覆盖率（§6.1）</dt>
-            <dd v-if="report.coverage">{{ pct(report.coverage.pct) }}</dd>
-            <dd v-else class="text-muted">{{ report.coverageError || '—' }}</dd>
-          </div>
-          <div class="col-span-2">
-            <dt class="text-muted">期号来源分布</dt>
-            <dd>
-              <!-- 空值守卫：后端已保证返回 `{}` 而非 null，这里再兜一层（历史事故：`Object.keys(null)` 抛错
-                   ⇒ Vue 渲染该组件失败 ⇒ 整张卡片消失，且 production 构建不打 console ⇒ 看着像"没报错"） -->
-              <span v-for="(n, k) in report.byFromSrc" :key="k" class="mr-3">{{ k }}={{ n }}</span>
-              <span v-if="!report.byFromSrc || !Object.keys(report.byFromSrc).length" class="text-muted">—</span>
-            </dd>
-          </div>
-          <!-- 分类跨源对齐（槽位口径，2026-11-15）：取代旧的"有身份率/成熟度"两块 -->
-          <div v-if="report.classAlignment?.length" class="col-span-2">
-            <dt class="text-muted">按分类跨源对齐（严格口径对照：集级 = 对齐槽位占比；片级 = 零分歧片占比）</dt>
-            <dd class="flex flex-col">
-              <span v-for="c in report.classAlignment" :key="c.pid">
-                {{ c.category }}：集级 {{ pct(c.slotPct) }}（{{ num(c.alignedSlots) }}/{{ num(c.totalSlots) }}）
-                · 片级 {{ pct(c.mkPct) }}（{{ num(c.alignedMks) }}/{{ num(c.totalMks) }}）
-              </span>
-            </dd>
-          </div>
-          <!-- 空 epid 的形态分档：回答"为什么空" -->
-          <div v-if="report.emptyByShape?.length" class="col-span-2">
-            <dt class="text-muted">空 epid 的集名形态</dt>
-            <dd>
-              <span v-for="s in report.emptyByShape" :key="s.shape" class="mr-3">
-                {{ s.shape }}={{ s.rowCnt }}
-              </span>
-            </dd>
-          </div>
-        </dl>
+    <ManagePanel>
+      <template #desc>
+        把同一部片各源的集名归一出统一身份，供切源 / 续播定位。任务异步执行；没跑完点「补缺」续跑即可
+        （不要点「清空重建」）。
+      </template>
+      <template #actions>
+        <ManageButton variant="ghost" :disabled="busy" @click="loadAll">刷新</ManageButton>
+        <ManageButton variant="primary" :loading="busy" @click="derive('fill')">补缺</ManageButton>
+        <ManageButton variant="danger" :loading="busy" @click="derive('rebuild')">清空重建</ManageButton>
       </template>
 
-      <p v-if="report.metricsError" class="text-muted">⚠️ {{ report.metricsError }}</p>
-    </div>
+      <BaseSkeleton v-if="loading && !report && !funnel" shape="rect" height="72px" />
 
-    <div class="flex flex-wrap gap-[var(--jc-space-3)]">
-      <ManageButton variant="primary" :loading="busy" @click="derive('fill')">
-        补缺（不动已有）
-      </ManageButton>
-      <ManageButton variant="danger" :loading="busy" @click="derive('rebuild')">
-        清空重建
-      </ManageButton>
-      <ManageButton variant="ghost" :disabled="busy" @click="refresh">刷新指标</ManageButton>
-    </div>
-
-    <!-- ===== 源头校正（裁定台账）：只显示状态与统计（2026-12-18 用户要求：撤掉台账表与导入）===== -->
-    <div
-      class="flex flex-col gap-[var(--jc-space-4)] border-t border-[var(--jc-border-default)] pt-[var(--jc-space-5)] text-sm"
-    >
-      <div>
-        <h3 class="font-[var(--jc-fw-semibold)]">源头校正（裁定台账）</h3>
-        <p class="mt-1 text-muted">
-          规则修不动的个例由人工裁定（corrected=要改 / kept=判定不改）落在台账；打开生效开关后派生/重建
-          会在写库前自动套用、清空重建也不丢。此处只展示当前状态与统计。
-        </p>
-      </div>
-
-      <!-- 生效开关状态（只读） -->
-      <div class="flex flex-wrap items-center gap-[var(--jc-space-3)]">
-        <span class="text-muted">生效开关（默认关 · 重启回关）：</span>
-        <span v-if="ov" class="font-[var(--jc-fw-semibold)]">{{ ov.enabled ? '已打开' : '已关闭' }}</span>
-        <span v-else class="text-muted">—</span>
-        <span v-if="ov && !ov.enabled" class="text-muted">
-          关着时：派生不套用校正，已落库的校正值不动。
-        </span>
-      </div>
-
-      <BaseSkeleton v-if="ovLoading" shape="rect" height="60px" />
-      <p v-else-if="ovError" class="text-muted">校正状态拉取失败（可用顶栏刷新重试）</p>
-      <!-- 统计（三维计数；后端保证对象非 null，这里仍按惯例兜空数组） -->
-      <div v-else-if="ov" class="flex flex-wrap gap-x-6 gap-y-1">
-        <div>
-          <span class="text-muted">按状态：</span>
-          <span v-for="s in ov.stats.byStatus" :key="s.name" class="mr-3">{{ s.name }}={{ s.n }}</span>
-          <span v-if="!ov.stats.byStatus.length" class="text-muted">—</span>
+      <div v-else class="flex flex-col gap-[var(--jc-space-3)] text-sm">
+        <!-- 状态行：只回答「在跑还是闲着 / 数据多新」 -->
+        <div class="flex flex-wrap items-center gap-x-[var(--jc-space-4)] gap-y-1">
+          <span class="text-muted">
+            状态：
+            <span class="font-[var(--jc-fw-semibold)]">{{ deriving ? `正在${modeLabel}` : '空闲' }}</span>
+          </span>
+          <span v-if="snapshotHint" class="text-muted">{{ snapshotHint }}</span>
+          <span v-if="report?.metricsAt" class="text-muted">指标更新 {{ ago(report.metricsAt) }}</span>
+          <span v-if="prog && prog.movieStatStale" class="text-muted">（完整度快照后台刷新中）</span>
         </div>
-        <div>
+
+        <!-- 口径一句话：让数字能被读懂，但不展开成技术说明 -->
+        <p class="text-muted">
+          集级 = 对齐的集槽占比（同一集在各源算出同一个身份）；片级 = 全部集都对齐的影片占比。
+          完整度 = 全部源行都已归一的影片占比。
+        </p>
+
+        <!-- 对齐率快照缺失 / 读取失败时的唯一提示（其余情况指标已在上方卡片） -->
+        <p v-if="funnelError" class="text-muted">⚠️ {{ funnelError }}</p>
+        <p v-else-if="funnel?.pending" class="text-muted">
+          还没有对齐率快照 ——
+          <ManageButton size="sm" @click="refreshFunnelSnapshot">后台重算</ManageButton>
+          （约 9 分钟，完成后点「刷新」）
+        </p>
+        <p v-else-if="funnel?.truncated" class="text-muted">⚠️ 对齐率快照本次计算被截断，结果不完整</p>
+        <p v-if="loadError" class="text-muted">⚠️ 指标拉取失败，点右上角「刷新」重试</p>
+      </div>
+    </ManagePanel>
+
+    <!-- ===== 源头校正（裁定台账）：只读状态与统计 ===== -->
+    <ManagePanel title="源头校正" desc="规则修不动的个例由人工裁定后记在台账；生效开关打开时归一会自动套用。此处只读。">
+      <BaseSkeleton v-if="ovLoading" shape="rect" height="48px" />
+      <p v-else-if="ovError" class="text-sm text-muted">校正状态拉取失败（点「刷新」重试）</p>
+      <div v-else-if="ov" class="flex flex-col gap-[var(--jc-space-2)] text-sm">
+        <div class="flex flex-wrap items-center gap-[var(--jc-space-3)]">
+          <span class="text-muted">生效开关</span>
+          <span class="font-[var(--jc-fw-semibold)]">{{ ov.enabled ? '已打开' : '已关闭' }}</span>
+          <span v-if="!ov.enabled" class="text-muted">（关闭时归一会忽略台账里的校正值）</span>
+        </div>
+        <div class="flex flex-wrap gap-x-6 gap-y-1">
           <span class="text-muted">按裁定：</span>
           <span v-for="s in ov.stats.byVerdict" :key="s.name" class="mr-3">{{ s.name }}={{ s.n }}</span>
-          <span v-if="!ov.stats.byVerdict.length" class="text-muted">—</span>
-        </div>
-        <div>
-          <span class="text-muted">按来源：</span>
-          <span v-for="s in ov.stats.byProvenance" :key="s.name" class="mr-3">{{ s.name }}={{ s.n }}</span>
-          <span v-if="!ov.stats.byProvenance.length" class="text-muted">—</span>
+          <span v-if="!ov.stats.byVerdict.length" class="text-muted">暂无台账</span>
         </div>
       </div>
-    </div>
-  </ManagePanel>
+    </ManagePanel>
+  </div>
 </template>

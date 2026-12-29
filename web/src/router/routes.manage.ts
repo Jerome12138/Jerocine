@@ -31,7 +31,7 @@ export const manageRoutes: RouteRecordRaw[] = [
     path: '/manage/epid',
     name: 'manage-epid',
     component: () => import('@/views/manage/epid/EpidView.vue'),
-    meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: '集身份' }
+    meta: { layout: 'manage', requiresAuth: true, requiresAdmin: true, title: '集名归一' }
   },
   {
     path: '/manage/telemetry',
